@@ -2789,6 +2789,14 @@ function rearWing(m,o){
 }
 function exhaustTip(m,x,y,z,r,len,detail,col='#a7afb5'){(m.exhausts||(m.exhausts=[])).push([x,y,z-.02,r]);revolve(m,0,0,0,[[0,r],[0,r*.78],[-len,r*.78],[-len,r]],detail===0?10:18,'metal',col);const p=m.parts[m.parts.length-1];for(const v of p.v){const X=v[0];v[0]=x+v[2];v[2]=z+X;v[1]=y+v[1];}orientSolid(p);box(m,x,y-r*.6,z-len*.4,r*1.2,r*1.2,.01,'grille','#06080a');}
 const luminance=hex=>{const n=parseInt(hex.slice(1,7),16);return (.299*(n>>16&255)+.587*(n>>8&255)+.114*(n&255))/255;};
+// Shelby cobra silhouette (x,y outline, height h, base at cy): a tapering S-curved body
+// rising from a tail coil into a flared hood, as one closed outline so it survives LOD pruning.
+function cobraBadge(cx,cy,h){
+ const C=[[-.30,.02],[-.10,0],[.12,.03],[.22,.12],[.15,.24],[-.05,.32],[-.18,.42],[-.15,.55],[0,.63],[.10,.70]],W=[.03,.09,.13,.14,.14,.14,.14,.13,.11,.10];
+ const L=[],R=[];for(let i=0;i<C.length;i++){const p=C[Math.max(0,i-1)],q=C[Math.min(C.length-1,i+1)];let tx=q[0]-p[0],ty=q[1]-p[1];const l=Math.hypot(tx,ty);tx/=l;ty/=l;L.push([C[i][0]-ty*W[i]/2,C[i][1]+tx*W[i]/2]);R.push([C[i][0]+ty*W[i]/2,C[i][1]-tx*W[i]/2]);}
+ const hood=[[-.06,.74],[-.10,.85],[-.03,.97],[.10,1.02],[.22,.99],[.34,.92],[.25,.86],[.28,.76],[.20,.68]];
+ return [...L,...hood,...R.reverse()].map(([x,y])=>[cx+x*h,cy+y*h]);
+}
 function buildGT500(paint,ed,detail){
  const wide=!!ed,S=wide?GT500_WIDE:GT500,L=S.l,half=L/2,zF=1.432,zR=-1.287;
  const m={id:'mustang',variantId:wide?'gt500_carbon':'mustang',name:wide?'Shelby GT500 Carbon Widebody':C.mustang.name,l:L,w:wide?2.04:1.95,h:1.356,paint:wide?ed.base:paint,edition:ed,cabin:'mustang',parts:[]};
@@ -2877,10 +2885,14 @@ function buildGT500(paint,ed,detail){
  for(const s of [-1,1]){
   const S2=p=>p.map(([x,y])=>[s*x,y]);
   decal.rear(m,S2([[.36,.612],[.78,.612],[.70,.825],[.36,.825]]),'trim','#1a0a0d',.0022);
-  for(let j=0;j<3;j++){const x=.38+j*.105;decal.rear(m,S2([[x,.62],[x+.07,.62],[x+.10,.80],[x+.03,.80]]),'tail',undefined,.0032);decal.rear(m,S2([[x+.004,.625],[x+.066,.625],[x+.07,.65],[x+.008,.65]]),'tail','#ff6b6b',.0038);}
+  // Three wide lamp segments per side, as on the 2020 GT500: straight outer edge, top and
+  // bottom edges rising toward the centre, bevelled inner corners, and a paler glowing core.
+  for(let j=0;j<3;j++){const xo=.70-j*.10,w=.084,c=.016,a=.03,y0=j?.632:.645,y1=j?.805:.792;
+   const seg=[[xo,y0+a],[xo,y1-a],[xo-w+c,y1],[xo-w,y1-c],[xo-w,y0+c],[xo-w+c,y0]];
+   decal.rear(m,S2(seg),'tail','#b3121c',.0032);decal.rear(m,S2(inset(seg,.012)),'tail','#ff6a5c',.0036);decal.rear(m,S2(inset(seg,.026)),'tail','#ffb39e',.0040);}
   decal.rear(m,S2([[.78,.54],[.83,.54],[.83,.56],[.78,.56]]),'tail','#a82230',.0024);
  }
- decal.rear(m,[[-.30,.705],[.30,.705],[.30,.72],[-.30,.72]],'metal','#7d868d',.0026);
+ decal.rear(m,cobraBadge(0,.645,.16),'metal',chrome,.0036);
  decal.rear(m,inset(rDiff,.006),'trim',carbon,.0016);
  decal.rear(m,roundRect(0,.49,.42,.115,.02),'plate','#d9dacd',.0022);
  livery.rear(m,'GT 500',0,.49,.05,'#2a2f35',.0032,{wide:1.1,weight:.16});
