@@ -644,10 +644,10 @@ function drawBuilding(z0,len,side,seed,bay=false){
  poly([[A.x,A.y],[C.x,C.y],[C.x,C.y-h(C)],[A.x,A.y-h(A)]],shade(pal[1]));
  poly([[A.x,A.y],[B.x,B.y],[B.x,B.y-h(B)],[A.x,A.y-h(A)]],shade(pal[0]));
  // shopfront, awning
- if(bay){Q(0,0,1,F(1),night?'#3a3226':shade('#7f98a3'));if(glow)Q(.06,F(.1),.94,F(.85),night?'#ffd9a0':'#e8c49c');}else{Q(0,0,1,F(.82),night?'#3a3226':'#2f3a43');if(glow)Q(.04,F(.12),.96,F(.70),night?'#ffcf88':'#e9b980');}if(!bay)Q(0,F(.82),1,F(.96),shade(tokyo?['#7a2f35','#2f4a6e','#3b5e45','#6e5a2c'][seed%4]:['#2a8f8a','#c84d78','#e08a3c'][seed%3]));
+ if(bay){if(night||!detail)Q(0,0,1,F(1),night?'#3a3226':shade('#7f98a3'));else{pane(0,0,1,F(1));glassPanes('#7f98a3');}if(glow)Q(.06,F(.1),.94,F(.85),night?'#ffd9a0':'#e8c49c');}else{Q(0,0,1,F(.82),night?'#3a3226':'#2f3a43');if(glow)Q(.04,F(.12),.96,F(.70),night?'#ffcf88':'#e9b980');}if(!bay)Q(0,F(.82),1,F(.96),shade(tokyo?['#7a2f35','#2f4a6e','#3b5e45','#6e5a2c'][seed%4]:['#2a8f8a','#c84d78','#e08a3c'][seed%3]));
  if(detail){
   if(kind==='glass'||kind==='office'||kind==='condo'){for(let k=1;k<storeys;k++){if(night&&r()<.5)Q(0,F(k+.15),1,F(k+.85),'#ffd98e');else pane(0,F(k+.15),1,F(k+.85));if(kind==='condo')Q(0,F(k+.08),1,F(k+.15),shade('#ffffff'));}glassPanes(kind==='condo'?'#8fc1d0':'#6f8ea3');
-   if(bay&&kind==='condo'){ctx.save();for(let k=1;k<storeys;k++){Q(0,F(k),1,F(k+.14),shade(pal[0]));ctx.globalAlpha=night?.25:.42;Q(0,F(k+.14),1,F(k+.42),shade('#cfe7ea'));ctx.globalAlpha=1;Q(0,F(k+.42),1,F(k+.45),shade('#e8eef0'));}ctx.restore();}
+   if(bay&&kind==='condo'){for(let k=1;k<storeys;k++){Q(0,F(k),1,F(k+.14),shade(pal[0]));pane(0,F(k+.14),1,F(k+.42));}glassPanes('#a9cfd6');for(let k=1;k<storeys;k++)Q(0,F(k+.42),1,F(k+.45),shade('#e8eef0'));}
    for(let j=1;j<4;j++)Q(j/4-.006,F(1),j/4+.006,1,shade(pal[1]));}
   else if(kind==='pencil'){for(let k=1;k<storeys;k++){const sign=tokyo&&k%2===1&&k<storeys-1;if(sign)Q(.08,F(k+.2),.92,F(k+.8),['#ff4f8b','#ffd24f','#4fe3ff','#9b6bff','#ff7b3a'][(seed+k)%5]);else if(night&&r()<.6)Q(.08,F(k+.2),.92,F(k+.8),'#ffd27a');else pane(.08,F(k+.2),.92,F(k+.8));}glassPanes('#26303c');}
   else if(kind==='dept'){if(night||glow)Q(.12,F(2.3),.88,F(storeys-.8),'#1d1f2c');else{pane(.12,F(2.3),.88,F(storeys-.8));glassPanes('#3c4250');}if(glow){ctx.save();ctx.globalAlpha=.85;Q(.15,F(2.6),.85,F(storeys-1.1),['#ff5fa2','#5fd3ff','#ffce5f'][seed%3]);ctx.restore();}for(let k=1;k<2;k++)Q(0,F(k+.2),1,F(k+.8),night?'#ffd98e':'#506270');}
@@ -1139,6 +1139,14 @@ function trafficGloss(n,sp){
   const gr=ctx.createLinearGradient(0,y0,0,y1);gr.addColorStop(0,'rgba(225,232,240,.30)');gr.addColorStop(.42,'rgba(225,232,240,.12)');gr.addColorStop(.47,'rgba(8,12,16,.14)');gr.addColorStop(1,'rgba(8,12,16,0)');ctx.fillStyle=gr;ctx.fill();return;}
  if(n[2]<-.55){ctx.fillStyle='rgba(205,218,232,.09)';ctx.fill();}
 }
+// Traffic windows mirror the sky: a sky-to-dark gradient over the glass plus one diagonal
+// glint (no glint at night or in rain/fog).
+function glassReflect(sp){if(gfxQ<1)return;let y0=Infinity,y1=-Infinity,x0=Infinity,x1=-Infinity;for(const p of sp){if(p[1]<y0)y0=p[1];if(p[1]>y1)y1=p[1];if(p[0]<x0)x0=p[0];if(p[0]>x1)x1=p[0];}if(y1-y0<2||x1-x0<2)return;
+ const a=atmosphere(),pal=skyPalette(),st=pal.stops;ctx.save();ctx.beginPath();sp.forEach((p,i)=>i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]));ctx.closePath();ctx.clip();
+ const gr=ctx.createLinearGradient(0,y0,0,y1);gr.addColorStop(0,st[Math.min(1,st.length-1)]);gr.addColorStop(.55,pal.hor);gr.addColorStop(.6,'#1a2430');gr.addColorStop(1,'#0c141c');
+ ctx.globalAlpha=!a.day?.14:a.sunset?.38:.34;ctx.fillStyle=gr;ctx.fillRect(x0,y0,x1-x0,y1-y0);
+ if(a.day&&!a.wet&&!a.fog&&x1-x0>6){const w=x1-x0,c=x0+w*.58;ctx.globalCompositeOperation='lighter';ctx.globalAlpha=.20;ctx.fillStyle='#ffffff';ctx.beginPath();ctx.moveTo(c,y0);ctx.lineTo(c+w*.16,y0);ctx.lineTo(c+w*.02,y1);ctx.lineTo(c-w*.14,y1);ctx.closePath();ctx.fill();}
+ ctx.restore();}
 const shadeCache=new Map();
 function shadeHex(hex,k){
  const key=hex+k.toFixed(2);let out=shadeCache.get(key);if(out)return out;
@@ -1430,7 +1438,7 @@ function drawTrafficCar(t){
 // Glass, lights, plates, grilles, rims and panel lines are painted onto whichever faces face the camera.
 function decorateFace(o,mesh,part,face,S,edge){
  const {L,h}=mesh,glass='#102837',rim='#6e858799',k=part.kind,n=face.n,v=part.v,fi=face.orig.map(i=>v[i]),style=mesh.style||{};
- const quad=(pts,fill,stroke,glow)=>{const sp=pts.map(S);if(sp.some(p=>!p))return;if(glow){ctx.shadowColor=glow;ctx.shadowBlur=glow==='#ff6b5c'?14:6;}poly(sp,fill);ctx.shadowBlur=0;if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=edge*.8;ctx.stroke();}};
+ const quad=(pts,fill,stroke,glow)=>{const sp=pts.map(S);if(sp.some(p=>!p))return;if(glow){ctx.shadowColor=glow;ctx.shadowBlur=glow==='#ff6b5c'?14:6;}poly(sp,fill);ctx.shadowBlur=0;if(fill===glass)glassReflect(sp);if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=edge*.8;ctx.stroke();}};
  const lerp3=(p,q,u)=>[p[0]+(q[0]-p[0])*u,p[1]+(q[1]-p[1])*u,p[2]+(q[2]-p[2])*u];
  const inset=(u0,u1,w0,w1)=>{const [p0,p1,p2,p3]=fi;const at=(u,w)=>lerp3(lerp3(p0,p1,u),lerp3(p3,p2,u),w);return [at(u0,w0),at(u1,w0),at(u1,w1),at(u0,w1)];};
  const brake=o.braking?'#ff8a72':'#d9544f',tail=o.braking?'#ff6b5c':null,lamp=(u0,u1,w0,w1)=>quad(inset(u0,u1,w0,w1),brake,null,tail),head=(u0,u1,w0,w1)=>quad(inset(u0,u1,w0,w1),'#e6efd4',null,'#e6efd4');
