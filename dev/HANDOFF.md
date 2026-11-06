@@ -1,0 +1,38 @@
+# Handoff: continuing this work in Claude Code
+
+Branch: `vehicle-rebuild-2026-11` (PR #1). Nothing is merged to `main`; the owner approves before anything goes live.
+
+## Layout
+- `dist/` is the playable game (open `dist/index.html`). `dist/vehicle-models.js` is **generated**: don't hand-edit the FLEET block.
+- `dev/vehicle-src/` holds the model sources:
+  - `fleet-gen.js` (section/loft generator), `fleet-cars*.js` (cars, everyday traffic), `bikes.js` (Ninja H2 + rider).
+  - After editing, run `python3 dev/vehicle-src/splice.py`; it rebuilds the FLEET block inside `dist/vehicle-models.js`.
+  - `porsche-rebuild.js` / `mustang-rebuild.js` are reference copies; those two builders already live in `dist/vehicle-models.js` (edit them there).
+- `dev/tools/` holds the test harness (Python Playwright + headless Chromium):
+  - `preview.html` + `shot.py`: render any model from any angle, e.g. `python3 shot.py out.png "id=ninja&views=bfq,brq,bside&rider=1"`.
+  - `*_test.py`: in-game checks (crash, wall, tunnel, lean, handling, traffic, bike, first person). Run them with the path to `dist`.
+  - `cpuprof.py`: per-function frame profile.
+- `dev/refs/ninja-h2/` holds the Ninja H2 reference photos (stock side view `h2_side_left_stock.png` is the one measured; scale 2.347 mm/px, axles at px 182/802, ground at py 612).
+- Car reference photos are in the owner's Google Drive "cars" folder.
+- `docs/EDIT-LIST-2026-11-05.md` is the running change log.
+
+## Current state
+- Done:
+  - all cars rebuilt
+  - blocky textured traffic at real proportions, with turn signals and a wider colour mix
+  - heading-based handling for the player and traffic
+  - steering, brake and graphics settings
+  - street routes: Shibuya, Brickell, South Bayshore Drive
+  - in-world crash replay; bikes fall on their side
+  - rear windows
+  - first person yaws and rolls with the vehicle
+- Ninja H2: rebuilt 3D model with rider, sharp-edged bodywork, traced first-person view.
+  - Open item: the nose could still be rebuilt from discrete flat panels to match the real bike's sharpness.
+- Next: Ducati Panigale V4 R, Harley Fat Boy, Vespa GTS 310 (waiting on reference photos; see the numbered photo checklist in the chat), then motorcycle customization (ask the owner what to customize beyond helmet colour).
+
+## Owner preferences
+- Proportions first.
+- Sharp, defined edges (not faceted / low-poly).
+- No floating parts.
+- Show screenshots of every change.
+- Keep the Rennsport detail; base cars render grey (game has a colour picker); special editions keep their colours.
