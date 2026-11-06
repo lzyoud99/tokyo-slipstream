@@ -43,7 +43,7 @@ for(const [id,shape] of Object.entries(VehicleModels.configs)){if(CARS[id]){CARS
 // A compact highway network: the three garage starts connect to additional roads at marked exits.
 const ROUTES={
  tokyo:{selectable:true,title:'Wangan Horizon run',badge:'湾岸線',code:'B',region:'JAPAN / TOKYO EXPRESSWAY',blurb:'Your car. Endless highway.<br>Find your line through the Tokyo roads.',zone:'TOKYO',timeZone:'Asia/Tokyo',landscape:'tokyo',roadSeed:1201,turnMin:650,turnMax:1100,bendMin:50000,bendMax:82000,connections:[{label:'K1 YOKOHANE / HANEDA',to:'k1',side:1},{label:'C1 INNER CIRCULAR',to:'c1',side:-1},{label:'SHIBUYA / SURFACE STREETS',to:'shibuya',side:1},{label:'K1 YOKOHANE / YOKOHAMA',to:'k1',side:-1}]},
- 'i95-miami':{selectable:true,title:'I-95 / Miami',badge:'MIAMI',code:'95',region:'FLORIDA / MIAMI',blurb:'South Florida from the streets.<br>Take I-95 through the Miami skyline and its maze of interchanges.',zone:'MIAMI',timeZone:'America/New_York',landscape:'miami',roadSeed:9501,turnMin:700,turnMax:1250,bendMin:30000,bendMax:55000,connections:[{label:'I-595 WEST / I-75',to:'i595',side:1},{label:'BRICKELL AVE / DOWNTOWN',to:'brickell',side:-1},{label:"FLORIDA'S TURNPIKE NORTH",to:'turnpike',side:-1},{label:'SR 826 / PALMETTO NORTH',to:'palmetto',side:1}]},
+ 'i95-miami':{selectable:true,title:'I-95 / Miami',badge:'MIAMI',code:'95',region:'FLORIDA / MIAMI',blurb:'South Florida from the streets.<br>Take I-95 through the Miami skyline and its maze of interchanges.',zone:'MIAMI',timeZone:'America/New_York',landscape:'miami',roadSeed:9501,turnMin:700,turnMax:1250,bendMin:30000,bendMax:55000,connections:[{label:'I-595 WEST / I-75',to:'i595',side:1},{label:'BRICKELL AVE / DOWNTOWN',to:'brickell',side:-1},{label:'S BAYSHORE DR / COCONUT GROVE',to:'bayshore',side:1},{label:"FLORIDA'S TURNPIKE NORTH",to:'turnpike',side:-1},{label:'SR 826 / PALMETTO NORTH',to:'palmetto',side:1}]},
  'i95-west-palm':{selectable:true,title:'I-95 / West Palm Beach',badge:'WEST PALM',code:'95',region:'FLORIDA / PALM BEACH COUNTY',blurb:'Palm Beach County to the horizon.<br>Follow I-95 past the coast.',zone:'WEST PALM BEACH',timeZone:'America/New_York',landscape:'west-palm',roadSeed:9542,turnMin:500,turnMax:1000,bendMin:42000,bendMax:76000,connections:[{label:"FLORIDA'S TURNPIKE SOUTH",to:'turnpike',side:1},{label:'SR 710 WEST',to:'turnpike',side:-1},{label:'I-95 SOUTH / MIAMI',to:'i95-miami',side:1}]},
  i595:{title:'I-595 WEST / EVERGLADES',badge:'I-595',code:'W',region:'FLORIDA / BROWARD COUNTY',blurb:'Across the western edge of Broward County.',zone:'FORT LAUDERDALE',timeZone:'America/New_York',landscape:'everglades',roadSeed:5951,turnMin:750,turnMax:1400,bendMin:37000,bendMax:65000,connections:[{label:'I-75 NORTH / ALLIGATOR ALLEY',to:'i75',side:1},{label:'I-95 EAST / FORT LAUDERDALE',to:'i95-miami',side:-1}]},
  i75:{title:'I-75 / ALLIGATOR ALLEY',badge:'I-75',code:'W',region:'FLORIDA / EVERGLADES',blurb:'Open sky, long bridges, and the Everglades.',zone:'EVERGLADES',timeZone:'America/New_York',landscape:'everglades',roadSeed:7501,turnMin:700,turnMax:1350,bendMin:39000,bendMax:70000,connections:[{label:'I-595 EAST / FORT LAUDERDALE',to:'i595',side:-1},{label:'FLORIDA CITY / TURNPIKE',to:'turnpike',side:1}]},
@@ -51,7 +51,8 @@ const ROUTES={
  palmetto:{title:'SR 826 / PALMETTO EXPRESSWAY',badge:'SR 826',code:'N',region:'FLORIDA / MIAMI-DADE',blurb:'A fast loop through northwest Miami-Dade.',zone:'MIAMI',timeZone:'America/New_York',landscape:'miami',roadSeed:8261,turnMin:850,turnMax:1500,bendMin:30000,bendMax:60000,connections:[{label:'SR 836 EAST / AIRPORT',to:'i95-miami',side:-1},{label:'FLORIDA TURNPIKE NORTH',to:'turnpike',side:1}]},
  k1:{title:'K1 YOKOHANE LINE',badge:'K1',code:'K1',region:'JAPAN / YOKOHANE ROUTE',blurb:'Leave the bay and follow the Yokohane line.',zone:'TOKYO',timeZone:'Asia/Tokyo',landscape:'tokyo',roadSeed:1001,turnMin:1000,turnMax:1800,bendMin:48000,bendMax:82000,connections:[{label:'WANGAN LINE / HANEDA',to:'tokyo',side:-1},{label:'C1 INNER CIRCULAR',to:'c1',side:1}]},
 shibuya:{selectable:true,title:'SHIBUYA / SURFACE STREETS',badge:'渋谷',code:'S',region:'JAPAN / TOKYO STREETS',blurb:'Down the ramp into the neon.<br>Shibuya avenues under the towers.',zone:'TOKYO',timeZone:'Asia/Tokyo',landscape:'tokyo',street:true,roadSeed:1301,turnMin:900,turnMax:1600,bendMin:26000,bendMax:46000,connections:[{label:'SHUTO 3 / C1 INNER CIRCULAR',to:'c1',side:1},{label:'WANGAN LINE / BAYSHORE',to:'tokyo',side:-1}]},
- brickell:{selectable:true,title:'BRICKELL / DOWNTOWN STREETS',badge:'BRICKELL',code:'MIA',region:'FLORIDA / MIAMI STREETS',blurb:'Off the interstate and into Miami.<br>Brickell Avenue between the towers.',zone:'MIAMI',timeZone:'America/New_York',landscape:'miami',street:true,roadSeed:3051,turnMin:900,turnMax:1500,bendMin:26000,bendMax:46000,connections:[{label:'I-95 NORTH / FORT LAUDERDALE',to:'i95-miami',side:1},{label:'SR 836 WEST / AIRPORT',to:'palmetto',side:-1}]},
+ bayshore:{selectable:true,title:'SOUTH BAYSHORE DRIVE',badge:'BAYSHORE',code:'BAY',region:'FLORIDA / COCONUT GROVE TO BRICKELL',blurb:'Up Biscayne Bay from Coconut Grove.<br>Palms, marinas and open water all the way to Brickell.',zone:'MIAMI',timeZone:'America/New_York',landscape:'miami',street:true,scene:'bayshore',roadSeed:3071,turnMin:1100,turnMax:1900,bendMin:24000,bendMax:42000,connections:[{label:'BRICKELL AVE / DOWNTOWN',to:'brickell',side:-1},{label:'US-1 / I-95 NORTH',to:'i95-miami',side:-1}]},
+ brickell:{selectable:true,title:'BRICKELL / DOWNTOWN STREETS',badge:'BRICKELL',code:'MIA',region:'FLORIDA / MIAMI STREETS',blurb:'Off the interstate and into Miami.<br>Brickell Avenue between the towers.',zone:'MIAMI',timeZone:'America/New_York',landscape:'miami',street:true,roadSeed:3051,turnMin:900,turnMax:1500,bendMin:26000,bendMax:46000,connections:[{label:'I-95 NORTH / FORT LAUDERDALE',to:'i95-miami',side:1},{label:'S BAYSHORE DR / COCONUT GROVE',to:'bayshore',side:1},{label:'SR 836 WEST / AIRPORT',to:'palmetto',side:-1}]},
  c1:{title:'C1 INNER CIRCULAR',city:true,badge:'C1',code:'C1',region:'JAPAN / SHUTO EXPRESSWAY',blurb:'A tight loop beneath the Tokyo towers.',zone:'TOKYO',timeZone:'Asia/Tokyo',landscape:'tokyo',roadSeed:1002,turnMin:1250,turnMax:2100,bendMin:36000,bendMax:68000,connections:[{label:'WANGAN LINE / BAYSHORE',to:'tokyo',side:1},{label:'SHIBUYA EXIT / STREETS',to:'shibuya',side:-1},{label:'K1 YOKOHANE / HANEDA',to:'k1',side:-1}]}
 };
 let selectedRoute='tokyo',activeRoute='tokyo';
@@ -81,7 +82,7 @@ const isRoadster=()=>model==='roadster';
 const isBike=()=>!!currentCar().bike;
 function inTunnel(z=0){if(onSpeedway())return false;if(routeSettings().landscape!=='tokyo')return false;const station=((world+z)%720000+720000)%720000;return station>560000&&station<615000;}
 
-const paints={silver:['#c8d3d2','#849797','#455a61'],lime:['#c4ef6a','#799c3e','#3e5c2a'],blue:['#75a7c6','#40758e','#254958'],red:['#dc655a','#a13e3d','#5f2b31'],yellow:['#ffe476','#e9b72c','#986516'],purple:['#c09aef','#864ac7','#442568'],black:['#3b4650','#121a22','#05090f'],navy:['#2c4a7a','#1b2f52','#0d1830']};
+const paints={silver:['#c8d3d2','#849797','#455a61'],lime:['#c4ef6a','#799c3e','#3e5c2a'],blue:['#75a7c6','#40758e','#254958'],red:['#dc655a','#a13e3d','#5f2b31'],yellow:['#ffe476','#e9b72c','#986516'],purple:['#c09aef','#864ac7','#442568'],black:['#0d0e10','#070809','#020304'],navy:['#2c4a7a','#1b2f52','#0d1830']};
 let W=1400,H=750,DPR=1,mode='lobby',speed=0,playerX=-.25,steering=0,world=0,elapsed=0,simTime=0,boost=100,score=0,distance=0,passes=0,combo=1,comboLife=0,bestCombo=1;
 let traffic=[],spawnClock=0,particles=[],topSpeed=320,speedPct=100,trafficDensity=25,camera='normal',driveSide='left',paint='silver',helmetPaint='lime',shake=0,impact=0,helpWasPlaying=false,ended=false,crashScene=null;
 let loopCameraCache=null,loopCameraCacheWorld=NaN,loopCameraCacheExit=null;
@@ -137,7 +138,7 @@ const JAPAN_LOOP=720000,MIAMI_LOOP=600000;
 let gfxQ=2,tunnelLayer='out',windowedH=0;
 function applyGraphics(){if(gfxSetting!=='auto')gfxQ=+gfxSetting;if(window.VehicleModels)VehicleModels.lodScale=[.6,.8,1][gfxQ];resize();}
 function sceneAt(at){
- if(onSpeedway())return 'speedway';const land=routeSettings().landscape;if(routeSettings().street)return 'city';if(routeSettings().city&&((at%300000)+300000)%300000<200000)return 'city';
+ if(onSpeedway())return 'speedway';const land=routeSettings().landscape;if(routeSettings().scene)return routeSettings().scene;if(routeSettings().street)return 'city';if(routeSettings().city&&((at%300000)+300000)%300000<200000)return 'city';
  if(land==='tokyo'){const s=((at%JAPAN_LOOP)+JAPAN_LOOP)%JAPAN_LOOP;return s<250000?'canal':s<480000?'fuji':'bay';}
  if(land==='miami'){const s=((at%MIAMI_LOOP)+MIAMI_LOOP)%MIAMI_LOOP;return s<260000?'beach':s<380000?'causeway':'downtown';}
  if(land==='west-palm'){const s=((at%MIAMI_LOOP)+MIAMI_LOOP)%MIAMI_LOOP;return s<300000?'beach':'palms';}
@@ -216,7 +217,7 @@ function buildSky(){
  }else{
   paintHills(c,pal,horizon+H*.006,H*.008,21,pal.far[2]);
   const rr=rng(scene==='downtown'?61:62);
-  if(scene==='downtown'||scene==='palms'||scene==='city'){const big=scene!=='palms';let x=W*(big?.12:.35);while(x<W*(big?.9:.7)){const w=W*(.025+rr()*.03),h=H*(big?.08+rr()*.24:.04+rr()*.08);paintTower(c,pal,x,w,h,horizon+H*.01,x|0,'');x+=w+W*.004;}}
+  if(scene==='downtown'||scene==='palms'||scene==='city'||scene==='bayshore'){const big=scene!=='palms';let x=W*(big?.12:.35);while(x<W*(big?.9:.7)){const w=W*(.025+rr()*.03),h=H*(big?.08+rr()*.24:.04+rr()*.08);paintTower(c,pal,x,w,h,horizon+H*.01,x|0,'');x+=w+W*.004;}}
   if(scene==='beach'){let x=W*.42;while(x<W*1.02){const w=W*(.03+rr()*.035),h=H*(.05+rr()*.12)*(1-(x-W*.42)/W*.9);paintTower(c,pal,x,w,h,horizon+H*.008,x|0,'deco');x+=w+W*.003;}}
   if(scene==='causeway'){let x=W*.15;while(x<W*.45){const w=W*(.012+rr()*.015),h=H*(.02+rr()*.06);paintTower(c,pal,x,w,h,horizon+H*.004,x|0,'');x+=w+W*.002;}}
   // Palm silhouettes on the far shore.
@@ -521,6 +522,11 @@ function drawSceneGround(near){
    if(!a.day||a.sunset){ctx.save();ctx.globalAlpha=.55;for(let i=0;i<40;i++){const zz=lerp(z1,z2,((i*.37)%1)),p=projection(zz,-2.2+Math.sin(i)*.4);if(p.s<=0)continue;const w=p.w*.03,h=p.w*.25;const g=ctx.createLinearGradient(0,p.y,0,p.y+h);g.addColorStop(0,'#ffb35acc');g.addColorStop(1,'#ffb35a00');ctx.fillStyle=g;ctx.fillRect(p.x-w/2,p.y,w,h);}ctx.restore();}
   }else if(scene==='fuji'){
    paintWaterStrip(z1,z2,1.9,80);roadStrip(z1,z2,1.75,1.92,a.day?'#7d8a5a':'#2a3a30');
+  }else if(scene==='bayshore'){
+   const grass=a.sunset?'#6f8a5a':a.day?'#7fa45e':'#24382c',path=a.sunset?'#d9b49a':a.day?'#e2d9c4':'#4c4a5e',wall=a.day?'#d8d2c2':'#55546a';
+   roadStrip(z1,z2,1.18,1.32,path);roadStrip(z1,z2,1.32,1.72,grass);roadStrip(z1,z2,1.72,1.80,wall);paintWaterStrip(z1,z2,1.80,80);
+   roadStrip(z1,z2,-1.32,-1.18,path);roadStrip(z1,z2,-1.42,-1.32,grass);
+   for(let i=0;i<8;i++){const z=i*11000-(world%11000)+3000;if(z<z1||z>z2)continue;roadStrip(z,z+260,1.80,2.9,a.day?'#a08a6c':'#4a4050');for(const k of [0,1,2])roadStrip(z+700+k*520,z+760+k*520,1.80,2.5,a.day?'#a08a6c':'#4a4050');}
   }else if(scene==='bay'){
    paintWaterStrip(z1,z2,3.2,80);roadStrip(z1,z2,3.0,3.2,a.day?'#b9b6aa':'#3e3e54');
   }
@@ -574,8 +580,8 @@ function drawLifeguard(z,seed){
 // ---------- City blocks: real-scale buildings beside the road (120 units = 1 m, 3.3 m storeys) ----------
 const BLOCK=1320;// ~11 m lots: narrow street-front buildings
 function pushBuildings(objects,near){
- for(let i=0;i<64;i++){const z=i*BLOCK-(world%BLOCK);if(z<near-BLOCK||z>RENDER_FAR*.8)continue;const n=i+Math.floor(world/BLOCK);if(inTunnel(z)||sceneAt(world+z)!=='city')continue;
-  for(const side of [-1,1]){if(exitOpenAt(z,side)||exitOpenAt(z+BLOCK,side))continue;const seed=(Math.imul(n,2654435761)^(side>0?0x51ed:0))>>>0;if(seed%11===0)continue;
+ for(let i=0;i<64;i++){const z=i*BLOCK-(world%BLOCK);if(z<near-BLOCK||z>RENDER_FAR*.8)continue;const n=i+Math.floor(world/BLOCK);const sc=sceneAt(world+z);if(inTunnel(z)||(sc!=='city'&&sc!=='bayshore'))continue;
+  for(const side of [-1,1]){if(sc==='bayshore'&&(side>0||((n*7)%5)<2))continue;if(exitOpenAt(z,side)||exitOpenAt(z+BLOCK,side))continue;const seed=(Math.imul(n,2654435761)^(side>0?0x51ed:0))>>>0;if(seed%11===0)continue;
    const len=BLOCK-40-((seed>>5)%3)*40;objects.push({z:Math.max(z,near+1),draw:()=>drawBuilding(z,len,side,seed)});}}
 }
 function drawBuilding(z0,len,side,seed){
@@ -975,7 +981,7 @@ function drawTrafficRearMesh(t,centerX=t.x){
 }
 // Vehicles are true low-poly 3D meshes: every part is a closed convex solid, so hidden faces are
 // culled, parts are layered back-to-front, and anything behind the camera is clipped away.
-const TRAFFIC_COLORS={pearl:'#e6e4dc',graphite:'#3d4248',gunmetal:'#5d666e',navy:'#2c3e5e',sky:'#8fb6d6',teal:'#3f8a8a',forest:'#2f5a44',olive:'#7a7a52',maroon:'#6e2b33',crimson:'#b8323c',orange:'#d9773a',mustard:'#c9a23c',sand:'#cdbb98',brown:'#6b5040',plum:'#5d4561',mint:'#9cc9b4',black:'#26292d',green:'#47604f',beige:'#b9ab90',white:'#b6c5bf',dark:'#4e6c77',red:'#a74e55',taxi:'#c4b264',silver:'#c8d2c7',blue:'#7fa5b7',torch:'#ee2f28',velocity:'#ffc61a',rapid:'#1e8be6',amplify:'#ff7414',arctic:'#f4f7f9',verde:'#86e01e',arancio:'#ff8a00',giallo:'#ffd400',viola:'#a043ea',bugblue:'#1f4fd6',bugred:'#d0142e',bugblack:'#202329',gtsblue:'#3aa0ff',gtsgreen:'#3fd18a'};
+const TRAFFIC_COLORS={pearl:'#e6e4dc',graphite:'#3d4248',gunmetal:'#5d666e',navy:'#2c3e5e',sky:'#8fb6d6',teal:'#3f8a8a',forest:'#2f5a44',olive:'#7a7a52',maroon:'#6e2b33',crimson:'#b8323c',orange:'#d9773a',mustard:'#c9a23c',sand:'#cdbb98',brown:'#6b5040',plum:'#5d4561',mint:'#9cc9b4',black:'#121417',green:'#47604f',beige:'#b9ab90',white:'#b6c5bf',dark:'#4e6c77',red:'#a74e55',taxi:'#c4b264',silver:'#c8d2c7',blue:'#7fa5b7',torch:'#ee2f28',velocity:'#ffc61a',rapid:'#1e8be6',amplify:'#ff7414',arctic:'#f4f7f9',verde:'#86e01e',arancio:'#ff8a00',giallo:'#ffd400',viola:'#a043ea',bugblue:'#1f4fd6',bugred:'#d0142e',bugblack:'#202329',gtsblue:'#3aa0ff',gtsgreen:'#3fd18a'};
 // Rare supercars in traffic: the pricier the car, the rarer it is (chance per spawned vehicle).
 const EXOTIC_TRAFFIC=[{type:'bugatti',chance:.006,colors:['bugblue','bugred','bugblack'],length:560,speed:[150,190]},{type:'lambo',chance:.016,colors:['verde','arancio','giallo','viola'],length:580,speed:[140,180]},{type:'gt911',chance:.03,colors:['gtsblue','gtsgreen','giallo','arctic'],length:540,speed:[130,170]},{type:'vette',chance:.045,colors:['torch','velocity','rapid','amplify','arctic'],length:560,speed:[125,165]}];
 function pickExotic(){const coast=routeSettings().landscape==='miami'||routeSettings().landscape==='west-palm',boost=coast?1.5:1;let roll=Math.random();for(const e of EXOTIC_TRAFFIC){const c=e.chance*boost;if(roll<c)return e;roll-=c;}return null;}
@@ -2252,6 +2258,7 @@ function drawScene(crashing){
    if(row.back&&scene==='fuji'&&n%9===0)objects.push({z,draw:()=>drawTorii(z,1,n)});
    for(const side of [-1,1]){if(exitOpenAt(z,side))continue;const seed=(Math.imul(n,2654435761)^(side>0?0x9e37:0)^(row.back?0x5bd1:0))>>>0;
     if(scene==='causeway')continue;
+    if(scene==='bayshore'){if(row.back){if(side>0&&n%3===0)objects.push({z,draw:()=>drawSailboat(z,2.6+(n%7)*.9,n)});continue;}if(seed%2===0||side>0)objects.push({z,draw:()=>drawPalm(z,side,seed,side>0?1.55:-1.36)});continue;}
     if(scene==='city'){if(!row.back&&florida&&seed%2===0)objects.push({z,draw:()=>drawPalm(z,side,seed,side*1.30)});continue;}
     if(scene==='glades'&&seed%3===0)continue;
     if(scene==='fuji'&&(side>0||seed%3!==0))continue;
