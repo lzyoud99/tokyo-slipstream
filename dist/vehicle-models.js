@@ -2885,8 +2885,9 @@ function buildGT500(paint,ed,detail){
  for(const s of [-1,1]){
   const S2=p=>p.map(([x,y])=>[s*x,y]);
   // Three lamp segments per side, each a low-poly crescent: a constant-width strip whose
-  // top and bottom bend outward, so the outer edge follows the inner edge's angles.
-  const cres=(xi,y0,y1,w,c,a)=>[[xi+c,y0],[xi,y0+c],[xi,y1-c],[xi+c,y1],[xi+c+w,y1-a],[xi+w,y1-c-a*.5],[xi+w,y0+c+a*.5],[xi+c+w,y0+a]];
+  // top and bottom bend inward, so the outer edge follows the inner edge's angles.
+  // Mirrored in place so the ends bend toward the centre of the car.
+  const cres=(xi,y0,y1,w,c,a)=>[[xi+c,y0],[xi,y0+c],[xi,y1-c],[xi+c,y1],[xi+c+w,y1-a],[xi+w,y1-c-a*.5],[xi+w,y0+c+a*.5],[xi+c+w,y0+a]].map(([x,y])=>[2*xi+w+c-x,y]).reverse();
   decal.rear(m,S2([[.36,.605],[.785,.605],[.705,.835],[.36,.835]]),'trim','#1a0a0d',.0022);
   for(let j=0;j<3;j++){const xi=.615-j*.10,y0=j?.615:.625,y1=j?.825:.815;
    decal.rear(m,S2(cres(xi,y0,y1,.062,.024,.018)),'tail','#b3121c',.0032);
