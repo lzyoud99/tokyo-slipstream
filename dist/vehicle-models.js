@@ -279,6 +279,7 @@ function mountSurfaces(m,skins=m.parts.slice(0,2)){
 
 
 
+
 /* ===== FLEET (generated bodies) ===== */
 
 /* ---------------------------------------------------------------------------
@@ -1652,11 +1653,11 @@ function miataMore(m,detail){const half=m.l/2,sec=m.section,[zF,zR]=wheelZ(m),st
   const N=detail===0?10:22,low=[];
   for(let j=0;j<=N;j++){const u=j/N,z=half-u*L,nose=Math.max(0,1-(half-z)/.35),k=1-.10*nose*nose,top=z>zF-.9?mix(1.30,1.22,Math.min(1,(z-(zF-.9))/(half-(zF-.9)))**2):1.33,bot=z>half-.3||z<-half+.2?.48:.42;
    const ww=hw*k;low.push([[-ww*.96,bot,z],[-ww,bot+.12,z],[-ww,top-.10,z],[-ww*.95,top,z],[ww*.95,top,z],[ww,top-.10,z],[ww,bot+.12,z],[ww*.96,bot,z]]);}
-  loft(m,low);
+  loft(m,low);m.parts.at(-1).component='shell';
   const cab=[],c0=zF-.72,c1=zF-2.62;
   for(let j=0;j<=8;j++){const u=j/8,z=mix(c0,c1,u),fr=Math.min(1,u/.35),top=mix(1.36,H,Math.sqrt(fr)),ww=hw*mix(.93,.88,fr),rw=hw*mix(.86,.74,fr);
    cab.push([[-ww,1.30,z],[-ww*.99,1.42,z],[-rw,top-.04,z],[-rw*.94,top,z],[rw*.94,top,z],[rw,top-.04,z],[ww*.99,1.42,z],[ww,1.30,z]]);}
-  loft(m,cab);
+  loft(m,cab);m.parts.at(-1).component='shell';
   const quad=(pts,mat,col)=>{patch(m,pts,mat);const f=m.parts.at(-1).faces[0];if(col)f.color=col;return f;};
   // glass: windscreen, side windows, rear window
   const zw0=c0-.06,zw1=c0-(c1-c0)*-.30;
@@ -1686,7 +1687,7 @@ function miataMore(m,detail){const half=m.l/2,sec=m.section,[zF,zR]=wheelZ(m),st
   const rings=[],N=detail===0?8:14;
   for(let j=0;j<=N;j++){const u=j/N,z=(u-.5)*L,endF=Math.min(1,(half-z)/.25),endR=Math.min(1,(z+half)/.25),k=Math.min(endF,endR),ww=hw*(.93+.07*Math.sqrt(Math.max(0,k))),top=h-.08*(1-Math.sqrt(Math.max(0,k)));
    rings.push([[-ww*.97,.32,z],[-ww,.50,z],[-ww,top-.32,z],[-ww*.93,top-.06,z],[-ww*.78,top,z],[ww*.78,top,z],[ww*.93,top-.06,z],[ww,top-.32,z],[ww,.50,z],[ww*.97,.32,z]]);}
-  loft(m,rings);const shell=m.parts[m.parts.length-1];
+  loft(m,rings);const shell=m.parts[m.parts.length-1];shell.component='shell';
   const sideBand=(s,z0,z1,y0,y1,mat,col)=>{patch(m,[[s*hw*1.003,y0,z0],[s*hw*1.003,y0,z1],[s*hw*1.003,y1,z1],[s*hw*1.003,y1,z0]].map(p=>s<0?p:p),mat);const f=m.parts[m.parts.length-1].faces[0];if(col)f.color=col;if(s>0)f.i.reverse();};
   for(const s of [-1,1]){sideBand(s,-half+.5,half-.4,1.35,2.65,'glass','#1d2a33');for(let j=0;j<9;j++){const z=-half+.5+j*1.25;sideBand(s,z-.03,z+.03,1.35,2.65,'trim',TRIM);}
    sideBand(s,-half+.3,half-.3,.40,.55,'trim','#2a3036');}
@@ -2710,7 +2711,7 @@ function simpleTire(t){const {center:[x,y,z],radius:R,width:w}=t,n=12,v=[],faces
  return p;}
 function farProxy(m){if(m.__far)return m.__far;const p={...m,parts:[],__far:null};
  const area=q=>{let a=0;for(const f of q.faces)for(const t of triangulate(f.i,q.v)){const [A,B,C]=t.map(i=>q.v[i]);a+=Math.hypot(...cross(sub(B,A),sub(C,A)))/2;}return a;};
- for(const q of m.parts){if(q.component==='body'){p.parts.push(coarseBody(m,q));continue;}if(q.component==='wheel'){if(q.tire)p.parts.push(simpleTire(q.tire));continue;}
+ for(const q of m.parts){if(q.component==='body'){p.parts.push(coarseBody(m,q));continue;}if(q.component==='shell'){p.parts.push(q);continue;}if(q.component==='wheel'){if(q.tire)p.parts.push(simpleTire(q.tire));continue;}
   if(q.closed)continue;if(['glass','head','tail'].includes(q.material)&&area(q)>.04)p.parts.push(q);}
  // one hub disc per tyre so wheels read as wheels
  for(const t of p.parts.filter(q=>q.component==='wheel'&&q.material==='rubber')){}
