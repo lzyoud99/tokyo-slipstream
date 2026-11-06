@@ -2294,7 +2294,7 @@ function drawAnyRear(id,x,y,w,paintKey,steer=0,brake=false,isPlayer=false){
 }
 function drawPlayer(){
  const z=mode==='lobby'?LOBBY_Z:180,mesh=unifiedPlayerMesh(),scale=1;
- drawUnifiedVehicle(mode==='lobby'?mesh:playerPlayMesh(mesh),{z,x:playerX,scale,fullDetail:true,yaw:mode==='lobby'?0:carHeading+steerAngle*.12,roll:isBike()?bikeLean(steering):isRoadster()&&rocketAltitude>.1?roadsterRoll:mode==='lobby'?0:bodyRoll,pitch:isBike()?bikePitch:mode==='lobby'?0:bodyPitch,lift:rocketAltitude*120,brake:brakePressed(),jets:mode==='lobby'?null:isRoadster()?roadsterJets(mesh):isBike()?null:exhaustFlames(mesh)});
+ drawUnifiedVehicle(mode==='lobby'?mesh:playerPlayMesh(mesh),{z,x:playerX,scale,fullDetail:true,yaw:mode==='lobby'?0:carHeading+steerAngle*.12,roll:isBike()?-bikeLean(steering):isRoadster()&&rocketAltitude>.1?roadsterRoll:mode==='lobby'?0:bodyRoll,pitch:isBike()?bikePitch:mode==='lobby'?0:bodyPitch,lift:rocketAltitude*120,brake:brakePressed(),jets:mode==='lobby'?null:isRoadster()?roadsterJets(mesh):isBike()?null:exhaustFlames(mesh)});
  if(mode==='lobby'){const p=playerPose();$('carCaption').style.left=(p.x+p.w*.5+12)+'px';$('carCaption').style.top=(p.y-p.w*.25)+'px';}
 }
 
@@ -2612,7 +2612,7 @@ function handling(dt,cmd,steerPower){
  playerX+=lateral*dt*UNITS_PER_METRE/VEHICLE.roadHalf;
  // body motion: roll from cornering load, pitch from braking/acceleration
  const latAcc=v*yawRate,lonAcc=(v-lastSpeed)/Math.max(dt,1e-3);lastSpeed=v;
- bodyRoll=lerp(bodyRoll,bike?0:clamp(-latAcc*.0065,-.075,.075),1-Math.exp(-dt*6));
+ bodyRoll=lerp(bodyRoll,bike?0:clamp(latAcc*.0065,-.075,.075),1-Math.exp(-dt*6));// body rolls away from the turn
  bodyPitch=lerp(bodyPitch,bike?0:clamp(-lonAcc*.0028,-.05,.05),1-Math.exp(-dt*5));
 }
 // Brushing a wall scrapes off speed; only a hard sideways slam ends the run.
