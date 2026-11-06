@@ -1,4 +1,3 @@
-
 /* ------------------------------ Shelby GT500 (S550) ---------------------------
  * Wheelbase 2720 mm, height 1356 mm, width ~1950 mm; 305/30 R20 + 315/30 R20.
  * Overhangs from the supplied side photo, scaled by wheelbase and tyre size:
@@ -6,21 +5,21 @@
  * Long flat hood, tall blunt nose, narrow glasshouse over wide shoulders and
  * a true fastback. Stripes contrast with the paint.                          */
 const GT500={
- l:4.58,endRound:.05,endRoundRear:.07,
+ l:4.58,endRound:.05,endRoundRear:.07,flatFront:true,flatRear:true,
  arches:[{z:1.432,y:.345,r:.392,wall:.62},{z:-1.287,y:.349,r:.398,wall:.62}],
- W:[[-2.29,.74],[-2.24,.84],[-2.14,.92],[-1.95,.962],[-1.60,.975],[-1.29,.976],[-.95,.962],[-.50,.94],[0,.932],[.50,.935],[.95,.945],[1.43,.956],[1.80,.95],[2.02,.94],[2.16,.915],[2.24,.875],[2.29,.80]],
+ W:[[-2.29,.86],[-2.24,.905],[-2.14,.935],[-1.95,.962],[-1.6,.975],[-1.29,.976],[-.95,.962],[-.5,.94],[0,.932],[.5,.935],[.95,.945],[1.43,.956],[1.8,.95],[2.02,.94],[2.16,.93],[2.24,.905],[2.29,.865]],
  yb:[[-2.29,.22],[-2.15,.17],[-1.95,.12],[1.95,.12],[2.15,.13],[2.29,.16]],
  ys:[[-2.29,.30],[-2.10,.22],[-1.90,.15],[1.95,.145],[2.15,.17],[2.29,.20]],
  yw:[[-2.29,.62],[-2.0,.64],[-1.29,.62],[-.6,.55],[.3,.52],[1.43,.53],[2.0,.52],[2.29,.48]],
- yc:[[-2.29,.845],[-2.2,.885],[-2.0,.902],[-1.7,.91],[-1.3,.918],[-1.0,.92],[-.6,.922],[0,.92],[.6,.915],[.95,.905],[1.3,.885],[1.6,.862],[1.95,.81],[2.2,.715],[2.29,.64]],
- xc:[[-2.29,.62],[-2.15,.78],[-1.9,.86],[-1.29,.895],[-.7,.885],[0,.875],[.7,.875],[1.2,.865],[1.6,.85],[1.95,.81],[2.2,.72],[2.29,.58]],
- x6:[[-2.29,.50],[-2.0,.70],[-1.6,.76],[-1.25,.76],[-.95,.80],[-.4,.835],[.6,.84],[.85,.80],[1.0,.66],[1.4,.62],[2.0,.58],[2.29,.46]],
- y6:[[-2.29,.86],[-2.0,.935],[-1.6,.975],[-1.25,1.0],[-.95,.97],[-.4,.935],[.6,.928],[.85,.925],[1.0,.905],[1.4,.89],[1.95,.825],[2.2,.725],[2.29,.645]],
- x7:[[-2.29,.36],[-2.0,.52],[-1.68,.58],[-1.3,.64],[-1.0,.70],[-.5,.745],[.5,.745],[.75,.72],[.85,.62],[1.0,.40],[1.6,.38],[2.29,.30]],
- y7:[[-2.29,.875],[-2.0,.97],[-1.68,1.02],[-1.3,1.06],[-1.0,1.01],[-.5,.955],[.5,.93],[.75,.935],[.85,.938],[1.0,.925],[1.4,.905],[1.95,.82],[2.2,.725],[2.29,.64]],
+ yc:[[-2.29,.845],[-2.2,.885],[-2,.902],[-1.7,.91],[-1.3,.918],[-1,.92],[-.6,.922],[0,.92],[.6,.915],[.95,.905],[1.3,.885],[1.6,.862],[1.95,.83],[2.2,.79],[2.29,.745]],
+ xc:[[-2.29,.72],[-2.15,.82],[-1.9,.86],[-1.29,.895],[-.7,.885],[0,.875],[.7,.875],[1.2,.865],[1.6,.85],[1.95,.81],[2.2,.79],[2.29,.74]],
+ x6:[[-2.29,.62],[-2,.70],[-1.6,.76],[-1.25,.76],[-.95,.80],[-.4,.835],[.6,.84],[.85,.80],[1,.66],[1.4,.62],[2,.58],[2.29,.62]],
+ y6:[[-2.29,.86],[-2,.935],[-1.6,.975],[-1.25,1.0],[-.95,.97],[-.4,.935],[.6,.928],[.85,.925],[1,.905],[1.4,.89],[1.95,.84],[2.2,.80],[2.29,.755]],
+ x7:[[-2.29,.48],[-2,.52],[-1.68,.58],[-1.3,.64],[-1,.70],[-.5,.745],[.5,.745],[.75,.72],[.85,.62],[1,.40],[1.6,.38],[2.29,.44]],
+ y7:[[-2.29,.875],[-2,.97],[-1.68,1.02],[-1.3,1.06],[-1,1.01],[-.5,.955],[.5,.93],[.75,.935],[.85,.938],[1,.925],[1.4,.905],[1.95,.845],[2.2,.805],[2.29,.76]],
  x8:[[-2.29,.24],[-2.0,.38],[-1.68,.44],[-1.3,.48],[-1.0,.50],[-.6,.525],[0,.535],[.3,.55],[.6,.60],[.80,.65],[.88,.45],[1.0,.18],[2.29,.16]],
  d8:[[-2.29,.012],[-1.9,.02],[-1.5,.04],[-1.0,.055],[.75,.055],[.86,.012],[1.0,.004],[2.29,.004]],
- yTop:[[-2.29,.885],[-2.178,.988],[-2.013,1.047],[-1.683,1.083],[-1.485,1.135],[-1.221,1.209],[-.891,1.297],[-.561,1.349],[-.231,1.356],[-.033,1.341],[.198,1.29],[.495,1.113],[.792,.943],[.957,.936],[1.287,.914],[1.617,.877],[1.947,.803],[2.211,.708],[2.29,.64]]
+ yTop:[[-2.29,.885],[-2.178,.988],[-2.013,1.047],[-1.683,1.083],[-1.485,1.135],[-1.221,1.209],[-.891,1.297],[-.561,1.349],[-.231,1.356],[-.033,1.341],[.198,1.29],[.495,1.113],[.792,.943],[.957,.936],[1.287,.914],[1.617,.877],[1.947,.85],[2.211,.81],[2.29,.765]]
 };
 const GT500_WIDE={...GT500,W:GT500.W.map(([z,w])=>[z,w+.045*Math.max(Math.exp(-Math.pow((z-1.432)/.55,2)),Math.exp(-Math.pow((z+1.287)/.6,2)))+.012]),
  xc:GT500.xc.map(([z,x])=>[z,x+.03*Math.max(Math.exp(-Math.pow((z-1.432)/.55,2)),Math.exp(-Math.pow((z+1.287)/.6,2)))])};
@@ -40,6 +39,20 @@ function buildGT500(paint,ed,detail){
  const wide=!!ed,S=wide?GT500_WIDE:GT500,L=S.l,half=L/2,zF=1.432,zR=-1.287;
  const m={id:'mustang',variantId:wide?'gt500_carbon':'mustang',name:wide?'Shelby GT500 Carbon Widebody':C.mustang.name,l:L,w:wide?2.04:1.95,h:1.356,paint:wide?ed.base:paint,edition:ed,cabin:'mustang',parts:[]};
  const body=skinBody(m,S,detail),sec=m.section,base=m.paint;
+ // --- Sculpted fascias. The S550 nose is a forward-leaning shark face: the hood
+ // edge overhangs a deep trapezoid grille, body-colour fangs split it from the
+ // corner intakes, and the lamps sit in slim angular slots. The tail tucks under
+ // the deck lip into a recessed lamp band, with an open diffuser below.
+ const ax=x=>Math.min(Math.abs(x),.80);
+ const fGrille=[[-.53,.20],[.53,.20],[.49,.68],[-.49,.68]],fIntake=[[.63,.18],[.78,.19],[.815,.36],[.80,.44],[.66,.48]],fLamp=[[.54,.60],[.825,.60],[.785,.68],[.565,.68]];
+ const rPanel=[[-.79,.64],[.79,.64],[.73,.80],[-.73,.80]],rDiff=[[-.66,.20],[.66,.20],[.76,.40],[-.76,.40]];
+ const st=detail===0?.08:detail===1?.04:.02,polyRecess=(x,y,p,d)=>polyRecessE(x,y,p,d,st);
+ const frontDepth=(x,y)=>{const X=Math.abs(x);return .28*Math.pow(clamp((X-.50)/.36,0,1),1.25)+.07*clamp((.68-y)/.26,0,1)-.05*clamp((.30-y)/.14,0,1)
+   +Math.max(polyRecess(x,y,fGrille,.12),polyRecess(X,y,fIntake,.10),polyRecess(X,y,fLamp,.05));};
+ const rearDepth=(x,y)=>.20*Math.pow(clamp((Math.abs(x)-.48)/.38,0,1),1.25)+.03*clamp((.82-y)/.06,0,1)
+   +Math.max(polyRecess(x,y,rPanel,.075),polyRecess(x,y,rDiff,.10));
+ sculptFascias(body,L,frontDepth,rearDepth,detail,{step:st,blend:.6});
+ const nose=fasciaSampler(body,1),tail=fasciaSampler(body,-1);body.crease=.86;
  const glass='#18242e',frame='#101418',dark='#07090b',carbon='#1b1f24',chrome='#c5ccd1';
  const stripe=wide?'#14181d':luminance(base)>.62?'#1d2228':'#eef0ef';
  // --- Greenhouse.
@@ -74,34 +87,50 @@ function buildGT500(paint,ed,detail){
  decal.top(m,roundRect(0,1.62,.62,.52,.05),'grille',dark,.0034);
  for(let j=0;j<9;j++){const z=1.40+j*.052;decal.top(m,[[-.29,z],[.29,z],[.29,z+.018],[-.29,z+.018]],'trim','#2a3138',.0042);}
  for(const s of [-1,1]){decal.top(m,[[s*.42,1.50],[s*.62,1.42],[s*.64,1.56],[s*.44,1.62]],'grille',dark,.0024);surfaceLine(m,[[s*.38,3,1.0],[s*.40,3,2.0]],.006,'seam','#2c343b',1,.0012);}
- // --- Front (bold, game-readable): big trapezoid grille, wide headlights with tri-bar DRLs, large intakes.
- decal.front(m,[[-.60,.36],[.60,.36],[.54,.67],[-.54,.67]],'trim',frame,.0012);
- decal.front(m,[[-.56,.39],[.56,.39],[.51,.645],[-.51,.645]],'grille',dark,.0018);
- for(let j=0;j<7;j++){const y=.42+j*.032;decal.front(m,[[-.53+j*.004,y],[.53-j*.004,y],[.53-j*.004,y+.009],[-.53+j*.004,y+.009]],'trim','#262d34',.0026);}
- decal.front(m,[[-.70,.13],[.70,.13],[.62,.335],[-.62,.335]],'grille',dark,.0016);
- decal.front(m,[[-.92,.10],[.92,.10],[.90,.16],[-.90,.16]],'trim',carbon,.0014);
- decal.front(m,[[-.21,.21],[.21,.21],[.21,.305],[-.21,.305]],'plate','#e2e3dc',.0024);
- livery.front=livery.front||((m,text,xc,yc,h,col,off,o)=>{for(const q of textQuads(text,h,o))decal.front(m,q.map(([a,b])=>[xc-a,yc+b]),'accent',col,off);});
- livery.front(m,'GT 500',0,.257,.045,'#2a2f35',.0034,{wide:1.1,weight:.16});
+ // --- Front. Decals clip onto the sculpted skin, so these land on the recess floors.
+ // Main grille: honeycomb field, carbon cross-bar standing off the floor, cobra badge.
+ decal.front(m,inset(fGrille,.012),'grille',dark,.0016);
+ for(let j=0;j<11;j++){const y=.215+j*.042;decal.front(m,[[-.50+j*.0035,y],[.50-j*.0035,y],[.50-j*.0035,y+.008],[-.50+j*.0035,y+.008]],'trim','#20262c',.0024);}
+ for(let j=-9;j<=9;j++){const x=j*.054;decal.front(m,[[x-.004,.20],[x+.004,.20],[x*.93+.004,.655],[x*.93-.004,.655]],'trim','#1a1f24',.0026);}
+ {const zb=nose(0,.40);prism8(m,[[-.515,.365,zb-.01],[.515,.365,zb-.01],[.50,.425,zb-.01],[-.50,.425,zb-.01],[-.505,.37,zb+.075],[.505,.37,zb+.075],[.49,.42,zb+.06],[-.49,.42,zb+.06]],'trim',carbon);}
+ decal.front(m,[[-.026,.50],[.026,.50],[.036,.57],[.014,.60],[-.014,.60],[-.036,.57]],'metal',chrome,.0034);
  for(const s of [-1,1]){
-  decal.front(m,[[s*.52,.545],[s*.92,.58],[s*.88,.715],[s*.55,.69]],'trim',frame,.0016);
-  decal.front(m,[[s*.56,.57],[s*.89,.598],[s*.86,.70],[s*.58,.678]],'glass','#2a3a47',.0024);
-  decal.front(m,roundRect(s*.80,.635,.11,.075,.03),'metal','#aeb8c0',.003);
-  for(let j=0;j<3;j++){const x=s*(.60+j*.055);decal.front(m,[[x-.016,.585],[x+.016,.588],[x+.016,.675],[x-.016,.672]],'head','#f2f8ff',.0034);}
-  decal.front(m,[[s*.66,.14],[s*.92,.17],[s*.92,.40],[s*.70,.42]],'trim',frame,.0014);
-  decal.front(m,[[s*.69,.17],[s*.89,.19],[s*.89,.38],[s*.72,.395]],'grille',dark,.0020);
-  decal.front(m,[[s*.70,.405],[s*.88,.39],[s*.88,.41],[s*.70,.425]],'head','#e8a43a',.0026);
+  const S2=p=>p.map(([x,y])=>[s*x,y]);
+  // Corner intakes with a mesh and an amber marker strip along the top edge.
+  decal.front(m,S2(inset(fIntake,.01)),'grille',dark,.0018);
+  for(let j=0;j<5;j++){const y=.21+j*.05;decal.front(m,S2([[.65,y],[.79,y+.005],[.795,y+.013],[.655,y+.008]]),'trim','#20262c',.0026);}
+  decal.front(m,S2([[.68,.445],[.785,.415],[.79,.43],[.685,.46]]),'head','#e8a43a',.0030);
+  // Headlamp: dark lens, projector, and the three slanted LED bars.
+  decal.front(m,S2(inset(fLamp,.006)),'glass','#1f2c37',.0020);
+  decal.front(m,S2(ellipse(.745,.638,.038,.026,18)),'metal','#aeb8c0',.0030);
+  for(let j=0;j<3;j++){const x=.585+j*.042;decal.front(m,S2([[x,.612],[x+.016,.612],[x+.026,.660],[x+.010,.660]]),'head','#f2f8ff',.0034);}
+  decal.front(m,S2([[.575,.664],[.78,.664],[.776,.671],[.575,.671]]),'head','#f2f8ff',.0034);
  }
- // --- Rear (bold): full-width gloss tail panel, tall tri-bar lamps, deep diffuser, big quad tips.
- decal.rear(m,[[-.90,.60],[.90,.60],[.86,.86],[-.86,.86]],'trim','#0f1317',.0016);
- for(const s of [-1,1])for(let j=0;j<3;j++){const x=s*(.50+j*.115);decal.rear(m,[[x-.035,.645],[x+.035,.645],[x+.035,.815],[x-.035,.815]],'tail',undefined,.0030);decal.rear(m,[[x-.035,.645],[x+.035,.645],[x+.035,.66],[x-.035,.66]],'tail','#ff6b6b',.0036);}
- decal.rear(m,[[-.95,.17],[.95,.17],[.93,.47],[.32,.47],[.25,.40],[-.25,.40],[-.32,.47],[-.93,.47]],'trim',carbon,.0014);
- decal.rear(m,roundRect(0,.47,.42,.115,.02),'plate','#d9dacd',.0022);
- livery.rear(m,'GT 500',0,.47,.05,'#2a2f35',.0032,{wide:1.1,weight:.16});
- for(const s of [-1,1]){decal.rear(m,[[s*.86,.52],[s*.94,.52],[s*.94,.545],[s*.86,.545]],'tail','#a82230',.0024);for(const x of [.58,.74])exhaustTip(m,s*x,.29,-half+.035,.062,.11,detail);}
+ // Splitter: carbon blade proud of the bumper, with a kicked-up leading edge and end fences.
+ {const zs=nose(0,.17),w=wide?.74:.71;
+  prism8(m,[[-w,.10,zs-.16],[w,.10,zs-.16],[w,.12,zs-.16],[-w,.12,zs-.16],[-w*.80,.10,zs+.055],[w*.80,.10,zs+.055],[w*.80,.115,zs+.06],[-w*.80,.115,zs+.06]],'trim',carbon);
+  for(const s of [-1,1])prism8(m,[[s*(w-.018),.12,zs-.15],[s*w,.12,zs-.15],[s*w,.17,zs-.15],[s*(w-.018),.17,zs-.15],[s*(w*.80-.018),.115,zs+.045],[s*w*.80,.115,zs+.045],[s*w*.80,.14,zs+.03],[s*(w*.80-.018),.14,zs+.03]],'trim',carbon);}
+ // --- Rear. Recessed gloss-black lamp band under the deck lip, angular tri-bar lamps,
+ // body-colour bumper with the plate, and an open diffuser with fins and quad tips.
+ decal.rear(m,inset(rPanel,.008),'trim','#0d1115',.0016);
+ for(const s of [-1,1]){
+  const S2=p=>p.map(([x,y])=>[s*x,y]);
+  decal.rear(m,S2([[.47,.65],[.775,.65],[.735,.785],[.47,.785]]),'trim','#1a0a0d',.0022);
+  for(let j=0;j<3;j++){const x=.50+j*.08;decal.rear(m,S2([[x,.665],[x+.046,.665],[x+.070,.77],[x+.024,.77]]),'tail',undefined,.0032);decal.rear(m,S2([[x+.004,.67],[x+.042,.67],[x+.046,.69],[x+.008,.69]]),'tail','#ff6b6b',.0038);}
+  decal.rear(m,S2([[.78,.54],[.83,.54],[.83,.56],[.78,.56]]),'tail','#a82230',.0024);
+ }
+ decal.rear(m,[[-.34,.705],[.34,.705],[.34,.72],[-.34,.72]],'metal','#7d868d',.0026);
+ decal.rear(m,inset(rDiff,.006),'trim',carbon,.0016);
+ decal.rear(m,roundRect(0,.49,.42,.115,.02),'plate','#d9dacd',.0022);
+ livery.rear(m,'GT 500',0,.49,.05,'#2a2f35',.0032,{wide:1.1,weight:.16});
+ {const zd=tail(0,.30);for(const x of [-.34,-.17,0,.17,.34])prism8(m,[[x-.007,.225,zd+.005],[x+.007,.225,zd+.005],[x+.007,.40,zd+.005],[x-.007,.40,zd+.005],[x-.007,.225,zd-.07],[x+.007,.225,zd-.07],[x+.007,.36,zd-.07],[x-.007,.36,zd-.07]],'trim','#15191d');
+  // Quad tips root in the diffuser floor and stand just proud of the bumper.
+  for(const s of [-1,1])for(const x of [.51,.625])exhaustTip(m,s*x,.31,tail(s*x,.31)+.01,.05,.105,detail);}
+ // Deck-lid lip: a short wedge kicked up along the trailing edge.
+ {const z0=-half+.005,z1=-half+.10;const ty=(x,z)=>topY(sec,z,x)-.004;
+  prism8(m,[[-.72,ty(.72,z0),z0],[.72,ty(.72,z0),z0],[.72,ty(.72,z0)+.035,z0],[-.72,ty(.72,z0)+.035,z0],[-.72,ty(.72,z1),z1],[.72,ty(.72,z1),z1],[.72,ty(.72,z1)+.004,z1],[-.72,ty(.72,z1)+.004,z1]],'paint',base);}
  rearWing(m,{span:wide?.84:.78,z0:-2.22,z1:-1.90,y:1.14,t:.035,col:wide?carbon:'#16191d',posts:[-.40,.40],base:(x,z)=>topY(sec,z,x),plate:wide?carbon:'#16191d'});
- // --- Front splitter and (widebody) carbon skirts / flares.
- box(m,0,.10,half-.15,1.46,.02,.20,'trim',carbon);
+ // --- (Widebody) carbon flares.
  if(wide)for(const s of [-1,1])for(const [z,r]of [[zF,.42],[zR,.43]]){const pts=[];for(let j=0;j<=14;j++){const a=-PI/2+j/14*PI;pts.push([z+Math.sin(a)*r,.345+Math.cos(a)*r]);}const inner=pts.map(([zz,y])=>[z+(zz-z)*.93,.345+(y-.345)*.93]).reverse();decal.side(m,s,[...pts,...inner],'trim',carbon,.0018);}
  // --- Wheels: five split-spoke forged black rims, red Brembo calipers.
  const wheel={spokes:5,twin:true,twinGap:.13,twinSpread:-.04,spokeW:[.016,.012],spokeD:.036,dish:.05,hub:.07,barrel:'#15181b',spoke:'#17191c',face:'#2b3036',caliper:'#c21f2c',cap:'#2b3036',lip:'#2b3036'};
@@ -109,4 +138,13 @@ function buildGT500(paint,ed,detail){
   wheelSet(m,{...wheel,side:s,x:s*(.80+tw),z:zF,R:.345,width:.305,rim:.254,disc:.205,caliperA:-PI/2-.3},detail);
   wheelSet(m,{...wheel,side:s,x:s*(.815+tw),z:zR,R:.349,width:.315,rim:.254,disc:.19,caliperA:PI/2+.3},detail);}
  mountSurfaces(m,[body]);delete m.decalSkin;m.bounds={min:[-1.1,0,-half-.05],max:[1.1,1.36,half+.05]};return m;
+}
+
+// Helper used by buildGT500 (lives next to roundedRecess in dist/vehicle-models.js).
+// Sharp-edged recess under a convex polygon (any winding): full depth inside, a short
+// wall of width `edge` at the boundary.
+function polyRecessE(x,y,poly,depth,edge=.02){
+ const c=poly.reduce((s,p)=>[s[0]+p[0]/poly.length,s[1]+p[1]/poly.length],[0,0]);let d=-Infinity;
+ for(let j=0;j<poly.length;j++){const a=poly[j],b=poly[(j+1)%poly.length];let nx=b[1]-a[1],ny=a[0]-b[0];const l=Math.hypot(nx,ny)||1;nx/=l;ny/=l;if((c[0]-a[0])*nx+(c[1]-a[1])*ny>0){nx=-nx;ny=-ny;}d=Math.max(d,(x-a[0])*nx+(y-a[1])*ny);}
+ return depth*clamp(-d/edge,0,1);
 }
