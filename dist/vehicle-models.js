@@ -288,6 +288,8 @@ function mountSurfaces(m,skins=m.parts.slice(0,2)){
 
 
 
+
+
 /* ===== FLEET (generated bodies) ===== */
 
 /* ---------------------------------------------------------------------------
@@ -1816,9 +1818,10 @@ FLEET.ninja=(paint,ed,detail)=>{
  // ---- seat (black) and tail unit
  loft(m,[[555,.73,.80,.14],[590,.72,.835,.16],[640,.72,.84,.16],[690,.73,.855,.15],[705,.75,.86,.12]].map(([px,yb,yt,hw])=>bikeRing(bz(px),yb,yt,hw,{n:RN,topW:.8,botW:.9})),'trim');m.parts.at(-1).faces.forEach(f=>f.color='#17191c');
  loft(m,[[600,.68,.80,.13],[700,.72,.94,.135],[780,.83,.98,.11],[850,.91,1.0,.065],[858,.94,.99,.045]].map(([px,yb,yt,hw])=>angRing(bz(px),yb,yt,hw,{tw:.72,bw:.6,hm:.66})),'paint');const tailPart=m.parts.at(-1);tailPart.crease=.97;
- // solid core: inner panels joining fairing, engine, tank, seat and tail; subframe under the tail
- loft(m,[[330,.45,.76,.17],[450,.52,.74,.17],[560,.56,.76,.15],[640,.64,.78,.12],[720,.72,.84,.09]].map(([px,yb,yt,hw])=>angRing(bz(px),yb,yt,hw,{tw:.7,bw:.7})),'trim');m.parts.at(-1).faces.forEach(f=>f.color='#16181b');
- loft(m,[[700,.70,.80,.08],[790,.80,.90,.06],[850,.88,.95,.04]].map(([px,yb,yt,hw])=>angRing(bz(px),yb,yt,hw,{tw:.8,bw:.8})),'trim');m.parts.at(-1).faces.forEach(f=>f.color='#16181b');
+ // solid core: one faceted mass filling the whole void under tank, seat and tail, traced from the side photo
+ // (engine block at the front, swingarm-pivot housing, then the tail subframe)
+ loft(m,[[330,.30,.74,.15],[370,.16,.73,.17],[430,.13,.72,.175],[500,.13,.72,.175],[545,.19,.73,.165],[585,.33,.74,.15],[650,.44,.76,.12],[720,.62,.82,.09],[800,.79,.905,.06],[858,.90,.955,.04]]
+  .map(([px,yb,yt,hw])=>angRing(bz(px),yb,yt,hw,{tw:.8,bw:.75,hm:.5})),'trim');m.parts.at(-1).faces.forEach(f=>f.color=ENG);
  // tail light + plate bracket
  decal.rear(m,[[.055,.945],[-.055,.945],[-.04,.975],[.04,.975]],'tail',undefined,.003);
  path(m,[[0,.90,bz(830)],[0,.85,bz(870)],[0,.79,bz(905)]],.02,6,'trim',BLACK);
@@ -1843,10 +1846,10 @@ FLEET.ninja=(paint,ed,detail)=>{
   tubeN(m,[X,by(330),bz(555)],[s*.12,by(262),bz(640)],.013,8,'trim',BLACK);}
  for(const zz of [bz(420),bz(555)])tubeN(m,[-.19,by(330),zz],[.19,by(330),zz],.011,6,'trim',GREEN);
  // ---- engine: crankcase, cylinders, covers, supercharger + ram-air duct
- box(m,0,.14,bz(500),.40,.30,.40,'metal',ENG);box(m,0,.40,bz(430),.42,.24,.22,'metal',ENG);
- for(const s of [-1,1])revolve(m,s*.205,by(470),bz(470),[[-.012,0],[-.012,.085],[.012,.085],[.012,0]],RN,'metal','#3a3e44');
- revolve(m,-.2,by(340),bz(440),[[-.02,0],[-.02,.06],[.02,.06],[.02,0]],RN,'metal','#1b1d20');
- revolve(m,-.222,by(340),bz(440),[[-.002,0],[-.002,.042],[.002,.042],[.002,0]],RN,'metal','#c6cbd0');// impeller face
+ 
+ for(const s of [-1,1])revolve(m,s*.18,by(470),bz(470),[[-.012,0],[-.012,.085],[.012,.085],[.012,0]],RN,'metal','#3a3e44');
+ revolve(m,-.18,by(340),bz(440),[[-.02,0],[-.02,.06],[.02,.06],[.02,0]],RN,'metal','#1b1d20');
+ revolve(m,-.202,by(340),bz(440),[[-.002,0],[-.002,.042],[.002,.042],[.002,0]],RN,'metal','#c6cbd0');// impeller face
  path(m,[[-.12,by(300),bz(250)],[-.17,by(325),bz(360)],[-.19,by(340),bz(420)]],.038,10,'trim',BLACK);// ram-air duct, mostly hidden by the fairing
  // ---- exhaust: chrome headers, collector, right-side silencer
  for(const x of [-.12,-.04,.04,.12])path(m,[[x,by(420),bz(370)],[x*.9,by(500),bz(345)],[x*.6,by(545),bz(390)],[x*.3,by(550),bz(470)]],.018,8,'metal',CHROME);
@@ -1873,6 +1876,7 @@ FLEET.ninja=(paint,ed,detail)=>{
  // footpegs + heel plates
  for(const s of [-1,1]){box(m,s*.19,by(460),bz(585),.06,.06,.12,'metal','#c3c7cc');tubeN(m,[s*.18,by(470),bz(590)],[s*.27,by(470),bz(590)],.012,6,'metal','#9fa4a9');}
  mountSurfaces(m,[body,tailPart]);
+ for(const p of m.parts)if(p.material!=='rubber'&&p.faces[0]?.material!=='rubber')p.crease=.999;// flat-shaded facets, like the real bike's panels
  m.bounds={min:[-.40,0,-1.05],max:[.40,1.13,1.05]};m.seat={y:by(262),z:bz(600)};m.bar={y:top[1]-.07,z:top[2]-.10,x:.33};m.peg={y:by(470),z:bz(590),x:.24};
  return m;};
 
