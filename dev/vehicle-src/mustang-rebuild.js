@@ -44,11 +44,11 @@ function buildGT500(paint,ed,detail){
  // corner intakes, and the lamps sit in slim angular slots. The tail tucks under
  // the deck lip into a recessed lamp band, with an open diffuser below.
  const ax=x=>Math.min(Math.abs(x),.80);
- const fGrille=[[-.30,.68],[.30,.68],[.44,.60],[.50,.20],[-.50,.20],[-.44,.60]],fIntake=[[.57,.20],[.78,.20],[.815,.36],[.80,.48],[.53,.48]],fLamp=[[.48,.56],[.82,.56],[.81,.64],[.72,.72],[.48,.72]];
+ const fGrille=[[-.30,.68],[.30,.68],[.44,.60],[.50,.32],[.42,.20],[-.42,.20],[-.50,.32],[-.44,.60]],fIntake=[[.57,.20],[.78,.20],[.815,.36],[.80,.48],[.53,.48],[.57,.32]],fIntakeLo=[[.50,.20],[.58,.20],[.57,.32]],fLamp=[[.48,.56],[.82,.56],[.81,.64],[.72,.72],[.48,.72]];
  const rPanel=[[-.80,.60],[.80,.60],[.70,.84],[-.70,.84]],rDiff=[[-.66,.20],[.66,.20],[.76,.40],[-.76,.40]];
  const st=detail===0?.08:detail===1?.04:.02,polyRecess=(x,y,p,d)=>polyRecessE(x,y,p,d,st);
  const frontDepth=(x,y)=>{const X=Math.abs(x);return .28*Math.pow(clamp((X-.50)/.36,0,1),1.25)+.02*clamp((.70-y)/.5,0,1)
-   +Math.max(polyRecess(x,y,fGrille,.09),polyRecess(X,y,fIntake,.09),polyRecess(X,y,fLamp,.05));};
+   +Math.max(polyRecess(x,y,fGrille,.09),polyRecess(X,y,fIntake,.09),polyRecess(X,y,fIntakeLo,.09),polyRecess(X,y,fLamp,.05));};
  const rearDepth=(x,y)=>.20*Math.pow(clamp((Math.abs(x)-.48)/.38,0,1),1.25)+.03*clamp((.86-y)/.06,0,1)
    +Math.max(polyRecess(x,y,rPanel,.075),polyRecess(x,y,rDiff,.10));
  sculptFascias(body,L,frontDepth,rearDepth,detail,{step:st,blend:.6});
@@ -91,9 +91,9 @@ function buildGT500(paint,ed,detail){
  // flaring out toward the base, fine honeycomb mesh, a dark cross-bar and the cobra.
  decal.front(m,inset(fGrille,-.016),'trim','#0b0e11',.0012);
  decal.front(m,inset(fGrille,.008),'grille',dark,.0016);
- const gw=y=>(y>.60?.30+(.68-y)*1.75:.44+(.60-y)*.15)-.012,gt=x=>Math.abs(x)<.30?.668:.668-(Math.abs(x)-.30)*.57;
+ const gw=y=>(y>.60?.30+(.68-y)*1.75:y>.32?.44+(.60-y)*.214:.50-(.32-y)*.667)-.012,gt=x=>Math.abs(x)<.30?.668:.668-(Math.abs(x)-.30)*.57,gb=x=>Math.abs(x)<.41?.21:.21+(Math.abs(x)-.41)*1.5;
  for(let j=0;j<15;j++){const y=.215+j*.03,w=gw(y+.004);decal.front(m,[[-w,y],[w,y],[w,y+.004],[-w,y+.004]],'trim','#15191d',.0022);}
- for(let j=-14;j<=14;j++){const x=j*.03;decal.front(m,[[x-.002,.21],[x+.002,.21],[x+.002,gt(x)],[x-.002,gt(x)]],'trim','#15191d',.0022);}
+ for(let j=-14;j<=14;j++){const x=j*.03;decal.front(m,[[x-.002,gb(x)],[x+.002,gb(x)],[x+.002,gt(x)],[x-.002,gt(x)]],'trim','#15191d',.0022);}
  decal.front(m,[[-.47,.395],[.47,.395],[.465,.43],[-.465,.43]],'trim','#22282e',.0030);
  decal.front(m,[[.20,.405],[.30,.405],[.30,.42],[.20,.42]],'metal','#8d969d',.0036);
  decal.front(m,[[-.026,.50],[.026,.50],[.036,.57],[.014,.60],[-.014,.60],[-.036,.57]],'metal',chrome,.0038);
@@ -102,8 +102,8 @@ function buildGT500(paint,ed,detail){
  for(const s of [-1,1]){
   const S2=p=>p.map(([x,y])=>[s*x,y]);
   // Corner intakes with a mesh and an amber marker strip along the top edge.
-  decal.front(m,S2(inset(fIntake,-.014)),'trim','#0b0e11',.0012);
-  decal.front(m,S2(inset(fIntake,.01)),'grille',dark,.0018);
+  for(const q of [fIntake,fIntakeLo])decal.front(m,S2(inset(q,-.014)),'trim','#0b0e11',.0012);
+  decal.front(m,S2(inset(fIntake,.01)),'grille',dark,.0018);decal.front(m,S2(inset(fIntakeLo,.006)),'grille',dark,.0018);
   decal.front(m,S2([[.565,.36],[.80,.36],[.80,.375],[.565,.375]]),'trim','#22282e',.0030);
   for(let j=0;j<5;j++){const y=.22+j*.028;decal.front(m,S2([[.575,y],[.79,y],[.79,y+.004],[.575,y+.004]]),'trim','#15191d',.0024);}
   decal.front(m,S2([[.60,.40],[.77,.40],[.765,.45],[.585,.45]]),'head','#e8a43a',.0030);
@@ -123,7 +123,12 @@ function buildGT500(paint,ed,detail){
  for(const s of [-1,1]){
   const S2=p=>p.map(([x,y])=>[s*x,y]);
   decal.rear(m,S2([[.36,.612],[.78,.612],[.70,.825],[.36,.825]]),'trim','#1a0a0d',.0022);
-  for(let j=0;j<3;j++){const x=.38+j*.105;decal.rear(m,S2([[x,.62],[x+.07,.62],[x+.10,.80],[x+.03,.80]]),'tail',undefined,.0032);decal.rear(m,S2([[x+.004,.625],[x+.066,.625],[x+.07,.65],[x+.008,.65]]),'tail','#ff6b6b',.0038);}
+  // The S550 signature: three bracket-shaped lamps per side, opening toward the centre ( [[[  ]]] ).
+  for(let j=0;j<3;j++){const xo=.455+j*.108,xi=xo-.08,y0=.632,y1=.802,t=.034,arm=.032;
+   decal.rear(m,S2([[xo-t,y0],[xo,y0],[xo,y1],[xo-t,y1]]),'tail',undefined,.0032);
+   decal.rear(m,S2([[xi,y1-arm],[xo-t,y1-arm],[xo-t,y1],[xi,y1]]),'tail',undefined,.0032);
+   decal.rear(m,S2([[xi,y0],[xo-t,y0],[xo-t,y0+arm],[xi,y0+arm]]),'tail',undefined,.0032);
+   decal.rear(m,S2([[xi+.004,y0+.004],[xo-.004,y0+.004],[xo-.004,y0+.014],[xi+.004,y0+.014]]),'tail','#ff6b6b',.0038);}
   decal.rear(m,S2([[.78,.54],[.83,.54],[.83,.56],[.78,.56]]),'tail','#a82230',.0024);
  }
  decal.rear(m,[[-.30,.705],[.30,.705],[.30,.72],[-.30,.72]],'metal','#7d868d',.0026);
