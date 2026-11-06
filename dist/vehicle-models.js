@@ -291,6 +291,7 @@ function mountSurfaces(m,skins=m.parts.slice(0,2)){
 
 
 
+
 /* ===== FLEET (generated bodies) ===== */
 
 /* ---------------------------------------------------------------------------
@@ -1779,7 +1780,11 @@ function bikeRing(z,yb,yt,hw,o={}){const n=o.n||12,p=o.p||2.6,yc=(yb+yt)/2,hh=(y
 function angRing(z,yb,yt,hw,o={}){const h=yt-yb,bw=o.bw??.5,tw=o.tw??.35,hm=o.hm??.55,dx=o.dx||0;
  const L=[[bw,0],[.9,.25],[1,hm],[(1+tw)/2,.86],[tw,1]];const pts=[];
  for(const [fx,fy] of L)pts.push([-hw*fx+dx,yb+h*fy,z]);for(const [fx,fy] of L.slice().reverse())pts.push([hw*fx+dx,yb+h*fy,z]);return pts;}
-function hardLoft(m,rings,mat){loft(m,rings,mat==='paint'?'__hard':mat);const p=m.parts.at(-1);if(mat==='paint'){for(const f of p.faces)f.material='paint';p.material='paint';}return p;}
+function flowRings(rings,k=4){if(rings.length<3)return rings;const out=[],n=rings.length,P=i=>rings[Math.max(0,Math.min(n-1,i))];
+ for(let i=0;i<n-1;i++)for(let s=0;s<k;s++){const t=s/k,t2=t*t,t3=t2*t,a=P(i-1),b=P(i),c=P(i+1),d=P(i+2);
+  out.push(b.map((_,j)=>[0,1,2].map(q=>.5*((2*b[j][q])+(-a[j][q]+c[j][q])*t+(2*a[j][q]-5*b[j][q]+4*c[j][q]-d[j][q])*t2+(-a[j][q]+3*b[j][q]-3*c[j][q]+d[j][q])*t3))));}
+ out.push(rings[n-1]);return out;}
+function hardLoft(m,rings,mat){loft(m,flowRings(rings),mat==='paint'?'__hard':mat);m.parts.at(-1).crease=.9;const p=m.parts.at(-1);if(mat==='paint'){for(const f of p.faces)f.material='paint';p.material='paint';}return p;}
 function tubeN(m,a,b,r,n,mat,color){const axis=norm(sub(b,a)),u=norm(cross(axis,Math.abs(axis[1])>.9?[1,0,0]:[0,1,0])),v=cross(axis,u),pts=[];
  for(const p of [a,b])for(let j=0;j<n;j++){const an=j/n*Math.PI*2;pts.push(p.map((x,k)=>x+r*(u[k]*Math.cos(an)+v[k]*Math.sin(an))));}
  const f=[Array.from({length:n},(_,j)=>n-1-j),Array.from({length:n},(_,j)=>n+j)];for(let j=0;j<n;j++)f.push([j,(j+1)%n,n+(j+1)%n,n+j]);solid(m,pts,f,mat,color);}
@@ -1877,8 +1882,14 @@ FLEET.ninja=(paint,ed,detail)=>{
  bikeWheel(m,zR,RR,.216,.20,{spokes:5,twin:true,rot:.3,discs:[-.085],discR:.125,stripe:'#3cc23a'},detail);
  // footpegs + heel plates
  for(const s of [-1,1]){box(m,s*.19,by(460),bz(585),.06,.06,.12,'metal','#c3c7cc');tubeN(m,[s*.18,by(470),bz(590)],[s*.27,by(470),bz(590)],.012,6,'metal','#9fa4a9');}
+ for(const sd of [-1,1]){const S=pts=>pts.map(([px,py])=>[bz(px),by(py)]);
+  decal.side(m,sd,S([[150,352],[330,352],[352,372],[300,410],[205,382]]),'trim','#0d0f12',.003);// lower vent wedge
+  decal.side(m,sd,S([[228,300],[312,296],[322,304],[236,309]]),'trim','#2fae36',.003);// green accent
+  decal.side(m,sd,S([[250,388],[300,386],[296,392],[254,393]]),'trim','#2fae36',.003);
+  decal.side(m,sd,S([[120,268],[205,284],[188,300],[128,286]]),'trim','#0d0f12',.003);// nose side cut
+  decal.side(m,sd,S([[700,214],[812,190],[850,188],[760,232],[704,236]]),'trim','#0d0f12',.003);}// tail side cut
  mountSurfaces(m,[body,tailPart]);
- for(const p of m.parts)if(p.material!=='rubber'&&p.faces[0]?.material!=='rubber')p.crease=.999;// flat-shaded facets, like the real bike's panels
+ for(const p of m.parts)if(p.crease==null&&p.faces[0]?.material!=='rubber')p.crease=.9;// smooth across a panel, hard at its edges
  m.bounds={min:[-.40,0,-1.05],max:[.40,1.13,1.05]};m.seat={y:by(262),z:bz(600)};m.bar={y:top[1]-.07,z:top[2]-.10,x:.33};m.peg={y:by(470),z:bz(590),x:.24};
  return m;};
 
