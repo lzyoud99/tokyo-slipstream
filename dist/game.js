@@ -2220,10 +2220,8 @@ function crashOverlay(){const cs=crashScene;if(cs.age<.32){ctx.fillStyle=`rgba(2
  const bar=Math.min(H*.045,25);ctx.fillStyle='#061119';ctx.fillRect(0,0,W,bar);ctx.fillRect(0,H-bar,W,bar);
  ctx.fillStyle='#f3e8d8';ctx.font=`600 ${Math.max(10,Math.min(14,W*.012))}px Arial`;ctx.textAlign='left';ctx.fillText('IMPACT  /  REPLAY',W*.035,H*.12);ctx.fillStyle='#c9bfb0';ctx.font=`${Math.max(9,Math.min(11,W*.01))}px Arial`;ctx.fillText(cs.rate.toFixed(2)+'× SLOW MOTION  ·  '+Math.round(cs.o.speed)+' KM/H AT IMPACT',W*.035,H*.12+20);}
 function draw(){
- if(crashScene&&['crashing','crashed'].includes(mode)){const cs=crashScene,a=cs.bodies[0],saved={world,cameraX,camera,playerX,rocketAltitude};
-  world=cs.o.world+cs.focus.z*120;const lat=(cs.focus.x-cs.road(cs.focus.z,0))*120/800;crashView=crashView||{x:lat};crashView.x=lerp(crashView.x,lat,.08);cameraX=crashView.x;playerX=crashView.x;camera=camera==='bird'?'bird':'normal';rocketAltitude=0;
-  try{drawScene(true);}finally{world=saved.world;cameraX=saved.cameraX;camera=saved.camera;playerX=saved.playerX;rocketAltitude=saved.rocketAltitude;}
-  ctx.setTransform(DPR,0,0,DPR,0,0);crashOverlay();return;}
+ // Death cam: the circling drone shot with parts flying off.
+ if(crashScene&&['crashing','crashed'].includes(mode)){ctx.setTransform(DPR,0,0,DPR,0,0);ctx.save();crashScene.render(ctx,W,H);ctx.restore();return;}
  crashView=null;drawScene(false);}
 function drawScene(crashing){
  if(!skyCanvas||skyCanvas.width<1||skyCanvas.height<1)return;
@@ -2480,7 +2478,7 @@ function updateGarageRev(dt){
  $('garageRpm').textContent=Math.round(engineRPM/10)*10+' RPM';$('garageRevHud').style.setProperty('--rev-fill',(engineRPM/c.redline*100)+'%');$('garageRevHud').dataset.active=String(gas);
 }
 function wakeGarageAudio(){if(!soundChosen&&!volumeOn)toggleSound();else if(volumeOn)initAudio();}
-function update(dt){
+function update(dt){scrapeClock-=dt;
  simTime+=dt;weatherClock+=dt;if(noticeTime>0){noticeTime-=dt;if(noticeTime<=0)$('announcement').classList.remove('show');}
  if(crashScene&&['crashing','crashed'].includes(mode)){crashScene.update(dt);if(mode==='crashing'&&crashScene.done)finish(true);return;}
  if(mode==='lobby'){world+=20*dt;updateGarageRev(dt);traffic.forEach(t=>{t.z-=20*dt;if(t.z<250)t.z=rand(2500,12000);});updateAudio();return;}
@@ -2499,14 +2497,14 @@ function update(dt){
   if(exitTransition){const span=exitTransition.distance+EXIT_SPLIT_LEAD,t=clamp((roadProgress-(exitTransition.world-EXIT_SPLIT_LEAD))/span,0,1),target=exitRampLateral(exitTransition,t),rawX=playerX;playerX=lerp(rawX,target,Math.min(1,dt*12));cameraX=lerp(cameraX,playerX,1-Math.exp(-dt*12));
    const side=exitTransition.side,center=target*side,margin=VEHICLE.playerWidth*.5,split=t/EXIT_SPLIT_RAMP,splitEase=split*split*(3-2*split),outerWidth=lerp(EXIT_LANE_OUTER_START,EXIT_LANE_OUTER_END,clamp(splitEase,0,1)),inner=center-EXIT_LANE_INNER+margin,outer=center+outerWidth-margin,before=frameX*side,after=rawX*side;
    let wall=null;if(t>=EXIT_SPLIT_RAMP&&before>=inner&&after<inner)wall={edge:inner};else if(before<=outer&&after>outer)wall={edge:outer};
-   if(wall&&!collision)collision={fraction:clamp((wall.edge-before)/(after-before),0,1),barrier:side};
+   if(wall&&!collision){const lv=(rawX-frameX)*VEHICLE.roadHalf/UNITS_PER_METRE/dt;if(Math.abs(lv)>WALL_CRASH_LATERAL)collision={fraction:clamp((wall.edge-before)/(after-before),0,1),barrier:side};else{playerX=(wall.edge+(after>wall.edge?-.01:.01))*side;wallScrape(lv,side);}}
   }
  const lateralVelocity=(playerX-frameX)*VEHICLE.roadHalf/UNITS_PER_METRE/dt;
-  const exitApproachOpen=!!nearExit&&exitSplitProgress<EXIT_SPLIT_RAMP&&playerX*exitSide>.48;let exitWallHit=null;if(!exitTransition&&nearExit&&rocketAltitude<1.3){const before=frameX*exitSide,after=playerX*exitSide;if(exitSplitProgress<EXIT_SPLIT_RAMP&&before<=exitOuter&&after>exitOuter)exitWallHit={edge:exitOuter};else if(exitSplitProgress>=EXIT_SPLIT_RAMP&&before<exitInner&&after>=exitInner&&!canTakeExit)exitWallHit={edge:exitInner};else if(exitSplitProgress>=EXIT_SPLIT_RAMP&&before<=exitOuter&&after>exitOuter&&!canTakeExit)exitWallHit={edge:exitOuter};if(exitWallHit&&!collision)collision={fraction:clamp((exitWallHit.edge-before)/(after-before),0,1),barrier:exitSide};}
+  const exitApproachOpen=!!nearExit&&exitSplitProgress<EXIT_SPLIT_RAMP&&playerX*exitSide>.48;let exitWallHit=null;if(!exitTransition&&nearExit&&rocketAltitude<1.3){const before=frameX*exitSide,after=playerX*exitSide;if(exitSplitProgress<EXIT_SPLIT_RAMP&&before<=exitOuter&&after>exitOuter)exitWallHit={edge:exitOuter};else if(exitSplitProgress>=EXIT_SPLIT_RAMP&&before<exitInner&&after>=exitInner&&!canTakeExit)exitWallHit={edge:exitInner};else if(exitSplitProgress>=EXIT_SPLIT_RAMP&&before<=exitOuter&&after>exitOuter&&!canTakeExit)exitWallHit={edge:exitOuter};if(exitWallHit&&!collision){if(Math.abs(lateralVelocity)>WALL_CRASH_LATERAL)collision={fraction:clamp((exitWallHit.edge-before)/(after-before),0,1),barrier:exitSide};else{playerX=(exitWallHit.edge+(after>exitWallHit.edge?-.01:.01))*exitSide;wallScrape(lateralVelocity,exitSide);}}}
   const rampSideOpen=!!exitTransition||exitApproachOpen,barrierLimit=rampSideOpen?(nearExit?.loop||exitTransition?.loop?42:7.2):ROAD_BARRIER.inner-VEHICLE.playerWidth*.5;
-  if(!canTakeExit&&rocketAltitude<=1.3&&Math.abs(playerX)>barrierLimit&&Math.abs(lateralVelocity)>3.5&&speed>110){const limit=Math.sign(playerX)*barrierLimit;const f=clamp((limit-frameX)/(playerX-frameX),0,1);collision={fraction:f,barrier:Math.sign(playerX)};}
+  if(!canTakeExit&&rocketAltitude<=1.3&&Math.abs(playerX)>barrierLimit&&Math.abs(lateralVelocity)>WALL_CRASH_LATERAL&&speed>110){const limit=Math.sign(playerX)*barrierLimit;const f=clamp((limit-frameX)/(playerX-frameX),0,1);collision={fraction:f,barrier:Math.sign(playerX)};}
  if(collision){/* Preserve the sweep until the first barrier contact is resolved. */}
-  else if(rocketAltitude>1.3){playerX=clamp(playerX,-1.6,1.6);}else if(Math.abs(playerX)>barrierLimit&&!rampSideOpen){playerX=clamp(playerX,-barrierLimit,barrierLimit);speed=Math.max(0,speed-70*dt);shake=1.7;if(Math.random()>.7){const p=projection(180);particles.push({x:p.x+Math.sign(playerX)*p.w*ROAD_BARRIER.inner,y:p.y-12,vx:rand(-50,50),vy:rand(20,140),life:.55,size:rand(1,3),color:'#f7ca78'});}}else if(rampSideOpen)playerX=clamp(playerX,-barrierLimit,barrierLimit);
+  else if(rocketAltitude>1.3){playerX=clamp(playerX,-1.6,1.6);}else if(Math.abs(playerX)>barrierLimit&&!rampSideOpen){playerX=clamp(playerX,-barrierLimit,barrierLimit);wallScrape(lateralVelocity,Math.sign(playerX));speed=Math.max(0,speed-70*dt);shake=1.7;if(Math.random()>.7){const p=projection(180);particles.push({x:p.x+Math.sign(playerX)*p.w*ROAD_BARRIER.inner,y:p.y-12,vx:rand(-50,50),vy:rand(20,140),life:.55,size:rand(1,3),color:'#f7ca78'});}}else if(rampSideOpen)playerX=clamp(playerX,-barrierLimit,barrierLimit);
  world+=travel;distance+=travel/UNITS_PER_METRE/1000;score+=speed*dt*.07;
  if(modeUpdateAfter(dt,travel))return;
  if(exitTransition&&world+playerFront()>=exitTransition.world+exitTransition.distance)finishHighwayExit();
@@ -2567,6 +2565,10 @@ function collisionFraction(oldZ,nextZ,oldX,nextX,oldPlayerX,nextPlayerX,length,w
  }
  return entry<=1&&exit>=0?clamp(entry,0,1):null;
 }
+// Brushing a wall scrapes off speed; only a hard sideways slam ends the run.
+const WALL_CRASH_LATERAL=14;let scrapeClock=0;
+function wallScrape(lateral,side){const hit=Math.abs(lateral);if(scrapeClock<=0){speed=Math.max(0,speed*(1-Math.min(.35,.06+hit*.02)));shake=Math.max(shake,2+hit*.2);combo=0;try{tone(140,.12,.05,'sawtooth');}catch{}}scrapeClock=.25;
+ const p=projection(180);for(let i=0;i<4;i++)particles.push({x:p.x+side*p.w*ROAD_BARRIER.inner,y:p.y-12,vx:rand(-80,80)-side*60,vy:rand(20,160),life:.5,size:rand(1,3),color:Math.random()<.5?'#ffd27a':'#f7ca78'});}
 function crash(hit=null,barrier=0,lateral=0){
  if(mode!=='playing')return;
  crashScene=new window.CrashScene({widthFor:trafficBodyWidth,meshFor:t=>t.player?unifiedPlayerMesh():unifiedTrafficMesh(t),environment:{scene:sceneNow(),landscape:routeSettings().landscape,palette:skyPalette()},world,x:playerX,speed,lateral,altitude:rocketAltitude,car:currentCar(),model,paint:paints[paint],helmet:paints[helmetPaint],traffic,hit,barrier,roadAt,barrierProfile:{inner:ROAD_BARRIER.inner*VEHICLE.roadHalf/UNITS_PER_METRE,outer:ROAD_BARRIER.outer*VEHICLE.roadHalf/UNITS_PER_METRE,height:ROAD_BARRIER.height/UNITS_PER_METRE},tunnelProfile:TUNNEL_PROFILE.map(([x,y])=>[x*VEHICLE.roadHalf/UNITS_PER_METRE,y/UNITS_PER_METRE]),tunnelAt:position=>{if(routeSettings().landscape!=='tokyo')return false;const station=((position%720000)+720000)%720000;return station>560000&&station<615000;},day:atmosphere().day,wet:atmosphere().wet,grip:atmosphere().grip});
