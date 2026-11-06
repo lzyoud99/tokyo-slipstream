@@ -290,6 +290,7 @@ function mountSurfaces(m,skins=m.parts.slice(0,2)){
 
 
 
+
 /* ===== FLEET (generated bodies) ===== */
 
 /* ---------------------------------------------------------------------------
@@ -1778,6 +1779,7 @@ function bikeRing(z,yb,yt,hw,o={}){const n=o.n||12,p=o.p||2.6,yc=(yb+yt)/2,hh=(y
 function angRing(z,yb,yt,hw,o={}){const h=yt-yb,bw=o.bw??.5,tw=o.tw??.35,hm=o.hm??.55,dx=o.dx||0;
  const L=[[bw,0],[.9,.25],[1,hm],[(1+tw)/2,.86],[tw,1]];const pts=[];
  for(const [fx,fy] of L)pts.push([-hw*fx+dx,yb+h*fy,z]);for(const [fx,fy] of L.slice().reverse())pts.push([hw*fx+dx,yb+h*fy,z]);return pts;}
+function hardLoft(m,rings,mat){loft(m,rings,mat==='paint'?'__hard':mat);const p=m.parts.at(-1);if(mat==='paint'){for(const f of p.faces)f.material='paint';p.material='paint';}return p;}
 function tubeN(m,a,b,r,n,mat,color){const axis=norm(sub(b,a)),u=norm(cross(axis,Math.abs(axis[1])>.9?[1,0,0]:[0,1,0])),v=cross(axis,u),pts=[];
  for(const p of [a,b])for(let j=0;j<n;j++){const an=j/n*Math.PI*2;pts.push(p.map((x,k)=>x+r*(u[k]*Math.cos(an)+v[k]*Math.sin(an))));}
  const f=[Array.from({length:n},(_,j)=>n-1-j),Array.from({length:n},(_,j)=>n+j)];for(let j=0;j<n;j++)f.push([j,(j+1)%n,n+(j+1)%n,n+j]);solid(m,pts,f,mat,color);}
@@ -1811,13 +1813,13 @@ FLEET.ninja=(paint,ed,detail)=>{
  const zF=bz(182),zR=bz(802),RF=.296,RR=.312;
  // ---- body: front cowl + side fairing
  const cowl=[[104,.705,.830,.03,.3],[115,.665,.870,.085,.32],[135,.640,.915,.135,.4],[175,.635,.952,.185,.55],[225,.590,.962,.225,.6],[275,.500,.928,.245,.55],[320,.455,.85,.24,.5],[358,.44,.75,.22,.5]];
- loft(m,cowl.map(([px,yb,yt,hw,tw])=>angRing(bz(px),yb,yt,hw,{tw:Math.min(.75,tw+.15),bw:.55,hm:.62})),'paint');const body=m.parts.at(-1);body.component='body';body.crease=.97;
+ hardLoft(m,cowl.map(([px,yb,yt,hw,tw])=>angRing(bz(px),yb,yt,hw,{tw:Math.min(.75,tw+.15),bw:.55,hm:.62})),'paint');const body=m.parts.at(-1);body.component='body';body.crease=.97;
  // ---- tank
  const tank=[[345,.70,.92,.19],[400,.70,.975,.25],[450,.70,.995,.26],[500,.70,.98,.25],[540,.72,.925,.22],[565,.74,.83,.17]];
- loft(m,tank.map(([px,yb,yt,hw])=>angRing(bz(px),yb,yt,hw*.88,{tw:.74,bw:.82,hm:.55})),'paint');m.parts.at(-1).crease=.97;
+ hardLoft(m,tank.map(([px,yb,yt,hw])=>angRing(bz(px),yb,yt,hw*.88,{tw:.74,bw:.82,hm:.55})),'paint');m.parts.at(-1).crease=.97;
  // ---- seat (black) and tail unit
  loft(m,[[555,.73,.80,.14],[590,.72,.835,.16],[640,.72,.84,.16],[690,.73,.855,.15],[705,.75,.86,.12]].map(([px,yb,yt,hw])=>bikeRing(bz(px),yb,yt,hw,{n:RN,topW:.8,botW:.9})),'trim');m.parts.at(-1).faces.forEach(f=>f.color='#17191c');
- loft(m,[[600,.68,.80,.13],[700,.72,.94,.135],[780,.83,.98,.11],[850,.91,1.0,.065],[858,.94,.99,.045]].map(([px,yb,yt,hw])=>angRing(bz(px),yb,yt,hw,{tw:.72,bw:.6,hm:.66})),'paint');const tailPart=m.parts.at(-1);tailPart.crease=.97;
+ hardLoft(m,[[600,.68,.80,.13],[700,.72,.94,.135],[780,.83,.98,.11],[850,.91,1.0,.065],[858,.94,.99,.045]].map(([px,yb,yt,hw])=>angRing(bz(px),yb,yt,hw,{tw:.72,bw:.6,hm:.66})),'paint');const tailPart=m.parts.at(-1);tailPart.crease=.97;
  // solid core: one faceted mass filling the whole void under tank, seat and tail, traced from the side photo
  // (engine block at the front, swingarm-pivot housing, then the tail subframe)
  loft(m,[[330,.30,.74,.15],[370,.16,.73,.17],[430,.13,.72,.175],[500,.13,.72,.175],[545,.19,.73,.165],[585,.33,.74,.15],[650,.44,.76,.12],[720,.62,.82,.09],[800,.79,.905,.06],[858,.90,.955,.04]]
@@ -1828,7 +1830,7 @@ FLEET.ninja=(paint,ed,detail)=>{
  box(m,0,.67,bz(910),.18,.12,.012,'plate','#e2e3dc');box(m,0,.785,bz(908),.06,.03,.03,'trim',BLACK);
  for(const s of [-1,1]){tubeN(m,[0,.845,bz(875)],[s*.11,.845,bz(875)],.008,6,'trim',BLACK);box(m,s*.12,.833,bz(875),.035,.024,.04,'head','#ff8a3a');}
  // belly pan
- loft(m,[[400,.13,.24,.17],[470,.12,.22,.18],[560,.14,.22,.15]].map(([px,yb,yt,hw])=>bikeRing(bz(px),yb,yt,hw,{n:10,topW:.9,botW:.8})),'paint');
+ hardLoft(m,[[400,.13,.24,.17],[470,.12,.22,.18],[560,.14,.22,.15]].map(([px,yb,yt,hw])=>bikeRing(bz(px),yb,yt,hw,{n:10,topW:.9,botW:.8})),'paint');
  // ---- windscreen (two bent panels) and nose details
  const ws=(t)=>[mix(.15,.10,t),mix(.95,1.127,t),mix(bz(190),bz(286),t)];
  for(const side of [-1,1]){const pts=[];for(const t of [0,1]){const [hw,y,z]=ws(t);pts.push([0,y+.008,z+.01*t],[side*hw,y-.03,z-.02]);}
@@ -1865,7 +1867,7 @@ FLEET.ninja=(paint,ed,detail)=>{
  box(m,0,top[1]-.02,top[2],.26,.03,.10,'metal','#2a2d31');
  for(const s of [-1,1]){path(m,[[s*.12,top[1]-.03,top[2]-.04],[s*.30,top[1]-.07,top[2]-.10]],.015,6,'trim',BLACK);tubeN(m,[s*.27,top[1]-.065,top[2]-.095],[s*.36,top[1]-.075,top[2]-.11],.021,8,'rubber','#121315');}
  bikeWheel(m,zF,RF,.216,.12,{spokes:5,twin:true,discs:[-.075,.075],discR:.165,stripe:'#3cc23a'},detail);
- loft(m,[[100,.57,.615,.07],[160,.60,.65,.085],[230,.57,.62,.085]].map(([px,yb,yt,hw])=>angRing(bz(px),yb,yt,hw,{tw:.8,bw:.8})),'trim');m.parts.at(-1).faces.forEach(f=>f.color=BLACK);
+ hardLoft(m,[[100,.57,.615,.07],[160,.60,.65,.085],[230,.57,.62,.085]].map(([px,yb,yt,hw])=>angRing(bz(px),yb,yt,hw,{tw:.8,bw:.8})),'trim');m.parts.at(-1).faces.forEach(f=>f.color=BLACK);
  for(const s of [-1,1])mirror(m,s,[s*.17,.93,bz(215)],[s*.25,.955,bz(222)],detail);
  // ---- rear: single-sided swingarm (right), chain (left), wheel
  path(m,[[.10,piv[1],piv[2]],[.13,by(445),bz(650)],[.13,RR+.01,zR]],.04,8,'trim',DARK);

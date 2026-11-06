@@ -2251,7 +2251,8 @@ let crashView=null;
 function crashToRoad(cs,x,z){return {z:z*120+cs.origin-world,x:(x-cs.road(z,0))*120/800};}
 function pushCrashObjects(objects){const cs=crashScene;
  for(const b of cs.bodies){if(!b.mesh)continue;const len=b.l*120,r=crashToRoad(cs,b.x,b.z),oz=r.z-len*.5;if(oz>RENDER_FAR||oz<-len-chaseCam().dist-260)continue;
-  objects.push({z:oz,draw:()=>b.player||!b.source?drawUnifiedVehicle(b.mesh,{z:oz,x:r.x,length:len,yaw:b.yaw,roll:b.roll,pitch:b.pitch,lift:b.y*120,brake:true}):drawMeshVehicle(trafficModel(b.source),{z:oz,x:r.x,yaw:b.yaw,roll:b.roll,pitch:b.pitch,lift:b.y*120,braking:true,spin:0})});}
+  const fall=b.player&&isBike()?(()=>{const a0=Math.abs(crashLean),t=Math.min(1,cs.age/.55);return -crashFallSide*(a0+(1.48-a0)*t*t);})():null;
+  objects.push({z:oz,draw:()=>b.player||!b.source?drawUnifiedVehicle(b.mesh,{z:oz,x:r.x,length:len,yaw:b.yaw,roll:fall??b.roll,pitch:b.pitch,lift:b.y*120,brake:true}):drawMeshVehicle(trafficModel(b.source),{z:oz,x:r.x,yaw:b.yaw,roll:b.roll,pitch:b.pitch,lift:b.y*120,braking:true,spin:0})});}
  objects.push({z:-1e9,draw:()=>{for(const p of cs.bits){const r=crashToRoad(cs,p.x,p.z),pr=projection(r.z,r.x);if(pr.s<=0)continue;const y=pr.y-p.y*120*pr.w/800,sz=Math.min(p.spark?4:9,Math.max(1,p.size*.55*120*pr.w/800));if(r.z<120)continue;ctx.fillStyle=p.color;ctx.globalAlpha=Math.min(1,p.life*2);ctx.fillRect(pr.x-sz/2,y-sz/2,sz,sz*(p.spark?.6:1));}ctx.globalAlpha=1;
   // dust above damaged bodies
   for(const b of cs.bodies.filter(b=>b.hit))for(let i=0;i<4;i++){const r=crashToRoad(cs,b.x,b.z-b.l*.2-i*.35),pr=projection(r.z,r.x);if(pr.s<=0)continue;const R=pr.w/800*120*(.4+i*.15);ctx.fillStyle=`rgba(150,158,156,${.10*(1-i/5)})`;ctx.beginPath();ctx.arc(pr.x,pr.y-(1+i*.4)*120*pr.w/800,R,0,Math.PI*2);ctx.fill();}}});}
@@ -2642,7 +2643,9 @@ function handling(dt,cmd,steerPower){
 const WALL_CRASH_LATERAL=14;let scrapeClock=0;
 function wallScrape(lateral,side){const hit=Math.abs(lateral);carHeading*=-.25;yawRate=0;if(scrapeClock<=0){speed=Math.max(0,speed*(1-Math.min(.35,.06+hit*.02)));shake=Math.max(shake,2+hit*.2);combo=0;try{tone(140,.12,.05,'sawtooth');}catch{}}scrapeClock=.25;
  const p=projection(180);for(let i=0;i<4;i++)particles.push({x:p.x+side*p.w*ROAD_BARRIER.inner,y:p.y-12,vx:rand(-80,80)-side*60,vy:rand(20,160),life:.5,size:rand(1,3),color:Math.random()<.5?'#ffd27a':'#f7ca78'});}
-function crash(hit=null,barrier=0,lateral=0){
+// A bike can't stay upright after an impact: it keeps its lean and falls onto that side.
+let crashLean=0,crashFallSide=1;
+function crash(hit=null,barrier=0,lateral=0){crashLean=bikeLeanAngle;crashFallSide=Math.sign(bikeLeanAngle)||Math.sign(lateral)||(barrier?-barrier:1);
  if(mode!=='playing')return;
  crashScene=new window.CrashScene({widthFor:trafficBodyWidth,meshFor:t=>t.player?unifiedPlayerMesh():unifiedTrafficMesh(t),environment:{scene:sceneNow(),landscape:routeSettings().landscape,palette:skyPalette()},world,x:playerX,speed,lateral,altitude:rocketAltitude,car:currentCar(),model,paint:paints[paint],helmet:paints[helmetPaint],traffic,hit,barrier,roadAt,barrierProfile:{inner:ROAD_BARRIER.inner*VEHICLE.roadHalf/UNITS_PER_METRE,outer:ROAD_BARRIER.outer*VEHICLE.roadHalf/UNITS_PER_METRE,height:ROAD_BARRIER.height/UNITS_PER_METRE},tunnelProfile:TUNNEL_PROFILE.map(([x,y])=>[x*VEHICLE.roadHalf/UNITS_PER_METRE,y/UNITS_PER_METRE]),tunnelAt:position=>{if(routeSettings().landscape!=='tokyo')return false;const station=((position%720000)+720000)%720000;return station>560000&&station<615000;},day:atmosphere().day,wet:atmosphere().wet,grip:atmosphere().grip});
  shell.classList.add('crash-camera');canvas.setAttribute('aria-label','Slow-motion replay of the collision');mode='crashing';syncMenu();keys.clear();boosting=false;liftJets=false;turnJets=0;throttle=0;particles=[];shake=0;impact=0;
