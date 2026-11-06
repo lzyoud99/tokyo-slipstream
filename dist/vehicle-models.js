@@ -2761,15 +2761,15 @@ function buildC8(paint,ed,detail){
 const GT500={
  l:4.58,endRound:.05,endRoundRear:.07,flatFront:true,flatRear:true,
  arches:[{z:1.432,y:.345,r:.392,wall:.62},{z:-1.287,y:.349,r:.398,wall:.62}],
- W:[[-2.29,.86],[-2.24,.905],[-2.14,.935],[-1.95,.962],[-1.6,.975],[-1.29,.976],[-.95,.962],[-.5,.94],[0,.932],[.5,.935],[.95,.945],[1.43,.956],[1.8,.95],[2.02,.94],[2.16,.93],[2.24,.905],[2.29,.865]],
- yb:[[-2.29,.22],[-2.15,.17],[-1.95,.12],[1.95,.12],[2.15,.13],[2.29,.16]],
- ys:[[-2.29,.30],[-2.10,.22],[-1.90,.15],[1.95,.145],[2.15,.17],[2.29,.20]],
+ W:[[-2.29,.935],[-2.24,.955],[-2.14,.965],[-1.95,.962],[-1.6,.975],[-1.29,.976],[-.95,.962],[-.5,.94],[0,.932],[.5,.935],[.95,.945],[1.43,.956],[1.8,.95],[2.02,.94],[2.16,.93],[2.24,.905],[2.29,.865]],
+ yb:[[-2.29,.19],[-2.15,.15],[-1.95,.12],[1.95,.12],[2.15,.13],[2.29,.16]],
+ ys:[[-2.29,.26],[-2.1,.20],[-1.9,.15],[1.95,.145],[2.15,.17],[2.29,.20]],
  yw:[[-2.29,.62],[-2.0,.64],[-1.29,.62],[-.6,.55],[.3,.52],[1.43,.53],[2.0,.52],[2.29,.48]],
  yc:[[-2.29,.845],[-2.2,.885],[-2,.902],[-1.7,.91],[-1.3,.918],[-1,.92],[-.6,.922],[0,.92],[.6,.915],[.95,.905],[1.3,.885],[1.6,.862],[1.95,.83],[2.2,.79],[2.29,.745]],
- xc:[[-2.29,.72],[-2.15,.82],[-1.9,.86],[-1.29,.895],[-.7,.885],[0,.875],[.7,.875],[1.2,.865],[1.6,.85],[1.95,.81],[2.2,.79],[2.29,.74]],
- x6:[[-2.29,.62],[-2,.70],[-1.6,.76],[-1.25,.76],[-.95,.80],[-.4,.835],[.6,.84],[.85,.80],[1,.66],[1.4,.62],[2,.58],[2.29,.62]],
+ xc:[[-2.29,.84],[-2.15,.87],[-1.9,.86],[-1.29,.895],[-.7,.885],[0,.875],[.7,.875],[1.2,.865],[1.6,.85],[1.95,.81],[2.2,.79],[2.29,.74]],
+ x6:[[-2.29,.74],[-2,.70],[-1.6,.76],[-1.25,.76],[-.95,.80],[-.4,.835],[.6,.84],[.85,.80],[1,.66],[1.4,.62],[2,.58],[2.29,.62]],
  y6:[[-2.29,.86],[-2,.935],[-1.6,.975],[-1.25,1.0],[-.95,.97],[-.4,.935],[.6,.928],[.85,.925],[1,.905],[1.4,.89],[1.95,.84],[2.2,.80],[2.29,.755]],
- x7:[[-2.29,.48],[-2,.52],[-1.68,.58],[-1.3,.64],[-1,.70],[-.5,.745],[.5,.745],[.75,.72],[.85,.62],[1,.40],[1.6,.38],[2.29,.44]],
+ x7:[[-2.29,.58],[-2,.52],[-1.68,.58],[-1.3,.64],[-1,.70],[-.5,.745],[.5,.745],[.75,.72],[.85,.62],[1,.40],[1.6,.38],[2.29,.44]],
  y7:[[-2.29,.875],[-2,.97],[-1.68,1.02],[-1.3,1.06],[-1,1.01],[-.5,.955],[.5,.93],[.75,.935],[.85,.938],[1,.925],[1.4,.905],[1.95,.845],[2.2,.805],[2.29,.76]],
  x8:[[-2.29,.24],[-2.0,.38],[-1.68,.44],[-1.3,.48],[-1.0,.50],[-.6,.525],[0,.535],[.3,.55],[.6,.60],[.80,.65],[.88,.45],[1.0,.18],[2.29,.16]],
  d8:[[-2.29,.012],[-1.9,.02],[-1.5,.04],[-1.0,.055],[.75,.055],[.86,.012],[1.0,.004],[2.29,.004]],
@@ -2798,12 +2798,12 @@ function buildGT500(paint,ed,detail){
  // corner intakes, and the lamps sit in slim angular slots. The tail tucks under
  // the deck lip into a recessed lamp band, with an open diffuser below.
  const ax=x=>Math.min(Math.abs(x),.80);
- const fGrille=[[-.30,.68],[.30,.68],[.44,.60],[.50,.20],[-.50,.20],[-.44,.60]],fIntake=[[.57,.20],[.78,.20],[.815,.36],[.80,.48],[.53,.48]],fLamp=[[.48,.56],[.82,.56],[.81,.64],[.72,.72],[.48,.72]];
- const rPanel=[[-.80,.60],[.80,.60],[.70,.84],[-.70,.84]],rDiff=[[-.66,.24],[.66,.24],[.76,.40],[-.76,.40]];
+ const fGrille=[[-.30,.68],[.30,.68],[.44,.60],[.50,.34],[.40,.20],[-.40,.20],[-.50,.34],[-.44,.60]],fIntake=[[.57,.20],[.78,.20],[.815,.36],[.80,.48],[.53,.48],[.57,.34]],fIntakeLo=[[.48,.20],[.58,.20],[.57,.34]],fLamp=[[.48,.56],[.82,.56],[.81,.64],[.72,.72],[.48,.72]];
+ const rPanel=[[-.88,.60],[.88,.60],[.82,.84],[-.82,.84]],rDiff=[[-.70,.24],[.70,.24],[.82,.40],[-.82,.40]];
  const st=detail===0?.08:detail===1?.04:.02,polyRecess=(x,y,p,d)=>polyRecessE(x,y,p,d,st);
  const frontDepth=(x,y)=>{const X=Math.abs(x);return .28*Math.pow(clamp((X-.50)/.36,0,1),1.25)+.02*clamp((.70-y)/.5,0,1)
-   +Math.max(polyRecess(x,y,fGrille,.09),polyRecess(X,y,fIntake,.09),polyRecess(X,y,fLamp,.05));};
- const rearDepth=(x,y)=>.20*Math.pow(clamp((Math.abs(x)-.48)/.38,0,1),1.25)+.03*clamp((.86-y)/.06,0,1)
+   +Math.max(polyRecess(x,y,fGrille,.09),polyRecess(X,y,fIntake,.09),polyRecess(X,y,fIntakeLo,.09),polyRecess(X,y,fLamp,.05));};
+ const rearDepth=(x,y)=>.12*Math.pow(clamp((Math.abs(x)-.72)/.22,0,1),1.25)+.03*clamp((.86-y)/.06,0,1)
    +Math.max(polyRecess(x,y,rPanel,.075),polyRecess(x,y,rDiff,.10));
  sculptFascias(body,L,frontDepth,rearDepth,detail,{step:st,blend:.6});
  const nose=fasciaSampler(body,1),tail=fasciaSampler(body,-1);body.crease=detail>1?.86:.72;// coarser in-game grids need more smoothing
@@ -2845,9 +2845,9 @@ function buildGT500(paint,ed,detail){
  // flaring out toward the base, fine honeycomb mesh, a dark cross-bar and the cobra.
  decal.front(m,inset(fGrille,-.016),'trim','#0b0e11',.0012);
  decal.front(m,inset(fGrille,.008),'grille',dark,.0016);
- const gw=y=>(y>.60?.30+(.68-y)*1.75:.44+(.60-y)*.15)-.012,gt=x=>Math.abs(x)<.30?.668:.668-(Math.abs(x)-.30)*.57;
+ const gw=y=>(y>.60?.30+(.68-y)*1.75:y>.34?.44+(.60-y)*.231:.50-(.34-y)*.714)-.012,gt=x=>Math.abs(x)<.30?.668:.668-(Math.abs(x)-.30)*.57,gb=x=>Math.abs(x)<.39?.21:.21+(Math.abs(x)-.39)*1.4;
  for(let j=0;j<15;j++){const y=.215+j*.03,w=gw(y+.004);decal.front(m,[[-w,y],[w,y],[w,y+.004],[-w,y+.004]],'trim','#15191d',.0022);}
- for(let j=-14;j<=14;j++){const x=j*.03;decal.front(m,[[x-.002,.21],[x+.002,.21],[x+.002,gt(x)],[x-.002,gt(x)]],'trim','#15191d',.0022);}
+ for(let j=-14;j<=14;j++){const x=j*.03;decal.front(m,[[x-.002,gb(x)],[x+.002,gb(x)],[x+.002,gt(x)],[x-.002,gt(x)]],'trim','#15191d',.0022);}
  decal.front(m,[[-.47,.395],[.47,.395],[.465,.43],[-.465,.43]],'trim','#22282e',.0030);
  decal.front(m,[[.20,.405],[.30,.405],[.30,.42],[.20,.42]],'metal','#8d969d',.0036);
  decal.front(m,[[-.026,.50],[.026,.50],[.036,.57],[.014,.60],[-.014,.60],[-.036,.57]],'metal',chrome,.0038);
@@ -2856,8 +2856,8 @@ function buildGT500(paint,ed,detail){
  for(const s of [-1,1]){
   const S2=p=>p.map(([x,y])=>[s*x,y]);
   // Corner intakes with a mesh and an amber marker strip along the top edge.
-  decal.front(m,S2(inset(fIntake,-.014)),'trim','#0b0e11',.0012);
-  decal.front(m,S2(inset(fIntake,.01)),'grille',dark,.0018);
+  for(const q of [fIntake,fIntakeLo])decal.front(m,S2(inset(q,-.014)),'trim','#0b0e11',.0012);
+  decal.front(m,S2(inset(fIntake,.01)),'grille',dark,.0018);decal.front(m,S2(inset(fIntakeLo,.006)),'grille',dark,.0018);
   decal.front(m,S2([[.565,.36],[.80,.36],[.80,.375],[.565,.375]]),'trim','#22282e',.0030);
   for(let j=0;j<5;j++){const y=.22+j*.028;decal.front(m,S2([[.575,y],[.79,y],[.79,y+.004],[.575,y+.004]]),'trim','#15191d',.0024);}
   decal.front(m,S2([[.60,.40],[.77,.40],[.765,.45],[.585,.45]]),'head','#e8a43a',.0030);
@@ -2881,19 +2881,19 @@ function buildGT500(paint,ed,detail){
   // top and bottom bend inward, so the outer edge follows the inner edge's angles.
   // Mirrored in place so the ends bend toward the centre of the car.
   const cres=(xi,y0,y1,w,c,a)=>[[xi+c,y0],[xi,y0+c],[xi,y1-c],[xi+c,y1],[xi+c+w,y1-a],[xi+w,y1-c-a*.5],[xi+w,y0+c+a*.5],[xi+c+w,y0+a]].map(([x,y])=>[2*xi+w+c-x,y]).reverse();
-  decal.rear(m,S2([[.36,.605],[.785,.605],[.705,.835],[.36,.835]]),'trim','#1a0a0d',.0022);
-  for(let j=0;j<3;j++){const xi=.615-j*.10,y0=j?.615:.625,y1=j?.825:.815;
+  decal.rear(m,S2([[.50,.605],[.865,.605],[.81,.835],[.50,.835]]),'trim','#1a0a0d',.0022);
+  for(let j=0;j<3;j++){const xi=.74-j*.10,y0=j?.615:.625,y1=j?.825:.815;
    decal.rear(m,S2(cres(xi,y0,y1,.062,.024,.018)),'tail','#b3121c',.0032);
    decal.rear(m,S2(cres(xi+.011,y0+.013,y1-.013,.04,.022,.014)),'tail','#ff6a5c',.0036);
    decal.rear(m,S2(cres(xi+.02,y0+.03,y1-.03,.022,.02,.01)),'tail','#ffb39e',.0040);}
-  decal.rear(m,S2([[.78,.54],[.83,.54],[.83,.56],[.78,.56]]),'tail','#a82230',.0024);
+  decal.rear(m,S2([[.84,.54],[.89,.54],[.89,.56],[.84,.56]]),'tail','#a82230',.0024);
  }
  decal.rear(m,inset(rDiff,.006),'trim',carbon,.0016);
  decal.rear(m,roundRect(0,.49,.42,.115,.02),'plate','#d9dacd',.0022);
  livery.rear(m,'GT 500',0,.49,.05,'#2a2f35',.0032,{wide:1.1,weight:.16});
  {const zd=tail(0,.32);for(const x of [-.34,-.17,0,.17,.34])prism8(m,[[x-.007,.245,zd+.005],[x+.007,.245,zd+.005],[x+.007,.40,zd+.005],[x-.007,.40,zd+.005],[x-.007,.245,zd-.07],[x+.007,.245,zd-.07],[x+.007,.36,zd-.07],[x-.007,.36,zd-.07]],'trim','#15191d');
   // Quad tips root in the diffuser floor and stand just proud of the bumper.
-  for(const s of [-1,1])for(const x of [.51,.625])exhaustTip(m,s*x,.32,tail(s*x,.32)+.01,.05,.105,detail);}
+  for(const s of [-1,1])for(const x of [.56,.68])exhaustTip(m,s*x,.32,tail(s*x,.32)+.01,.05,.105,detail);}
  // Deck-lid lip: a short wedge kicked up along the trailing edge.
  {const z0=-half+.005,z1=-half+.10;const ty=(x,z)=>topY(sec,z,x)-.004;
   prism8(m,[[-.72,ty(.72,z0),z0],[.72,ty(.72,z0),z0],[.72,ty(.72,z0)+.035,z0],[-.72,ty(.72,z0)+.035,z0],[-.72,ty(.72,z1),z1],[.72,ty(.72,z1),z1],[.72,ty(.72,z1)+.004,z1],[-.72,ty(.72,z1)+.004,z1]],'paint',base);}
