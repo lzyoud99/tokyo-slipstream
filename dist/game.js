@@ -572,36 +572,46 @@ function drawLifeguard(z,seed){
  if(s>.1){line(x+w*.45,y-legH-h,x+w*.45,y-legH-h-150*s,'#ddd',Math.max(1,3*s));poly([[x+w*.45,y-legH-h-150*s],[x+w*.45+60*s,y-legH-h-135*s],[x+w*.45,y-legH-h-120*s]],'#ffcc33');}
 }
 // ---------- City blocks: real-scale buildings beside the road (120 units = 1 m, 3.3 m storeys) ----------
-const BLOCK=3000;
+const BLOCK=1320;// ~11 m lots: narrow street-front buildings
 function pushBuildings(objects,near){
- for(let i=0;i<34;i++){const z=i*BLOCK-(world%BLOCK);if(z<near-BLOCK||z>RENDER_FAR*.85)continue;const n=i+Math.floor(world/BLOCK);if(inTunnel(z)||sceneAt(world+z)!=='city')continue;
-  for(const side of [-1,1]){if(exitOpenAt(z,side)||exitOpenAt(z+BLOCK,side))continue;const seed=(Math.imul(n,2654435761)^(side>0?0x51ed:0))>>>0;if(seed%7===0)continue;
-   const z0=z+((seed>>3)%4)*60,len=BLOCK-180-((seed>>5)%4)*120;objects.push({z:Math.max(z0,near+1),draw:()=>drawBuilding(z0,len,side,seed)});}}
+ for(let i=0;i<64;i++){const z=i*BLOCK-(world%BLOCK);if(z<near-BLOCK||z>RENDER_FAR*.8)continue;const n=i+Math.floor(world/BLOCK);if(inTunnel(z)||sceneAt(world+z)!=='city')continue;
+  for(const side of [-1,1]){if(exitOpenAt(z,side)||exitOpenAt(z+BLOCK,side))continue;const seed=(Math.imul(n,2654435761)^(side>0?0x51ed:0))>>>0;if(seed%11===0)continue;
+   const len=BLOCK-40-((seed>>5)%3)*40;objects.push({z:Math.max(z,near+1),draw:()=>drawBuilding(z,len,side,seed)});}}
 }
 function drawBuilding(z0,len,side,seed){
- const tokyo=routeSettings().landscape==='tokyo',a=atmosphere(),night=!a.day,glow=night||a.sunset,street=routeSettings().street;
+ const tokyo=routeSettings().landscape==='tokyo',a=atmosphere(),night=!a.day,glow=night||a.sunset,street=routeSettings().street,r=rng(seed);
  const near=(activeView()==='cockpit'?cockpitMetrics().eyeZ:0)+60;if(z0+len<near)return;const zA=Math.max(z0,near),zB=z0+len;
- const storeys=tokyo?4+seed%10:(seed%5===0?14+seed%18:3+seed%7),hU=storeys*3.3*UNITS_PER_METRE,inner=side*(street?1.42:1.62)+side*((seed>>7)%3)*.05,outer=inner+side*(2.2+(seed>>9)%3*.4);
+ const kind=tokyo?['glass','tile','shop','pencil','dept'][seed%5]:['condo','deco','office','deco','condo'][seed%5];
+ const storeys=tokyo?{glass:12+seed%10,tile:7+seed%6,shop:4+seed%3,pencil:6+seed%5,dept:6+seed%3}[kind]:{condo:16+seed%22,deco:3+seed%3,office:8+seed%8}[kind];
+ const hU=storeys*3.3*UNITS_PER_METRE,inner=side*((street?1.42:1.62)+((seed>>7)%3)*.035),depthW=side*(1.6+((seed>>9)%3)*.3),outer=inner+depthW;
  const A=projection(zA,inner),B=projection(zB,inner),C=projection(zA,outer);if(A.w<=0||B.w<=0)return;
- const h=p=>hU*p.w/800,pal=tokyo?[['#c9c2b8','#a39c94','#8e8a86','#d6d0c6'][seed%4],['#7d7a7a','#6b6f78','#5c5a60','#8a8580'][seed%4]]:[['#f2e6d8','#e8d6e8','#d8eeea','#f4efe2'][seed%4],['#b9a8a0','#b09cb4','#98b8b4','#c0b6a2'][seed%4]];
- const tint=night?.38:a.sunset?.78:1,shade=c=>{const n=parseInt(c.slice(1),16),f=v=>Math.round(v*tint).toString(16).padStart(2,'0');return '#'+f(n>>16&255)+f(n>>8&255)+f(n&255);};
- // end face toward the camera, then the face along the road
+ const h=p=>hU*p.w/800,px=Math.abs(A.x-B.x)+Math.abs(A.y-B.y),detail=px>18&&gfxQ>0,tint=night?.40:a.sunset?.80:1;
+ const shade=(c,k=1)=>{const n=parseInt(c.slice(1),16),f=v=>Math.round(Math.min(255,v*tint*k)).toString(16).padStart(2,'0');return '#'+f(n>>16&255)+f(n>>8&255)+f(n&255);};
+ const pal=tokyo?{glass:['#7f97a8','#61798a'],tile:[['#d8d0c2','#c9c3bb','#b8b2aa'][seed%3],'#9c968e'],shop:[['#d9cfc0','#8e8a90','#c7b9a6'][seed%3],'#7d7872'],pencil:[['#cfc6bb','#a9a39e','#e0d8cc','#8a8f96'][seed%4],'#77736f'],dept:['#e9e5dd','#b7b2aa']}[kind]
+  :{condo:['#eef1f2','#c9d2d6'],deco:[['#f4d9df','#d9eee8','#f6ecd0','#e2dcf2'][seed%4],'#bfb4b0'],office:['#9fb6c4','#7b909c']}[kind];
+ const P=(u,v)=>{const x=lerp(A.x,B.x,u),yb=lerp(A.y,B.y,u),hh=lerp(h(A),h(B),u);return [x,yb-hh*v];};
+ const Q=(u0,v0,u1,v1,c)=>poly([P(u0,v0),P(u1,v0),P(u1,v1),P(u0,v1)],c);
+ const fl=v=>v*3.3/(storeys*3.3),F=k=>k/storeys;// floor k -> v
  poly([[A.x,A.y],[C.x,C.y],[C.x,C.y-h(C)],[A.x,A.y-h(A)]],shade(pal[1]));
  poly([[A.x,A.y],[B.x,B.y],[B.x,B.y-h(B)],[A.x,A.y-h(A)]],shade(pal[0]));
- const lerpP=(u,v)=>{const x=lerp(A.x,B.x,u),yb=lerp(A.y,B.y,u),hh=lerp(h(A),h(B),u);return [x,yb-hh*v];};
- // ground-floor shopfront band
- const sf=3.6/(storeys*3.3);poly([lerpP(0,.02),lerpP(1,.02),lerpP(1,sf*.9),lerpP(0,sf*.9)],night?'#2a3038':'#39434c');poly([lerpP(0,sf*.62),lerpP(1,sf*.62),lerpP(1,sf*.72),lerpP(0,sf*.72)],glow?'#ffcf8a':'#7d8b94');{const n=Math.max(2,Math.round(len/500));for(let j=1;j<n;j++){const u=j/n;poly([lerpP(u-.004,.02),lerpP(u+.004,.02),lerpP(u+.004,sf*.6),lerpP(u-.004,sf*.6)],'#1a1f25');}}
- // window grid when large enough on screen
- const px=Math.abs(A.x-B.x);if(px>40&&gfxQ>0){const cols=Math.min(14,Math.max(3,Math.round(len/360))),r=rng(seed);
-  for(let k=1;k<storeys;k++){const v0=(k*3.3+.9)/(storeys*3.3),v1=(k*3.3+2.4)/(storeys*3.3);for(let j=0;j<cols;j++){const u0=(j+.18)/cols,u1=(j+.82)/cols,lit=night&&r()<.45;
-   poly([lerpP(u0,v0),lerpP(u1,v0),lerpP(u1,v1),lerpP(u0,v1)],lit?(r()<.5?'#ffd27a':'#fff1c8'):night?'#1b2433':tokyo?'#5d6f7d':'#6fa3b4');}}}
- // neon: vertical signs in Tokyo, deco bands in Miami
- ctx.save();if(glow&&gfxQ>1){ctx.shadowBlur=14;}
- if(tokyo&&seed%3!==1){const cols=['#ff4f8b','#4fe3ff','#ffd24f','#9b6bff'],c=cols[seed%4],u=.10+((seed>>4)%5)*.08,v0=sf+.05,v1=Math.min(.95,v0+.42);ctx.shadowColor=c;
-  const p0=lerpP(u,v0),p1=lerpP(u+.035,v0),p2=lerpP(u+.035,v1),p3=lerpP(u,v1),off=side*-Math.max(1,6*A.w/800);poly([[p0[0]+off,p0[1]],[p1[0]+off,p1[1]],[p2[0]+off,p2[1]],[p3[0]+off,p3[1]]],glow?c:'#3d3440');
-  if(glow)for(let k=0;k<4;k++){const t0=v0+(v1-v0)*(.12+k*.22);const q0=lerpP(u+.008,t0),q1=lerpP(u+.027,t0+.06);ctx.fillStyle='#fff6';ctx.fillRect(Math.min(q0[0],q1[0])+off,Math.min(q0[1],q1[1]),Math.abs(q1[0]-q0[0])||1,Math.abs(q1[1]-q0[1])||1);}}
- else if(!tokyo){const c=['#ff5fa2','#3fe0d0','#ffb35f'][seed%3];ctx.shadowColor=c;const v=sf+.015;poly([lerpP(0,v),lerpP(1,v),lerpP(1,v+.012),lerpP(0,v+.012)],glow?c:shade('#d8d2c6'));}
- ctx.restore();
+ // shopfront, awning
+ Q(0,0,1,F(.82),night?'#3a3226':'#2f3a43');if(glow)Q(.04,F(.12),.96,F(.70),night?'#ffcf88':'#e9b980');Q(0,F(.82),1,F(.96),shade(tokyo?['#7a2f35','#2f4a6e','#3b5e45','#6e5a2c'][seed%4]:['#2a8f8a','#c84d78','#e08a3c'][seed%3]));
+ if(detail){
+  if(kind==='glass'||kind==='office'||kind==='condo'){for(let k=1;k<storeys;k++){Q(0,F(k+.15),1,F(k+.85),night?(r()<.5?'#ffd98e':'#1c2636'):shade(kind==='condo'?'#8fc1d0':'#6f8ea3'));if(kind==='condo')Q(0,F(k+.08),1,F(k+.15),shade('#ffffff'));}
+   for(let j=1;j<4;j++)Q(j/4-.006,F(1),j/4+.006,1,shade(pal[1]));}
+  else if(kind==='pencil'){for(let k=1;k<storeys;k++){const sign=tokyo&&k%2===1&&k<storeys-1;Q(.08,F(k+.2),.92,F(k+.8),sign?['#ff4f8b','#ffd24f','#4fe3ff','#9b6bff','#ff7b3a'][(seed+k)%5]:night&&r()<.6?'#ffd27a':'#26303c');}}
+  else if(kind==='dept'){Q(.12,F(2.3),.88,F(storeys-.8),night||glow?'#1d1f2c':shade('#3c4250'));if(glow){ctx.save();ctx.globalAlpha=.85;Q(.15,F(2.6),.85,F(storeys-1.1),['#ff5fa2','#5fd3ff','#ffce5f'][seed%3]);ctx.restore();}for(let k=1;k<2;k++)Q(0,F(k+.2),1,F(k+.8),night?'#ffd98e':'#506270');}
+  else if(kind==='shop'){Q(.06,F(1.4),.94,F(storeys-.4),shade(['#fffbf0','#ffe9a8','#e8f3ff'][seed%3]));for(let k=0;k<4;k++)Q(.12,F(1.8+k*.5),.12+.12*(k+2),F(2.05+k*.5),['#d43c5a','#2a5fae','#1d8a62','#d07a1c'][(seed+k)%4]);}
+  else{for(let k=1;k<storeys;k++)for(let j=0;j<4;j++)Q(j/4+.05,F(k+.25),j/4+.2,F(k+.8),night&&r()<.45?'#ffd27a':night?'#1b2433':shade('#5d6f7d'));}
+  if(kind==='deco'){ctx.save();if(glow){ctx.shadowBlur=12;ctx.shadowColor='#ff5fa2';}Q(0,F(1.02),1,F(1.1),glow?['#ff5fa2','#3fe0d0','#ffb35f'][seed%3]:shade('#ffffff'));Q(0,1-F(.25),1,1,glow?['#3fe0d0','#ff5fa2','#ffb35f'][seed%3]:shade('#ffffff'));ctx.restore();}
+ }
+ // vertical sign projecting toward the street (Tokyo), seen face-on
+ if(tokyo&&detail&&kind!=='glass'&&seed%3!==2){const zS=zA+len*.15,o0=projection(zS,inner),o1=projection(zS,inner-side*.17);if(o0.w>0&&o1.w>0){const v0=F(1.3),v1=Math.min(.96,v0+F(Math.min(5,storeys-2)));const hh=p=>hU*p.w/800;
+  const c=['#ff4f8b','#4fe3ff','#ffd24f','#9b6bff','#ff7b3a'][seed%5],pts=[[o0.x,o0.y-hh(o0)*v0],[o1.x,o1.y-hh(o1)*v0],[o1.x,o1.y-hh(o1)*v1],[o0.x,o0.y-hh(o0)*v1]];
+  ctx.save();if(glow){ctx.shadowBlur=16;ctx.shadowColor=c;}poly(pts,glow?c:shade(c,.8));ctx.restore();
+  const gl=glow?'#fff8':'#fff6';for(let k=0;k<4;k++){const t0=v0+(v1-v0)*(.1+k*.22),t1=t0+(v1-v0)*.13,yy=(p,t)=>p.y-hh(p)*t,xa=lerp(o0.x,o1.x,.25),xb=lerp(o0.x,o1.x,.75);poly([[xa,yy(o0,t0)],[xb,yy(o1,t0)],[xb,yy(o1,t1)],[xa,yy(o0,t1)]],gl);}}}
+ // rooftop billboard
+ if(detail&&seed%4===1&&storeys<12){const b0=1.0,b1=1+F(2.2);Q(.1,b0,.9,b1,glow?['#ff5fa2','#4fe3ff','#ffd24f'][seed%3]:shade(['#f1efe8','#ffd9a8','#cfe8ff'][seed%3]));Q(.18,b0+(b1-b0)*.35,.7,b0+(b1-b0)*.55,'#2a2f38aa');}
 }
 function drawCrosswalks(){for(let i=0;i<10;i++){const z=i*9000-(world%9000)+4000;if(z<200||z>RENDER_FAR*.6)continue;for(let l=-.94;l<.95;l+=.16)roadStrip(z,z+300,l,l+.08,'#e9e4d6cc');roadStrip(z-260,z-200,-1,1,'#e9e4d6aa');}}
 function drawSakura(z,side,seed,lateralOverride){
@@ -1164,7 +1174,7 @@ let popupLights=false;
 function unifiedPlayerMesh(){return VehicleModels.get(model==='miata'&&popupLights?'miata_lights':model,(paints[paint]||paints.silver)[0],specialEdition(),2)||legacyUnified(playerMesh(model),'player:'+model+':'+paint+':'+helmetPaint);}
 function trafficBodyWidth(t){const m=unifiedTrafficMesh(t);return m.w*120/800*(t.length||560)/(m.l*120);}
 // In play the player's car uses medium detail (low on Low graphics); full detail is for the garage.
-function playerPlayMesh(mesh){const L=mesh.__lod;if(!L)return mesh;const d=gfxQ===0?0:1;return d<L.detail?VehicleModels.get(L.id,L.paint,L.special,d)||mesh:mesh;}
+function playerPlayMesh(mesh){const L=mesh.__lod;if(!L)return mesh;const d=gfxQ>1||(L.special&&L.id==='porsche')?1:0;return d<L.detail?VehicleModels.get(L.id,L.paint,L.special,d)||mesh:mesh;}
 function unifiedTrafficMesh(t){
  // Blocky low-poly traffic, drawn on the 2D canvas.
 
@@ -1176,7 +1186,7 @@ function drawUnifiedVehicle(mesh,o){
  const project=p=>{const [x,z,y]=local(p),d=trafficCameraDepth(z,x);if(d<trafficNearDepth())return null;const pr=projection(z,x);return [pr.x,pr.y-y*pr.w/800];};
  {const gf=projection(o.z+length*.98,o.x),gr=projection(o.z+length*.02,o.x),cx=(gf.x+gr.x)/2,cyy=(gf.y+gr.y)/2,ry=Math.max(1.5,Math.abs(gr.y-gf.y)*.46),rx=mesh.w*60*(gf.w+gr.w)/1600*scale*.92;ctx.fillStyle='#050a1255';ctx.beginPath();ctx.ellipse(cx,cyy,rx,ry,0,0,Math.PI*2);ctx.fill();}
  const normalTransform=n=>{let [x,y,z]=n;const py=y*cp+z*sp,pz=z*cp-y*sp,rx=x*cr-py*sr,ry=x*sr+py*cr;return [rx*cy+pz*sy,ry,pz*cy-rx*sy];};
- VehicleModels.draw(ctx,mesh,project,p=>{const [x,z]=local(p);return trafficCameraDepth(z,x);},{width:W,height:H,brake:o.brake,normalTransform,fullDetail:o.fullDetail});
+ VehicleModels.draw(ctx,mesh,project,p=>{const [x,z]=local(p);return trafficCameraDepth(z,x);},{width:W,height:H,brake:o.brake,normalTransform,fullDetail:o.fullDetail,ratio:mode==='lobby'?1.25:[.85,1,1.25][gfxQ]});
  if(o.jets&&o.jets.length)drawJets(o.jets,project);
 }
 // Rocket exhaust: additive tapered flames from nozzle points in vehicle space (metres).
