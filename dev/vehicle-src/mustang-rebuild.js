@@ -130,12 +130,14 @@ function buildGT500(paint,ed,detail){
  decal.rear(m,inset(rPanel,.008),'trim','#0d1115',.0016);
  for(const s of [-1,1]){
   const S2=p=>p.map(([x,y])=>[s*x,y]);
-  decal.rear(m,S2([[.36,.612],[.78,.612],[.70,.825],[.36,.825]]),'trim','#1a0a0d',.0022);
-  // Three wide lamp segments per side, as on the 2020 GT500: straight outer edge, top and
-  // bottom edges rising toward the centre, bevelled inner corners, and a paler glowing core.
-  for(let j=0;j<3;j++){const xo=.70-j*.10,w=.084,c=.016,a=.03,y0=j?.632:.645,y1=j?.805:.792;
-   const seg=[[xo,y0+a],[xo,y1-a],[xo-w+c,y1],[xo-w,y1-c],[xo-w,y0+c],[xo-w+c,y0]];
-   decal.rear(m,S2(seg),'tail','#b3121c',.0032);decal.rear(m,S2(inset(seg,.012)),'tail','#ff6a5c',.0036);decal.rear(m,S2(inset(seg,.026)),'tail','#ffb39e',.0040);}
+  // Three lamp segments per side, each a low-poly crescent: a constant-width strip whose
+  // top and bottom bend outward, so the outer edge follows the inner edge's angles.
+  const cres=(xi,y0,y1,w,c,a)=>[[xi+c,y0],[xi,y0+c],[xi,y1-c],[xi+c,y1],[xi+c+w,y1-a],[xi+w,y1-c-a*.5],[xi+w,y0+c+a*.5],[xi+c+w,y0+a]];
+  decal.rear(m,S2([[.36,.605],[.785,.605],[.705,.835],[.36,.835]]),'trim','#1a0a0d',.0022);
+  for(let j=0;j<3;j++){const xi=.615-j*.10,y0=j?.615:.625,y1=j?.825:.815;
+   decal.rear(m,S2(cres(xi,y0,y1,.062,.024,.018)),'tail','#b3121c',.0032);
+   decal.rear(m,S2(cres(xi+.011,y0+.013,y1-.013,.04,.022,.014)),'tail','#ff6a5c',.0036);
+   decal.rear(m,S2(cres(xi+.02,y0+.03,y1-.03,.022,.02,.01)),'tail','#ffb39e',.0040);}
   decal.rear(m,S2([[.78,.54],[.83,.54],[.83,.56],[.78,.56]]),'tail','#a82230',.0024);
  }
  decal.rear(m,cobraBadge(0,.645,.16),'metal',chrome,.0036);
