@@ -1,6 +1,6 @@
 # Handoff: continuing this work in Claude Code
 
-Branch: `vehicle-rebuild-2026-11` (PR #1). Nothing is merged to `main`; the owner approves before anything goes live.
+Branch: `vehicle-rebuild-2026-11` (PR #1). The owner publishes releases; don't merge to `main` or touch the live site without approval. Commits after v108 are held for v109.
 
 ## Layout
 - `dist/` is the playable game (open `dist/index.html`). `dist/vehicle-models.js` is **generated**: don't hand-edit the FLEET block.
@@ -31,8 +31,8 @@ Branch: `vehicle-rebuild-2026-11` (PR #1). Nothing is merged to `main`; the owne
 - Next: Ducati Panigale V4 R, Harley Fat Boy, Vespa GTS 310 (waiting on reference photos; see the numbered photo checklist in the chat), then motorcycle customization (ask the owner what to customize beyond helmet colour).
 
 ## Road plan (set 2026-11-06)
-- **v108**: current build on this branch (published site was version 53). Not yet merged or published.
-- **v109**: all the bikes: Ducati Panigale V4 R, Harley-Davidson Fat Boy and Vespa GTS 310, each measured from its photos with a fitted rider and a first-person view; the optional Ninja H2 nose rebuild; then ask the owner about motorcycle customization beyond helmet colour.
+- **v108**: released by the owner.
+- **v109**: the Mustang changes made after v108 (grille bottom diagonals, wider rear with lamps further apart, black lower valance, rear window, slightly rounded corners) plus all the bikes: Ducati Panigale V4 R, Harley-Davidson Fat Boy and Vespa GTS 310, each measured from its photos with a fitted rider and a first-person view; the optional Ninja H2 nose rebuild; then ask the owner about motorcycle customization beyond helmet colour.
 - **v110**: a large bug-fix and performance-optimization update.
 - **v111**: new game modes.
 
