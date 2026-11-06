@@ -42,15 +42,17 @@ for(const [id,shape] of Object.entries(VehicleModels.configs)){if(CARS[id]){CARS
 
 // A compact highway network: the three garage starts connect to additional roads at marked exits.
 const ROUTES={
- tokyo:{selectable:true,title:'Wangan Horizon run',badge:'湾岸線',code:'B',region:'JAPAN / TOKYO EXPRESSWAY',blurb:'Your car. Endless highway.<br>Find your line through the Tokyo roads.',zone:'TOKYO',timeZone:'Asia/Tokyo',landscape:'tokyo',roadSeed:1201,turnMin:650,turnMax:1100,bendMin:50000,bendMax:82000,connections:[{label:'K1 YOKOHANE / HANEDA',to:'k1',side:1},{label:'C1 INNER CIRCULAR',to:'c1',side:-1},{label:'K1 YOKOHANE / YOKOHAMA',to:'k1',side:-1}]},
- 'i95-miami':{selectable:true,title:'I-95 / Miami',badge:'MIAMI',code:'95',region:'FLORIDA / MIAMI',blurb:'South Florida from the streets.<br>Take I-95 through the Miami skyline and its maze of interchanges.',zone:'MIAMI',timeZone:'America/New_York',landscape:'miami',roadSeed:9501,turnMin:700,turnMax:1250,bendMin:30000,bendMax:55000,connections:[{label:'I-595 WEST / I-75',to:'i595',side:1},{label:"FLORIDA'S TURNPIKE NORTH",to:'turnpike',side:-1},{label:'SR 826 / PALMETTO NORTH',to:'palmetto',side:1}]},
+ tokyo:{selectable:true,title:'Wangan Horizon run',badge:'湾岸線',code:'B',region:'JAPAN / TOKYO EXPRESSWAY',blurb:'Your car. Endless highway.<br>Find your line through the Tokyo roads.',zone:'TOKYO',timeZone:'Asia/Tokyo',landscape:'tokyo',roadSeed:1201,turnMin:650,turnMax:1100,bendMin:50000,bendMax:82000,connections:[{label:'K1 YOKOHANE / HANEDA',to:'k1',side:1},{label:'C1 INNER CIRCULAR',to:'c1',side:-1},{label:'SHIBUYA / SURFACE STREETS',to:'shibuya',side:1},{label:'K1 YOKOHANE / YOKOHAMA',to:'k1',side:-1}]},
+ 'i95-miami':{selectable:true,title:'I-95 / Miami',badge:'MIAMI',code:'95',region:'FLORIDA / MIAMI',blurb:'South Florida from the streets.<br>Take I-95 through the Miami skyline and its maze of interchanges.',zone:'MIAMI',timeZone:'America/New_York',landscape:'miami',roadSeed:9501,turnMin:700,turnMax:1250,bendMin:30000,bendMax:55000,connections:[{label:'I-595 WEST / I-75',to:'i595',side:1},{label:'BRICKELL AVE / DOWNTOWN',to:'brickell',side:-1},{label:"FLORIDA'S TURNPIKE NORTH",to:'turnpike',side:-1},{label:'SR 826 / PALMETTO NORTH',to:'palmetto',side:1}]},
  'i95-west-palm':{selectable:true,title:'I-95 / West Palm Beach',badge:'WEST PALM',code:'95',region:'FLORIDA / PALM BEACH COUNTY',blurb:'Palm Beach County to the horizon.<br>Follow I-95 past the coast.',zone:'WEST PALM BEACH',timeZone:'America/New_York',landscape:'west-palm',roadSeed:9542,turnMin:500,turnMax:1000,bendMin:42000,bendMax:76000,connections:[{label:"FLORIDA'S TURNPIKE SOUTH",to:'turnpike',side:1},{label:'SR 710 WEST',to:'turnpike',side:-1},{label:'I-95 SOUTH / MIAMI',to:'i95-miami',side:1}]},
  i595:{title:'I-595 WEST / EVERGLADES',badge:'I-595',code:'W',region:'FLORIDA / BROWARD COUNTY',blurb:'Across the western edge of Broward County.',zone:'FORT LAUDERDALE',timeZone:'America/New_York',landscape:'everglades',roadSeed:5951,turnMin:750,turnMax:1400,bendMin:37000,bendMax:65000,connections:[{label:'I-75 NORTH / ALLIGATOR ALLEY',to:'i75',side:1},{label:'I-95 EAST / FORT LAUDERDALE',to:'i95-miami',side:-1}]},
  i75:{title:'I-75 / ALLIGATOR ALLEY',badge:'I-75',code:'W',region:'FLORIDA / EVERGLADES',blurb:'Open sky, long bridges, and the Everglades.',zone:'EVERGLADES',timeZone:'America/New_York',landscape:'everglades',roadSeed:7501,turnMin:700,turnMax:1350,bendMin:39000,bendMax:70000,connections:[{label:'I-595 EAST / FORT LAUDERDALE',to:'i595',side:-1},{label:'FLORIDA CITY / TURNPIKE',to:'turnpike',side:1}]},
  turnpike:{title:"FLORIDA'S TURNPIKE",badge:'FL TPKE',code:'FL',region:'FLORIDA / TURNPIKE',blurb:'The inland line between Miami and Palm Beach.',zone:'SOUTH FLORIDA',timeZone:'America/New_York',landscape:'west-palm',roadSeed:2701,turnMin:650,turnMax:1250,bendMin:36000,bendMax:65000,connections:[{label:'I-95 NORTH / WEST PALM BEACH',to:'i95-west-palm',side:1},{label:'I-95 SOUTH / MIAMI',to:'i95-miami',side:-1},{label:'I-595 WEST / I-75',to:'i595',side:1}]},
  palmetto:{title:'SR 826 / PALMETTO EXPRESSWAY',badge:'SR 826',code:'N',region:'FLORIDA / MIAMI-DADE',blurb:'A fast loop through northwest Miami-Dade.',zone:'MIAMI',timeZone:'America/New_York',landscape:'miami',roadSeed:8261,turnMin:850,turnMax:1500,bendMin:30000,bendMax:60000,connections:[{label:'SR 836 EAST / AIRPORT',to:'i95-miami',side:-1},{label:'FLORIDA TURNPIKE NORTH',to:'turnpike',side:1}]},
  k1:{title:'K1 YOKOHANE LINE',badge:'K1',code:'K1',region:'JAPAN / YOKOHANE ROUTE',blurb:'Leave the bay and follow the Yokohane line.',zone:'TOKYO',timeZone:'Asia/Tokyo',landscape:'tokyo',roadSeed:1001,turnMin:1000,turnMax:1800,bendMin:48000,bendMax:82000,connections:[{label:'WANGAN LINE / HANEDA',to:'tokyo',side:-1},{label:'C1 INNER CIRCULAR',to:'c1',side:1}]},
- c1:{title:'C1 INNER CIRCULAR',badge:'C1',code:'C1',region:'JAPAN / SHUTO EXPRESSWAY',blurb:'A tight loop beneath the Tokyo towers.',zone:'TOKYO',timeZone:'Asia/Tokyo',landscape:'tokyo',roadSeed:1002,turnMin:1250,turnMax:2100,bendMin:36000,bendMax:68000,connections:[{label:'WANGAN LINE / BAYSHORE',to:'tokyo',side:1},{label:'K1 YOKOHANE / HANEDA',to:'k1',side:-1}]}
+shibuya:{selectable:true,title:'SHIBUYA / SURFACE STREETS',badge:'渋谷',code:'S',region:'JAPAN / TOKYO STREETS',blurb:'Down the ramp into the neon.<br>Shibuya avenues under the towers.',zone:'TOKYO',timeZone:'Asia/Tokyo',landscape:'tokyo',street:true,roadSeed:1301,turnMin:900,turnMax:1600,bendMin:26000,bendMax:46000,connections:[{label:'SHUTO 3 / C1 INNER CIRCULAR',to:'c1',side:1},{label:'WANGAN LINE / BAYSHORE',to:'tokyo',side:-1}]},
+ brickell:{selectable:true,title:'BRICKELL / DOWNTOWN STREETS',badge:'BRICKELL',code:'MIA',region:'FLORIDA / MIAMI STREETS',blurb:'Off the interstate and into Miami.<br>Brickell Avenue between the towers.',zone:'MIAMI',timeZone:'America/New_York',landscape:'miami',street:true,roadSeed:3051,turnMin:900,turnMax:1500,bendMin:26000,bendMax:46000,connections:[{label:'I-95 NORTH / FORT LAUDERDALE',to:'i95-miami',side:1},{label:'SR 836 WEST / AIRPORT',to:'palmetto',side:-1}]},
+ c1:{title:'C1 INNER CIRCULAR',city:true,badge:'C1',code:'C1',region:'JAPAN / SHUTO EXPRESSWAY',blurb:'A tight loop beneath the Tokyo towers.',zone:'TOKYO',timeZone:'Asia/Tokyo',landscape:'tokyo',roadSeed:1002,turnMin:1250,turnMax:2100,bendMin:36000,bendMax:68000,connections:[{label:'WANGAN LINE / BAYSHORE',to:'tokyo',side:1},{label:'SHIBUYA EXIT / STREETS',to:'shibuya',side:-1},{label:'K1 YOKOHANE / HANEDA',to:'k1',side:-1}]}
 };
 let selectedRoute='tokyo',activeRoute='tokyo';
 try{const savedRoute=localStorage.getItem('tokyo-slipstream-route');if(ROUTES[savedRoute]?.selectable)selectedRoute=savedRoute;}catch{}
@@ -135,7 +137,7 @@ const JAPAN_LOOP=720000,MIAMI_LOOP=600000;
 let gfxQ=2,tunnelLayer='out',windowedH=0;
 function applyGraphics(){if(gfxSetting!=='auto')gfxQ=+gfxSetting;if(window.VehicleModels)VehicleModels.lodScale=[.6,.8,1][gfxQ];resize();}
 function sceneAt(at){
- if(onSpeedway())return 'speedway';const land=routeSettings().landscape;
+ if(onSpeedway())return 'speedway';const land=routeSettings().landscape;if(routeSettings().street)return 'city';if(routeSettings().city&&((at%300000)+300000)%300000<200000)return 'city';
  if(land==='tokyo'){const s=((at%JAPAN_LOOP)+JAPAN_LOOP)%JAPAN_LOOP;return s<250000?'canal':s<480000?'fuji':'bay';}
  if(land==='miami'){const s=((at%MIAMI_LOOP)+MIAMI_LOOP)%MIAMI_LOOP;return s<260000?'beach':s<380000?'causeway':'downtown';}
  if(land==='west-palm'){const s=((at%MIAMI_LOOP)+MIAMI_LOOP)%MIAMI_LOOP;return s<300000?'beach':'palms';}
@@ -214,7 +216,7 @@ function buildSky(){
  }else{
   paintHills(c,pal,horizon+H*.006,H*.008,21,pal.far[2]);
   const rr=rng(scene==='downtown'?61:62);
-  if(scene==='downtown'||scene==='palms'){let x=W*(scene==='downtown'?.25:.35);while(x<W*(scene==='downtown'?.8:.7)){const w=W*(.025+rr()*.03),h=H*(scene==='downtown'?.08+rr()*.22:.04+rr()*.08);paintTower(c,pal,x,w,h,horizon+H*.01,x|0,'');x+=w+W*.004;}}
+  if(scene==='downtown'||scene==='palms'||scene==='city'){const big=scene!=='palms';let x=W*(big?.12:.35);while(x<W*(big?.9:.7)){const w=W*(.025+rr()*.03),h=H*(big?.08+rr()*.24:.04+rr()*.08);paintTower(c,pal,x,w,h,horizon+H*.01,x|0,'');x+=w+W*.004;}}
   if(scene==='beach'){let x=W*.42;while(x<W*1.02){const w=W*(.03+rr()*.035),h=H*(.05+rr()*.12)*(1-(x-W*.42)/W*.9);paintTower(c,pal,x,w,h,horizon+H*.008,x|0,'deco');x+=w+W*.003;}}
   if(scene==='causeway'){let x=W*.15;while(x<W*.45){const w=W*(.012+rr()*.015),h=H*(.02+rr()*.06);paintTower(c,pal,x,w,h,horizon+H*.004,x|0,'');x+=w+W*.002;}}
   // Palm silhouettes on the far shore.
@@ -257,7 +259,7 @@ function ensureExitEvents(until){
  if(!links.length)return;
  while(nextExitWorld<until){
   const r=rng((roadSeed+exitIndex*104729+0x5f3759df)>>>0),link=links[exitIndex%links.length];
-  exitEvents.push({world:nextExitWorld,side:link.side,label:link.label,destination:link.to,index:exitIndex,loop:exitIndex%3===1});
+  exitEvents.push({world:nextExitWorld,side:link.side,label:link.label,destination:link.to,index:exitIndex,loop:false});
   const spacing=activeRoute==='i95-miami'?[120000,175000]:[160000,240000];
   nextExitWorld+=randRoad(r,spacing[0],spacing[1]);exitIndex++;
  }
@@ -569,6 +571,39 @@ function drawLifeguard(z,seed){
  poly([[x-w*.62,y-legH-h],[x,y-legH-h-80*s],[x+w*.62,y-legH-h]],pastel?'#ff8fb0':stripe);
  if(s>.1){line(x+w*.45,y-legH-h,x+w*.45,y-legH-h-150*s,'#ddd',Math.max(1,3*s));poly([[x+w*.45,y-legH-h-150*s],[x+w*.45+60*s,y-legH-h-135*s],[x+w*.45,y-legH-h-120*s]],'#ffcc33');}
 }
+// ---------- City blocks: real-scale buildings beside the road (120 units = 1 m, 3.3 m storeys) ----------
+const BLOCK=3000;
+function pushBuildings(objects,near){
+ for(let i=0;i<34;i++){const z=i*BLOCK-(world%BLOCK);if(z<near-BLOCK||z>RENDER_FAR*.85)continue;const n=i+Math.floor(world/BLOCK);if(inTunnel(z)||sceneAt(world+z)!=='city')continue;
+  for(const side of [-1,1]){if(exitOpenAt(z,side)||exitOpenAt(z+BLOCK,side))continue;const seed=(Math.imul(n,2654435761)^(side>0?0x51ed:0))>>>0;if(seed%7===0)continue;
+   const z0=z+((seed>>3)%4)*60,len=BLOCK-180-((seed>>5)%4)*120;objects.push({z:Math.max(z0,near+1),draw:()=>drawBuilding(z0,len,side,seed)});}}
+}
+function drawBuilding(z0,len,side,seed){
+ const tokyo=routeSettings().landscape==='tokyo',a=atmosphere(),night=!a.day,glow=night||a.sunset,street=routeSettings().street;
+ const near=(activeView()==='cockpit'?cockpitMetrics().eyeZ:0)+60;if(z0+len<near)return;const zA=Math.max(z0,near),zB=z0+len;
+ const storeys=tokyo?4+seed%10:(seed%5===0?14+seed%18:3+seed%7),hU=storeys*3.3*UNITS_PER_METRE,inner=side*(street?1.42:1.62)+side*((seed>>7)%3)*.05,outer=inner+side*(2.2+(seed>>9)%3*.4);
+ const A=projection(zA,inner),B=projection(zB,inner),C=projection(zA,outer);if(A.w<=0||B.w<=0)return;
+ const h=p=>hU*p.w/800,pal=tokyo?[['#c9c2b8','#a39c94','#8e8a86','#d6d0c6'][seed%4],['#7d7a7a','#6b6f78','#5c5a60','#8a8580'][seed%4]]:[['#f2e6d8','#e8d6e8','#d8eeea','#f4efe2'][seed%4],['#b9a8a0','#b09cb4','#98b8b4','#c0b6a2'][seed%4]];
+ const tint=night?.38:a.sunset?.78:1,shade=c=>{const n=parseInt(c.slice(1),16),f=v=>Math.round(v*tint).toString(16).padStart(2,'0');return '#'+f(n>>16&255)+f(n>>8&255)+f(n&255);};
+ // end face toward the camera, then the face along the road
+ poly([[A.x,A.y],[C.x,C.y],[C.x,C.y-h(C)],[A.x,A.y-h(A)]],shade(pal[1]));
+ poly([[A.x,A.y],[B.x,B.y],[B.x,B.y-h(B)],[A.x,A.y-h(A)]],shade(pal[0]));
+ const lerpP=(u,v)=>{const x=lerp(A.x,B.x,u),yb=lerp(A.y,B.y,u),hh=lerp(h(A),h(B),u);return [x,yb-hh*v];};
+ // ground-floor shopfront band
+ const sf=3.6/(storeys*3.3);poly([lerpP(0,.02),lerpP(1,.02),lerpP(1,sf*.9),lerpP(0,sf*.9)],night?'#2a3038':'#39434c');poly([lerpP(0,sf*.62),lerpP(1,sf*.62),lerpP(1,sf*.72),lerpP(0,sf*.72)],glow?'#ffcf8a':'#7d8b94');{const n=Math.max(2,Math.round(len/500));for(let j=1;j<n;j++){const u=j/n;poly([lerpP(u-.004,.02),lerpP(u+.004,.02),lerpP(u+.004,sf*.6),lerpP(u-.004,sf*.6)],'#1a1f25');}}
+ // window grid when large enough on screen
+ const px=Math.abs(A.x-B.x);if(px>40&&gfxQ>0){const cols=Math.min(14,Math.max(3,Math.round(len/360))),r=rng(seed);
+  for(let k=1;k<storeys;k++){const v0=(k*3.3+.9)/(storeys*3.3),v1=(k*3.3+2.4)/(storeys*3.3);for(let j=0;j<cols;j++){const u0=(j+.18)/cols,u1=(j+.82)/cols,lit=night&&r()<.45;
+   poly([lerpP(u0,v0),lerpP(u1,v0),lerpP(u1,v1),lerpP(u0,v1)],lit?(r()<.5?'#ffd27a':'#fff1c8'):night?'#1b2433':tokyo?'#5d6f7d':'#6fa3b4');}}}
+ // neon: vertical signs in Tokyo, deco bands in Miami
+ ctx.save();if(glow&&gfxQ>1){ctx.shadowBlur=14;}
+ if(tokyo&&seed%3!==1){const cols=['#ff4f8b','#4fe3ff','#ffd24f','#9b6bff'],c=cols[seed%4],u=.10+((seed>>4)%5)*.08,v0=sf+.05,v1=Math.min(.95,v0+.42);ctx.shadowColor=c;
+  const p0=lerpP(u,v0),p1=lerpP(u+.035,v0),p2=lerpP(u+.035,v1),p3=lerpP(u,v1),off=side*-Math.max(1,6*A.w/800);poly([[p0[0]+off,p0[1]],[p1[0]+off,p1[1]],[p2[0]+off,p2[1]],[p3[0]+off,p3[1]]],glow?c:'#3d3440');
+  if(glow)for(let k=0;k<4;k++){const t0=v0+(v1-v0)*(.12+k*.22);const q0=lerpP(u+.008,t0),q1=lerpP(u+.027,t0+.06);ctx.fillStyle='#fff6';ctx.fillRect(Math.min(q0[0],q1[0])+off,Math.min(q0[1],q1[1]),Math.abs(q1[0]-q0[0])||1,Math.abs(q1[1]-q0[1])||1);}}
+ else if(!tokyo){const c=['#ff5fa2','#3fe0d0','#ffb35f'][seed%3];ctx.shadowColor=c;const v=sf+.015;poly([lerpP(0,v),lerpP(1,v),lerpP(1,v+.012),lerpP(0,v+.012)],glow?c:shade('#d8d2c6'));}
+ ctx.restore();
+}
+function drawCrosswalks(){for(let i=0;i<10;i++){const z=i*9000-(world%9000)+4000;if(z<200||z>RENDER_FAR*.6)continue;for(let l=-.94;l<.95;l+=.16)roadStrip(z,z+300,l,l+.08,'#e9e4d6cc');roadStrip(z-260,z-200,-1,1,'#e9e4d6aa');}}
 function drawSakura(z,side,seed,lateralOverride){
  const lateral=lateralOverride!=null?lateralOverride:side*(1.50+(seed%4)*.11),p=projection(z,lateral),s=p.s;if(s<=.004)return;const x=p.x,y=p.y,a=atmosphere(),night=!a.day,h=(400+(seed%5)*45)*s,R=(310+(seed%4)*35)*s;
  if(s<.014){const cx=x,cy=y-h-R*.25,c=a.sunset?'#e57fa6':night?'#9a4a6e':'#f2a8c4';line(x,y,cx,y-h,a.sunset?'#2e1a24':night?'#1c1216':'#3e2b24',Math.max(1,20*s));ctx.fillStyle=c;ctx.beginPath();ctx.ellipse(cx,cy,R,R*.62,0,0,Math.PI*2);ctx.fill();return;}
@@ -2183,7 +2218,7 @@ function drawScene(crashing){
  ctx.save();if(onSpeedway()&&view!=='bird'){const bank=speedwayBank();ctx.fillStyle='#07131c';ctx.fillRect(0,0,W,H);ctx.translate(W*.5,H*.62);ctx.rotate(bank);ctx.scale(1.06,1.06);ctx.translate(-W*.5,-H*.62);}if(view==='cockpit'&&isRoadster()&&Math.abs(roadsterRoll)>.01){ctx.translate(W*.5,H*.45);ctx.rotate(-roadsterRoll);ctx.translate(-W*.5,-H*.45);ctx.fillStyle='#142631';ctx.fillRect(-W,-H,W*3,H*3);}
  if(view==='cockpit'&&isBike()){ctx.translate(W*.5,H*.5);ctx.rotate(-steering*.10);ctx.translate(-W*.5,-H*.5);}
  const skyPan=onSpeedway()?(((speedwayHeading(world+playerFront()-trackStartWorld)*W*.8)%W)+W)%W-W-cameraX*W*.025:-roadAt(world+playerFront()).slope*W*.55-cameraX*W*.025;const lookPan=activeView()==='cockpit'?-lookYaw*W*.9:0;const skyDrop=activeView()==='normal'&&!activeLoopCamera()?(chaseCam().horizon-.30)*H:0;if(skyDrop>0)for(const shift of [-2*W,-W,0,W,2*W])ctx.drawImage(skyCanvas,0,0,skyCanvas.width,2,skyPan+lookPan+shift,0,W,skyDrop+1);for(const shift of [-2*W,-W,0,W,2*W])ctx.drawImage(skyCanvas,skyPan+lookPan+shift,skyDrop,W,H);if(prevSky&&skyFade<1){ctx.globalAlpha=1-skyFade;for(const shift of [-2*W,-W,0,W,2*W])ctx.drawImage(prevSky,skyPan+lookPan+shift,skyDrop,W,H);ctx.globalAlpha=1;skyFade=Math.min(1,skyFade+.012);}
- drawRoad();if(onSpeedway())drawSpeedwayScenery();else{drawExitRamps();drawSurfaceEffects();drawTunnelFloors();}
+ drawRoad();if(onSpeedway())drawSpeedwayScenery();else{drawExitRamps();drawSurfaceEffects();drawTunnelFloors();if(routeSettings().street)drawCrosswalks();}
  const near=view==='cockpit'?cockpitMetrics().eyeZ+100:80;
   const objects=[];const speedway=onSpeedway();if(!speedway)drawTunnels(objects);if(!speedway&&routeSettings().landscape==='miami'){for(let i=0;i<5;i++){const z=12000+i*26000-(world%26000);if(z>near+100&&z<RENDER_FAR&&!exitOpenAt(z,-1)&&!exitOpenAt(z,1))objects.push({z,draw:()=>drawOverpass(z,i+Math.floor(world/26000))});}}for(const e of exitEvents){for(const [distanceMeters,offset] of [[1000,120000],[500,60000],[300,36000],[100,12000]]){const z=e.world-world-offset;if(z>near+40&&z<RENDER_FAR)objects.push({z,draw:()=>drawExitSign(e,z,distanceMeters)});}}for(let i=0;i<36;i++){let z=i*4800+180-(world%4800);if(z>near&&!inTunnel(z)){for(const side of [-1,1])if(!exitOpenAt(z,side))objects.push({z,draw:()=>drawLamp(z,side)});}}
   const land=routeSettings().landscape,florida=land!=='tokyo';
@@ -2195,12 +2230,14 @@ function drawScene(crashing){
    if(row.back&&scene==='fuji'&&n%9===0)objects.push({z,draw:()=>drawTorii(z,1,n)});
    for(const side of [-1,1]){if(exitOpenAt(z,side))continue;const seed=(Math.imul(n,2654435761)^(side>0?0x9e37:0)^(row.back?0x5bd1:0))>>>0;
     if(scene==='causeway')continue;
+    if(scene==='city'){if(!row.back&&florida&&seed%2===0)objects.push({z,draw:()=>drawPalm(z,side,seed,side*1.30)});continue;}
     if(scene==='glades'&&seed%3===0)continue;
     if(scene==='fuji'&&(side>0||seed%3!==0))continue;
     if(scene==='bay'&&side>0&&row.back)continue;
     if(scene==='beach'&&side>0){if(row.back)continue;objects.push({z,draw:()=>{const k=seed%7;if(k===1)drawLifeguard(z,seed);else if(k===3)drawBeachHut(z,seed);else if(k===5){drawUmbrella(z,seed,1.68);drawUmbrella(z+600,seed+1,1.85);}else{drawSeaGrape(z,seed,1.32);if(seed%2)drawPalm(z,1,seed,1.42);}}});continue;}
     const lat=scene==='canal'&&side<0?(row.back?-3.6-(seed%5)*.15:-3.1):side*(row.back?2.0+(seed%9)*.11:1.42+(seed%5)*.06);
     objects.push({z,draw:()=>{if(florida){if(!row.back&&seed%4===0)drawSeaGrape(z,seed,lat*1.05);drawPalm(z,side,seed,lat);return;}const k=seed%17;if(!row.back&&k===3&&scene==='bay'){drawTorii(z,side,seed);return;}if(!row.back&&k===9){drawToro(z,side,lat);return;}drawSakura(z,side,seed,lat);}});}}}
+  if(!speedway)pushBuildings(objects,near);
   let signZ=18000-(world%24000);if(!speedway&&signZ>near+60&&!exitOpenAt(signZ,-1)&&!exitOpenAt(signZ,1))objects.push({z:signZ,draw:()=>drawSign(signZ)});
 if(crashing)pushCrashObjects(objects);else traffic.forEach(t=>{if(t.z>(view==='cockpit'?(Math.abs(lookYaw)>.05?cockpitMetrics().eyeZ-(t.length||560)-900:cockpitMetrics().eyeZ+30):mode!=='lobby'&&chaseCam().dist!==700&&!activeLoopCamera()?-(t.length||560)-chaseCam().dist+200:60)&&t.z<RENDER_FAR)objects.push({z:t.z,draw:()=>drawTrafficCar(t)});});pushModeObjects(objects,near);if(!speedway&&view!=='bird')objects.push({z:42000,draw:drawHaze});
  const playerZ=mode==='lobby'?LOBBY_Z:180;objects.sort((a,b)=>b.z-a.z);let playerDrawn=view==='cockpit'||crashing;for(const ob of objects){if(ob.z<playerZ&&!playerDrawn){drawPlayer();playerDrawn=true;}ob.draw();}if(!playerDrawn)drawPlayer();
@@ -2225,7 +2262,7 @@ function drawPlayer(){
  if(mode==='lobby'){const p=playerPose();$('carCaption').style.left=(p.x+p.w*.5+12)+'px';$('carCaption').style.top=(p.y-p.w*.25)+'px';}
 }
 
-function makeTraffic(z,lane){const ex=pickExotic();if(ex){const cruiseSpeed=rand(ex.speed[0],ex.speed[1]);return {z,x:lanes[lane],targetX:lanes[lane],lane,type:ex.type,exotic:true,length:ex.length,color:ex.colors[Math.floor(Math.random()*ex.colors.length)],speed:cruiseSpeed,cruiseSpeed,passed:false,signal:false,changeIn:rand(.8,4.5),braking:false,brakeTimer:0,lights:'slim'};}const types=['sedan','sedan','sedan','hatch','hatch','suv','suv','van','pickup','pickup','sport','truck','kei','bus'];let type=types[Math.floor(Math.random()*types.length)];if(type==='kei'&&routeSettings().landscape!=='tokyo')type='hatch';const heavy=type==='truck'||type==='bus';let cruiseSpeed=heavy?rand(92,112):rand(108,142),length=trafficLength(type);return {z,x:lanes[lane],targetX:lanes[lane],lane,type,length,color:type==='sport'?['silver','blue','red'][Math.floor(Math.random()*3)]:type==='bus'?['white','taxi','blue'][Math.floor(Math.random()*3)]:['white','dark','white','red','silver','blue','black','green','beige'][Math.floor(Math.random()*9)],speed:cruiseSpeed,cruiseSpeed,passed:false,signal:false,changeIn:rand(.8,4.5),braking:false,brakeTimer:0,lights:['default','slim','bar','quad','round','boomerang'][Math.floor(Math.random()*6)]};}
+function makeTraffic(z,lane){const ex=pickExotic();if(ex){const cruiseSpeed=rand(ex.speed[0],ex.speed[1]);return {z,x:lanes[lane],targetX:lanes[lane],lane,type:ex.type,exotic:true,length:ex.length,color:ex.colors[Math.floor(Math.random()*ex.colors.length)],speed:cruiseSpeed,cruiseSpeed,passed:false,signal:false,changeIn:rand(.8,4.5),braking:false,brakeTimer:0,lights:'slim'};}const types=['sedan','sedan','sedan','hatch','hatch','suv','suv','van','pickup','pickup','sport','truck','kei','bus'];let type=types[Math.floor(Math.random()*types.length)];if(type==='kei'&&routeSettings().landscape!=='tokyo')type='hatch';const heavy=type==='truck'||type==='bus';let cruiseSpeed=routeSettings().street?(heavy?rand(45,60):rand(55,78)):heavy?rand(92,112):rand(108,142),length=trafficLength(type);return {z,x:lanes[lane],targetX:lanes[lane],lane,type,length,color:type==='sport'?['silver','blue','red'][Math.floor(Math.random()*3)]:type==='bus'?['white','taxi','blue'][Math.floor(Math.random()*3)]:['white','dark','white','red','silver','blue','black','green','beige'][Math.floor(Math.random()*9)],speed:cruiseSpeed,cruiseSpeed,passed:false,signal:false,changeIn:rand(.8,4.5),braking:false,brakeTimer:0,lights:['default','slim','bar','quad','round','boomerang'][Math.floor(Math.random()*6)]};}
 const TRAFFIC_MODEL={sedan:'ev_sedan',hatch:'ev_hatch',suv:'ev_suv',kei:'ev_kei',van:'ev_minivan',pickup:'ev_pickup',bus:'ev_bus',sport:'supra'};
 function trafficLength(type){if(type==='truck')return 1050;const c=window.VehicleModels&&VehicleModels.configs[TRAFFIC_MODEL[type]];return c?Math.round(c.l*120):560;}
 function trafficHeadway(){return lerp(20000,3500,trafficDensity/100);}
