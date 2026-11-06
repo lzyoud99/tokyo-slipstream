@@ -280,6 +280,7 @@ function mountSurfaces(m,skins=m.parts.slice(0,2)){
 
 
 
+
 /* ===== FLEET (generated bodies) ===== */
 
 /* ---------------------------------------------------------------------------
@@ -1704,6 +1705,56 @@ function miataMore(m,detail){const half=m.l/2,sec=m.section,[zF,zR]=wheelZ(m),st
   m.bounds={min:[-hw-.1,0,-half-.1],max:[hw+.1,h+.1,half+.1]};m.exhausts=[];return m;};
 }
 
+/* ------------------------------ Blocky traffic -------------------------------
+ * Low-poly (~150-300 triangle) traffic in the original blocky style, at real
+ * dimensions. Drawn on the 2D canvas (no WebGL round trip), so dense traffic
+ * stays cheap. m.blocky skips the LOD system.                               */
+{
+ const DARK='#14181c',GLASS='#1c2833',LAMP='#f2f8ff';
+ const T={
+  sedan:{name:'Sedan',L:4.85,W:1.84,H:1.45,body:.95,cab:[1.35,3.85],sl:[.70,.55],R:.33,ax:[.95,2.83]},
+  hatch:{name:'Hatchback',L:4.28,W:1.80,H:1.47,body:.95,cab:[1.0,4.08],sl:[.62,.28],R:.32,ax:[.88,2.64]},
+  suv:{name:'SUV',L:4.65,W:1.86,H:1.70,body:1.12,cab:[1.2,4.5],sl:[.48,.25],R:.37,ax:[.95,2.69]},
+  van:{name:'Minivan',L:5.15,W:1.99,H:1.78,body:1.08,cab:[1.0,5.02],sl:[.70,.14],R:.36,ax:[1.0,3.09]},
+  kei:{name:'Kei car',L:3.40,W:1.475,H:1.70,body:1.0,cab:[.5,3.36],sl:[.42,.05],R:.29,ax:[.52,2.46]},
+  pickup:{name:'Pickup',L:5.89,W:2.03,H:1.96,body:1.30,cab:[1.75,3.62],sl:[.45,.04],R:.42,ax:[1.0,3.68],bed:true},
+  sport:{name:'Sports car',L:4.40,W:1.90,H:1.25,body:.82,cab:[1.55,3.80],sl:[.75,.95],R:.34,ax:[1.0,2.55]},
+  bus:{name:'City bus',L:12.0,W:2.55,H:3.15,R:.50,ax:[2.7,6.0],bus:true},
+  truck:{name:'Box truck',L:8.75,W:2.25,H:3.3,R:.48,ax:[1.3,5.2],truck:true}};
+ const ring=(hw,y0,y1,z)=>[[-hw*.97,y0,z],[-hw,y0+.10,z],[-hw,y1-.07,z],[-hw*.93,y1,z],[hw*.93,y1,z],[hw,y1-.07,z],[hw,y0+.10,z],[hw*.97,y0,z]];
+ const quad=(m,pts,mat,col)=>{patch(m,pts,mat,col);};
+ const wheel=(m,x,z,R,w)=>{const n=8,v=[],s=Math.sign(x);for(const X of [x-w/2,x+w/2])for(let k=0;k<n;k++){const a=k/n*Math.PI*2;v.push([X,R+Math.sin(a)*R,z+Math.cos(a)*R]);}
+  const f=[Array.from({length:n},(_,k)=>k).reverse(),Array.from({length:n},(_,k)=>n+k)];for(let k=0;k<n;k++)f.push([k,(k+1)%n,n+(k+1)%n,n+k]);solid(m,v,f,'trim',DARK);
+  const hub=[];for(let k=0;k<n;k++){const a=k/n*Math.PI*2;hub.push([x+s*(w/2+.004),R+Math.sin(a)*R*.55,z+Math.cos(a)*R*.55]);}patch(m,s>0?hub:hub.reverse(),'trim','#8b9298');};
+ function blocky(type,paint){const t=T[type],L=t.L,hw=t.W/2,half=L/2,m={id:'blk_'+type,variantId:'blk_'+type,name:t.name,l:L,w:t.W,h:t.H,paint,parts:[],blocky:true};
+  const zf=d=>half-d;
+  if(t.bus){loft(m,[ring(hw*.97,.32,t.H-.06,half),ring(hw,.30,t.H,half-.2),ring(hw,.30,t.H,-half+.2),ring(hw*.97,.32,t.H-.06,-half)]);
+   for(const s of [-1,1]){const x=s*hw*1.004,g=[[x,1.35,half-.5],[x,1.35,-half+.4],[x,2.65,-half+.4],[x,2.65,half-.5]];quad(m,s>0?g:g.reverse(),'glass',GLASS);}
+   quad(m,[[-hw*.9,1.0,half+.003],[hw*.9,1.0,half+.003],[hw*.86,2.7,half+.003],[-hw*.86,2.7,half+.003]],'glass',GLASS);
+   quad(m,[[-hw*.75,2.76,half+.004],[hw*.75,2.76,half+.004],[hw*.75,2.98,half+.004],[-hw*.75,2.98,half+.004]],'tail','#ff9a2a');}
+  else if(t.truck){loft(m,[ring(hw*.95,.45,2.35,half),ring(hw,.42,2.6,half-.25),ring(hw,.42,2.6,half-2.1),ring(hw,.42,2.6,half-2.15)]);
+   quad(m,[[-hw*.86,1.55,half+.003],[hw*.86,1.55,half+.003],[hw*.84,2.25,half-.02],[-hw*.84,2.25,half-.02]],'glass',GLASS);
+   for(const s of [-1,1]){const x=s*hw*1.004,g=[[x,1.6,half-.4],[x,1.6,half-1.2],[x,2.35,half-1.2],[x,2.35,half-.6]];quad(m,s>0?g:g.reverse(),'glass',GLASS);}
+   box(m,0,.55,half-2.25-(L-2.35)/2,t.W*1.02,t.H-.55,L-2.35,'paint','#e4e2dc');box(m,0,.3,0,t.W*.8,.25,L*.95,'trim',DARK);}
+  else{const top=[[0,t.body-.14],[.25,t.body-.02],[L-.15,t.body],[L,t.body-.08]];
+   loft(m,[ring(hw*.94,.22,t.body-.14,half),ring(hw,.20,t.body-.02,half-.3),ring(hw,.20,t.body,-half+.18),ring(hw*.95,.24,t.body-.08,-half)]);
+   const [c0,c1]=t.cab,[s0,s1]=t.sl,bw=hw*.92,rw=hw*.78,yb=t.body-.005;
+   const cr=(z,y,w)=>[[-w,yb,z],[-w*.97,y,z],[w*.97,y,z],[w,yb,z]];
+   loft(m,[cr(zf(c0),yb+.03,bw),cr(zf(c0+s0),t.H,rw),cr(zf(c1-s1),t.H,rw),cr(zf(c1),yb+.03,bw)],'glass');
+   m.parts.at(-1).faces.forEach(f=>f.color=GLASS);
+   quad(m,[[-rw*.96,t.H+.004,zf(c0+s0)],[rw*.96,t.H+.004,zf(c0+s0)],[rw*.96,t.H+.004,zf(c1-s1)],[-rw*.96,t.H+.004,zf(c1-s1)]],'paint');
+   if(t.bed)quad(m,[[-hw*.88,t.body+.006,zf(c1+.08)],[hw*.88,t.body+.006,zf(c1+.08)],[hw*.88,t.body+.006,-half+.12],[-hw*.88,t.body+.006,-half+.12]],'trim',DARK);
+   const fy=t.body-.14,ry=t.body-.08;
+   for(const s of [-1,1]){const h=[[s*hw*.88,fy-.17,half+.003],[s*hw*.52,fy-.17,half+.003],[s*hw*.52,fy-.04,half+.003],[s*hw*.88,fy-.04,half+.003]];quad(m,s>0?h:h.reverse(),'head',LAMP);
+    const r=[[s*hw*.90,ry-.20,-half-.003],[s*hw*.90,ry-.05,-half-.003],[s*hw*.55,ry-.05,-half-.003],[s*hw*.55,ry-.20,-half-.003]];quad(m,s>0?r:r.reverse(),'tail');}
+   quad(m,[[-hw*.45,.30,half+.003],[hw*.45,.30,half+.003],[hw*.45,fy-.22,half+.003],[-hw*.45,fy-.22,half+.003]].reverse(),'grille',DARK);}
+  if(t.bus||t.truck)for(const s of [-1,1]){const h=[[s*hw*.88,.62,half+.004],[s*hw*.62,.62,half+.004],[s*hw*.62,.80,half+.004],[s*hw*.88,.80,half+.004]];quad(m,s>0?h:h.reverse(),'head',LAMP);
+   const r=[[s*hw*.92,.70,-half-.004],[s*hw*.92,1.15,-half-.004],[s*hw*.74,1.15,-half-.004],[s*hw*.74,.70,-half-.004]];quad(m,s>0?r:r.reverse(),'tail');}
+  for(const s of [-1,1])for(const d of t.ax)wheel(m,s*(hw-.10),zf(d),t.R,t.bus||t.truck?.30:.22);
+  m.bounds={min:[-hw-.1,0,-half-.05],max:[hw+.1,t.H+.05,half+.05]};m.exhausts=[[hw*.5,.3,-half,.04]];return m;}
+ for(const k of Object.keys(T)){const t=T[k];C['blk_'+k]={name:t.name,l:t.L,w:t.W,h:t.H,ax:[t.ax[0]/t.L,(t.ax[0]+t.ax[1])/t.L],roof:[.2,.35,.6,.75],belt:.6,nose:.6,tail:.8,cabin:'civic'};FLEET['blk_'+k]=(paint)=>blocky(k,paint);}
+}
+
 /* ===== END FLEET ===== */
 function build(id,paint='#b6c6ce',special=false,detail=2){
  const original=C[id];if(!original)return null;
@@ -2682,7 +2733,7 @@ function addExhausts(m,detail){if(m.exhausts&&m.exhausts.length)return;const t=E
  for(const [x,y] of t){let z=Infinity,zAll=Infinity;for(const p of src)for(const v of p.v){zAll=Math.min(zAll,v[2]);if(Math.abs(v[0]-x)<.18&&Math.abs(v[1]-y)<.16)z=Math.min(z,v[2]);}if(!isFinite(z))z=zAll;const r=m.id==='batmobile'?.11:.052;exhaustTip(m,x,y,z+.09,r,.16,detail??2,'#9aa2a8');}}
 // Screen-size LOD: a car drawn small (mirrors, far traffic, previews) is swapped for a
 // lighter build of the same vehicle, so the full-detail mesh is only paid for up close.
-function lodFor(m,project){const L=m.__lod;if(!L||!m.bounds)return m;
+function lodFor(m,project){const L=m.__lod;if(!L||!m.bounds||m.blocky)return m;
  const b=m.bounds;let x0=Infinity,x1=-Infinity,y0=Infinity,y1=-Infinity,n=0;
  for(const x of [b.min[0],b.max[0]])for(const y of [b.min[1],b.max[1]])for(const z of [b.min[2],b.max[2]]){const p=project([x,y,z]);if(!p||!Number.isFinite(p[0]+p[1]))continue;n++;x0=Math.min(x0,p[0]);x1=Math.max(x1,p[0]);y0=Math.min(y0,p[1]);y1=Math.max(y1,p[1]);}
  if(!n)return m;const size=Math.max(x1-x0,y1-y0)*((globalThis.VehicleModels&&globalThis.VehicleModels.lodScale)||1),want=size<170?0:size<650?1:2;
@@ -2755,7 +2806,7 @@ function faces(m){
 let gpu;
 function gpuRenderer(){
  if(typeof document==='undefined')return null;if(gpu!==undefined)return gpu;
- const canvas=document.createElement('canvas'),gl=canvas.getContext('webgl',{alpha:true,antialias:true,premultipliedAlpha:false,preserveDrawingBuffer:true});if(!gl)return gpu=null;
+ const canvas=document.createElement('canvas'),gl=canvas.getContext('webgl',{alpha:true,antialias:true,premultipliedAlpha:false,preserveDrawingBuffer:false});if(!gl)return gpu=null;
  const compile=(type,src)=>{const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));return s;};
  const program=gl.createProgram();gl.attachShader(program,compile(gl.VERTEX_SHADER,'attribute vec4 position;attribute vec3 normal;attribute vec4 color;varying vec3 N;varying vec4 C;void main(){gl_Position=position;N=normal;C=color;}'));
  gl.attachShader(program,compile(gl.FRAGMENT_SHADER,'precision mediump float;varying vec3 N;varying vec4 C;void main(){vec3 n=normalize(N);vec3 light=normalize(vec3(-.45,.85,-.4));float diffuse=max(0.,dot(n,light));float spec=pow(max(0.,dot(n,normalize(vec3(-.2,.6,-.8)))),30.);float k=.46+.52*diffuse;vec3 lit=C.rgb*k+vec3(.14,.18,.22)*max(0.,n.y)*.2+vec3(spec*.18);gl_FragColor=vec4(mix(lit,C.rgb,C.a),1.);}'));
@@ -2785,18 +2836,27 @@ function drawGPU(ctx,m,project,depth,options){
  if(canvas.width<cw||canvas.height<ch){canvas.width=Math.max(canvas.width,Math.min(2048,Math.ceil(cw/256)*256));canvas.height=Math.max(canvas.height,Math.min(2048,Math.ceil(ch/256)*256));}
  gl.viewport(0,0,cw,ch);gl.enable(gl.SCISSOR_TEST);gl.scissor(0,0,cw,ch);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
  const data=m._gpuData||(m._gpuData=new Float32Array(triangles.length*11)),updateColor=m._brake!==!!options.brake;
- for(let j=0;j<triangles.length;j+=3){const hidden=!mapped[j]||!mapped[j+1]||!mapped[j+2];for(let k=j;k<j+3;k++){const v=triangles[k],p=mapped[k],z=Math.max(near*1.001,points.get(v.p).z),off=k*11;
-  data.set(hidden?[2,2,2,1]:[((p[0]-left)/w*2-1)*z,(1-(p[1]-top)/h*2)*z,z-2*near,z],off);
-  data.set(options.normalTransform?options.normalTransform(v.n):v.n,off+4);
+ // Allocation-free fill: per-vertex values written straight into the typed array.
+ const nt=options.normalTransform,nCache=new Map(),sx=2/w,sy=2/h;
+ for(let j=0;j<triangles.length;j+=3){const hidden=!mapped[j]||!mapped[j+1]||!mapped[j+2];for(let k=j;k<j+3;k++){const v=triangles[k],p=mapped[k],off=k*11;
+  if(hidden){data[off]=2;data[off+1]=2;data[off+2]=2;data[off+3]=1;}else{const z=Math.max(near*1.001,points.get(v.p).z);data[off]=((p[0]-left)*sx-1)*z;data[off+1]=(1-(p[1]-top)*sy)*z;data[off+2]=z-2*near;data[off+3]=z;}
+  let n=v.n;if(nt){let c=nCache.get(n);if(!c){c=nt(n);nCache.set(n,c);}n=c;}data[off+4]=n[0];data[off+5]=n[1];data[off+6]=n[2];
   if(updateColor){const col=material(m,v.f,options.brake),n=parseInt(col.slice(1,7),16);data.set([(n>>16&255)/255,(n>>8&255)/255,(n&255)/255,v.f.unlit||['tail','head','plate'].includes(v.f.material)?1:0],off+7);}
  }}m._brake=!!options.brake;
  gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,data,gl.DYNAMIC_DRAW);gl.drawArrays(gl.TRIANGLES,0,data.length/11);ctx.drawImage(canvas,0,canvas.height-ch,cw,ch,left,top,w,h);return true;
 }
+const CPU_LIGHT=norm([-.45,.85,-.4]);
 function draw(ctx,m,project,depth,options={}){
  if(!(arguments[4]&&arguments[4].fullDetail))m=lodFor(m,project);
- if(drawGPU(ctx,m,project,depth,options))return;
- const visible=[],light=norm([-.45,.85,-.4]);for(const f of faces(m)){const pts=f.points.map(project);if(pts.some(p=>!p||!Number.isFinite(p[0]+p[1])))continue;let area=0;for(let j=0;j<pts.length;j++){const p=pts[j],q=pts[(j+1)%pts.length];area+=p[0]*q[1]-q[0]*p[1];}if(!f.twoSided&&area<=0)continue;visible.push({f,pts,depth:f.points.reduce((s,p)=>s+depth(p),0)/f.points.length});}
- visible.sort((a,b)=>b.depth-a.depth);for(const {f,pts} of visible){const n=options.normalTransform?options.normalTransform(f.normal):f.normal,isLight=f.unlit||f.material==='head'||f.material==='tail';let k=isLight?1: .56+.43*Math.max(0,dot(n,light));if(f.material==='glass')k=.75+.3*Math.max(0,n[1]);ctx.fillStyle=shade(material(m,f,options.brake),k);ctx.beginPath();pts.forEach((p,i)=>i?ctx.lineTo(...p):ctx.moveTo(...p));ctx.closePath();ctx.fill();ctx.strokeStyle=ctx.fillStyle;ctx.lineWidth=.45;ctx.lineJoin='round';ctx.stroke();}
+ if(!options.cpu&&!m.blocky&&drawGPU(ctx,m,project,depth,options))return;
+ // 2D painter: each shared vertex is projected once; fill colours are cached per shade step.
+ const visible=[],light=CPU_LIGHT,pc=new Map(),P=q=>{let r=pc.get(q);if(r===undefined){const s=project(q);r=s&&Number.isFinite(s[0]+s[1])?[s[0],s[1],depth(q)]:null;pc.set(q,r);}return r;};
+ for(const f of faces(m)){const pts=[];let ok=true,d=0;for(const q of f.points){const r=P(q);if(!r){ok=false;break;}pts.push(r);d+=r[2];}if(!ok)continue;
+  let area=0;for(let a=0;a<pts.length;a++){const p=pts[a],q=pts[(a+1)%pts.length];area+=p[0]*q[1]-q[0]*p[1];}if(!f.twoSided&&area<=0)continue;visible.push({f,pts,depth:d/pts.length,big:Math.abs(area)>24});}
+ visible.sort((a,b)=>b.depth-a.depth);const nt=options.normalTransform,cache=m._shadeCache||(m._shadeCache=new Map());ctx.lineWidth=.45;ctx.lineJoin='miter';
+ for(const {f,pts,big} of visible){const n=nt?nt(f.normal):f.normal,isLight=f.unlit||f.material==='head'||f.material==='tail';let k=isLight?1:.56+.43*Math.max(0,dot(n,light));if(f.material==='glass')k=.75+.3*Math.max(0,n[1]);
+  const base=material(m,f,options.brake),key=base+(Math.round(k*50));let col=cache.get(key);if(!col){col=shade(base,Math.round(k*50)/50);cache.set(key,col);}
+  ctx.fillStyle=col;ctx.beginPath();ctx.moveTo(pts[0][0],pts[0][1]);for(let a=1;a<pts.length;a++)ctx.lineTo(pts[a][0],pts[a][1]);ctx.closePath();ctx.fill();if(big){ctx.strokeStyle=col;ctx.stroke();}}
 }
 Object.assign(V,{lodFor,configs:C,editions,get,cargo,faces,draw,material,shade,build,triangulate,rendererStatus:()=>gpu?.gl?'WebGL depth rendering':'Canvas fallback',vector:{dot,cross,norm,sub}});
 root.VehicleModels=V;if(typeof module!=='undefined')module.exports=V;

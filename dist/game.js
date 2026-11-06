@@ -1068,6 +1068,18 @@ function trafficModel(t){
    for(const p of parts)if(p.offset)for(const v of p.v)v[1]+=p.offset;
    return {parts,h,L,hw,wheelSpots:[{a:L*.17,r:30},{a:L*.80,r:30}]};
   }
+  if(type==='bus'){
+   const h=372,parts=[],add=(solid,o)=>parts.push(Object.assign(orientSolid(solid),o));
+   for(const ac of [L*.20,L*.78])for(const side of [-1,1])add(wheel(ac,Math.min(side*hw*.70,side*hw*.99),Math.max(side*hw*.70,side*hw*.99),58),{layer:0,color:'#11191e',kind:'wheel'});
+   add(block({a0:0,a1:L,w0:hw*1.0,b0:34,t0:h*.36}),{layer:1,color,kind:'vanBody'});
+   add(block({a0:0,a1:L,w0:hw*1.0,b0:h*.36,ta0:0,ta1:L*.995,tw0:hw*.98,t0:h}),{layer:2,color,kind:'vanTop'});
+   add(block({a0:-5,a1:L*.01,w0:hw*.99,b0:28,t0:58}),{layer:1,color:'#1a252c',kind:'rearBumper'});
+   add(block({a0:L*.99,a1:L+5,w0:hw*.97,b0:28,t0:58}),{layer:1,color:'#1a252c',kind:'frontBumper'});
+   for(const side of [-1,1])add(block({a0:L*.95,a1:L*.97,w0:hw*.08,b0:h*.55,t0:h*.75}),{layer:3,color:'#141d23',kind:'mirror',offset:side*hw*1.04});
+   for(const p of parts)if(p.offset)for(const v of p.v)v[1]+=p.offset;
+   return {parts,h,L,hw,wheelSpots:[{a:L*.20,r:58},{a:L*.78,r:58}]};
+  }
+  if(type==='pickup')return carMesh({L,hw:hw*1.04,h:232,color,clear:40,wheelR:44,wheels:[.17,.79],belt:128,deck:124,nose:120,cab:[.38,.69],roof:[.41,.65],cabW:.92,roofW:.84,bed:true,flare:1.04,tire:.32,lights:'bar'});
   if(type==='hatch')return carMesh({L,hw,h:150,color,clear:18,wheelR:27,belt:76,deck:78,nose:62,cab:[.07,.72],roof:[.10,.58],cabW:.9,roofW:.72,lights:t.lights||'boomerang'});
   if(type==='suv')return carMesh({L,hw:hw*1.03,h:205,color,clear:30,wheelR:35,belt:110,deck:110,nose:100,cab:[.06,.74],roof:[.08,.62],cabW:.92,roofW:.84,rails:true,flare:1.03,lights:t.lights||'bar'});
   if(type==='kei')return carMesh({L,hw:hw*.9,h:190,color,clear:16,wheelR:22,belt:90,deck:92,nose:80,cab:[.04,.86],roof:[.05,.80],cabW:.94,roofW:.9,lights:'round'});
@@ -1151,10 +1163,12 @@ function legacyUnified(mesh,key){
 let popupLights=false;
 function unifiedPlayerMesh(){return VehicleModels.get(model==='miata'&&popupLights?'miata_lights':model,(paints[paint]||paints.silver)[0],specialEdition(),2)||legacyUnified(playerMesh(model),'player:'+model+':'+paint+':'+helmetPaint);}
 function trafficBodyWidth(t){const m=unifiedTrafficMesh(t);return m.w*120/800*(t.length||560)/(m.l*120);}
+// In play the player's car uses medium detail (low on Low graphics); full detail is for the garage.
+function playerPlayMesh(mesh){const L=mesh.__lod;if(!L)return mesh;const d=gfxQ===0?0:1;return d<L.detail?VehicleModels.get(L.id,L.paint,L.special,d)||mesh:mesh;}
 function unifiedTrafficMesh(t){
- if(t.type==='truck')return VehicleModels.cargo(t.type,(t.length||650)/120,TRAFFIC_COLORS[t.color]||'#b8c3c6');
- const map={sedan:'ev_sedan',sport:'supra',hatch:'ev_hatch',suv:'ev_suv',kei:'ev_kei',van:'ev_minivan',pickup:'ev_pickup',bus:'ev_bus',vette:'corvette',gt911:'porsche',lambo:'revuelto',bugatti:'chiron'},id=map[t.type];
- if(id)return VehicleModels.get(id,TRAFFIC_COLORS[t.color]||'#8a9eaa',false,t.z>8000?0:1);
+ // Blocky low-poly traffic, drawn on the 2D canvas.
+ const id=TRAFFIC_MODEL[t.type]||(['vette','gt911','lambo','bugatti'].includes(t.type)?'blk_sport':null);
+ if(id)return VehicleModels.get(id,t.type==='truck'?'#c9ccc8':TRAFFIC_COLORS[t.color]||'#8a9eaa',false,1);
  return legacyUnified(trafficModel(t),'traffic:'+t.type+':'+t.color+':'+(t.length||560)+':'+(t.number||'')+':'+(t.paint||''));
 }
 function drawUnifiedVehicle(mesh,o){
@@ -1217,8 +1231,9 @@ function drawMeshVehicle(mesh,o){
  }
 }
 function drawTrafficCar(t){
+ // Original textured traffic renderer: glass, lamps, plates, grilles, spinning rims and turn signals.
  const yaw=clamp(((t.targetX!=null?t.targetX:t.x)-t.x)*.55,-.12,.12);
- drawUnifiedVehicle(unifiedTrafficMesh(t),{z:t.z,x:t.x,yaw,length:t.length,brake:t.braking});
+ drawMeshVehicle(trafficModel(t),{z:t.z,x:t.x,yaw,spin:Math.min(9,t.speed/40),braking:t.braking,signal:t.signal&&Math.sin(simTime*10)>0?Math.sign((t.targetX!=null?t.targetX:t.x)-t.x):0,traffic:t});
 }
 
 // Glass, lights, plates, grilles, rims and panel lines are painted onto whichever faces face the camera.
@@ -2258,13 +2273,13 @@ function drawAnyRear(id,x,y,w,paintKey,steer=0,brake=false,isPlayer=false){
 }
 function drawPlayer(){
  const z=mode==='lobby'?LOBBY_Z:180,mesh=unifiedPlayerMesh(),scale=1;
- drawUnifiedVehicle(mesh,{z,x:playerX,scale,fullDetail:mode==='lobby',yaw:steering*.045,roll:isBike()?bikeLean(steering):isRoadster()?roadsterRoll:0,pitch:isBike()?bikePitch:0,lift:rocketAltitude*120,brake:brakePressed(),jets:mode==='lobby'?null:isRoadster()?roadsterJets(mesh):isBike()?null:exhaustFlames(mesh)});
+ drawUnifiedVehicle(mode==='lobby'?mesh:playerPlayMesh(mesh),{z,x:playerX,scale,fullDetail:true,yaw:steering*.045,roll:isBike()?bikeLean(steering):isRoadster()?roadsterRoll:0,pitch:isBike()?bikePitch:0,lift:rocketAltitude*120,brake:brakePressed(),jets:mode==='lobby'?null:isRoadster()?roadsterJets(mesh):isBike()?null:exhaustFlames(mesh)});
  if(mode==='lobby'){const p=playerPose();$('carCaption').style.left=(p.x+p.w*.5+12)+'px';$('carCaption').style.top=(p.y-p.w*.25)+'px';}
 }
 
 function makeTraffic(z,lane){const ex=pickExotic();if(ex){const cruiseSpeed=rand(ex.speed[0],ex.speed[1]);return {z,x:lanes[lane],targetX:lanes[lane],lane,type:ex.type,exotic:true,length:ex.length,color:ex.colors[Math.floor(Math.random()*ex.colors.length)],speed:cruiseSpeed,cruiseSpeed,passed:false,signal:false,changeIn:rand(.8,4.5),braking:false,brakeTimer:0,lights:'slim'};}const types=['sedan','sedan','sedan','hatch','hatch','suv','suv','van','pickup','pickup','sport','truck','kei','bus'];let type=types[Math.floor(Math.random()*types.length)];if(type==='kei'&&routeSettings().landscape!=='tokyo')type='hatch';const heavy=type==='truck'||type==='bus';let cruiseSpeed=routeSettings().street?(heavy?rand(45,60):rand(55,78)):heavy?rand(92,112):rand(108,142),length=trafficLength(type);return {z,x:lanes[lane],targetX:lanes[lane],lane,type,length,color:type==='sport'?['silver','blue','red'][Math.floor(Math.random()*3)]:type==='bus'?['white','taxi','blue'][Math.floor(Math.random()*3)]:['white','dark','white','red','silver','blue','black','green','beige'][Math.floor(Math.random()*9)],speed:cruiseSpeed,cruiseSpeed,passed:false,signal:false,changeIn:rand(.8,4.5),braking:false,brakeTimer:0,lights:['default','slim','bar','quad','round','boomerang'][Math.floor(Math.random()*6)]};}
-const TRAFFIC_MODEL={sedan:'ev_sedan',hatch:'ev_hatch',suv:'ev_suv',kei:'ev_kei',van:'ev_minivan',pickup:'ev_pickup',bus:'ev_bus',sport:'supra'};
-function trafficLength(type){if(type==='truck')return 1050;const c=window.VehicleModels&&VehicleModels.configs[TRAFFIC_MODEL[type]];return c?Math.round(c.l*120):560;}
+const TRAFFIC_MODEL={sedan:'blk_sedan',hatch:'blk_hatch',suv:'blk_suv',kei:'blk_kei',van:'blk_van',pickup:'blk_pickup',bus:'blk_bus',sport:'blk_sport',truck:'blk_truck'};
+function trafficLength(type){const c=window.VehicleModels&&VehicleModels.configs[TRAFFIC_MODEL[type]];return c?Math.round(c.l*120):560;}
 function trafficHeadway(){return lerp(20000,3500,trafficDensity/100);}
 function canPlaceTraffic(t){
  if(traffic.some(o=>(o.lane===t.lane||o.targetLane===t.lane)&&t.z<o.z+o.length+500&&t.z+t.length+500>o.z))return false;
