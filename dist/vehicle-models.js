@@ -293,6 +293,8 @@ function mountSurfaces(m,skins=m.parts.slice(0,2)){
 
 
 
+
+
 /* ===== FLEET (generated bodies) ===== */
 
 /* ---------------------------------------------------------------------------
@@ -1779,13 +1781,13 @@ function bikeRing(z,yb,yt,hw,o={}){const n=o.n||12,p=o.p||2.6,yc=(yb+yt)/2,hh=(y
  for(let i=0;i<n;i++){const t=(250-i*360/n)*Math.PI/180,c=Math.cos(t),s=Math.sin(t),ex=Math.sign(c)*Math.pow(Math.abs(c),2/p),ey=Math.sign(s)*Math.pow(Math.abs(s),2/p);
   const k=ey>0?mix(1,topW,ey):mix(1,botW,-ey);out.push([hw*ex*k+(o.dx||0),yc+hh*ey,z]);}return out;}
 function angRing(z,yb,yt,hw,o={}){const h=yt-yb,bw=o.bw??.5,tw=o.tw??.35,hm=o.hm??.55,dx=o.dx||0;
- const L=[[bw,0],[.9,.25],[1,hm],[(1+tw)/2,.86],[tw,1]];const pts=[];
+ const L=o.flat?[[bw,0],[1,.22],[1,hm],[(1+tw)/2,.9],[tw,1]]:[[bw,0],[.9,.25],[1,hm],[(1+tw)/2,.86],[tw,1]];const pts=[];
  for(const [fx,fy] of L)pts.push([-hw*fx+dx,yb+h*fy,z]);for(const [fx,fy] of L.slice().reverse())pts.push([hw*fx+dx,yb+h*fy,z]);return pts;}
 function flowRings(rings,k=4){if(rings.length<3)return rings;const out=[],n=rings.length,P=i=>rings[Math.max(0,Math.min(n-1,i))];
  for(let i=0;i<n-1;i++)for(let s=0;s<k;s++){const t=s/k,t2=t*t,t3=t2*t,a=P(i-1),b=P(i),c=P(i+1),d=P(i+2);
   out.push(b.map((_,j)=>[0,1,2].map(q=>.5*((2*b[j][q])+(-a[j][q]+c[j][q])*t+(2*a[j][q]-5*b[j][q]+4*c[j][q]-d[j][q])*t2+(-a[j][q]+3*b[j][q]-3*c[j][q]+d[j][q])*t3))));}
  out.push(rings[n-1]);return out;}
-function hardLoft(m,rings,mat){loft(m,flowRings(rings),mat==='paint'?'__hard':mat);m.parts.at(-1).crease=.9;const p=m.parts.at(-1);if(mat==='paint'){for(const f of p.faces)f.material='paint';p.material='paint';}return p;}
+function hardLoft(m,rings,mat,k=4){loft(m,flowRings(rings,k),mat==='paint'?'__hard':mat);m.parts.at(-1).crease=.9;const p=m.parts.at(-1);if(mat==='paint'){for(const f of p.faces)f.material='paint';p.material='paint';}return p;}
 function tubeN(m,a,b,r,n,mat,color){const axis=norm(sub(b,a)),u=norm(cross(axis,Math.abs(axis[1])>.9?[1,0,0]:[0,1,0])),v=cross(axis,u),pts=[];
  for(const p of [a,b])for(let j=0;j<n;j++){const an=j/n*Math.PI*2;pts.push(p.map((x,k)=>x+r*(u[k]*Math.cos(an)+v[k]*Math.sin(an))));}
  const f=[Array.from({length:n},(_,j)=>n-1-j),Array.from({length:n},(_,j)=>n+j)];for(let j=0;j<n;j++)f.push([j,(j+1)%n,n+(j+1)%n,n+j]);solid(m,pts,f,mat,color);}
@@ -1820,7 +1822,7 @@ FLEET.ninja=(paint,ed,detail)=>{
  // ---- body: front cowl + side fairing
  // pointed beak with a V-ridge on top and hard shoulder lines (narrow top plane, wide flat sides)
  const cowl=[[100,.73,.80,.012,.1],[110,.69,.85,.06,.12],[130,.655,.905,.115,.16],[170,.64,.948,.17,.22],[220,.595,.962,.215,.3],[272,.505,.93,.24,.36],[318,.458,.852,.24,.4],[358,.44,.75,.22,.45]];
- hardLoft(m,cowl.map(([px,yb,yt,hw,tw])=>angRing(bz(px),yb,yt,hw,{tw,bw:.4,hm:.58})),'paint');const body=m.parts.at(-1);body.component='body';body.crease=.985;
+ hardLoft(m,cowl.map(([px,yb,yt,hw,tw])=>angRing(bz(px),yb,yt,hw,{tw,bw:.4,hm:.6,flat:true})),'paint',2);/* big flat planes like the real H2 nose */const body=m.parts.at(-1);body.component='body';body.crease=.996;
  // ---- tank
  const tank=[[345,.70,.92,.19],[400,.70,.975,.25],[450,.70,.995,.26],[500,.70,.98,.25],[540,.72,.925,.22],[565,.74,.83,.17]];
  hardLoft(m,tank.map(([px,yb,yt,hw])=>angRing(bz(px),yb,yt,hw*.88,{tw:.74,bw:.82,hm:.55})),'paint');m.parts.at(-1).crease=.97;
@@ -1864,8 +1866,8 @@ FLEET.ninja=(paint,ed,detail)=>{
  const GOLD='#c8923c';for(const x of [-.12,-.04,.04,.12])path(m,[[x,by(420),bz(370)],[x*.9,by(500),bz(345)],[x*.6,by(545),bz(390)],[x*.3,by(550),bz(470)]],.018,8,'metal',GOLD);
  box(m,0,by(560),bz(535),.16,.05,.10,'metal','#b8853a');
  path(m,[[.06,by(550),bz(560)],[.14,by(500),bz(640)]],.035,10,'metal',GOLD);
- tubeN(m,[.16,by(500),bz(640)],[.17,by(400),bz(760)],.085,detail===0?8:14,'metal','#aeb3b8');
- revolve(m,0,0,0,[[0,.07],[0,.05],[-.03,.05],[-.03,.07]],detail===0?8:14,'metal','#2c2f33');{const p=m.parts.at(-1);for(const v of p.v){const X=v[0];v[0]=.17+v[2];v[2]=bz(760)+X-.005;v[1]=by(400)+v[1];}}
+ tubeN(m,[.16,by(500),bz(640)],[.17,by(400),bz(760)],.085,detail===0?8:14,'metal',GOLD);
+ revolve(m,0,0,0,[[0,.07],[0,.05],[-.03,.05],[-.03,.07]],detail===0?8:14,'metal','#8f6427');{const p=m.parts.at(-1);for(const v of p.v){const X=v[0];v[0]=.17+v[2];v[2]=bz(760)+X-.005;v[1]=by(400)+v[1];}}
  (m.exhausts=[]).push([.17,by(400),bz(765),.06]);
  // ---- front: fork, wheel, brakes, fender, clip-ons, mirrors
  const top=[0,by(232),bz(290)];
