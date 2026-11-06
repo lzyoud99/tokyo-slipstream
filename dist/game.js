@@ -1177,10 +1177,16 @@ function legacyUnified(mesh,key){
  m.blocky=true;m.bounds={min:[-m.w/2,0,-m.l/2],max:[m.w/2,m.h,m.l/2]};unifiedCache.set(key,m);return m;
 }
 let popupLights=false;
-function unifiedPlayerMesh(){return VehicleModels.get(model==='miata'&&popupLights?'miata_lights':model,(paints[paint]||paints.silver)[0],specialEdition(),2)||legacyUnified(playerMesh(model),'player:'+model+':'+paint+':'+helmetPaint);}
+// Rebuilt bikes come from VehicleModels and get their rider merged in (helmet colour from the helmet picker).
+const riderCache=new Map();
+function bikeWithRider(bike,detail){const helmet=(paints[helmetPaint]||paints.lime)[0],key=bike.id+':'+bike.paint+':'+helmet+':'+detail;if(riderCache.has(key))return riderCache.get(key);
+ const rider=VehicleModels.get('rider',helmet,false,detail);const m={...bike,parts:[...bike.parts,...(rider?rider.parts:[])],_faces:null,_gpuData:null,__lod:null,bike:true};
+ if(riderCache.size>12)riderCache.clear();riderCache.set(key,m);return m;}
+function unifiedPlayerMesh(){if(isBike()){const b=VehicleModels.get(model,(paints[paint]||paints.silver)[0],specialEdition(),mode==='lobby'?2:gfxQ>0?2:1);if(b)return bikeWithRider(b,mode==='lobby'?2:gfxQ>0?2:1);}
+ return VehicleModels.get(model==='miata'&&popupLights?'miata_lights':model,(paints[paint]||paints.silver)[0],specialEdition(),2)||legacyUnified(playerMesh(model),'player:'+model+':'+paint+':'+helmetPaint);}
 function trafficBodyWidth(t){const m=unifiedTrafficMesh(t);return m.w*120/800*(t.length||560)/(m.l*120);}
 // In play the player's car uses medium detail (low on Low graphics); full detail is for the garage.
-function playerPlayMesh(mesh){const L=mesh.__lod;if(!L)return mesh;const d=gfxQ>1||(L.special&&L.id==='porsche')?1:0;return d<L.detail?VehicleModels.get(L.id,L.paint,L.special,d)||mesh:mesh;}
+function playerPlayMesh(mesh){const L=mesh.__lod;if(!L||mesh.bike)return mesh;const d=gfxQ>1||(L.special&&L.id==='porsche')?1:0;return d<L.detail?VehicleModels.get(L.id,L.paint,L.special,d)||mesh:mesh;}
 function unifiedTrafficMesh(t){
  // Blocky low-poly traffic, drawn on the 2D canvas.
 
