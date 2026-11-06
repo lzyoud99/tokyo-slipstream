@@ -91,7 +91,7 @@ try{best=Number(localStorage.getItem('tokyo-slipstream-best')||0);paint=localSto
 // Secret: the Batmobile stays hidden until "bat" is typed three times in a row.
 let batUnlocked=false;try{batUnlocked=localStorage.getItem('tokyo-slipstream-bat')==='1';}catch{}
 try{let m=localStorage.getItem('tokyo-slipstream-model');if(m==='rs6')m='rsq8';if(m==='batmobile'&&!batUnlocked)m='porsche';if(CARS[m])model=m;}catch{}
-try{const saved=JSON.parse(localStorage.getItem('tokyo-slipstream-tuning')||'{}');if(saved.geometryVersion===2){if(Number.isFinite(saved.speedPct))speedPct=clamp(Math.round(saved.speedPct/5)*5,50,150);if(Number.isFinite(saved.trafficDensity))trafficDensity=clamp(Math.round(saved.trafficDensity),0,100);}if(Number.isFinite(saved.steeringSensitivity))steeringSensitivity=clamp(saved.steeringSensitivity,.5,5);if(Number.isFinite(saved.steerRamp))steerRamp=clamp(saved.steerRamp,-1,1);if(Number.isFinite(saved.brakeForce))brakeForce=clamp(saved.brakeForce,.4,2.5);if(['auto','0','1','2'].includes(String(saved.gfx)))gfxSetting=String(saved.gfx);if(CAMERA_VIEWS.includes(saved.camera))camera=saved.camera;if(['left','right'].includes(saved.driveSide))driveSide=saved.driveSide;}catch{}
+try{const saved=JSON.parse(localStorage.getItem('tokyo-slipstream-tuning')||'{}');if(saved.geometryVersion===2){if(Number.isFinite(saved.speedPct))speedPct=clamp(Math.round(saved.speedPct/5)*5,50,150);if(Number.isFinite(saved.trafficDensity))trafficDensity=clamp(Math.round(saved.trafficDensity),0,100);}if(Number.isFinite(saved.steeringSensitivity))steeringSensitivity=clamp(saved.steeringSensitivity,.5,9.5);if(Number.isFinite(saved.steerRamp))steerRamp=clamp(saved.steerRamp,-3,1);if(Number.isFinite(saved.brakeForce))brakeForce=clamp(saved.brakeForce,.4,2.5);if(['auto','0','1','2'].includes(String(saved.gfx)))gfxSetting=String(saved.gfx);if(CAMERA_VIEWS.includes(saved.camera))camera=saved.camera;if(['left','right'].includes(saved.driveSide))driveSide=saved.driveSide;}catch{}
 try{const w=localStorage.getItem('tokyo-slipstream-weather');if(WEATHERS[w])weather=w;const a=localStorage.getItem('tokyo-slipstream-aero');if(['road','grip','drag'].includes(a))aeroMode=a;}catch{}
 const CAMERA_VIEWS=['normal','far','low','hood','cockpit','bird'];
 const CHASE_CAMS={police:{dist:1900,height:420,horizon:.26},normal:{dist:700,height:300,horizon:.30},far:{dist:1500,height:660,horizon:.24},low:{dist:430,height:118,horizon:.40}};
@@ -121,7 +121,7 @@ function syncTuning(){try{document.documentElement.classList.toggle('loc-miami',
  document.querySelectorAll('[data-model]').forEach(b=>{b.classList.toggle('selected',b.dataset.model===model);b.setAttribute('aria-pressed',String(b.dataset.model===model));});
  $('speedSlider').value=String(speedPct);$('speedSlider').style.setProperty('--range-fill',(speedPct-50)+'%');$('speedSlider').setAttribute('aria-valuetext',speedPct+' percent, '+Math.round(toU(topSpeed))+' '+SPU());$('speedSettingValue').innerHTML=speedPct+'% <small>· '+Math.round(toU(topSpeed))+' '+SPU()+'</small>';document.querySelectorAll('[data-units]').forEach(b=>{b.classList.toggle('selected',b.dataset.units===units);b.setAttribute('aria-pressed',String(b.dataset.units===units));});
  $('trafficSlider').value=String(trafficDensity);$('trafficSlider').style.setProperty('--range-fill',trafficDensity+'%');const label=trafficDensity===0?'EMPTY':trafficDensity<31?'LIGHT':trafficDensity<71?'FLOW':'HEAVY';$('trafficSlider').setAttribute('aria-valuetext',trafficDensity+' percent, '+label.toLowerCase());$('trafficSettingValue').textContent=trafficDensity+'% · '+label;
- $('steeringSlider').value=String(steeringSensitivity);$('steeringSlider').style.setProperty('--range-fill',((steeringSensitivity-.5)/4.5*100)+'%');$('brakeSlider').value=String(brakeForce);$('brakeSlider').style.setProperty('--range-fill',((brakeForce-.4)/2.1*100)+'%');$('brakeSettingValue').textContent=Math.round(brakeForce*100)+'% · '+(brakeForce<.8?'SOFT':brakeForce>1.6?'RACE':'STOCK');$('steerRampSlider').value=String(steerRamp);$('steerRampSlider').style.setProperty('--range-fill',((steerRamp+1)/2*100)+'%');$('steerRampValue').textContent=steerRamp<-.6?'RAZOR':steerRamp<-.05?'SNAPPY':steerRamp<.15?'INSTANT':steerRamp<.65?'SMOOTH':'GRADUAL';document.querySelectorAll('[data-gfx]').forEach(b=>{const on=b.dataset.gfx===gfxSetting;b.classList.toggle('selected',on);b.setAttribute('aria-pressed',String(on));});$('steeringSlider').setAttribute('aria-valuetext',steeringSensitivity<.85?'low sensitivity':steeringSensitivity>2.2?'high sensitivity':'medium sensitivity');$('steeringSettingValue').textContent=steeringSensitivity.toFixed(2).replace(/0$/,'')+'× · '+(steeringSensitivity<.85?'LOW':steeringSensitivity>3.5?'MAX':steeringSensitivity>2.2?'HIGH':'MEDIUM');
+ $('steeringSlider').value=String(steeringSensitivity);$('steeringSlider').style.setProperty('--range-fill',((steeringSensitivity-.5)/9*100)+'%');$('brakeSlider').value=String(brakeForce);$('brakeSlider').style.setProperty('--range-fill',((brakeForce-.4)/2.1*100)+'%');$('brakeSettingValue').textContent=Math.round(brakeForce*100)+'% · '+(brakeForce<.8?'SOFT':brakeForce>1.6?'RACE':'STOCK');$('steerRampSlider').value=String(steerRamp);$('steerRampSlider').style.setProperty('--range-fill',((steerRamp+3)/4*100)+'%');$('steerRampValue').textContent=steerRamp<-2.2?'HYPER':steerRamp<-1.4?'RAZOR+':steerRamp<-.6?'RAZOR':steerRamp<-.05?'SNAPPY':steerRamp<.15?'INSTANT':steerRamp<.65?'SMOOTH':'GRADUAL';document.querySelectorAll('[data-gfx]').forEach(b=>{const on=b.dataset.gfx===gfxSetting;b.classList.toggle('selected',on);b.setAttribute('aria-pressed',String(on));});$('steeringSlider').setAttribute('aria-valuetext',steeringSensitivity<.85?'low sensitivity':steeringSensitivity>2.2?'high sensitivity':'medium sensitivity');$('steeringSettingValue').textContent=steeringSensitivity.toFixed(2).replace(/0$/,'')+'× · '+(steeringSensitivity<.85?'LOW':steeringSensitivity>8?'MAX':steeringSensitivity>5.5?'EXTREME':steeringSensitivity>2.2?'HIGH':'MEDIUM');
  document.querySelectorAll('[data-camera]').forEach(b=>{b.classList.toggle('selected',b.dataset.camera===camera);b.setAttribute('aria-pressed',String(b.dataset.camera===camera));});shell.dataset.view=activeView();
  document.querySelectorAll('[data-helmet]').forEach(b=>{b.classList.toggle('selected',b.dataset.helmet===helmetPaint);b.setAttribute('aria-pressed',String(b.dataset.helmet===helmetPaint));});
  document.querySelectorAll('[data-drive-side]').forEach(b=>{b.classList.toggle('selected',b.dataset.driveSide===driveSide);b.setAttribute('aria-pressed',String(b.dataset.driveSide===driveSide));});shell.dataset.driveSide=driveSide;
@@ -237,13 +237,14 @@ function paintWaterStrip(z1,z2,l1,l2,{reflect=true}={}){
  const shape=[...left,...right.reverse()];poly(shape,g);ctx.save();ctx.globalAlpha=.28;poly(shape,pal.water[2]);ctx.restore();
  if(!(reflect&&skyCanvas&&gfxQ>=1))return;
  const hy=top,span=Math.max(1,H-hy);ctx.save();ctx.beginPath();shape.forEach((p,i)=>i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]));ctx.closePath();ctx.clip();
- // Mirrored sky in thin bands, each nudged sideways by a ripple; stronger near the horizon.
- ctx.save();ctx.translate(0,hy*2);ctx.scale(1,-1);const band=gfxQ>1?3:4;for(let y=0;y<H*.42;y+=band){const t=Math.min(1,y/(span*.75)),off=Math.sin(y*.23+simTime*1.7)*(1.2+y*.016)+Math.sin(y*.071-simTime*.9)*(.8+y*.01);ctx.globalAlpha=.66-.42*t;ctx.drawImage(skyCanvas,0,(hy-y-band)*DPR,skyCanvas.width,band*DPR,off,hy-y-band,W,band);}ctx.restore();
- // Wave lines: dark troughs with a faint lit crest, packed tighter toward the horizon.
- const rows=gfxQ>1?54:34,flow=(simTime*.35)%1,wet=a.wet||a.fog,crest=a.day&&!a.sunset?'rgba(255,255,255,':'rgba(255,236,220,';
- for(let i=0;i<rows;i++){const t=(i+flow)/rows,y=hy+span*t*t,th=Math.max(1,t*3.2),dashes=4+((i*7)%5);
-  for(let j=0;j<dashes;j++){const h=wHash(i*31+j*7.3),len=(18+h*70)*(.25+t*1.4),x=((h*1.7+j/dashes+i*.137)%1)*(W+len)-len;
-   ctx.fillStyle=`rgba(6,14,26,${.10+t*.10})`;ctx.fillRect(x,y,len,th);ctx.fillStyle=crest+(wet?.03:.06+t*.05)+')';ctx.fillRect(x+len*.15,y-th,len*.7,Math.max(1,th*.5));}}
+ // Waves anchored to the world (they stay put when you change lanes): rows of short crest
+ // lines laid on the water surface, darker troughs under lit crests, bobbing gently.
+ const wet=a.wet||a.fog,crest=a.day&&!a.sunset?'255,255,255':'255,232,214',lo=Math.max(l1,Math.min(l2,1.8)),hi=Math.min(l2,lo+14),step=gfxQ>1?420:640;
+ ctx.fillStyle=`rgba(${crest},${wet?.05:.14})`;const cp=new Path2D(),tp=new Path2D();
+ for(let z=Math.ceil((z1+world%step)/step)*step-world%step;z<z2;z+=step){const k=Math.floor((z+world)/step),n=gfxQ>1?9:6;
+  for(let j=0;j<n;j++){const h=wHash(k*13.7+j*3.1),lat=lerp(lo,hi,(j+h)/n),zz=z+h*step*.6,P=projection(zz,lat);if(P.s<=0||P.y<hy)continue;const len=P.w*(.10+wHash(k+j*7)*.12),th=Math.max(.8,P.w*.006),bob=Math.sin(simTime*1.8+k*.9+j)*th*.6;
+   tp.rect(P.x-len/2,P.y+th+bob,len,th*1.2);cp.rect(P.x-len*.4,P.y+bob,len*.8,th);}}
+ ctx.fillStyle=`rgba(6,14,26,${wet?.10:.16})`;ctx.fill(tp);ctx.fillStyle=`rgba(${crest},${wet?.05:.16})`;ctx.fill(cp);
  // Sun glitter: flickering sparkles in a column below the sun, wider toward the viewer.
  if(!a.wet&&!a.fog&&(a.day||a.sunset)){const land=routeSettings().landscape,sunX=W*(a.sunset?(land==='tokyo'?.70:.62):.80),n=gfxQ>1?90:50;ctx.globalCompositeOperation='lighter';
   for(let k=0;k<n;k++){const t=Math.pow(wHash(k*3.1),1.5),y=hy+span*t*.9,spread=W*(.02+t*.22),x=sunX+(wHash(k*7.7)-.5)*2*spread*wHash(k*1.9+.3),fl=.5+.5*Math.sin(simTime*(5+wHash(k)*6)+k*1.7);
@@ -580,7 +581,24 @@ function drawBeachHut(z,seed){const p=projection(z,1.75),s=p.s;if(s<=0)return;co
 function drawDuneFence(z){const p=projection(z,1.48),q=projection(z+650,1.48);if(p.s<=0)return;const h=70*p.s;line(p.x,p.y,p.x,p.y-h,'#9a7a54',Math.max(1,7*p.s));ctx.strokeStyle='#d8c49a';ctx.lineWidth=Math.max(1,3*p.s);ctx.beginPath();ctx.moveTo(p.x,p.y-h*.8);ctx.quadraticCurveTo((p.x+q.x)/2,(p.y+q.y)/2-h*.4,q.x,q.y-70*q.s*.8);ctx.stroke();}
 function drawSeaGrape(z,seed,lat){const p=projection(z,lat),s=p.s;if(s<=.005)return;const a=atmosphere(),cols=a.sunset?['#3a3a3a','#6a6a3a','#c09a5a']:a.day?['#2f6a32','#4a8a3c','#7fb05a']:['#16301f','#22402a','#2f5034'],r=rng(seed);
  for(let k=0;k<3;k++){ctx.fillStyle=cols[k];ctx.beginPath();for(let i=0;i<7;i++){const x=p.x+(r()-.5)*260*s,y=p.y-(40+r()*90)*s-k*12*s,R=(50+r()*30)*s*(1-k*.25);ctx.moveTo(x+R,y);ctx.arc(x-k*6*s,y,R,0,Math.PI*2);}ctx.fill();}}
-function drawSailboat(z,lat,seed){const p=projection(z,lat),s=p.s;if(s<=.003)return;const a=atmosphere();poly([[p.x-60*s,p.y],[p.x+60*s,p.y],[p.x+45*s,p.y+16*s],[p.x-45*s,p.y+16*s]],a.day?'#f4f4f0':'#8a86a8');poly([[p.x,p.y-220*s],[p.x,p.y-8*s],[p.x+(seed%2?90:-90)*s,p.y-8*s]],a.sunset?'#ffd6b0':a.day?'#ffffff':'#c8c4e0');}
+// Sailboats at real size, 15 ft (4.6 m) dinghies to 200 ft (61 m) superyachts, drawn in
+// perspective with the hull lying along the shore. Most are small; big ones sit further out.
+function boatSize(seed){const r=wHash(seed*1.37+.5);return 4.6*Math.pow(13.3,r*r*r);}
+function drawSailboat(z,lat,seed){
+ const Lm=boatSize(seed),U=UNITS_PER_METRE,L=Lm*U,a=atmosphere(),big=Lm>25,lat2=lat+Math.sign(lat||1)*(big?(Lm/61)*10:0);
+ const mid=projection(z,lat2);if(mid.s<=.002||mid.depth<0)return;const zb=z+L/2,zs=z-L/2,fb=U*Math.max(.35,Lm*.075),dir=seed%2?1:-1,Z=t=>z+dir*t*L/2;
+ const P=(t,h,o=0)=>roadPoint(Z(t),lat2+o,h),hullC=a.day?(big&&seed%3===0?'#1d2a3a':'#f4f4f0'):a.sunset?'#e8d4cc':'#8a86a8',sailC=a.sunset?'#ffd6b0':a.day?'#ffffff':'#c8c4e0',sailS=a.sunset?'#e8b48e':a.day?'#dfe3e6':'#a8a4c4';
+ // Hull: raked bow, square transom, waterline stripe.
+ poly([P(-1,fb),P(1.08,fb*1.1),P(.92,0),P(-.96,0)],hullC);poly([P(-.96,fb*.18),P(.94,fb*.18),P(.92,0),P(-.96,0)],a.day?'#1b3a5a':'#4a4866');
+ if(mid.s<.006)return poly([P(.15,fb),P(.15,Lm*1.25*U),P(-.75,fb)],sailC);
+ // Deck house (bigger on yachts) and a dark band of windows.
+ const ch=fb*(big?1.1:.6);poly([P(-.45,fb),P(.35,fb),P(.25,fb+ch),P(-.4,fb+ch)],hullC);if(Lm>9)poly([P(-.38,fb+ch*.35),P(.27,fb+ch*.35),P(.25,fb+ch*.7),P(-.36,fb+ch*.7)],'#14202c');
+ // Rig: mast about 1.2-1.4x hull length (lower on superyachts), mainsail, jib; two masts over 40 m.
+ const masts=Lm>40?[.35,-.25]:[.2],mh=U*Lm*(big?1.05:1.35);
+ for(const m of masts){const top=mh*(m===masts[0]?1:.8);const M0=P(m,fb+ch),M1=P(m,top);line(M0[0],M0[1],M1[0],M1[1],a.day?'#c8ccd0':'#6a6688',Math.max(1,mid.w*.0025*Math.sqrt(Lm)));
+  poly([P(m-.02,top*.97),P(m-.02,fb+ch+U*.8),P(m-.6,fb+ch+U*.8)],sailC);poly([P(m-.02,top*.97),P(m-.3,fb+ch+U*.8),P(m-.6,fb+ch+U*.8)],sailS);}
+ poly([P(masts[0]+.01,mh*.9),P(1.05,fb*1.1),P(masts[0]+.03,fb+ch)],sailC);
+}
 function drawBeachProp(z,seed){
  const k=((seed%9)+9)%9;
  if(k===2){drawLifeguard(z,seed);return;}
@@ -2535,7 +2553,7 @@ function drawScene(crashing){
     if(scene==='bayshore'){
      // Bay side keeps its palms and sailboats. Inland: mostly broadleaf shade trees with
      // coconut palms and bushy date palms mixed in, plus a second row in front of the condos.
-     if(row.back){if(side>0){if(n%3===0)objects.push({z,draw:()=>drawSailboat(z,2.6+(n%7)*.9,n)});}else if(seed%3!==0)objects.push({z,draw:()=>drawShadeTree(z,-1,seed,-1.95-(seed%4)*.08)});continue;}
+     if(row.back){if(side>0){if(n%2===0)objects.push({z,draw:()=>drawSailboat(z,2.6+(n%9)*.9,n)});if(n%5===1)objects.push({z:z+900,draw:()=>drawSailboat(z+900,4+(n%4)*1.8,n+17)});}else if(seed%3!==0)objects.push({z,draw:()=>drawShadeTree(z,-1,seed,-1.95-(seed%4)*.08)});continue;}
      if(side>0){objects.push({z,draw:()=>drawPalm(z,side,seed,1.55)});continue;}
      const k=seed%6,lat=side*(1.48+(seed%4)*.05);objects.push({z,draw:()=>k<3?drawShadeTree(z,side,seed,lat):k<5?drawPalm(z,side,seed,lat):drawDatePalm(z,side,seed,lat+side*.1)});continue;}
     if(scene==='city'){if(!row.back&&florida&&seed%2===0)objects.push({z,draw:()=>drawPalm(z,side,seed,side*1.30)});continue;}
@@ -2871,7 +2889,7 @@ function handling(dt,cmd,steerPower){
  const v=Math.max(0,speed/3.6),c=currentCar(),bike=isBike(),wb=bike?1.45:2.6;
  const flying=isRoadster()&&rocketAltitude>.1&&!turnJets&&attachment!=='roof';
  // speed-sensitive lock: generous at parking speed, small at highway speed
- const snap=Math.max(0,-steerRamp);// below 'instant' on the ramp-up slider
+ const s0=Math.max(0,-steerRamp),snap=Math.min(1,s0)+Math.max(0,s0-1)*.6;// below 'instant'; past the old Razor end (-1) each step adds 60%
  const lock=lerp(.45,.055,clamp(v/75,0,1))*Math.sqrt(steeringSensitivity)*(bike?1.25:1)*(1+.35*snap);
  steerAngle=lerp(steerAngle,cmd*lock,1-Math.exp(-dt*(5+4*steerPower)*(1+3*snap)));
  steering=clamp(steerAngle/Math.max(.001,lock),-1,1);
@@ -2990,7 +3008,7 @@ $('modeSelect').addEventListener('change',()=>{gameMode=$('modeSelect').value;tr
 $('trackSelect').addEventListener('change',()=>{selectedTrack=$('trackSelect').value;try{localStorage.setItem('tokyo-slipstream-track',selectedTrack);}catch{}syncTuning();});
 function setTrafficDensity(value){const before=trafficDensity;trafficDensity=clamp(value,0,100);if(trafficDensity===0)traffic=[];else if(mode==='lobby')seedTraffic(true);else if(trafficDensity<before){const keep=Math.max(1,Math.round(trafficDensity*.18+1));const far=traffic.filter(t=>t.z>2100).sort((a,b)=>a.z-b.z);const remove=new Set(far.slice(Math.max(0,keep-traffic.filter(t=>t.z>=180&&t.z<=2100).length)));traffic=traffic.filter(t=>!remove.has(t));}spawnClock=Math.min(spawnClock,.2);syncTuning();saveTuning();}
  $('trafficSlider').addEventListener('input',()=>setTrafficDensity(Number($('trafficSlider').value)));
-$('steeringSlider').addEventListener('input',()=>{steeringSensitivity=clamp(Number($('steeringSlider').value),.5,5);syncTuning();saveTuning();});$('brakeSlider').addEventListener('input',()=>{brakeForce=clamp(Number($('brakeSlider').value),.4,2.5);syncTuning();saveTuning();});$('steerRampSlider').addEventListener('input',()=>{steerRamp=clamp(Number($('steerRampSlider').value),-1,1);syncTuning();saveTuning();});document.querySelectorAll('[data-gfx]').forEach(b=>b.onclick=()=>{gfxSetting=b.dataset.gfx;applyGraphics();syncTuning();saveTuning();});
+$('steeringSlider').addEventListener('input',()=>{steeringSensitivity=clamp(Number($('steeringSlider').value),.5,9.5);syncTuning();saveTuning();});$('brakeSlider').addEventListener('input',()=>{brakeForce=clamp(Number($('brakeSlider').value),.4,2.5);syncTuning();saveTuning();});$('steerRampSlider').addEventListener('input',()=>{steerRamp=clamp(Number($('steerRampSlider').value),-3,1);syncTuning();saveTuning();});document.querySelectorAll('[data-gfx]').forEach(b=>b.onclick=()=>{gfxSetting=b.dataset.gfx;applyGraphics();syncTuning();saveTuning();});
 (()=>{const btn=document.querySelector('[data-model="batmobile"]');if(btn)btn.hidden=!batUnlocked;let buf='';
  addEventListener('keydown',e=>{if(batUnlocked||e.target instanceof HTMLInputElement||e.key.length!==1)return;buf=(buf+e.key.toLowerCase()).slice(-9);if(buf==='batbatbat'){batUnlocked=true;try{localStorage.setItem('tokyo-slipstream-bat','1');}catch{}if(btn)btn.hidden=false;announce('BATMOBILE UNLOCKED','',2);}});})();
 document.querySelectorAll('[data-model]').forEach(b=>b.onclick=()=>{if(['playing','paused','crashing'].includes(mode))return;model=b.dataset.model;resetDriveEffects();rocketAltitude=0;liftJets=false;turnJets=0;roadsterRoll=0;rocketStrafe=0;attachment='';engineRPM=currentCar().idle;gearIndex=0;try{localStorage.setItem('tokyo-slipstream-model',model);}catch{}syncTuning();});
