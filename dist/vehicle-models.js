@@ -2798,12 +2798,12 @@ function buildGT500(paint,ed,detail){
  // corner intakes, and the lamps sit in slim angular slots. The tail tucks under
  // the deck lip into a recessed lamp band, with an open diffuser below.
  const ax=x=>Math.min(Math.abs(x),.80);
- const fGrille=[[-.53,.20],[.53,.20],[.49,.68],[-.49,.68]],fIntake=[[.63,.18],[.78,.19],[.815,.36],[.80,.44],[.66,.48]],fLamp=[[.54,.60],[.825,.60],[.785,.68],[.565,.68]];
- const rPanel=[[-.79,.64],[.79,.64],[.73,.80],[-.73,.80]],rDiff=[[-.66,.20],[.66,.20],[.76,.40],[-.76,.40]];
+ const fGrille=[[-.42,.44],[.42,.44],[.40,.64],[-.40,.64]],fLower=[[-.46,.20],[.46,.20],[.44,.36],[-.44,.36]],fIntake=[[.58,.20],[.78,.20],[.815,.36],[.80,.44],[.62,.48]],fLamp=[[.48,.56],[.82,.56],[.81,.64],[.72,.72],[.48,.72]];
+ const rPanel=[[-.80,.60],[.80,.60],[.70,.84],[-.70,.84]],rDiff=[[-.66,.20],[.66,.20],[.76,.40],[-.76,.40]];
  const st=detail===0?.08:detail===1?.04:.02,polyRecess=(x,y,p,d)=>polyRecessE(x,y,p,d,st);
- const frontDepth=(x,y)=>{const X=Math.abs(x);return .28*Math.pow(clamp((X-.50)/.36,0,1),1.25)+.07*clamp((.68-y)/.26,0,1)-.05*clamp((.30-y)/.14,0,1)
-   +Math.max(polyRecess(x,y,fGrille,.12),polyRecess(X,y,fIntake,.10),polyRecess(X,y,fLamp,.05));};
- const rearDepth=(x,y)=>.20*Math.pow(clamp((Math.abs(x)-.48)/.38,0,1),1.25)+.03*clamp((.82-y)/.06,0,1)
+ const frontDepth=(x,y)=>{const X=Math.abs(x);return .28*Math.pow(clamp((X-.50)/.36,0,1),1.25)+.02*clamp((.70-y)/.5,0,1)
+   +Math.max(polyRecess(x,y,fGrille,.08),polyRecess(x,y,fLower,.07),polyRecess(X,y,fIntake,.09),polyRecess(X,y,fLamp,.05));};
+ const rearDepth=(x,y)=>.20*Math.pow(clamp((Math.abs(x)-.48)/.38,0,1),1.25)+.03*clamp((.86-y)/.06,0,1)
    +Math.max(polyRecess(x,y,rPanel,.075),polyRecess(x,y,rDiff,.10));
  sculptFascias(body,L,frontDepth,rearDepth,detail,{step:st,blend:.6});
  const nose=fasciaSampler(body,1),tail=fasciaSampler(body,-1);body.crease=.86;
@@ -2842,23 +2842,24 @@ function buildGT500(paint,ed,detail){
  for(let j=0;j<9;j++){const z=1.40+j*.052;decal.top(m,[[-.29,z],[.29,z],[.29,z+.018],[-.29,z+.018]],'trim','#2a3138',.0042);}
  for(const s of [-1,1]){decal.top(m,[[s*.42,1.50],[s*.62,1.42],[s*.64,1.56],[s*.44,1.62]],'grille',dark,.0024);surfaceLine(m,[[s*.38,3,1.0],[s*.40,3,2.0]],.006,'seam','#2c343b',1,.0012);}
  // --- Front. Decals clip onto the sculpted skin, so these land on the recess floors.
- // Main grille: honeycomb field, carbon cross-bar standing off the floor, cobra badge.
- decal.front(m,inset(fGrille,.012),'grille',dark,.0016);
- for(let j=0;j<11;j++){const y=.215+j*.042;decal.front(m,[[-.50+j*.0035,y],[.50-j*.0035,y],[.50-j*.0035,y+.008],[-.50+j*.0035,y+.008]],'trim','#20262c',.0024);}
- for(let j=-9;j<=9;j++){const x=j*.054;decal.front(m,[[x-.004,.20],[x+.004,.20],[x*.93+.004,.655],[x*.93-.004,.655]],'trim','#1a1f24',.0026);}
- {const zb=nose(0,.40);prism8(m,[[-.515,.365,zb-.01],[.515,.365,zb-.01],[.50,.425,zb-.01],[-.50,.425,zb-.01],[-.505,.37,zb+.075],[.505,.37,zb+.075],[.49,.42,zb+.06],[-.49,.42,zb+.06]],'trim',carbon);}
+ // Upper grille with the cobra, a body-colour bar, then the lower grille.
+ decal.front(m,inset(fGrille,.01),'grille',dark,.0016);
+ for(let j=0;j<5;j++){const y=.455+j*.04;decal.front(m,[[-.41,y],[.41,y],[.41,y+.008],[-.41,y+.008]],'trim','#20262c',.0024);}
+ for(let j=-7;j<=7;j++){const x=j*.054;decal.front(m,[[x-.004,.45],[x+.004,.45],[x*.96+.004,.635],[x*.96-.004,.635]],'trim','#1a1f24',.0026);}
+ decal.front(m,inset(fLower,.01),'grille',dark,.0016);
+ for(let j=0;j<4;j++){const y=.215+j*.036;decal.front(m,[[-.45,y],[.45,y],[.45,y+.008],[-.45,y+.008]],'trim','#20262c',.0024);}
  decal.front(m,[[-.026,.50],[.026,.50],[.036,.57],[.014,.60],[-.014,.60],[-.036,.57]],'metal',chrome,.0034);
  for(const s of [-1,1]){
   const S2=p=>p.map(([x,y])=>[s*x,y]);
   // Corner intakes with a mesh and an amber marker strip along the top edge.
   decal.front(m,S2(inset(fIntake,.01)),'grille',dark,.0018);
-  for(let j=0;j<5;j++){const y=.21+j*.05;decal.front(m,S2([[.65,y],[.79,y+.005],[.795,y+.013],[.655,y+.008]]),'trim','#20262c',.0026);}
-  decal.front(m,S2([[.68,.445],[.785,.415],[.79,.43],[.685,.46]]),'head','#e8a43a',.0030);
-  // Headlamp: dark lens, projector, and the three slanted LED bars.
-  decal.front(m,S2(inset(fLamp,.006)),'glass','#1f2c37',.0020);
-  decal.front(m,S2(ellipse(.745,.638,.038,.026,18)),'metal','#aeb8c0',.0030);
-  for(let j=0;j<3;j++){const x=.585+j*.042;decal.front(m,S2([[x,.612],[x+.016,.612],[x+.026,.660],[x+.010,.660]]),'head','#f2f8ff',.0034);}
-  decal.front(m,S2([[.575,.664],[.78,.664],[.776,.671],[.575,.671]]),'head','#f2f8ff',.0034);
+  for(let j=0;j<5;j++){const y=.22+j*.05;decal.front(m,S2([[.60,y],[.79,y+.005],[.795,y+.013],[.605,y+.008]]),'trim','#20262c',.0026);}
+  decal.front(m,S2([[.64,.445],[.785,.415],[.79,.43],[.645,.46]]),'head','#e8a43a',.0030);
+  // Headlamp: big swept lens, projector, and the three slanted LED bars.
+  decal.front(m,S2(inset(fLamp,.008)),'glass','#1f2c37',.0020);
+  decal.front(m,S2(ellipse(.735,.615,.05,.036,20)),'metal','#aeb8c0',.0030);
+  decal.front(m,S2(ellipse(.735,.615,.03,.022,16)),'glass','#3a4c5a',.0034);
+  for(let j=0;j<3;j++){const x=.51+j*.05;decal.front(m,S2([[x,.58],[x+.028,.58],[x+.046,.70],[x+.018,.70]]),'head','#f2f8ff',.0034);}
  }
  // Splitter: carbon blade proud of the bumper, with a kicked-up leading edge and end fences.
  {const zs=nose(0,.17),w=wide?.74:.71;
@@ -2869,11 +2870,11 @@ function buildGT500(paint,ed,detail){
  decal.rear(m,inset(rPanel,.008),'trim','#0d1115',.0016);
  for(const s of [-1,1]){
   const S2=p=>p.map(([x,y])=>[s*x,y]);
-  decal.rear(m,S2([[.47,.65],[.775,.65],[.735,.785],[.47,.785]]),'trim','#1a0a0d',.0022);
-  for(let j=0;j<3;j++){const x=.50+j*.08;decal.rear(m,S2([[x,.665],[x+.046,.665],[x+.070,.77],[x+.024,.77]]),'tail',undefined,.0032);decal.rear(m,S2([[x+.004,.67],[x+.042,.67],[x+.046,.69],[x+.008,.69]]),'tail','#ff6b6b',.0038);}
+  decal.rear(m,S2([[.36,.612],[.78,.612],[.70,.825],[.36,.825]]),'trim','#1a0a0d',.0022);
+  for(let j=0;j<3;j++){const x=.38+j*.105;decal.rear(m,S2([[x,.62],[x+.07,.62],[x+.10,.80],[x+.03,.80]]),'tail',undefined,.0032);decal.rear(m,S2([[x+.004,.625],[x+.066,.625],[x+.07,.65],[x+.008,.65]]),'tail','#ff6b6b',.0038);}
   decal.rear(m,S2([[.78,.54],[.83,.54],[.83,.56],[.78,.56]]),'tail','#a82230',.0024);
  }
- decal.rear(m,[[-.34,.705],[.34,.705],[.34,.72],[-.34,.72]],'metal','#7d868d',.0026);
+ decal.rear(m,[[-.30,.705],[.30,.705],[.30,.72],[-.30,.72]],'metal','#7d868d',.0026);
  decal.rear(m,inset(rDiff,.006),'trim',carbon,.0016);
  decal.rear(m,roundRect(0,.49,.42,.115,.02),'plate','#d9dacd',.0022);
  livery.rear(m,'GT 500',0,.49,.05,'#2a2f35',.0032,{wide:1.1,weight:.16});
