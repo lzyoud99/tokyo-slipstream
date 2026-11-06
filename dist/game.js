@@ -51,7 +51,7 @@ const ROUTES={
  palmetto:{title:'SR 826 / PALMETTO EXPRESSWAY',badge:'SR 826',code:'N',region:'FLORIDA / MIAMI-DADE',blurb:'A fast loop through northwest Miami-Dade.',zone:'MIAMI',timeZone:'America/New_York',landscape:'miami',roadSeed:8261,turnMin:850,turnMax:1500,bendMin:30000,bendMax:60000,connections:[{label:'SR 836 EAST / AIRPORT',to:'i95-miami',side:-1},{label:'FLORIDA TURNPIKE NORTH',to:'turnpike',side:1}]},
  k1:{title:'K1 YOKOHANE LINE',badge:'K1',code:'K1',region:'JAPAN / YOKOHANE ROUTE',blurb:'Leave the bay and follow the Yokohane line.',zone:'TOKYO',timeZone:'Asia/Tokyo',landscape:'tokyo',roadSeed:1001,turnMin:1000,turnMax:1800,bendMin:48000,bendMax:82000,connections:[{label:'WANGAN LINE / HANEDA',to:'tokyo',side:-1},{label:'C1 INNER CIRCULAR',to:'c1',side:1}]},
 shibuya:{selectable:true,title:'SHIBUYA / SURFACE STREETS',badge:'渋谷',code:'S',region:'JAPAN / TOKYO STREETS',blurb:'Down the ramp into the neon.<br>Shibuya avenues under the towers.',zone:'TOKYO',timeZone:'Asia/Tokyo',landscape:'tokyo',street:true,roadSeed:1301,turnMin:900,turnMax:1600,bendMin:26000,bendMax:46000,connections:[{label:'SHUTO 3 / C1 INNER CIRCULAR',to:'c1',side:1},{label:'WANGAN LINE / BAYSHORE',to:'tokyo',side:-1}]},
- bayshore:{selectable:true,title:'SOUTH BAYSHORE DRIVE',badge:'BAYSHORE',code:'BAY',region:'FLORIDA / COCONUT GROVE TO BRICKELL',blurb:'Up Biscayne Bay from Coconut Grove.<br>Palms, marinas and open water all the way to Brickell.',zone:'MIAMI',timeZone:'America/New_York',landscape:'miami',street:true,scene:'bayshore',roadSeed:3071,turnMin:1100,turnMax:1900,bendMin:24000,bendMax:42000,connections:[{label:'BRICKELL AVE / DOWNTOWN',to:'brickell',side:-1},{label:'US-1 / I-95 NORTH',to:'i95-miami',side:-1}]},
+ bayshore:{selectable:true,title:'SOUTH BAYSHORE DRIVE',badge:'BAYSHORE',code:'BAY',region:'FLORIDA / COCONUT GROVE TO BRICKELL',blurb:'Up Biscayne Bay from Coconut Grove.<br>A shaded boulevard of banyans, palms and bayfront condos to Brickell.',zone:'MIAMI',timeZone:'America/New_York',landscape:'miami',street:true,scene:'bayshore',roadSeed:3071,turnMin:1100,turnMax:1900,bendMin:24000,bendMax:42000,connections:[{label:'BRICKELL AVE / DOWNTOWN',to:'brickell',side:-1},{label:'US-1 / I-95 NORTH',to:'i95-miami',side:-1}]},
  brickell:{selectable:true,title:'BRICKELL / DOWNTOWN STREETS',badge:'BRICKELL',code:'MIA',region:'FLORIDA / MIAMI STREETS',blurb:'Off the interstate and into Miami.<br>Brickell Avenue between the towers.',zone:'MIAMI',timeZone:'America/New_York',landscape:'miami',street:true,roadSeed:3051,turnMin:900,turnMax:1500,bendMin:26000,bendMax:46000,connections:[{label:'I-95 NORTH / FORT LAUDERDALE',to:'i95-miami',side:1},{label:'S BAYSHORE DR / COCONUT GROVE',to:'bayshore',side:1},{label:'SR 836 WEST / AIRPORT',to:'palmetto',side:-1}]},
  c1:{title:'C1 INNER CIRCULAR',city:true,badge:'C1',code:'C1',region:'JAPAN / SHUTO EXPRESSWAY',blurb:'A tight loop beneath the Tokyo towers.',zone:'TOKYO',timeZone:'Asia/Tokyo',landscape:'tokyo',roadSeed:1002,turnMin:1250,turnMax:2100,bendMin:36000,bendMax:68000,connections:[{label:'WANGAN LINE / BAYSHORE',to:'tokyo',side:1},{label:'SHIBUYA EXIT / STREETS',to:'shibuya',side:-1},{label:'K1 YOKOHANE / HANEDA',to:'k1',side:-1}]}
 };
@@ -542,10 +542,17 @@ function drawSceneGround(near){
   }else if(scene==='fuji'){
    paintWaterStrip(z1,z2,1.9,80);roadStrip(z1,z2,1.75,1.92,a.day?'#7d8a5a':'#2a3a30');
   }else if(scene==='bayshore'){
-   const grass=a.sunset?'#6f8a5a':a.day?'#7fa45e':'#24382c',path=a.sunset?'#d9b49a':a.day?'#e2d9c4':'#4c4a5e',wall=a.day?'#d8d2c2':'#55546a';
-   roadStrip(z1,z2,1.18,1.32,path);roadStrip(z1,z2,1.32,1.72,grass);roadStrip(z1,z2,1.72,1.80,wall);paintWaterStrip(z1,z2,1.80,80);
-   roadStrip(z1,z2,-1.32,-1.18,path);roadStrip(z1,z2,-1.42,-1.32,grass);
-   for(let i=0;i<8;i++){const z=i*11000-(world%11000)+3000;if(z<z1||z>z2)continue;roadStrip(z,z+260,1.80,2.9,a.day?'#a08a6c':'#4a4050');for(const k of [0,1,2])roadStrip(z+700+k*520,z+760+k*520,1.80,2.5,a.day?'#a08a6c':'#4a4050');}
+   // Inland (left): tree-lined sidewalk and lawns in front of the condos. Bay side (right): unchanged.
+   const grass=a.sunset?'#5e7a52':a.day?'#6fa34f':'#1f3426',path=a.sunset?'#c9a99a':a.day?'#d9d6cc':'#45445a',curb=a.day?'#bdb8ac':'#3c3b4e',plaza=a.sunset?'#b99c92':a.day?'#c9c2b2':'#3a3a4e';
+   {const bg=a.sunset?'#6f8a5a':a.day?'#7fa45e':'#24382c',bp=a.sunset?'#d9b49a':a.day?'#e2d9c4':'#4c4a5e',wall=a.day?'#d8d2c2':'#55546a';roadStrip(z1,z2,1.18,1.32,bp);roadStrip(z1,z2,1.32,1.72,bg);roadStrip(z1,z2,1.72,1.80,wall);paintWaterStrip(z1,z2,1.80,80);
+    for(let i=0;i<8;i++){const z=i*11000-(world%11000)+3000;if(z<z1||z>z2)continue;roadStrip(z,z+260,1.80,2.9,a.day?'#a08a6c':'#4a4050');for(const k of [0,1,2])roadStrip(z+700+k*520,z+760+k*520,1.80,2.5,a.day?'#a08a6c':'#4a4050');}}
+   roadStrip(z1,z2,-1.18,-1.12,curb);roadStrip(z1,z2,-1.34,-1.18,path);roadStrip(z1,z2,-2.25,-1.34,grass);roadStrip(z1,z2,-6,-2.25,plaza);
+   for(let i=0;i<6;i++){const z=i*14000-(world%14000)+5000;if(z<z1||z>z2)continue;roadStrip(z,z+420,-2.25,-1.34,path);}
+   // Dappled shade from the canopy, scattered across the outer lanes.
+   if(a.day||a.sunset){ctx.save();ctx.fillStyle=a.sunset?'rgba(30,8,40,.16)':'rgba(16,26,14,.15)';ctx.beginPath();
+    for(let i=0;i<40;i++){const z=i*700-(world%700),k=i+Math.floor(world/700);if(z<z1||z>z2||z<200)continue;const sd=-1;
+     for(let j=0;j<3;j++){const lat=sd*(.62+bHash(k*3+j)*.5),pr=projection(z+bHash(k*7+j)*500,lat);if(pr.s<=0)continue;const rw=pr.w*(.04+bHash(k*5+j)*.07),rh=rw*Math.min(.28,.08+pr.s*.5);ctx.moveTo(pr.x+rw,pr.y);ctx.ellipse(pr.x,pr.y,rw,rh,0,0,Math.PI*2);}}
+    ctx.fill();ctx.restore();}
   }else if(scene==='bay'){
    paintWaterStrip(z1,z2,3.2,80);roadStrip(z1,z2,3.0,3.2,a.day?'#b9b6aa':'#3e3e54');
   }
@@ -600,20 +607,23 @@ function drawLifeguard(z,seed){
 const BLOCK=1320;// ~11 m lots: narrow street-front buildings
 function pushBuildings(objects,near){
  for(let i=0;i<64;i++){const z=i*BLOCK-(world%BLOCK);if(z<near-BLOCK||z>RENDER_FAR*.8)continue;const n=i+Math.floor(world/BLOCK);const sc=sceneAt(world+z);if(inTunnel(z)||(sc!=='city'&&sc!=='bayshore'))continue;
-  for(const side of [-1,1]){if(sc==='bayshore'&&(side>0||((n*7)%5)<2))continue;if(exitOpenAt(z,side)||exitOpenAt(z+BLOCK,side))continue;const seed=(Math.imul(n,2654435761)^(side>0?0x51ed:0))>>>0;if(seed%11===0)continue;
+  if(sc==='bayshore'){for(const side of [-1]){const hs=(Math.imul(n,40503)^(side>0?77:5))>>>0;if(hs%5!==0&&!exitOpenAt(z,side))objects.push({z:Math.max(z,near+1),draw:()=>drawHedge(Math.max(z,near+1),z+BLOCK-120,side*1.36,85,hs)});}
+   // Condo towers set back behind the trees on the inland side, every few lots.
+   if(n%2===0&&!exitOpenAt(z,-1)){const seed=(Math.imul(n,2654435761)^0x51ed)>>>0;if(seed%6!==0){const len=BLOCK*1.7;objects.push({z:Math.max(z+len,near+1),draw:()=>drawBuilding(z,len,-1,seed,true)});}}continue;}
+  for(const side of [-1,1]){if(exitOpenAt(z,side)||exitOpenAt(z+BLOCK,side))continue;const seed=(Math.imul(n,2654435761)^(side>0?0x51ed:0))>>>0;if(seed%11===0)continue;
    const len=BLOCK-40-((seed>>5)%3)*40;objects.push({z:Math.max(z,near+1),draw:()=>drawBuilding(z,len,side,seed)});}}
 }
-function drawBuilding(z0,len,side,seed){
+function drawBuilding(z0,len,side,seed,bay=false){
  const tokyo=routeSettings().landscape==='tokyo',a=atmosphere(),night=!a.day,glow=night||a.sunset,street=routeSettings().street,r=rng(seed);
  const near=(activeView()==='cockpit'?cockpitMetrics().eyeZ:0)+60;if(z0+len<near)return;const zA=Math.max(z0,near),zB=z0+len;
- const kind=tokyo?['glass','tile','shop','pencil','dept'][seed%5]:['condo','deco','office','deco','condo'][seed%5];
- const storeys=tokyo?{glass:12+seed%10,tile:7+seed%6,shop:4+seed%3,pencil:6+seed%5,dept:6+seed%3}[kind]:{condo:16+seed%22,deco:3+seed%3,office:8+seed%8}[kind];
- const hU=storeys*3.3*UNITS_PER_METRE,inner=side*((street?1.42:1.62)+((seed>>7)%3)*.035),depthW=side*(1.6+((seed>>9)%3)*.3),outer=inner+depthW;
+ const kind=bay?(seed%4===1?'office':'condo'):tokyo?['glass','tile','shop','pencil','dept'][seed%5]:['condo','deco','office','deco','condo'][seed%5];
+ const storeys=bay?14+seed%13:tokyo?{glass:12+seed%10,tile:7+seed%6,shop:4+seed%3,pencil:6+seed%5,dept:6+seed%3}[kind]:{condo:16+seed%22,deco:3+seed%3,office:8+seed%8}[kind];
+ const hU=storeys*3.3*UNITS_PER_METRE,inner=bay?side*(2.35+((seed>>7)%3)*.2):side*((street?1.42:1.62)+((seed>>7)%3)*.035),depthW=side*(1.6+((seed>>9)%3)*.3),outer=inner+depthW;
  const A=projection(zA,inner),B=projection(zB,inner),C=projection(zA,outer);if(A.w<=0||B.w<=0)return;
  const h=p=>hU*p.w/800,px=Math.abs(A.x-B.x)+Math.abs(A.y-B.y),detail=px>18&&gfxQ>0,tint=night?.40:a.sunset?.80:1;
  const shade=(c,k=1)=>{const n=parseInt(c.slice(1),16),f=v=>Math.round(Math.min(255,v*tint*k)).toString(16).padStart(2,'0');return '#'+f(n>>16&255)+f(n>>8&255)+f(n&255);};
  const pal=tokyo?{glass:['#7f97a8','#61798a'],tile:[['#d8d0c2','#c9c3bb','#b8b2aa'][seed%3],'#9c968e'],shop:[['#d9cfc0','#8e8a90','#c7b9a6'][seed%3],'#7d7872'],pencil:[['#cfc6bb','#a9a39e','#e0d8cc','#8a8f96'][seed%4],'#77736f'],dept:['#e9e5dd','#b7b2aa']}[kind]
-  :{condo:['#eef1f2','#c9d2d6'],deco:[['#f4d9df','#d9eee8','#f6ecd0','#e2dcf2'][seed%4],'#bfb4b0'],office:['#9fb6c4','#7b909c']}[kind];
+  :{condo:bay?[['#f4f2ec','#eef1f2','#f1ece2'][seed%3],'#c9cfd2']:['#eef1f2','#c9d2d6'],deco:[['#f4d9df','#d9eee8','#f6ecd0','#e2dcf2'][seed%4],'#bfb4b0'],office:['#9fb6c4','#7b909c']}[kind];
  const P=(u,v)=>{const x=lerp(A.x,B.x,u),yb=lerp(A.y,B.y,u),hh=lerp(h(A),h(B),u);return [x,yb-hh*v];};
  const Q=(u0,v0,u1,v1,c)=>poly([P(u0,v0),P(u1,v0),P(u1,v1),P(u0,v1)],c);
  const fl=v=>v*3.3/(storeys*3.3),F=k=>k/storeys;// floor k -> v
@@ -634,9 +644,10 @@ function drawBuilding(z0,len,side,seed){
  poly([[A.x,A.y],[C.x,C.y],[C.x,C.y-h(C)],[A.x,A.y-h(A)]],shade(pal[1]));
  poly([[A.x,A.y],[B.x,B.y],[B.x,B.y-h(B)],[A.x,A.y-h(A)]],shade(pal[0]));
  // shopfront, awning
- Q(0,0,1,F(.82),night?'#3a3226':'#2f3a43');if(glow)Q(.04,F(.12),.96,F(.70),night?'#ffcf88':'#e9b980');Q(0,F(.82),1,F(.96),shade(tokyo?['#7a2f35','#2f4a6e','#3b5e45','#6e5a2c'][seed%4]:['#2a8f8a','#c84d78','#e08a3c'][seed%3]));
+ if(bay){Q(0,0,1,F(1),night?'#3a3226':shade('#7f98a3'));if(glow)Q(.06,F(.1),.94,F(.85),night?'#ffd9a0':'#e8c49c');}else{Q(0,0,1,F(.82),night?'#3a3226':'#2f3a43');if(glow)Q(.04,F(.12),.96,F(.70),night?'#ffcf88':'#e9b980');}if(!bay)Q(0,F(.82),1,F(.96),shade(tokyo?['#7a2f35','#2f4a6e','#3b5e45','#6e5a2c'][seed%4]:['#2a8f8a','#c84d78','#e08a3c'][seed%3]));
  if(detail){
   if(kind==='glass'||kind==='office'||kind==='condo'){for(let k=1;k<storeys;k++){if(night&&r()<.5)Q(0,F(k+.15),1,F(k+.85),'#ffd98e');else pane(0,F(k+.15),1,F(k+.85));if(kind==='condo')Q(0,F(k+.08),1,F(k+.15),shade('#ffffff'));}glassPanes(kind==='condo'?'#8fc1d0':'#6f8ea3');
+   if(bay&&kind==='condo'){ctx.save();for(let k=1;k<storeys;k++){Q(0,F(k),1,F(k+.14),shade(pal[0]));ctx.globalAlpha=night?.25:.42;Q(0,F(k+.14),1,F(k+.42),shade('#cfe7ea'));ctx.globalAlpha=1;Q(0,F(k+.42),1,F(k+.45),shade('#e8eef0'));}ctx.restore();}
    for(let j=1;j<4;j++)Q(j/4-.006,F(1),j/4+.006,1,shade(pal[1]));}
   else if(kind==='pencil'){for(let k=1;k<storeys;k++){const sign=tokyo&&k%2===1&&k<storeys-1;if(sign)Q(.08,F(k+.2),.92,F(k+.8),['#ff4f8b','#ffd24f','#4fe3ff','#9b6bff','#ff7b3a'][(seed+k)%5]);else if(night&&r()<.6)Q(.08,F(k+.2),.92,F(k+.8),'#ffd27a');else pane(.08,F(k+.2),.92,F(k+.8));}glassPanes('#26303c');}
   else if(kind==='dept'){if(night||glow)Q(.12,F(2.3),.88,F(storeys-.8),'#1d1f2c');else{pane(.12,F(2.3),.88,F(storeys-.8));glassPanes('#3c4250');}if(glow){ctx.save();ctx.globalAlpha=.85;Q(.15,F(2.6),.85,F(storeys-1.1),['#ff5fa2','#5fd3ff','#ffce5f'][seed%3]);ctx.restore();}for(let k=1;k<2;k++)Q(0,F(k+.2),1,F(k+.8),night?'#ffd98e':'#506270');}
@@ -649,8 +660,9 @@ function drawBuilding(z0,len,side,seed){
   const c=['#ff4f8b','#4fe3ff','#ffd24f','#9b6bff','#ff7b3a'][seed%5],pts=[[o0.x,o0.y-hh(o0)*v0],[o1.x,o1.y-hh(o1)*v0],[o1.x,o1.y-hh(o1)*v1],[o0.x,o0.y-hh(o0)*v1]];
   ctx.save();if(glow){ctx.shadowBlur=16;ctx.shadowColor=c;}poly(pts,glow?c:shade(c,.8));ctx.restore();
   const gl=glow?'#fff8':'#fff6';for(let k=0;k<4;k++){const t0=v0+(v1-v0)*(.1+k*.22),t1=t0+(v1-v0)*.13,yy=(p,t)=>p.y-hh(p)*t,xa=lerp(o0.x,o1.x,.25),xb=lerp(o0.x,o1.x,.75);poly([[xa,yy(o0,t0)],[xb,yy(o1,t0)],[xb,yy(o1,t1)],[xa,yy(o0,t1)]],gl);}}}
+ if(bay&&detail&&seed%3===0){const N=14,band=[];for(let i=0;i<=N;i++){const u=i/N;band.push(P(u,1+F(1.6)*Math.sin(u*Math.PI)));}for(let i=N;i>=0;i--){const u=i/N;band.push(P(u,1+F(1.25)*Math.sin(u*Math.PI)));}poly(band,shade(pal[0]));for(const u of [.2,.4,.6,.8])Q(u-.008,1,u+.008,1+F(1.3)*Math.sin(u*Math.PI),shade(pal[1]));}
  // rooftop billboard
- if(detail&&seed%4===1&&storeys<12){const b0=1.0,b1=1+F(2.2);Q(.1,b0,.9,b1,glow?['#ff5fa2','#4fe3ff','#ffd24f'][seed%3]:shade(['#f1efe8','#ffd9a8','#cfe8ff'][seed%3]));Q(.18,b0+(b1-b0)*.35,.7,b0+(b1-b0)*.55,'#2a2f38aa');}
+ if(!bay&&detail&&seed%4===1&&storeys<12){const b0=1.0,b1=1+F(2.2);Q(.1,b0,.9,b1,glow?['#ff5fa2','#4fe3ff','#ffd24f'][seed%3]:shade(['#f1efe8','#ffd9a8','#cfe8ff'][seed%3]));Q(.18,b0+(b1-b0)*.35,.7,b0+(b1-b0)*.55,'#2a2f38aa');}
 }
 function drawCrosswalks(){for(let i=0;i<10;i++){const z=i*9000-(world%9000)+4000;if(z<200||z>RENDER_FAR*.6)continue;for(let l=-.94;l<.95;l+=.16)roadStrip(z,z+300,l,l+.08,'#e9e4d6cc');roadStrip(z-260,z-200,-1,1,'#e9e4d6aa');}}
 function drawSakura(z,side,seed,lateralOverride){
@@ -674,6 +686,52 @@ function drawSakura(z,side,seed,lateralOverride){
  ctx.fillStyle=pal.hi;ctx.globalAlpha=.75;ctx.beginPath();for(const [px,py,cr] of clumps){if(py>cy+R*.12)continue;for(const [ox,oy,k] of [[-.3,-.35,.26],[.15,-.4,.18],[-.05,-.15,.14]]){ctx.moveTo(px+cr*ox+cr*k,py+cr*oy);ctx.arc(px+cr*ox,py+cr*oy,cr*k,0,Math.PI*2);}}ctx.fill();ctx.globalAlpha=1;
  if(s>.06&&gfxQ>1){ctx.fillStyle=pal.spark;for(let i=0;i<40;i++){const ang=rr()*Math.PI*2,d=Math.sqrt(rr()),px=cx+Math.cos(ang)*d*R*1.05,py=cy+Math.sin(ang)*d*R*.6;ctx.fillRect(px,py,Math.max(1,3*s),Math.max(1,3*s));}}
  if(night&&s>.04&&seed%3===0){const lx=cx+side*R*.15,ly=y-h*.72;ctx.save();ctx.shadowColor='#ffb347';ctx.shadowBlur=22*s;roundRect(lx-15*s,ly,30*s,42*s,13*s,'#ff7a3a');ctx.restore();line(lx,ly-22*s,lx,ly,'#2a1a14',Math.max(1,2*s));}
+}
+// ---------- South Bayshore Drive: shade-tree canopy, date palms, hedges ----------
+const bHash=n=>{const x=Math.sin(n*12.9898+78.233)*43758.5453;return x-Math.floor(x);};
+function bayPalette(){const a=atmosphere();return a.sunset?{shade:'#1f2e2c',mid:'#33573c',hi:'#6f8a4c',spark:'#d9a560',bark:['#5a4448','#352630'],ground:'#1a102830',hedge:['#2c4434','#4c6a44']}
+ :!a.day?{shade:'#0f1c14',mid:'#18301f',hi:'#26452c',spark:'#36583a',bark:['#2c2c26','#1c1d18'],ground:'#00000020',hedge:['#13241a','#1d3324']}
+ :{shade:'#2b5025',mid:'#4a8634',hi:'#80b547',spark:'#bcdc72',bark:['#7a7262','#544e43'],ground:'#1a2a1440',hedge:['#3b7430','#5a9a40']};}
+// Broadleaf shade tree (ficus / mahogany): short forked trunk, wide clumped canopy leaning over the road.
+function drawShadeTree(z,side,seed,lat){
+ const p=projection(z,lat),s=p.s;if(s<=.004)return;const x=p.x,y=p.y,pal=bayPalette(),a=atmosphere();
+ const h=(400+(seed%5)*45)*s,R=(470+(seed%4)*60)*s,cx=x-side*R*.22,cy=y-h-R*.32;
+ if(s<.014){line(x,y,cx,y-h,pal.bark[1],Math.max(1,24*s));ctx.fillStyle=pal.mid;ctx.beginPath();ctx.ellipse(cx,cy,R,R*.6,0,0,Math.PI*2);ctx.fill();ctx.fillStyle=pal.shade;ctx.beginPath();ctx.ellipse(cx,cy+R*.22,R*.92,R*.32,0,0,Math.PI*2);ctx.fill();return;}
+ if(a.day||a.sunset){ctx.fillStyle=pal.ground;ctx.beginPath();ctx.ellipse(cx,y+6*s,R*1.1,R*.14,0,0,Math.PI*2);ctx.fill();}
+ // Trunk forking into two or three limbs that disappear into the canopy.
+ ctx.strokeStyle=pal.bark[1];ctx.lineCap='round';ctx.lineWidth=Math.max(1.4,40*s);ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x-side*10*s,y-h*.62);ctx.stroke();
+ const fork=[x-side*10*s,y-h*.62],limbs=seed%2?[[-.55,.95],[.45,1.0],[-.05,1.15]]:[[-.45,1.0],[.5,.95]];
+ for(const [dx,up] of limbs){ctx.lineWidth=Math.max(1,20*s);ctx.beginPath();ctx.moveTo(fork[0],fork[1]);ctx.quadraticCurveTo(fork[0]+dx*R*.25,fork[1]-h*.3*up,cx+dx*R*.55,cy+R*.15);ctx.stroke();}
+ ctx.strokeStyle=pal.bark[0];ctx.lineWidth=Math.max(.8,12*s);ctx.beginPath();ctx.moveTo(x+side*8*s,y);ctx.lineTo(fork[0]+side*6*s,fork[1]);ctx.stroke();ctx.lineCap='butt';
+ const rr=rng(seed*131+7),C=s>.06?(gfxQ>1?60:34):s>.025?18:9,cl=[];
+ for(let i=0;i<C;i++){const ang=rr()*Math.PI*2,d=Math.sqrt(rr()),px=cx+Math.cos(ang)*d*R*1.05,py=cy+Math.sin(ang)*d*R*.5,cr=R*(.09+rr()*.10)*(C<12?1.5:1);cl.push([px,py,cr]);}
+ cl.sort((A,B)=>A[1]-B[1]);
+ ctx.fillStyle=pal.shade;ctx.beginPath();for(const [px,py,cr] of cl){ctx.moveTo(px+cr,py+cr*.2);ctx.arc(px,py+cr*.2,cr,0,Math.PI*2);}ctx.fill();
+ ctx.fillStyle=pal.mid;ctx.beginPath();for(const [px,py,cr] of cl){if(py>cy+R*.30)continue;ctx.moveTo(px-cr*.1+cr*.8,py-cr*.08);ctx.arc(px-cr*.1,py-cr*.08,cr*.8,0,Math.PI*2);}ctx.fill();
+ ctx.fillStyle=pal.hi;ctx.globalAlpha=.8;ctx.beginPath();for(const [px,py,cr] of cl){if(py>cy+R*.05)continue;for(const [ox,oy,k] of [[-.32,-.35,.28],[.18,-.42,.2],[-.02,-.12,.15]]){ctx.moveTo(px+cr*ox+cr*k,py+cr*oy);ctx.arc(px+cr*ox,py+cr*oy,cr*k,0,Math.PI*2);}}ctx.fill();ctx.globalAlpha=1;
+ if(s>.05&&gfxQ>1){ctx.fillStyle=pal.spark;for(let i=0;i<46;i++){const ang=rr()*Math.PI*2,d=Math.sqrt(rr()),px=cx+Math.cos(ang)*d*R*1.05,py=cy+Math.sin(ang)*d*R*.5-R*.08;ctx.fillRect(px,py,Math.max(1,4*s),Math.max(1,3*s));}
+  ctx.fillStyle=pal.shade;for(let i=0;i<30;i++){const ang=rr()*Math.PI,px=cx+Math.cos(ang)*R*(.7+rr()*.4),py=cy+R*(.18+rr()*.3);ctx.fillRect(px,py,Math.max(1,3*s),Math.max(1,6*s));}}
+}
+// Canary Island date palm: thick straight trunk with a diamond leaf-base pattern and a dense round crown.
+function drawDatePalm(z,side,seed,lat){
+ const p=projection(z,lat),s=p.s;if(s<=.004)return;const x=p.x,y=p.y,pal=bayPalette(),a=atmosphere(),h=(520+(seed%5)*60)*s,tx=x,ty=y-h;
+ const leaf=a.sunset?['#2c2a36','#45453a','#6c6648']:!a.day?['#13241a','#1e3424','#2b4630']:['#3f6e2c','#6a9a3e','#9cbf5a'],w=Math.max(1.4,30*s);
+ if(a.day||a.sunset){ctx.fillStyle=pal.ground;ctx.beginPath();ctx.ellipse(x,y+5*s,240*s,30*s,0,0,Math.PI*2);ctx.fill();}
+ poly([[x-w,y],[x+w,y],[tx+w*.85,ty],[tx-w*.85,ty]],pal.bark[1]);poly([[x-w,y],[x,y],[tx,ty],[tx-w*.85,ty]],pal.bark[0]);
+ if(s>.04){ctx.strokeStyle=pal.bark[1];ctx.lineWidth=Math.max(.6,2*s);for(let k=1;k<12;k++){const yy=y-h*k/12;ctx.beginPath();ctx.moveTo(x-w,yy);ctx.lineTo(x,yy-8*s);ctx.lineTo(x+w,yy);ctx.stroke();}}
+ const F=s>.03?(gfxQ>1?26:18):10,L=330*s;
+ for(let f=0;f<F;f++){const ang=f/F*Math.PI*2+((seed>>(f%8))&1)*.12,down=Math.sin(ang)>0,len=L*(.85+bHash(seed+f)*.3),ex=tx+Math.cos(ang)*len,ey=ty+Math.sin(ang)*len*.55+(down?len*.35:-len*.05),mx=tx+Math.cos(ang)*len*.5,my=ty+Math.sin(ang)*len*.3-len*.22;
+  ctx.strokeStyle=leaf[(f+(down?0:1))%3];ctx.lineWidth=Math.max(1,(down?20:24)*s);ctx.lineCap='round';ctx.beginPath();ctx.moveTo(tx,ty);ctx.quadraticCurveTo(mx,my,ex,ey);ctx.stroke();
+  if(s>.05){ctx.lineWidth=Math.max(.6,3*s);for(let k=1;k<6;k++){const u=k/6,bx=(1-u)*(1-u)*tx+2*(1-u)*u*mx+u*u*ex,by=(1-u)*(1-u)*ty+2*(1-u)*u*my+u*u*ey;ctx.beginPath();ctx.moveTo(bx,by);ctx.lineTo(bx+Math.cos(ang+1.2)*30*s,by+22*s);ctx.moveTo(bx,by);ctx.lineTo(bx+Math.cos(ang-1.2)*30*s,by+22*s);ctx.stroke();}}}
+ ctx.lineCap='butt';ctx.fillStyle=leaf[0];ctx.beginPath();ctx.ellipse(tx,ty+8*s,70*s,48*s,0,0,Math.PI*2);ctx.fill();
+ if(a.day&&s>.03){ctx.fillStyle='#d98a2e';for(const dx of [-40,35,-5])ctx.fillRect(tx+dx*s,ty+30*s,Math.max(1,16*s),Math.max(1,26*s));}
+}
+// Trimmed hedge along the sidewalk: road-facing side plus the lit top, sampled along the road's curve.
+function drawHedge(z0,z1,lat,hU,seed){
+ const pal=bayPalette(),side=Math.sign(lat),n=Math.max(1,Math.ceil((z1-z0)/700)),front=[],top=[],back=[];
+ for(let i=0;i<=n;i++){const z=lerp(z0,z1,i/n);if(projection(z,lat).s<=.003)return;front.push(roadPoint(z,lat,0));top.push(roadPoint(z,lat,hU));back.push(roadPoint(z,lat+side*.05,hU));}
+ poly([...front,...top.slice().reverse()],pal.hedge[0]);poly([...top,...back.slice().reverse()],pal.hedge[1]);const base=front.map(([x,y],i)=>[x,lerp(y,top[i][1],.18)]);poly([...front,...base.slice().reverse()],pal.shade);
+ if(gfxQ>1&&atmosphere().day){const pr=projection(lerp(z0,z1,.5),lat);if(pr.s>.03){ctx.fillStyle='#ffffff14';for(let i=0;i<n;i++){const A=top[i];ctx.fillRect(A[0],A[1],Math.max(1,(front[i+1][0]-A[0])*.6),Math.max(1,(front[i][1]-A[1])*.25));}}}
 }
 function drawToro(z,side,lateral){
  const p=projection(z,lateral),s=p.s;if(s<=.01)return;const x=p.x,y=p.y,st=atmosphere().sunset?['#8a7686','#5e4c5c']:atmosphere().day?['#a7a69c','#76766c']:['#4a4e4c','#2e3230'];
@@ -2381,7 +2439,12 @@ function drawScene(crashing){
    if(row.back&&scene==='fuji'&&n%9===0)objects.push({z,draw:()=>drawTorii(z,1,n)});
    for(const side of [-1,1]){if(exitOpenAt(z,side))continue;const seed=(Math.imul(n,2654435761)^(side>0?0x9e37:0)^(row.back?0x5bd1:0))>>>0;
     if(scene==='causeway')continue;
-    if(scene==='bayshore'){if(row.back){if(side>0&&n%3===0)objects.push({z,draw:()=>drawSailboat(z,2.6+(n%7)*.9,n)});continue;}if(seed%2===0||side>0)objects.push({z,draw:()=>drawPalm(z,side,seed,side>0?1.55:-1.36)});continue;}
+    if(scene==='bayshore'){
+     // Bay side keeps its palms and sailboats. Inland: mostly broadleaf shade trees with
+     // coconut palms and bushy date palms mixed in, plus a second row in front of the condos.
+     if(row.back){if(side>0){if(n%3===0)objects.push({z,draw:()=>drawSailboat(z,2.6+(n%7)*.9,n)});}else if(seed%3!==0)objects.push({z,draw:()=>drawShadeTree(z,-1,seed,-1.95-(seed%4)*.08)});continue;}
+     if(side>0){objects.push({z,draw:()=>drawPalm(z,side,seed,1.55)});continue;}
+     const k=seed%6,lat=side*(1.48+(seed%4)*.05);objects.push({z,draw:()=>k<3?drawShadeTree(z,side,seed,lat):k<5?drawPalm(z,side,seed,lat):drawDatePalm(z,side,seed,lat+side*.1)});continue;}
     if(scene==='city'){if(!row.back&&florida&&seed%2===0)objects.push({z,draw:()=>drawPalm(z,side,seed,side*1.30)});continue;}
     if(scene==='glades'&&seed%3===0)continue;
     if(scene==='fuji'&&(side>0||seed%3!==0))continue;
