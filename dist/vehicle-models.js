@@ -2554,7 +2554,7 @@ function addExhausts(m,detail){if(m.exhausts&&m.exhausts.length)return;const t=E
 function lodFor(m,project){const L=m.__lod;if(!L||!m.bounds)return m;
  const b=m.bounds;let x0=Infinity,x1=-Infinity,y0=Infinity,y1=-Infinity,n=0;
  for(const x of [b.min[0],b.max[0]])for(const y of [b.min[1],b.max[1]])for(const z of [b.min[2],b.max[2]]){const p=project([x,y,z]);if(!p||!Number.isFinite(p[0]+p[1]))continue;n++;x0=Math.min(x0,p[0]);x1=Math.max(x1,p[0]);y0=Math.min(y0,p[1]);y1=Math.max(y1,p[1]);}
- if(!n)return m;const size=Math.max(x1-x0,y1-y0),want=size<170?0:size<650?1:2;
+ if(!n)return m;const size=Math.max(x1-x0,y1-y0)*((globalThis.VehicleModels&&globalThis.VehicleModels.lodScale)||1),want=size<170?0:size<650?1:2;
  const base=want>=L.detail?m:get(L.id,L.paint,L.special,want)||m;
  return size<190||L.detail<2&&size<380?farProxy(base):base;}
 // Distant cars: body shell, glass/lights and plain tyres only (about a third of detail 0).
