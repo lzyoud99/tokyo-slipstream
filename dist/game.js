@@ -965,7 +965,7 @@ function drawTrafficRearMesh(t,centerX=t.x){
 }
 // Vehicles are true low-poly 3D meshes: every part is a closed convex solid, so hidden faces are
 // culled, parts are layered back-to-front, and anything behind the camera is clipped away.
-const TRAFFIC_COLORS={black:'#26292d',green:'#47604f',beige:'#b9ab90',white:'#b6c5bf',dark:'#4e6c77',red:'#a74e55',taxi:'#c4b264',silver:'#c8d2c7',blue:'#7fa5b7',torch:'#ee2f28',velocity:'#ffc61a',rapid:'#1e8be6',amplify:'#ff7414',arctic:'#f4f7f9',verde:'#86e01e',arancio:'#ff8a00',giallo:'#ffd400',viola:'#a043ea',bugblue:'#1f4fd6',bugred:'#d0142e',bugblack:'#202329',gtsblue:'#3aa0ff',gtsgreen:'#3fd18a'};
+const TRAFFIC_COLORS={pearl:'#e6e4dc',graphite:'#3d4248',gunmetal:'#5d666e',navy:'#2c3e5e',sky:'#8fb6d6',teal:'#3f8a8a',forest:'#2f5a44',olive:'#7a7a52',maroon:'#6e2b33',crimson:'#b8323c',orange:'#d9773a',mustard:'#c9a23c',sand:'#cdbb98',brown:'#6b5040',plum:'#5d4561',mint:'#9cc9b4',black:'#26292d',green:'#47604f',beige:'#b9ab90',white:'#b6c5bf',dark:'#4e6c77',red:'#a74e55',taxi:'#c4b264',silver:'#c8d2c7',blue:'#7fa5b7',torch:'#ee2f28',velocity:'#ffc61a',rapid:'#1e8be6',amplify:'#ff7414',arctic:'#f4f7f9',verde:'#86e01e',arancio:'#ff8a00',giallo:'#ffd400',viola:'#a043ea',bugblue:'#1f4fd6',bugred:'#d0142e',bugblack:'#202329',gtsblue:'#3aa0ff',gtsgreen:'#3fd18a'};
 // Rare supercars in traffic: the pricier the car, the rarer it is (chance per spawned vehicle).
 const EXOTIC_TRAFFIC=[{type:'bugatti',chance:.006,colors:['bugblue','bugred','bugblack'],length:560,speed:[150,190]},{type:'lambo',chance:.016,colors:['verde','arancio','giallo','viola'],length:580,speed:[140,180]},{type:'gt911',chance:.03,colors:['gtsblue','gtsgreen','giallo','arctic'],length:540,speed:[130,170]},{type:'vette',chance:.045,colors:['torch','velocity','rapid','amplify','arctic'],length:560,speed:[125,165]}];
 function pickExotic(){const coast=routeSettings().landscape==='miami'||routeSettings().landscape==='west-palm',boost=coast?1.5:1;let roll=Math.random();for(const e of EXOTIC_TRAFFIC){const c=e.chance*boost;if(roll<c)return e;roll-=c;}return null;}
@@ -1158,7 +1158,7 @@ const unifiedCache=new Map();
 function legacyUnified(mesh,key){
  if(unifiedCache.has(key))return unifiedCache.get(key);
  const m={id:key,name:key,l:mesh.L/120,w:mesh.hw*1600/120,h:mesh.h/120,paint:'#87969d',parts:mesh.parts.map(p=>({closed:true,material:p.kind,v:p.v.map(v=>[v[1]*800/120,v[2]/120,(v[0]-mesh.L*.5)/120]),faces:p.faces.map(f=>({i:f.i.slice(),normal:f.normal,color:p.color,material:p.kind==='wheel'?'rubber':p.kind==='nose'&&f.n==='front'?'head':'paint'}))}))};
- unifiedCache.set(key,m);return m;
+ m.blocky=true;m.bounds={min:[-m.w/2,0,-m.l/2],max:[m.w/2,m.h,m.l/2]};unifiedCache.set(key,m);return m;
 }
 let popupLights=false;
 function unifiedPlayerMesh(){return VehicleModels.get(model==='miata'&&popupLights?'miata_lights':model,(paints[paint]||paints.silver)[0],specialEdition(),2)||legacyUnified(playerMesh(model),'player:'+model+':'+paint+':'+helmetPaint);}
@@ -1167,8 +1167,7 @@ function trafficBodyWidth(t){const m=unifiedTrafficMesh(t);return m.w*120/800*(t
 function playerPlayMesh(mesh){const L=mesh.__lod;if(!L)return mesh;const d=gfxQ===0?0:1;return d<L.detail?VehicleModels.get(L.id,L.paint,L.special,d)||mesh:mesh;}
 function unifiedTrafficMesh(t){
  // Blocky low-poly traffic, drawn on the 2D canvas.
- const id=TRAFFIC_MODEL[t.type]||(['vette','gt911','lambo','bugatti'].includes(t.type)?'blk_sport':null);
- if(id)return VehicleModels.get(id,t.type==='truck'?'#c9ccc8':TRAFFIC_COLORS[t.color]||'#8a9eaa',false,1);
+
  return legacyUnified(trafficModel(t),'traffic:'+t.type+':'+t.color+':'+(t.length||560)+':'+(t.number||'')+':'+(t.paint||''));
 }
 function drawUnifiedVehicle(mesh,o){
@@ -2275,8 +2274,10 @@ function drawPlayer(){
  if(mode==='lobby'){const p=playerPose();$('carCaption').style.left=(p.x+p.w*.5+12)+'px';$('carCaption').style.top=(p.y-p.w*.25)+'px';}
 }
 
-function makeTraffic(z,lane){const ex=pickExotic();if(ex){const cruiseSpeed=rand(ex.speed[0],ex.speed[1]);return {z,x:lanes[lane],targetX:lanes[lane],lane,type:ex.type,exotic:true,length:ex.length,color:ex.colors[Math.floor(Math.random()*ex.colors.length)],speed:cruiseSpeed,cruiseSpeed,passed:false,signal:false,changeIn:rand(.8,4.5),braking:false,brakeTimer:0,lights:'slim'};}const types=['sedan','sedan','sedan','hatch','hatch','suv','suv','van','pickup','pickup','sport','truck','kei','bus'];let type=types[Math.floor(Math.random()*types.length)];if(type==='kei'&&routeSettings().landscape!=='tokyo')type='hatch';const heavy=type==='truck'||type==='bus';let cruiseSpeed=routeSettings().street?(heavy?rand(45,60):rand(55,78)):heavy?rand(92,112):rand(108,142),length=trafficLength(type);return {z,x:lanes[lane],targetX:lanes[lane],lane,type,length,color:type==='sport'?['silver','blue','red'][Math.floor(Math.random()*3)]:type==='bus'?['white','taxi','blue'][Math.floor(Math.random()*3)]:['white','dark','white','red','silver','blue','black','green','beige'][Math.floor(Math.random()*9)],speed:cruiseSpeed,cruiseSpeed,passed:false,signal:false,changeIn:rand(.8,4.5),braking:false,brakeTimer:0,lights:['default','slim','bar','quad','round','boomerang'][Math.floor(Math.random()*6)]};}
+function makeTraffic(z,lane){const ex=pickExotic();if(ex){const cruiseSpeed=rand(ex.speed[0],ex.speed[1]);return {z,x:lanes[lane],targetX:lanes[lane],lane,type:ex.type,exotic:true,length:ex.length,color:ex.colors[Math.floor(Math.random()*ex.colors.length)],speed:cruiseSpeed,cruiseSpeed,passed:false,signal:false,changeIn:rand(.8,4.5),braking:false,brakeTimer:0,lights:'slim'};}const types=['sedan','sedan','sedan','hatch','hatch','suv','suv','van','pickup','pickup','sport','truck','kei','bus'];let type=types[Math.floor(Math.random()*types.length)];if(type==='kei'&&routeSettings().landscape!=='tokyo')type='hatch';const heavy=type==='truck'||type==='bus';let cruiseSpeed=routeSettings().street?(heavy?rand(45,60):rand(55,78)):heavy?rand(92,112):rand(108,142),length=trafficLength(type);return {z,x:lanes[lane],targetX:lanes[lane],lane,type,length,color:type==='sport'?['silver','blue','red'][Math.floor(Math.random()*3)]:type==='bus'?['white','taxi','blue'][Math.floor(Math.random()*3)]:TRAFFIC_EVERYDAY[Math.floor(Math.random()*TRAFFIC_EVERYDAY.length)],speed:cruiseSpeed,cruiseSpeed,passed:false,signal:false,changeIn:rand(.8,4.5),braking:false,brakeTimer:0,lights:['default','slim','bar','quad','round','boomerang'][Math.floor(Math.random()*6)]};}
 const TRAFFIC_MODEL={sedan:'blk_sedan',hatch:'blk_hatch',suv:'blk_suv',kei:'blk_kei',van:'blk_van',pickup:'blk_pickup',bus:'blk_bus',sport:'blk_sport',truck:'blk_truck'};
+// Real-world colour mix: lots of white, black, grey and silver, with a spread of colours.
+const TRAFFIC_EVERYDAY=['white','white','pearl','black','black','graphite','gunmetal','silver','silver','dark','navy','blue','sky','teal','red','crimson','maroon','forest','green','olive','beige','sand','brown','orange','mustard','plum','mint'];
 function trafficLength(type){const c=window.VehicleModels&&VehicleModels.configs[TRAFFIC_MODEL[type]];return c?Math.round(c.l*120):560;}
 function trafficHeadway(){return lerp(20000,3500,trafficDensity/100);}
 function canPlaceTraffic(t){
