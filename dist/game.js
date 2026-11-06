@@ -615,12 +615,12 @@ function pushBuildings(objects,near){
 }
 function drawBuilding(z0,len,side,seed,bay=false){
  const tokyo=routeSettings().landscape==='tokyo',a=atmosphere(),night=!a.day,glow=night||a.sunset,street=routeSettings().street,r=rng(seed);
- const near=(activeView()==='cockpit'?cockpitMetrics().eyeZ:0)+60;if(z0+len<near)return;const zA=Math.max(z0,near),zB=z0+len;
- const kind=bay?(seed%4===1?'office':'condo'):tokyo?['glass','tile','shop','pencil','dept'][seed%5]:['condo','deco','office','deco','condo'][seed%5];
+ const near=activeView()==='cockpit'?cockpitMetrics().eyeZ+60:Math.min(60,roadNear()+240);if(z0+len<near)return;const zA=Math.max(z0,near),zB=z0+len;
+ const kind=bay?(seed%4===1?'office':'condo'):tokyo?['glass','tile','shop','pencil','dept'][seed%5]:['condo','office','condo','office','condo'][seed%5];// Miami streets: balcony condos and stepped office towers
  const storeys=bay?14+seed%13:tokyo?{glass:12+seed%10,tile:7+seed%6,shop:4+seed%3,pencil:6+seed%5,dept:6+seed%3}[kind]:{condo:16+seed%22,deco:3+seed%3,office:8+seed%8}[kind];
  const hU=storeys*3.3*UNITS_PER_METRE,inner=bay?side*(2.35+((seed>>7)%3)*.2):side*((street?1.42:1.62)+((seed>>7)%3)*.035),depthW=side*(1.6+((seed>>9)%3)*.3),outer=inner+depthW;
  const A=projection(zA,inner),B=projection(zB,inner),C=projection(zA,outer);if(A.w<=0||B.w<=0)return;
- const h=p=>hU*p.w/800,px=Math.abs(A.x-B.x)+Math.abs(A.y-B.y),detail=px>18&&gfxQ>0,tint=night?.40:a.sunset?.80:1;
+ const h=p=>hU*p.w/800,px=Math.abs(A.x-B.x)+Math.abs(A.y-B.y),detail=px>18&&(gfxQ>0||bay||(!tokyo&&(kind==='condo'||kind==='office'))),tint=night?.40:a.sunset?.80:1;
  const shade=(c,k=1)=>{const n=parseInt(c.slice(1),16),f=v=>Math.round(Math.min(255,v*tint*k)).toString(16).padStart(2,'0');return '#'+f(n>>16&255)+f(n>>8&255)+f(n&255);};
  const pal=tokyo?{glass:['#7f97a8','#61798a'],tile:[['#d8d0c2','#c9c3bb','#b8b2aa'][seed%3],'#9c968e'],shop:[['#d9cfc0','#8e8a90','#c7b9a6'][seed%3],'#7d7872'],pencil:[['#cfc6bb','#a9a39e','#e0d8cc','#8a8f96'][seed%4],'#77736f'],dept:['#e9e5dd','#b7b2aa']}[kind]
   :{condo:bay?[['#f4f2ec','#eef1f2','#f1ece2'][seed%3],'#c9cfd2']:['#eef1f2','#c9d2d6'],deco:[['#f4d9df','#d9eee8','#f6ecd0','#e2dcf2'][seed%4],'#bfb4b0'],office:['#9fb6c4','#7b909c']}[kind];
@@ -641,6 +641,38 @@ function drawBuilding(z0,len,side,seed,bay=false){
    for(let j=0;j<2;j++){const c=((A.x/W)*.9+seed*.618+j*.55)%1.4-.2,w=.07+((seed>>(3+j))%3)*.03;ctx.globalAlpha=(a.sunset?.30:.22)*(j?.6:1);
     poly([P(c,0),P(c+w,0),P(c+w+sl,1),P(c+sl,1)],col);ctx.globalAlpha*=.5;poly([P(c+w+.03,0),P(c+w+.055,0),P(c+w+.055+sl,1),P(c+w+.03+sl,1)],'#ffffff');}}
   ctx.restore();panes.length=0;};
+ // Miami office towers (as on South Bayshore / Brickell): a wider podium stepped toward the
+ // street, the tower set back above it, punched square windows with shadowed reveals, a teal
+ // glass stripe running up the facade, and a lighter crown. All fills are batched per colour.
+ if(detail&&!tokyo&&!bay&&kind==='office'){
+  const RP=(z,l,y)=>roadPoint(z,l,y),FH=3.3*UNITS_PER_METRE,pf=3+seed%3,step=side*.16,iP=inner-step,endVis=zA<=z0+1,wallC=shade(['#efe9df','#e9ecea','#f2ece6'][seed%3]),wallS=shade(['#d6cfc4','#cfd4d2','#dad2ca'][seed%3]),rev=shade('#a9a49c'),teal=shade('#2f8c95');
+  const gl=new Path2D(),rv=new Path2D(),add=(path,pts)=>{path.moveTo(pts[0][0],pts[0][1]);for(let i=1;i<pts.length;i++)path.lineTo(pts[i][0],pts[i][1]);path.closePath();};
+  const litP=new Path2D();let anyLit=false;
+  // Podium (stepped out toward the street) and its roof terrace.
+  if(endVis)poly([RP(zA,iP,0),RP(zA,outer,0),RP(zA,outer,pf*FH),RP(zA,iP,pf*FH)],wallS);
+  poly([RP(zA,iP,0),RP(zB,iP,0),RP(zB,iP,pf*FH),RP(zA,iP,pf*FH)],wallC);
+  {const T=[RP(zA,iP,pf*FH),RP(zB,iP,pf*FH),RP(zB,inner,pf*FH),RP(zA,inner,pf*FH)];poly(T,shade('#cfc8bc'));}
+  // Tower above.
+  if(endVis)poly([RP(zA,inner,pf*FH),RP(zA,outer,pf*FH),RP(zA,outer,hU),RP(zA,inner,hU)],wallS);
+  poly([RP(zA,inner,pf*FH),RP(zB,inner,pf*FH),RP(zB,inner,hU),RP(zA,inner,hU)],wallC);
+  // Ground floor lobby glass.
+  add(gl,[RP(zA+60,iP,20),RP(zB-60,iP,20),RP(zB-60,iP,FH*.9),RP(zA+60,iP,FH*.9)]);
+  // Punched windows: columns ~1.7 m, a darker reveal on one side gives the recess depth.
+  const cols=Math.max(3,Math.round((zB-zA)/205)),stripe=[.42,.56],win=(lat,zz0,zz1,y0,y1)=>{const on=night&&r()<.42;add(on?litP:gl,[RP(zz0,lat,y0),RP(zz1,lat,y0),RP(zz1,lat,y1),RP(zz0,lat,y1)]);if(on)anyLit=true;if(gfxQ>0)add(rv,[RP(zz0,lat,y1),RP(zz1,lat,y1),RP(zz1,lat,y1-24),RP(zz0,lat,y1-24)]);};
+  for(let k=1;k<storeys;k++){const lat=k<pf?iP:inner,y0=k*FH+FH*.22,y1=k*FH+FH*.80;
+   for(let j=0;j<cols;j++){const u0=(j+.2)/cols,u1=(j+.8)/cols;if(k>=pf&&u1>stripe[0]&&u0<stripe[1])continue;win(lat,lerp(zA,zB,u0),lerp(zA,zB,u1),y0,y1);}
+   if(endVis){const ec=3;for(let j=0;j<ec;j++){const l0=lerp(k<pf?iP:inner,outer,(j+.22)/ec),l1=lerp(k<pf?iP:inner,outer,(j+.78)/ec),on=night&&r()<.42;add(on?litP:gl,[RP(zA,l0,y0),RP(zA,l1,y0),RP(zA,l1,y1),RP(zA,l0,y1)]);if(on)anyLit=true;}}}
+  // Teal curtain-wall stripe up the tower.
+  add(gl,[RP(lerp(zA,zB,stripe[0]),inner,pf*FH),RP(lerp(zA,zB,stripe[1]),inner,pf*FH),RP(lerp(zA,zB,stripe[1]),inner,hU),RP(lerp(zA,zB,stripe[0]),inner,hU)]);
+  ctx.fillStyle=rev;ctx.fill(rv);
+  const sp=skyPalette(),st=sp.stops;ctx.save();ctx.fillStyle=night?'#1c2636':teal;ctx.fill(gl);ctx.clip(gl);
+  const gr=ctx.createLinearGradient(0,0,0,H*.8);gr.addColorStop(0,st[Math.min(1,st.length-1)]);gr.addColorStop(.4,st[Math.min(2,st.length-1)]);gr.addColorStop(.7,sp.hor);gr.addColorStop(1,shade('#5c6a74'));ctx.globalAlpha=night?.18:a.sunset?.5:.44;ctx.fillStyle=gr;ctx.fillRect(0,0,W,H);
+  if(gfxQ>0&&!a.wet&&!a.fog&&!night){ctx.globalCompositeOperation='lighter';ctx.globalAlpha=a.sunset?.26:.18;const c=((RP(zA,inner,0)[0]/W)*.9+seed*.618)%1.4-.2,Z=u=>lerp(zA,zB,u);poly([RP(Z(c),inner,0),RP(Z(c+.1),inner,0),RP(Z(c+.4),inner,hU),RP(Z(c+.3),inner,hU)],a.sunset?(sp.sun||'#ffd2a0'):'#fff8ec');}
+  ctx.restore();if(anyLit){ctx.fillStyle='#ffd98e';ctx.fill(litP);}
+  // Crown: a lighter band and parapet.
+  poly([RP(zA,inner,hU-FH*.5),RP(zB,inner,hU-FH*.5),RP(zB,inner,hU+FH*.3),RP(zA,inner,hU+FH*.3)],shade('#f7f5f0'));
+  return;
+ }
  // Real-depth towers (Bayshore condos, Miami condos): projecting balcony slabs that wrap the
  // near corner, glass railings, recessed floor-to-ceiling windows with mullions. Each slab
  // shows its underside above eye level and its top below, decided per slab from the camera.
@@ -661,18 +693,20 @@ function drawBuilding(z0,len,side,seed,bay=false){
   const sp=skyPalette(),st=sp.stops;
   if(glassP.length){ctx.save();ctx.beginPath();for(const q of glassP){ctx.moveTo(q[0][0],q[0][1]);for(let i=1;i<4;i++)ctx.lineTo(q[i][0],q[i][1]);ctx.closePath();}ctx.fillStyle=night?'#1c2636':shade(glassTower?'#4f8f99':'#45606c');ctx.fill();ctx.clip();
    const gr=ctx.createLinearGradient(0,0,0,H*.8);gr.addColorStop(0,st[Math.min(1,st.length-1)]);gr.addColorStop(.4,st[Math.min(2,st.length-1)]);gr.addColorStop(.7,sp.hor);gr.addColorStop(1,shade('#6a7682'));ctx.globalAlpha=night?.18:a.sunset?.5:.46;ctx.fillStyle=gr;ctx.fillRect(0,0,W,H);
-   if(!a.wet&&!a.fog&&!night){ctx.globalCompositeOperation='lighter';ctx.globalAlpha=a.sunset?.28:.2;const c=((RP(zA,inner,0)[0]/W)*.9+seed*.618)%1.4-.2,w=.1,sl=.3,Z=u=>lerp(zA,zB,u);poly([RP(Z(c),inner,0),RP(Z(c+w),inner,0),RP(Z(c+w+sl),inner,hU),RP(Z(c+sl),inner,hU)],a.sunset?(sp.sun||'#ffd2a0'):'#fff8ec');}
+   if(gfxQ>0&&!a.wet&&!a.fog&&!night){ctx.globalCompositeOperation='lighter';ctx.globalAlpha=a.sunset?.28:.2;const c=((RP(zA,inner,0)[0]/W)*.9+seed*.618)%1.4-.2,w=.1,sl=.3,Z=u=>lerp(zA,zB,u);poly([RP(Z(c),inner,0),RP(Z(c+w),inner,0),RP(Z(c+w+sl),inner,hU),RP(Z(c+sl),inner,hU)],a.sunset?(sp.sun||'#ffd2a0'):'#fff8ec');}
    ctx.restore();}
   for(const q of lit)poly(q,'#ffd98e');
   // Mullions.
-  {const nM=Math.max(2,Math.round((zB-zA)/200)),lw=Math.max(.6,projection(zA,inner).w*.004);for(let j=1;j<nM;j++){const z=lerp(zA,zB,j/nM),P1=RP(z,inner,(bay?0:podium)*FH),P2=RP(z,inner,hU);line(P1[0],P1[1],P2[0],P2[1],wall,lw);}}
+  if(gfxQ>0){const nM=Math.max(2,Math.round((zB-zA)/200)),mp=new Path2D();for(let j=1;j<nM;j++){const z=lerp(zA,zB,j/nM),P1=RP(z,inner,(bay?0:podium)*FH),P2=RP(z,inner,hU);mp.moveTo(P1[0],P1[1]);mp.lineTo(P2[0],P2[1]);}ctx.strokeStyle=wall;ctx.lineWidth=Math.max(.6,projection(zA,inner).w*.004);ctx.stroke(mp);}
   // Balcony slabs (top floor = roof parapet) and their glass railings.
-  const rails=[];
+  // Batched: every slab colour goes into one path and is filled once per tower.
+  const rails=[],pU=new Path2D(),pT=new Path2D(),pE=new Path2D(),pE2=new Path2D(),addP=(path,pts)=>{path.moveTo(pts[0][0],pts[0][1]);for(let i=1;i<pts.length;i++)path.lineTo(pts[i][0],pts[i][1]);path.closePath();};
   for(let k=podium;k<=storeys;k++){const y=k*FH,roof=k===storeys;
-   const U=at(y);if(Math.sign(area(U))!==s0)poly(U,under);const T=at(y+tS);if(Math.sign(area(T))===s0)poly(T,top);
-   poly([RP(zF,Lb,y),RP(zB,Lb,y),RP(zB,Lb,y+tS),RP(zF,Lb,y+tS)],edge);
-   if(endVis)poly([RP(zF,Lb,y),RP(zF,outer,y),RP(zF,outer,y+tS),RP(zF,Lb,y+tS)],edge2);
-   if(!glassTower&&!roof){rails.push([RP(zF,Lb,y+tS),RP(zB,Lb,y+tS),RP(zB,Lb,y+tS+rH),RP(zF,Lb,y+tS+rH)]);if(endVis)rails.push([RP(zF,Lb,y+tS),RP(zF,outer,y+tS),RP(zF,outer,y+tS+rH),RP(zF,Lb,y+tS+rH)]);}}
+   const U=at(y);if(Math.sign(area(U))!==s0)addP(pU,U);const T=at(y+tS);if(Math.sign(area(T))===s0)addP(pT,T);
+   addP(pE,[RP(zF,Lb,y),RP(zB,Lb,y),RP(zB,Lb,y+tS),RP(zF,Lb,y+tS)]);
+   if(endVis)addP(pE2,[RP(zF,Lb,y),RP(zF,outer,y),RP(zF,outer,y+tS),RP(zF,Lb,y+tS)]);
+   if(gfxQ>0&&!glassTower&&!roof){rails.push([RP(zF,Lb,y+tS),RP(zB,Lb,y+tS),RP(zB,Lb,y+tS+rH),RP(zF,Lb,y+tS+rH)]);if(endVis)rails.push([RP(zF,Lb,y+tS),RP(zF,outer,y+tS),RP(zF,outer,y+tS+rH),RP(zF,Lb,y+tS+rH)]);}}
+  ctx.fillStyle=under;ctx.fill(pU);ctx.fillStyle=top;ctx.fill(pT);ctx.fillStyle=edge;ctx.fill(pE);ctx.fillStyle=edge2;ctx.fill(pE2);
   if(rails.length){ctx.save();ctx.globalAlpha=night?.22:.38;ctx.beginPath();for(const q of rails){ctx.moveTo(q[0][0],q[0][1]);for(let i=1;i<4;i++)ctx.lineTo(q[i][0],q[i][1]);ctx.closePath();}ctx.fillStyle=night?'#2a3a48':shade('#bfe0e6');ctx.fill();ctx.globalAlpha=1;
    const lw=Math.max(.6,projection(zA,Lb).w*.003);ctx.strokeStyle=edge;ctx.lineWidth=lw;ctx.beginPath();for(const q of rails){ctx.moveTo(q[3][0],q[3][1]);ctx.lineTo(q[2][0],q[2][1]);}ctx.stroke();ctx.restore();}
   // Curved roof crown on some Bayshore towers.
@@ -1181,13 +1215,13 @@ function trafficGloss(n,sp){
  const a=atmosphere(),pal=skyPalette(),night=!a.day,up=R[1];
  const env=up>.03?(up>.4?(pal.stops[1]||'#9fb8d8'):pal.hor):'#1c2228',k=(night?.35:1)*(up>.03?.55:.35)*Math.min(1,F*1.6);
  ctx.globalAlpha=k;ctx.fillStyle=env;ctx.fill();ctx.globalAlpha=1;
- if(Math.abs(n[0])>.55&&gfxQ>0){let y0=Infinity,y1=-Infinity;for(const p of sp){if(p[1]<y0)y0=p[1];if(p[1]>y1)y1=p[1];}if(y1-y0>=3){
+ if(Math.abs(n[0])>.55){let y0=Infinity,y1=-Infinity;for(const p of sp){if(p[1]<y0)y0=p[1];if(p[1]>y1)y1=p[1];}if(y1-y0>=3){
   const gr=ctx.createLinearGradient(0,y0,0,y1);gr.addColorStop(0,`rgba(225,232,240,${night?.08:.26})`);gr.addColorStop(.42,`rgba(225,232,240,${night?.03:.10})`);gr.addColorStop(.47,'rgba(8,12,16,.14)');gr.addColorStop(1,'rgba(8,12,16,0)');ctx.fillStyle=gr;ctx.fill();}}
  const rl=R[0]*TG_L[0]+R[1]*TG_L[1]+R[2]*TG_L[2];if(!night&&rl>.9){ctx.globalAlpha=Math.min(.35,(rl-.9)*3.5);ctx.fillStyle='#ffffff';ctx.fill();ctx.globalAlpha=1;}
 }
 // Traffic windows mirror the sky: a sky-to-dark gradient over the glass plus one diagonal
 // glint (no glint at night or in rain/fog).
-function glassReflect(sp){if(gfxQ<1)return;let y0=Infinity,y1=-Infinity,x0=Infinity,x1=-Infinity;for(const p of sp){if(p[1]<y0)y0=p[1];if(p[1]>y1)y1=p[1];if(p[0]<x0)x0=p[0];if(p[0]>x1)x1=p[0];}if(y1-y0<2||x1-x0<2)return;
+function glassReflect(sp){let y0=Infinity,y1=-Infinity,x0=Infinity,x1=-Infinity;for(const p of sp){if(p[1]<y0)y0=p[1];if(p[1]>y1)y1=p[1];if(p[0]<x0)x0=p[0];if(p[0]>x1)x1=p[0];}if(y1-y0<2||x1-x0<2)return;
  const a=atmosphere(),pal=skyPalette(),st=pal.stops;ctx.save();ctx.beginPath();sp.forEach((p,i)=>i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]));ctx.closePath();ctx.clip();
  const gr=ctx.createLinearGradient(0,y0,0,y1);gr.addColorStop(0,st[Math.min(1,st.length-1)]);gr.addColorStop(.55,pal.hor);gr.addColorStop(.6,'#1a2430');gr.addColorStop(1,'#0c141c');
  ctx.globalAlpha=!a.day?.14:a.sunset?.38:.34;ctx.fillStyle=gr;ctx.fillRect(x0,y0,x1-x0,y1-y0);
@@ -1452,7 +1486,12 @@ function drawMeshVehicle(mesh,o){
    const sp=pts.map(screen);let area=0;for(let k=0;k<sp.length;k++){const a=sp[k],b=sp[(k+1)%sp.length];area+=a[0]*b[1]-b[0]*a[1];}
    if(area<=.01)continue;
    const n=f.normal,light=n[0]*TRAFFIC_LIGHT[0]+n[1]*TRAFFIC_LIGHT[1]+n[2]*TRAFFIC_LIGHT[2],k=part.kind==='wheel'?(f.n==='tread'?.85:1.1):.60+.50*Math.max(0,light)+(n[1]>.6?.06:0);
-   ctx.beginPath();sp.forEach((p,i)=>i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]));ctx.closePath();ctx.fillStyle=shadeHex(part.color,k);ctx.fill();if(!MATTE_PARTS.has(part.kind))trafficGloss(n,sp);
+   ctx.beginPath();sp.forEach((p,i)=>i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]));ctx.closePath();
+   // Painted panels get smooth light falloff across the face (like the main cars' smooth
+   // shading) instead of one flat colour; the clear coat goes on top.
+   const glossy=!MATTE_PARTS.has(part.kind);let fill=shadeHex(part.color,k);
+   if(glossy){let y0=Infinity,y1=-Infinity;for(const q of sp){if(q[1]<y0)y0=q[1];if(q[1]>y1)y1=q[1];}if(y1-y0>4){const gr=ctx.createLinearGradient(0,y0,0,y1);gr.addColorStop(0,shadeHex(part.color,k*(n[1]>.55?1.04:1.16)));gr.addColorStop(1,shadeHex(part.color,k*(n[1]>.55?.94:.78)));fill=gr;}}
+   ctx.fillStyle=fill;ctx.fill();if(glossy)trafficGloss(n,sp);
    ctx.strokeStyle=part.kind==='wheel'?'#05090c':'#0a151b77';ctx.lineWidth=edge*.9;ctx.lineJoin='round';ctx.stroke();
    decorateFace(o,mesh,part,f,p=>depthOf(p)<near?null:screen(p),edge);
   }
@@ -2482,7 +2521,7 @@ function drawScene(crashing){
  if(view==='cockpit'&&isBike()){ctx.translate(W*.5,H*.5);ctx.rotate(-steering*.10);ctx.translate(-W*.5,-H*.5);}
  const skyPan=onSpeedway()?(((speedwayHeading(world+playerFront()-trackStartWorld)*W*.8)%W)+W)%W-W-cameraX*W*.025:-roadAt(world+playerFront()).slope*W*.55-cameraX*W*.025;const lookPan=activeView()==='cockpit'?-viewYaw()*W*.9:0;const skyDrop=activeView()==='normal'&&!activeLoopCamera()?(chaseCam().horizon-.30)*H:0;if(skyDrop>0)for(const shift of [-2*W,-W,0,W,2*W])ctx.drawImage(skyCanvas,0,0,skyCanvas.width,2,skyPan+lookPan+shift,0,W,skyDrop+1);for(const shift of [-2*W,-W,0,W,2*W])ctx.drawImage(skyCanvas,skyPan+lookPan+shift,skyDrop,W,H);if(prevSky&&skyFade<1){ctx.globalAlpha=1-skyFade;for(const shift of [-2*W,-W,0,W,2*W])ctx.drawImage(prevSky,skyPan+lookPan+shift,skyDrop,W,H);ctx.globalAlpha=1;skyFade=Math.min(1,skyFade+.012);}
  drawRoad();if(onSpeedway())drawSpeedwayScenery();else{drawExitRamps();drawSurfaceEffects();drawTunnelFloors();if(routeSettings().street)drawCrosswalks();}
- const near=view==='cockpit'?cockpitMetrics().eyeZ+100:80;
+ const near=view==='cockpit'?cockpitMetrics().eyeZ+100:Math.min(80,roadNear()+260)// follows the chase camera: the high cam sits ~12 m back;
   const objects=[];const speedway=onSpeedway();if(!speedway)drawTunnels(objects);if(!speedway&&routeSettings().landscape==='miami'){for(let i=0;i<5;i++){const z=12000+i*26000-(world%26000);if(z>near+100&&z<RENDER_FAR&&!exitOpenAt(z,-1)&&!exitOpenAt(z,1))objects.push({z,draw:()=>drawOverpass(z,i+Math.floor(world/26000))});}}for(const e of exitEvents){for(const [distanceMeters,offset] of [[1000,120000],[500,60000],[300,36000],[100,12000]]){const z=e.world-world-offset;if(z>near+40&&z<RENDER_FAR)objects.push({z,draw:()=>drawExitSign(e,z,distanceMeters)});}}for(let i=0;i<36;i++){let z=i*4800+180-(world%4800);if(z>near&&!inTunnel(z)){for(const side of [-1,1])if(!exitOpenAt(z,side))objects.push({z,draw:()=>drawLamp(z,side)});}}
   const land=routeSettings().landscape,florida=land!=='tokyo';
   if(!speedway&&!inTunnel())for(const row of TREE_ROWS){if(row.back&&gfxQ<2)continue;const count=Math.ceil(row.far/row.spacing)+1;for(let i=0;i<count;i++){const z=i*row.spacing+row.offset-(world%row.spacing);if(z<=near||z>row.far||inTunnel(z))continue;const n=i+Math.floor(world/row.spacing);if(z>row.thin*(gfxQ<1?.55:1)&&n%2)continue;const scene=sceneAt(world+z);
