@@ -271,9 +271,9 @@ function curve(z){if(onSpeedway())return speedwayCurve(z);if(world!==roadFrameWo
 // Keep overhead car sizes stable; its actual road motion is never divided by the camera zoom.
 function birdMetrics(){const ahead=Math.max(2200,(topSpeed-110)*1.6*4.5),scale=Math.min(H*.78/ahead,W*.72/(VEHICLE.roadHalf*2));return {scale,halfWidth:VEHICLE.roadHalf*scale,ahead,playerY:H*.80};}
 // First person turns and rolls with the vehicle: the world is drawn rotated, the cockpit stays fixed.
-function viewYaw(){return lookYaw+(activeView()==='cockpit'&&mode==='playing'?carHeading:0);}
-function viewRoll(){if(activeView()!=='cockpit'||mode!=='playing')return 0;return isBike()?-bikeLean()*.75:-bodyRoll;}
-function cockpitMetrics(){if(camera==='hood'&&mode!=='lobby')return {eyeZ:VEHICLE.playerRear+VEHICLE.playerLength*(isBike()?.62:.90),eyeHeight:(isBike()?150:96)+rocketAltitude*UNITS_PER_METRE,eyeX:cameraX,focal:Math.min(W*.90,H*1.8),horizon:H*.30};return {eyeZ:VEHICLE.playerRear+VEHICLE.playerLength*.60,eyeHeight:(isBike()?168+Math.sin(bikePitch)*65:132)+rocketAltitude*UNITS_PER_METRE,eyeX:cameraX+(isBike()?0:(driveSide==='left'?-1:1)*VEHICLE.playerWidth*.24),focal:Math.min(W*.90,H*1.8),horizon:H*.30};}
+function viewYaw(){return lookYaw+(activeView()==='cockpit'&&mode==='playing'?carHeading*.3:0);}// partial: eyes keep tracking the road
+function viewRoll(){if(activeView()!=='cockpit'||mode!=='playing')return 0;return isBike()?-bikeLean()*.35:-bodyRoll*.6;}
+function cockpitMetrics(){if(camera==='hood'&&mode!=='lobby')return {eyeZ:VEHICLE.playerRear+VEHICLE.playerLength*(isBike()?.62:.90),eyeHeight:(isBike()?150:96)+rocketAltitude*UNITS_PER_METRE,eyeX:cameraX,focal:Math.min(W*.90,H*1.8),horizon:H*.30};return {eyeZ:VEHICLE.playerRear+VEHICLE.playerLength*.60,eyeHeight:(isBike()?168+Math.sin(bikePitch)*180:132)+rocketAltitude*UNITS_PER_METRE,eyeX:cameraX+(isBike()?0:(driveSide==='left'?-1:1)*VEHICLE.playerWidth*.24),focal:Math.min(W*.90,H*1.8),horizon:H*.30};}
 function activeLoopCamera(){
  if(loopCameraCacheWorld===world&&loopCameraCacheExit===exitTransition)return loopCameraCache;
  loopCameraCacheWorld=world;loopCameraCacheExit=exitTransition;loopCameraCache=null;
@@ -952,7 +952,7 @@ function drawNinjaCockpit(){
  shape([[452,305],[470,262],[525,215],[600,188],[672,181],[750,190],[815,215],[870,258],[905,305]],'#1a1f2599','#0c0f12',2);
  shape([[452,305],[480,270],[540,250],[600,244],[640,262],[700,262],[745,244],[810,250],[870,272],[905,305]],'#0d1013aa');
  // inner fairing + frame: one continuous dark mass from the screen base to the tank
- shape([[386,418],[446,300],[540,282],[670,276],[800,282],[908,300],[978,428],[1020,560],[1040,720],[300,720],[330,560]],'#0e1013');
+ shape([[386,418],[446,300],[540,282],[670,276],[800,282],[908,300],[978,428],[1020,560],[1060,1200],[280,1200],[330,560]],'#0e1013');
  shape([[386,418],[446,300],[470,302],[430,410]],'#1b1f24');shape([[978,428],[908,300],[885,302],[930,420]],'#1b1f24');// fairing edges catching light
  // instrument binnacle, round tach, LCD
  shape([[575,318],[620,302],[700,300],[780,318],[790,405],[700,425],[600,422],[570,395]],'#07090b');
@@ -981,7 +981,7 @@ function drawNinjaCockpit(){
  shape([[900,530],[990,515],[1080,540],[1120,600],[1080,650],[1000,650],[935,610],[910,570]],'#121315','#202226',1.5);line(...P(990,545),...P(1100,580),'#e9eaeb',3*k);
  // tank with knee-pad texture and fuel cap
  const [t0]=P(380,0),[t1]=P(980,0),tg=ctx.createLinearGradient(t0,0,t1,0);tg.addColorStop(0,c[2]);tg.addColorStop(.42,c[0]);tg.addColorStop(.58,c[1]);tg.addColorStop(1,c[2]);
- shape([[360,720],[400,612],[520,586],[840,586],[960,612],[1000,720]],tg);shape([[560,600],[800,600],[812,720],[548,720]],'#0b0c0e99');
+ shape([[330,1200],[400,612],[520,586],[840,586],[960,612],[1030,1200]],tg);shape([[560,600],[800,600],[830,1200],[530,1200]],'#0b0c0e99');
  {const [a,b]=P(680,600),[cx,cy]=P(680,665);ctx.fillStyle='#ffffff10';for(let yy=0;yy<6;yy++)for(let xx=0;xx<10;xx++){ctx.beginPath();ctx.arc(cx-118*k+xx*26*k,cy-40*k+yy*18*k,3*k,0,Math.PI*2);ctx.fill();}}
  ctx.restore();
  // mirrors: angular housings on stalks off the fairing, glass shows the live rear view
