@@ -199,3 +199,5 @@ input[type=range]::-moz-range-thumb{width:8px;height:8px;background:var(--lime);
 .swatch.special-swatch{background:conic-gradient(#e8423f,#f4c847,#5fd35b,#4d8fe0,#9258d1,#e8423f);position:relative}
 .swatch.special-swatch::after{content:'\2605';position:absolute;inset:0;display:grid;place-items:center;font-size:9px;line-height:1;color:#fff;text-shadow:0 0 2px #000}
 .swatch.special-swatch[hidden]{display:none}
+
+.version-label{opacity:.7;margin:0 .4em;letter-spacing:1px}
