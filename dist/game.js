@@ -51,7 +51,7 @@ const ROUTES={
  palmetto:{title:'SR 826 / PALMETTO EXPRESSWAY',badge:'SR 826',code:'N',region:'FLORIDA / MIAMI-DADE',blurb:'A fast loop through northwest Miami-Dade.',zone:'MIAMI',timeZone:'America/New_York',landscape:'miami',roadSeed:8261,turnMin:850,turnMax:1500,bendMin:30000,bendMax:60000,connections:[{label:'SR 836 EAST / AIRPORT',to:'i95-miami',side:-1},{label:'FLORIDA TURNPIKE NORTH',to:'turnpike',side:1}]},
  k1:{title:'K1 YOKOHANE LINE',badge:'K1',code:'K1',region:'JAPAN / YOKOHANE ROUTE',blurb:'Leave the bay and follow the Yokohane line.',zone:'TOKYO',timeZone:'Asia/Tokyo',landscape:'tokyo',roadSeed:1001,turnMin:1000,turnMax:1800,bendMin:48000,bendMax:82000,connections:[{label:'WANGAN LINE / HANEDA',to:'tokyo',side:-1},{label:'C1 INNER CIRCULAR',to:'c1',side:1}]},
 shibuya:{selectable:true,title:'SHIBUYA / SURFACE STREETS',badge:'渋谷',code:'S',region:'JAPAN / TOKYO STREETS',blurb:'Down the ramp into the neon.<br>Shibuya avenues under the towers.',zone:'TOKYO',timeZone:'Asia/Tokyo',landscape:'tokyo',street:true,roadSeed:1301,turnMin:900,turnMax:1600,bendMin:26000,bendMax:46000,connections:[{label:'SHUTO 3 / C1 INNER CIRCULAR',to:'c1',side:1},{label:'WANGAN LINE / BAYSHORE',to:'tokyo',side:-1}]},
- bayshore:{selectable:true,title:'SOUTH BAYSHORE DRIVE',badge:'BAYSHORE',code:'BAY',region:'FLORIDA / COCONUT GROVE TO BRICKELL',blurb:'Up Biscayne Bay from Coconut Grove.<br>A shaded boulevard of banyans, palms and bayfront condos to Brickell.',zone:'MIAMI',timeZone:'America/New_York',landscape:'miami',street:true,scene:'bayshore',roadSeed:3071,turnMin:1100,turnMax:1900,bendMin:24000,bendMax:42000,connections:[{label:'BRICKELL AVE / DOWNTOWN',to:'brickell',side:-1},{label:'US-1 / I-95 NORTH',to:'i95-miami',side:-1}]},
+ bayshore:{selectable:true,title:'SOUTH BAYSHORE DRIVE',badge:'BAYSHORE',code:'BAY',region:'FLORIDA / COCONUT GROVE TO BRICKELL',blurb:'Up Biscayne Bay from Coconut Grove.<br>A shaded boulevard of banyans, palms and bayfront condos to Brickell.',zone:'MIAMI',timeZone:'America/New_York',landscape:'miami',street:true,scene:'bayshore',roadSeed:3071,turnMin:1100,turnMax:1900,bendMin:24000,bendMax:42000,connections:[]},
  brickell:{selectable:true,title:'BRICKELL / DOWNTOWN STREETS',badge:'BRICKELL',code:'MIA',region:'FLORIDA / MIAMI STREETS',blurb:'Off the interstate and into Miami.<br>Brickell Avenue between the towers.',zone:'MIAMI',timeZone:'America/New_York',landscape:'miami',street:true,roadSeed:3051,turnMin:900,turnMax:1500,bendMin:26000,bendMax:46000,connections:[{label:'I-95 NORTH / FORT LAUDERDALE',to:'i95-miami',side:1},{label:'S BAYSHORE DR / COCONUT GROVE',to:'bayshore',side:1},{label:'SR 836 WEST / AIRPORT',to:'palmetto',side:-1}]},
  c1:{title:'C1 INNER CIRCULAR',city:true,badge:'C1',code:'C1',region:'JAPAN / SHUTO EXPRESSWAY',blurb:'A tight loop beneath the Tokyo towers.',zone:'TOKYO',timeZone:'Asia/Tokyo',landscape:'tokyo',roadSeed:1002,turnMin:1250,turnMax:2100,bendMin:36000,bendMax:68000,connections:[{label:'WANGAN LINE / BAYSHORE',to:'tokyo',side:1},{label:'SHIBUYA EXIT / STREETS',to:'shibuya',side:-1},{label:'K1 YOKOHANE / HANEDA',to:'k1',side:-1}]}
 };
@@ -641,6 +641,45 @@ function drawBuilding(z0,len,side,seed,bay=false){
    for(let j=0;j<2;j++){const c=((A.x/W)*.9+seed*.618+j*.55)%1.4-.2,w=.07+((seed>>(3+j))%3)*.03;ctx.globalAlpha=(a.sunset?.30:.22)*(j?.6:1);
     poly([P(c,0),P(c+w,0),P(c+w+sl,1),P(c+sl,1)],col);ctx.globalAlpha*=.5;poly([P(c+w+.03,0),P(c+w+.055,0),P(c+w+.055+sl,1),P(c+w+.03+sl,1)],'#ffffff');}}
   ctx.restore();panes.length=0;};
+ // Real-depth towers (Bayshore condos, Miami condos): projecting balcony slabs that wrap the
+ // near corner, glass railings, recessed floor-to-ceiling windows with mullions. Each slab
+ // shows its underside above eye level and its top below, decided per slab from the camera.
+ if(detail&&(bay||(!tokyo&&kind==='condo'))){
+  const RP=(z,l,y)=>roadPoint(z,l,y),FH=3.3*UNITS_PER_METRE,glassTower=kind==='office',podium=bay?1:2,d=glassTower?.035:bay?.24:.13,dz=d*VEHICLE.roadHalf,Lb=inner-side*d,endVis=zA<=z0+1,zF=endVis?zA-dz:zA,tS=34,rH=126;
+  const wall=shade(pal[0]),wall2=shade(pal[1]),edge=shade('#f7f7f4'),edge2=shade('#dfe2e2'),under=shade('#c4c9cb'),top=shade('#e9ebea');
+  const area=pts=>{let s=0;for(let k=0;k<pts.length;k++){const P1=pts[k],P2=pts[(k+1)%pts.length];s+=P1[0]*P2[1]-P2[0]*P1[1];}return s;};
+  const plan=endVis?[[zB,inner],[zB,Lb],[zF,Lb],[zF,outer],[zA,outer],[zA,inner]]:[[zB,inner],[zB,Lb],[zA,Lb],[zA,inner]],at=y=>plan.map(([z,l])=>RP(z,l,y)),s0=Math.sign(area(at(0)));
+  // Walls.
+  if(endVis)poly([RP(zA,inner,0),RP(zA,outer,0),RP(zA,outer,hU),RP(zA,inner,hU)],wall2);
+  poly([RP(zA,inner,0),RP(zB,inner,0),RP(zB,inner,hU),RP(zA,inner,hU)],wall);
+  if(!bay){Q(0,0,1,F(1.82),night?'#3a3226':'#2f3a43');if(glow)Q(.04,F(.12),.96,F(1.6),night?'#ffcf88':'#e9b980');Q(0,F(1.82),1,F(1.96),shade(['#2a8f8a','#c84d78','#e08a3c'][seed%3]));}
+  // Window glass (one reflective path) and lit windows at night.
+  const glassP=[],lit=[],e0=dz*.35;
+  for(let k=bay?0:podium;k<storeys;k++){const y0=k*FH+tS,y1=(k+1)*FH-12,on=night&&r()<.45;
+   const f=[RP(zA+e0,inner,y0),RP(zB-e0,inner,y0),RP(zB-e0,inner,y1),RP(zA+e0,inner,y1)];(on?lit:glassP).push(f);
+   if(endVis){const q=[RP(zA,inner+side*.04,y0),RP(zA,outer-side*.06,y0),RP(zA,outer-side*.06,y1),RP(zA,inner+side*.04,y1)];(night&&r()<.45?lit:glassP).push(q);}}
+  const sp=skyPalette(),st=sp.stops;
+  if(glassP.length){ctx.save();ctx.beginPath();for(const q of glassP){ctx.moveTo(q[0][0],q[0][1]);for(let i=1;i<4;i++)ctx.lineTo(q[i][0],q[i][1]);ctx.closePath();}ctx.fillStyle=night?'#1c2636':shade(glassTower?'#4f8f99':'#45606c');ctx.fill();ctx.clip();
+   const gr=ctx.createLinearGradient(0,0,0,H*.8);gr.addColorStop(0,st[Math.min(1,st.length-1)]);gr.addColorStop(.4,st[Math.min(2,st.length-1)]);gr.addColorStop(.7,sp.hor);gr.addColorStop(1,shade('#6a7682'));ctx.globalAlpha=night?.18:a.sunset?.5:.46;ctx.fillStyle=gr;ctx.fillRect(0,0,W,H);
+   if(!a.wet&&!a.fog&&!night){ctx.globalCompositeOperation='lighter';ctx.globalAlpha=a.sunset?.28:.2;const c=((RP(zA,inner,0)[0]/W)*.9+seed*.618)%1.4-.2,w=.1,sl=.3,Z=u=>lerp(zA,zB,u);poly([RP(Z(c),inner,0),RP(Z(c+w),inner,0),RP(Z(c+w+sl),inner,hU),RP(Z(c+sl),inner,hU)],a.sunset?(sp.sun||'#ffd2a0'):'#fff8ec');}
+   ctx.restore();}
+  for(const q of lit)poly(q,'#ffd98e');
+  // Mullions.
+  {const nM=Math.max(2,Math.round((zB-zA)/200)),lw=Math.max(.6,projection(zA,inner).w*.004);for(let j=1;j<nM;j++){const z=lerp(zA,zB,j/nM),P1=RP(z,inner,(bay?0:podium)*FH),P2=RP(z,inner,hU);line(P1[0],P1[1],P2[0],P2[1],wall,lw);}}
+  // Balcony slabs (top floor = roof parapet) and their glass railings.
+  const rails=[];
+  for(let k=podium;k<=storeys;k++){const y=k*FH,roof=k===storeys;
+   const U=at(y);if(Math.sign(area(U))!==s0)poly(U,under);const T=at(y+tS);if(Math.sign(area(T))===s0)poly(T,top);
+   poly([RP(zF,Lb,y),RP(zB,Lb,y),RP(zB,Lb,y+tS),RP(zF,Lb,y+tS)],edge);
+   if(endVis)poly([RP(zF,Lb,y),RP(zF,outer,y),RP(zF,outer,y+tS),RP(zF,Lb,y+tS)],edge2);
+   if(!glassTower&&!roof){rails.push([RP(zF,Lb,y+tS),RP(zB,Lb,y+tS),RP(zB,Lb,y+tS+rH),RP(zF,Lb,y+tS+rH)]);if(endVis)rails.push([RP(zF,Lb,y+tS),RP(zF,outer,y+tS),RP(zF,outer,y+tS+rH),RP(zF,Lb,y+tS+rH)]);}}
+  if(rails.length){ctx.save();ctx.globalAlpha=night?.22:.38;ctx.beginPath();for(const q of rails){ctx.moveTo(q[0][0],q[0][1]);for(let i=1;i<4;i++)ctx.lineTo(q[i][0],q[i][1]);ctx.closePath();}ctx.fillStyle=night?'#2a3a48':shade('#bfe0e6');ctx.fill();ctx.globalAlpha=1;
+   const lw=Math.max(.6,projection(zA,Lb).w*.003);ctx.strokeStyle=edge;ctx.lineWidth=lw;ctx.beginPath();for(const q of rails){ctx.moveTo(q[3][0],q[3][1]);ctx.lineTo(q[2][0],q[2][1]);}ctx.stroke();ctx.restore();}
+  // Curved roof crown on some Bayshore towers.
+  if(bay&&seed%3===0){const N=14,band=[],Z=u=>lerp(zA,zB,u);for(let i=0;i<=N;i++){const u=i/N;band.push(RP(Z(u),Lb,hU+FH*1.7*Math.sin(u*Math.PI)));}for(let i=N;i>=0;i--){const u=i/N;band.push(RP(Z(u),Lb,hU+FH*1.35*Math.sin(u*Math.PI)));}poly(band,edge);
+   for(const u of [.2,.4,.6,.8]){const P1=RP(Z(u),Lb,hU),P2=RP(Z(u),Lb,hU+FH*1.4*Math.sin(u*Math.PI));line(P1[0],P1[1],P2[0],P2[1],edge2,Math.max(.8,projection(Z(u),Lb).w*.005));}}
+  return;
+ }
  poly([[A.x,A.y],[C.x,C.y],[C.x,C.y-h(C)],[A.x,A.y-h(A)]],shade(pal[1]));
  poly([[A.x,A.y],[B.x,B.y],[B.x,B.y-h(B)],[A.x,A.y-h(A)]],shade(pal[0]));
  // shopfront, awning
@@ -1132,12 +1171,19 @@ const TRAFFIC_LIGHT=(()=>{const v=[-.35,1,-.55],m=Math.hypot(...v);return v.map(
 // Clear-coat look for traffic, on the existing flat faces: sky sheen on top panels, a
 // horizon reflection band on the sides and a faint sheen on the back. It reuses the face
 // path just filled, so it costs one extra fill per painted face.
-const GLOSSY_PARTS=new Set(['trunk','mid','hood','cab','cabin','nose','bulge','flare','fender','mirror','frontBumper','rearBumper','bed','box','lip','deflector']);
+const MATTE_PARTS=new Set(['wheel','chassis','bedFloor','post','rail','lightBar','sign','exhaust','pipe','engine','fork','swingarm','seat','helmet','torso','thigh','shin','arm','stem','bars']);
+const TG_V=(()=>{const v=[0,.35,-1],m=Math.hypot(...v);return v.map(x=>x/m);})(),TG_L=(()=>{const v=[-.45,.85,-.4],m=Math.hypot(...v);return v.map(x=>x/m);})();
+// The same clear coat as the main cars, evaluated once per flat face: Fresnel-weighted
+// reflection of sky / horizon / road along the mirrored view ray, a horizon band across
+// side panels, and a sun highlight.
 function trafficGloss(n,sp){
- if(n[1]>.55){ctx.fillStyle='rgba(205,218,232,.20)';ctx.fill();return;}
- if(Math.abs(n[0])>.55&&gfxQ>0){let y0=Infinity,y1=-Infinity;for(const p of sp){if(p[1]<y0)y0=p[1];if(p[1]>y1)y1=p[1];}if(y1-y0<3)return;
-  const gr=ctx.createLinearGradient(0,y0,0,y1);gr.addColorStop(0,'rgba(225,232,240,.30)');gr.addColorStop(.42,'rgba(225,232,240,.12)');gr.addColorStop(.47,'rgba(8,12,16,.14)');gr.addColorStop(1,'rgba(8,12,16,0)');ctx.fillStyle=gr;ctx.fill();return;}
- if(n[2]<-.55){ctx.fillStyle='rgba(205,218,232,.09)';ctx.fill();}
+ const d=n[0]*TG_V[0]+n[1]*TG_V[1]+n[2]*TG_V[2],R=[2*d*n[0]-TG_V[0],2*d*n[1]-TG_V[1],2*d*n[2]-TG_V[2]],ndv=Math.max(0,-(-d)),fres=Math.pow(1-Math.min(1,Math.abs(d)),5),F=.07+.93*fres;
+ const a=atmosphere(),pal=skyPalette(),night=!a.day,up=R[1];
+ const env=up>.03?(up>.4?(pal.stops[1]||'#9fb8d8'):pal.hor):'#1c2228',k=(night?.35:1)*(up>.03?.55:.35)*Math.min(1,F*1.6);
+ ctx.globalAlpha=k;ctx.fillStyle=env;ctx.fill();ctx.globalAlpha=1;
+ if(Math.abs(n[0])>.55&&gfxQ>0){let y0=Infinity,y1=-Infinity;for(const p of sp){if(p[1]<y0)y0=p[1];if(p[1]>y1)y1=p[1];}if(y1-y0>=3){
+  const gr=ctx.createLinearGradient(0,y0,0,y1);gr.addColorStop(0,`rgba(225,232,240,${night?.08:.26})`);gr.addColorStop(.42,`rgba(225,232,240,${night?.03:.10})`);gr.addColorStop(.47,'rgba(8,12,16,.14)');gr.addColorStop(1,'rgba(8,12,16,0)');ctx.fillStyle=gr;ctx.fill();}}
+ const rl=R[0]*TG_L[0]+R[1]*TG_L[1]+R[2]*TG_L[2];if(!night&&rl>.9){ctx.globalAlpha=Math.min(.35,(rl-.9)*3.5);ctx.fillStyle='#ffffff';ctx.fill();ctx.globalAlpha=1;}
 }
 // Traffic windows mirror the sky: a sky-to-dark gradient over the glass plus one diagonal
 // glint (no glint at night or in rain/fog).
@@ -1406,7 +1452,7 @@ function drawMeshVehicle(mesh,o){
    const sp=pts.map(screen);let area=0;for(let k=0;k<sp.length;k++){const a=sp[k],b=sp[(k+1)%sp.length];area+=a[0]*b[1]-b[0]*a[1];}
    if(area<=.01)continue;
    const n=f.normal,light=n[0]*TRAFFIC_LIGHT[0]+n[1]*TRAFFIC_LIGHT[1]+n[2]*TRAFFIC_LIGHT[2],k=part.kind==='wheel'?(f.n==='tread'?.85:1.1):.60+.50*Math.max(0,light)+(n[1]>.6?.06:0);
-   ctx.beginPath();sp.forEach((p,i)=>i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]));ctx.closePath();ctx.fillStyle=shadeHex(part.color,k);ctx.fill();if(GLOSSY_PARTS.has(part.kind))trafficGloss(n,sp);
+   ctx.beginPath();sp.forEach((p,i)=>i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]));ctx.closePath();ctx.fillStyle=shadeHex(part.color,k);ctx.fill();if(!MATTE_PARTS.has(part.kind))trafficGloss(n,sp);
    ctx.strokeStyle=part.kind==='wheel'?'#05090c':'#0a151b77';ctx.lineWidth=edge*.9;ctx.lineJoin='round';ctx.stroke();
    decorateFace(o,mesh,part,f,p=>depthOf(p)<near?null:screen(p),edge);
   }
@@ -2804,7 +2850,7 @@ function handling(dt,cmd,steerPower){
  bodyRoll=lerp(bodyRoll,bike?0:clamp(latAcc*.0065,-.075,.075),1-Math.exp(-dt*6));
  {const raw=Math.atan2(latAcc,9.81),dz=Math.sign(raw)*Math.max(0,Math.abs(raw)-.03);// small corrections stay upright
  bikeLeanAngle=bike?lerp(bikeLeanAngle,clamp(dz*.5,-.42,.42),1-Math.exp(-dt*4)):0;}// gentler, capped near 24 degrees// body rolls away from the turn
- bodyPitch=lerp(bodyPitch,bike?0:clamp(-lonAcc*.0028,-.05,.05),1-Math.exp(-dt*5));
+ bodyPitch=lerp(bodyPitch,bike?0:clamp(lonAcc*.0028,-.05,.05),1-Math.exp(-dt*5));// +pitch = nose up: squat on throttle, dive on brakes
 }
 // Brushing a wall scrapes off speed; only a hard sideways slam ends the run.
 const WALL_CRASH_LATERAL=14;let scrapeClock=0;
