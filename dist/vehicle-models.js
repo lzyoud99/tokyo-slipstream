@@ -2789,13 +2789,14 @@ function rearWing(m,o){
 }
 function exhaustTip(m,x,y,z,r,len,detail,col='#a7afb5'){(m.exhausts||(m.exhausts=[])).push([x,y,z-.02,r]);revolve(m,0,0,0,[[0,r],[0,r*.78],[-len,r*.78],[-len,r]],detail===0?10:18,'metal',col);const p=m.parts[m.parts.length-1];for(const v of p.v){const X=v[0];v[0]=x+v[2];v[2]=z+X;v[1]=y+v[1];}orientSolid(p);box(m,x,y-r*.6,z-len*.4,r*1.2,r*1.2,.01,'grille','#06080a');}
 const luminance=hex=>{const n=parseInt(hex.slice(1,7),16);return (.299*(n>>16&255)+.587*(n>>8&255)+.114*(n&255))/255;};
-// Shelby cobra silhouette (x,y outline, height h, base at cy): a tapering S-curved body
-// rising from a tail coil into a flared hood, as one closed outline so it survives LOD pruning.
-function cobraBadge(cx,cy,h){
- const C=[[-.30,.02],[-.10,0],[.12,.03],[.22,.12],[.15,.24],[-.05,.32],[-.18,.42],[-.15,.55],[0,.63],[.10,.70]],W=[.03,.09,.13,.14,.14,.14,.14,.13,.11,.10];
- const L=[],R=[];for(let i=0;i<C.length;i++){const p=C[Math.max(0,i-1)],q=C[Math.min(C.length-1,i+1)];let tx=q[0]-p[0],ty=q[1]-p[1];const l=Math.hypot(tx,ty);tx/=l;ty/=l;L.push([C[i][0]-ty*W[i]/2,C[i][1]+tx*W[i]/2]);R.push([C[i][0]+ty*W[i]/2,C[i][1]-tx*W[i]/2]);}
- const hood=[[-.06,.74],[-.10,.85],[-.03,.97],[.10,1.02],[.22,.99],[.34,.92],[.25,.86],[.28,.76],[.20,.68]];
- return [...L,...hood,...R.reverse()].map(([x,y])=>[cx+x*h,cy+y*h]);
+// Chrome 'GT' badge: blocky, slightly italic letters, each one closed outline so the
+// lower-detail builds keep them (they drop decals under 0.003 m2).
+function gtBadge(cx,cy,h){
+ const w=h*.75,t=h*.22,gap=h*.22,lean=.22,x0=cx-(2*w+gap)/2;
+ const G=[[0,0],[w,0],[w,.55*h],[.45*w,.55*h],[.45*w,.55*h-t],[w-t,.55*h-t],[w-t,t],[t,t],[t,h-t],[w,h-t],[w,h],[0,h]];
+ const T=[[0,h],[w,h],[w,h-t],[w/2+t/2,h-t],[w/2+t/2,0],[w/2-t/2,0],[w/2-t/2,h-t],[0,h-t]];
+ const place=(poly,dx)=>poly.map(([x,y])=>[x0+dx+x+(y-h/2)*lean,cy+y]);
+ return [place(G,0),place(T,w+gap)];
 }
 function buildGT500(paint,ed,detail){
  const wide=!!ed,S=wide?GT500_WIDE:GT500,L=S.l,half=L/2,zF=1.432,zR=-1.287;
@@ -2895,7 +2896,7 @@ function buildGT500(paint,ed,detail){
    decal.rear(m,S2(cres(xi+.02,y0+.03,y1-.03,.022,.02,.01)),'tail','#ffb39e',.0040);}
   decal.rear(m,S2([[.78,.54],[.83,.54],[.83,.56],[.78,.56]]),'tail','#a82230',.0024);
  }
- decal.rear(m,cobraBadge(0,.645,.16),'metal',chrome,.0036);
+ for(const q of gtBadge(0,.67,.10))decal.rear(m,q,'metal',chrome,.0036);
  decal.rear(m,inset(rDiff,.006),'trim',carbon,.0016);
  decal.rear(m,roundRect(0,.49,.42,.115,.02),'plate','#d9dacd',.0022);
  livery.rear(m,'GT 500',0,.49,.05,'#2a2f35',.0032,{wide:1.1,weight:.16});
