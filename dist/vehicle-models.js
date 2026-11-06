@@ -2792,7 +2792,7 @@ function drawGPU(ctx,m,project,depth,options){
  gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,data,gl.DYNAMIC_DRAW);gl.drawArrays(gl.TRIANGLES,0,data.length/11);ctx.drawImage(canvas,0,canvas.height-ch,cw,ch,left,top,w,h);return true;
 }
 function draw(ctx,m,project,depth,options={}){
- m=lodFor(m,project);
+ if(!(arguments[4]&&arguments[4].fullDetail))m=lodFor(m,project);
  if(drawGPU(ctx,m,project,depth,options))return;
  const visible=[],light=norm([-.45,.85,-.4]);for(const f of faces(m)){const pts=f.points.map(project);if(pts.some(p=>!p||!Number.isFinite(p[0]+p[1])))continue;let area=0;for(let j=0;j<pts.length;j++){const p=pts[j],q=pts[(j+1)%pts.length];area+=p[0]*q[1]-q[0]*p[1];}if(!f.twoSided&&area<=0)continue;visible.push({f,pts,depth:f.points.reduce((s,p)=>s+depth(p),0)/f.points.length});}
  visible.sort((a,b)=>b.depth-a.depth);for(const {f,pts} of visible){const n=options.normalTransform?options.normalTransform(f.normal):f.normal,isLight=f.unlit||f.material==='head'||f.material==='tail';let k=isLight?1: .56+.43*Math.max(0,dot(n,light));if(f.material==='glass')k=.75+.3*Math.max(0,n[1]);ctx.fillStyle=shade(material(m,f,options.brake),k);ctx.beginPath();pts.forEach((p,i)=>i?ctx.lineTo(...p):ctx.moveTo(...p));ctx.closePath();ctx.fill();ctx.strokeStyle=ctx.fillStyle;ctx.lineWidth=.45;ctx.lineJoin='round';ctx.stroke();}
