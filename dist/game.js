@@ -585,7 +585,7 @@ function drawSeaGrape(z,seed,lat){const p=projection(z,lat),s=p.s;if(s<=.005)ret
 // perspective with the hull lying along the shore. Most are small; big ones sit further out.
 function boatSize(seed){const r=wHash(seed*1.37+.5);return 4.6*Math.pow(13.3,r*r*r);}
 function drawSailboat(z,lat,seed){
- const Lm=boatSize(seed),U=UNITS_PER_METRE,L=Lm*U,a=atmosphere(),big=Lm>25,lat2=lat+Math.sign(lat||1)*(big?(Lm/61)*10:0);
+ const Lm=boatSize(seed),U=UNITS_PER_METRE,L=Lm*U,a=atmosphere(),big=Lm>25,lat2=lat+Math.sign(lat||1)*(big?4+(Lm/61)*12:0);
  const mid=projection(z,lat2);if(mid.s<=.002||mid.depth<0)return;const zb=z+L/2,zs=z-L/2,fb=U*Math.max(.35,Lm*.075),dir=seed%2?1:-1,Z=t=>z+dir*t*L/2;
  const P=(t,h,o=0)=>roadPoint(Z(t),lat2+o,h),hullC=a.day?(big&&seed%3===0?'#1d2a3a':'#f4f4f0'):a.sunset?'#e8d4cc':'#8a86a8',sailC=a.sunset?'#ffd6b0':a.day?'#ffffff':'#c8c4e0',sailS=a.sunset?'#e8b48e':a.day?'#dfe3e6':'#a8a4c4';
  // Hull: raked bow, square transom, waterline stripe.
@@ -2553,7 +2553,7 @@ function drawScene(crashing){
     if(scene==='bayshore'){
      // Bay side keeps its palms and sailboats. Inland: mostly broadleaf shade trees with
      // coconut palms and bushy date palms mixed in, plus a second row in front of the condos.
-     if(row.back){if(side>0){if(n%2===0)objects.push({z,draw:()=>drawSailboat(z,2.6+(n%9)*.9,n)});if(n%5===1)objects.push({z:z+900,draw:()=>drawSailboat(z+900,4+(n%4)*1.8,n+17)});}else if(seed%3!==0)objects.push({z,draw:()=>drawShadeTree(z,-1,seed,-1.95-(seed%4)*.08)});continue;}
+     if(row.back){if(side>0){if(n%7===0)objects.push({z,draw:()=>drawSailboat(z,2.8+(n%9)*1.1,n)});else if(n%13===4)objects.push({z,draw:()=>drawSailboat(z,6+(n%5)*1.6,n+17)});}else if(seed%3!==0)objects.push({z,draw:()=>drawShadeTree(z,-1,seed,-1.95-(seed%4)*.08)});continue;}
      if(side>0){objects.push({z,draw:()=>drawPalm(z,side,seed,1.55)});continue;}
      const k=seed%6,lat=side*(1.48+(seed%4)*.05);objects.push({z,draw:()=>k<3?drawShadeTree(z,side,seed,lat):k<5?drawPalm(z,side,seed,lat):drawDatePalm(z,side,seed,lat+side*.1)});continue;}
     if(scene==='city'){if(!row.back&&florida&&seed%2===0)objects.push({z,draw:()=>drawPalm(z,side,seed,side*1.30)});continue;}
@@ -2820,7 +2820,7 @@ function update(dt){scrapeClock-=dt;
   const rampSideOpen=!!exitTransition||exitApproachOpen,barrierLimit=rampSideOpen?(nearExit?.loop||exitTransition?.loop?42:7.2):ROAD_BARRIER.inner-VEHICLE.playerWidth*.5;
   if(!canTakeExit&&rocketAltitude<=1.3&&Math.abs(playerX)>barrierLimit&&Math.abs(lateralVelocity)>WALL_CRASH_LATERAL&&speed>110){const limit=Math.sign(playerX)*barrierLimit;const f=clamp((limit-frameX)/(playerX-frameX),0,1);collision={fraction:f,barrier:Math.sign(playerX)};}
  if(collision){/* Preserve the sweep until the first barrier contact is resolved. */}
-  else if(rocketAltitude>1.3){playerX=clamp(playerX,-1.6,1.6);}else if(Math.abs(playerX)>barrierLimit&&!rampSideOpen){playerX=clamp(playerX,-barrierLimit,barrierLimit);wallScrape(lateralVelocity,Math.sign(playerX));speed=Math.max(0,speed-70*dt);shake=1.7;if(Math.random()>.7){const p=projection(180);particles.push({x:p.x+Math.sign(playerX)*p.w*ROAD_BARRIER.inner,y:p.y-12,vx:rand(-50,50),vy:rand(20,140),life:.55,size:rand(1,3),color:'#f7ca78'});}}else if(rampSideOpen)playerX=clamp(playerX,-barrierLimit,barrierLimit);
+  else if(rocketAltitude>1.3){playerX=clamp(playerX,-1.6,1.6);}else if(Math.abs(playerX)>barrierLimit&&!rampSideOpen){playerX=clamp(playerX,-barrierLimit,barrierLimit);wallScrape(lateralVelocity,Math.sign(playerX));speed=Math.max(0,speed-70*dt);shake=1.7;if(Math.random()<.3*dt*60){const p=projection(180);particles.push({x:p.x+Math.sign(playerX)*p.w*ROAD_BARRIER.inner,y:p.y-12,vx:rand(-50,50),vy:rand(20,140),life:.55,size:rand(1,3),color:'#f7ca78'});}}else if(rampSideOpen)playerX=clamp(playerX,-barrierLimit,barrierLimit);
  world+=travel;distance+=travel/UNITS_PER_METRE/1000;score+=speed*dt*.07;
  if(modeUpdateAfter(dt,travel))return;
  if(exitTransition&&world+playerFront()>=exitTransition.world+exitTransition.distance)finishHighwayExit();
@@ -3052,7 +3052,7 @@ window.addEventListener('keydown',e=>{
 document.addEventListener('keydown',e=>{if(e.key!=='Tab')return;const modal=[...document.querySelectorAll('.modal-shade')].find(x=>!x.hidden);if(!modal)return;const items=[...modal.querySelectorAll('button:not(:disabled)')];if(e.shiftKey&&document.activeElement===items[0]){e.preventDefault();items.at(-1).focus();}else if(!e.shiftKey&&document.activeElement===items.at(-1)){e.preventDefault();items[0].focus();}});
 function updateClock(){try{$('tokyoTime').textContent=new Intl.DateTimeFormat('en-GB',{timeZone:routeSettings().timeZone,hour:'2-digit',minute:'2-digit'}).format(new Date());}catch{}}
 new ResizeObserver(resize).observe(canvas);document.addEventListener('fullscreenchange',()=>requestAnimationFrame(resize));applyGraphics();window.__slipWarp=d=>{world=d;};window.__slipDebug=()=>({bikePitch,boost,boosting,carHeading,yawRate,steerAngle,tunnelLayer,attachment,rocketAltitude,world,gfxQ,DPR,playerX,speed,steeringSensitivity,mode,lod:window.VehicleModels&&VehicleModels.lodScale});resetRoad();syncTuning();seedTraffic(true);updateClock();setInterval(updateClock,60000);
-let last=performance.now(),simulationLag=0,frameEma=16,slowFrames=0,fastFrames=0;function frame(now){const fdt=now-last;frameEma=lerp(frameEma,Math.min(100,fdt),.05);if(mode==='playing'&&gfxSetting==='auto'){if(frameEma>24){if(++slowFrames>120&&gfxQ>0){gfxQ--;slowFrames=0;applyGraphics();}}else slowFrames=0;if(frameEma<14){if(++fastFrames>600&&gfxQ<2){gfxQ++;fastFrames=0;applyGraphics();}}else fastFrames=0;}simulationLag+=clamp(fdt/1000,0,.2);last=now;while(simulationLag>=1/60){update(1/60);simulationLag-=1/60;}draw();requestAnimationFrame(frame);}requestAnimationFrame(frame);
+let last=performance.now(),simulationLag=0,frameEma=16,slowFrames=0,fastFrames=0;function frame(now){const fdt=now-last;frameEma=lerp(frameEma,Math.min(100,fdt),.05);if(mode==='playing'&&gfxSetting==='auto'){if(frameEma>24){if(++slowFrames>120&&gfxQ>0){gfxQ--;slowFrames=0;applyGraphics();}}else slowFrames=0;if(frameEma<14){if(++fastFrames>600&&gfxQ<2){gfxQ++;fastFrames=0;applyGraphics();}}else fastFrames=0;}/* Each displayed frame advances physics by exactly the time that passed, in equal steps of at most 1/120 s. Fixed 1/60 s steps left some frames with no step and others with two on high-refresh screens, so fast steering looked like it skipped frames. */const sdt=clamp(fdt/1000,0,.1),steps=Math.max(1,Math.ceil(sdt*120-1e-6));last=now;if(sdt>0)for(let i=0;i<steps;i++)update(sdt/steps);draw();requestAnimationFrame(frame);}requestAnimationFrame(frame);
 // ---------- Expanding menu tabs ----------
 const CAMERA_NAMES={normal:'Normal',far:'High chase',low:'Low chase',hood:'Hood',cockpit:'First person',bird:"Bird's-eye"};
 function updateMenuSummaries(){

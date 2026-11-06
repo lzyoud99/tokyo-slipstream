@@ -3112,7 +3112,7 @@ const CPU_LIGHT=norm([-.45,.85,-.4]);
 // Tail-lamp glow: lit lamp surfaces are grouped into clusters once per mesh, then each
 // cluster facing the camera gets a soft additive halo (stronger under braking).
 function glowClusters(m){if(m._glow)return m._glow;const out=[];
- for(const p of m.parts){const f=p.faces.filter(f=>f.material==='tail'&&f.color!=='#a82230');// skip side reflectorsif(!f.length||f.length<p.faces.length*.5)continue;
+ for(const p of m.parts){const f=p.faces.filter(f=>f.material==='tail'&&f.color!=='#a82230');/* skip side reflectors */if(!f.length||f.length<p.faces.length*.5)continue;
   let c=[0,0,0],n=[0,0,0],k=0;for(const face of f){for(const i of face.i){c=add(c,p.v[i]);k++;}n=add(n,face.normal);}c=c.map(x=>x/k);n=norm(n);if(n[2]>-.3)continue;// rear-facing lamps only
   let r=0,x0=Infinity,x1=-Infinity;for(const face of f)for(const i of face.i){r=Math.max(r,Math.hypot(p.v[i][0]-c[0],p.v[i][1]-c[1]));x0=Math.min(x0,p.v[i][0]);x1=Math.max(x1,p.v[i][0]);}
   // A wide light bar becomes a row of small glows instead of one big haze.
