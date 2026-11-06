@@ -1245,6 +1245,10 @@ function drawMeshVehicle(mesh,o){
   }
  }
 }
+// Traffic stays drawn until its FRONT is 10 m behind the player's rear bumper (long buses included).
+const TRAFFIC_KEEP_BEHIND=VEHICLE.playerRear-10*UNITS_PER_METRE;
+// The chase camera sits behind the car; a vehicle passing through that spot is skipped for those frames.
+function cameraInside(t,view){if(view==='cockpit'||view==='bird'||activeLoopCamera())return false;const cz=VEHICLE.playerRear-chaseCam().dist;return t.z<cz+60&&t.z+(t.length||560)>cz-60&&Math.abs(t.x-cameraX)<trafficBodyWidth(t)*.5+.06;}
 function drawTrafficCar(t){
  // Original textured traffic renderer: glass, lamps, plates, grilles, spinning rims and turn signals.
  const yaw=clamp(((t.targetX!=null?t.targetX:t.x)-t.x)*.55,-.12,.12);
@@ -2271,7 +2275,7 @@ function drawScene(crashing){
     objects.push({z,draw:()=>{if(florida){if(!row.back&&seed%4===0)drawSeaGrape(z,seed,lat*1.05);drawPalm(z,side,seed,lat);return;}const k=seed%17;if(!row.back&&k===3&&scene==='bay'){drawTorii(z,side,seed);return;}if(!row.back&&k===9){drawToro(z,side,lat);return;}drawSakura(z,side,seed,lat);}});}}}
   if(!speedway)pushBuildings(objects,near);
   let signZ=18000-(world%24000);if(!speedway&&signZ>near+60&&!exitOpenAt(signZ,-1)&&!exitOpenAt(signZ,1))objects.push({z:signZ,draw:()=>drawSign(signZ)});
-if(crashing)pushCrashObjects(objects);else traffic.forEach(t=>{if(t.z>(view==='cockpit'?(Math.abs(lookYaw)>.05?cockpitMetrics().eyeZ-(t.length||560)-900:cockpitMetrics().eyeZ-(t.length||560)*.8):mode!=='lobby'&&chaseCam().dist!==700&&!activeLoopCamera()?-(t.length||560)-chaseCam().dist-260:60)&&t.z<RENDER_FAR)objects.push({z:t.z,draw:()=>drawTrafficCar(t)});});pushModeObjects(objects,near);if(!speedway&&view!=='bird')objects.push({z:42000,draw:drawHaze});
+if(crashing)pushCrashObjects(objects);else traffic.forEach(t=>{if((mode==='lobby'?t.z>60:t.z+(t.length||560)>TRAFFIC_KEEP_BEHIND&&!cameraInside(t,view))&&t.z<RENDER_FAR)objects.push({z:t.z,draw:()=>drawTrafficCar(t)});});pushModeObjects(objects,near);if(!speedway&&view!=='bird')objects.push({z:42000,draw:drawHaze});
  const playerZ=mode==='lobby'?LOBBY_Z:180;objects.sort((a,b)=>b.z-a.z);let playerDrawn=view==='cockpit'||crashing;for(const ob of objects){if(ob.z<playerZ&&!playerDrawn){drawPlayer();playerDrawn=true;}ob.draw();}if(!playerDrawn)drawPlayer();
  // Fine speed trails stay at the edges, keeping traffic readable.
  if(speed>220){const alpha=clamp((speed-220)/200,0,1);ctx.globalAlpha=alpha*.24;for(let i=0;i<14;i++){let sy=(simTime*speed*1.4+i*71)%(H*.5)+H*.43;let s=(sy-H*.365)/(H*.735),right=i%2;let x=right?W*.57+W*.62*s:W*.57-W*.62*s;line(x,sy,x+(right?24:-24)*s,sy+35*s,'#a1cad0',1);}ctx.globalAlpha=1;}
