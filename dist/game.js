@@ -1249,10 +1249,23 @@ function drawMeshVehicle(mesh,o){
 const TRAFFIC_KEEP_BEHIND=VEHICLE.playerRear-10*UNITS_PER_METRE;
 // The chase camera sits behind the car; a vehicle passing through that spot is skipped for those frames.
 function cameraInside(t,view){if(view==='cockpit'||view==='bird'||activeLoopCamera())return false;const cz=VEHICLE.playerRear-chaseCam().dist;return t.z<cz+60&&t.z+(t.length||560)>cz-60&&Math.abs(t.x-cameraX)<trafficBodyWidth(t)*.5+.06;}
+// Traffic handling: same heading model as the player, driven calmly. A car steers toward its
+// target lane, travels where it points, then straightens; bodies roll and pitch with the load.
+function trafficSteer(t,dt){const RHm=VEHICLE.roadHalf/UNITS_PER_METRE,v=Math.max(1,t.speed/3.6),heavy=t.type==='bus'||t.type==='truck'||t.type==='van';
+ const changing=t.signal&&t.signalTime<0&&t.targetX!=null,home=t.lane!=null&&lanes[t.lane]!=null?lanes[t.lane]:t.x,goal=changing?t.targetX:home;
+ const e=(goal-t.x)*RHm,vyMax=heavy?1.3:1.8,vy=clamp(e*.9,-vyMax,vyMax),hd=Math.asin(clamp(vy/v,-.35,.35));
+ const aMax=heavy?2.2:3.2,rMax=aMax/v,h0=t.h||0,r=clamp((hd-h0)*4,-rMax,rMax);t.h=h0+r*dt;t.yawRate=lerp(t.yawRate||0,r,1-Math.exp(-dt*8));
+ t.x+=v*Math.sin(t.h)*dt/RHm;
+ const latAcc=v*t.yawRate,lonAcc=(v-(t.prevV??v))/Math.max(dt,1e-3);t.prevV=v;
+ // drawMeshVehicle: positive roll lowers the right side, positive pitch lifts the nose
+ t.roll=lerp(t.roll||0,clamp(-latAcc*(heavy?.012:.008),-.06,.06),1-Math.exp(-dt*5));
+ t.pitch=lerp(t.pitch||0,clamp(lonAcc*(heavy?.004:.003),-.035,.03),1-Math.exp(-dt*5));
+ if(changing&&Math.abs(e)<.06&&Math.abs(t.h)<.012){t.h=0;return true;}
+ if(!changing&&Math.abs(e)<.02&&Math.abs(t.h)<.01){t.x=home;t.h=0;}return false;}
 function drawTrafficCar(t){
  // Original textured traffic renderer: glass, lamps, plates, grilles, spinning rims and turn signals.
- const yaw=clamp(((t.targetX!=null?t.targetX:t.x)-t.x)*.55,-.12,.12);
- drawMeshVehicle(trafficModel(t),{z:t.z,x:t.x,yaw,spin:Math.min(9,t.speed/40),braking:t.braking,signal:t.signal&&Math.sin(simTime*10)>0?Math.sign((t.targetX!=null?t.targetX:t.x)-t.x):0,traffic:t});
+ const yaw=t.h||0;
+ drawMeshVehicle(trafficModel(t),{z:t.z,x:t.x,yaw,roll:t.roll||0,pitch:t.pitch||0,spin:Math.min(9,t.speed/40),braking:t.braking,signal:t.signal&&Math.sin(simTime*10)>0?Math.sign((t.targetX!=null?t.targetX:t.x)-t.x):0,traffic:t});
 }
 
 // Glass, lights, plates, grilles, rims and panel lines are painted onto whichever faces face the camera.
@@ -2548,7 +2561,7 @@ function update(dt){scrapeClock-=dt;
     t.targetLane=target;t.targetX=lanes[target];t.signal=true;t.signalTime=.9;t.changeProgress=0;t.changeStartX=t.x;changed=true;break;}
    t.changeIn=changed?rand(5,10):rand(.7,2);
   }
-  if(t.signal){t.signalTime-=dt;if(t.signalTime<0){t.changeProgress=Math.min(1,(t.changeProgress||0)+dt/1.6);const p=t.changeProgress;t.x=lerp(t.changeStartX,t.targetX,p*p*(3-2*p));if(p>=1){t.lane=t.targetLane;t.x=t.targetX;t.signal=false;t.targetLane=null;}}}
+  if(t.signal)t.signalTime-=dt;if(trafficSteer(t,dt)){t.lane=t.targetLane;t.x=t.targetX;t.signal=false;t.targetLane=null;}
   let leader=traffic.filter(o=>o!==t&&(Math.abs(o.x-t.x)<.29||o.lane===t.targetLane||o.targetLane===t.lane||(t.targetLane!=null&&o.targetLane===t.targetLane))&&o.z>t.z).sort((a,b)=>a.z-b.z)[0];if(t.z<180-(t.length||560)&&Math.abs(t.x-playerX)<.31&&(!leader||leader.z>180))leader={z:180,speed};const gap=leader?leader.z-t.z-(t.length||560):Infinity,safeGap=380+(leader?Math.max(0,t.speed-leader.speed)*DRIVING.motionScale*1.5:0);t.braking=gap<safeGap;t.speed=lerp(t.speed,t.braking?Math.max(0,Math.min(t.cruiseSpeed,leader.speed-8)):t.cruiseSpeed,Math.min(1,dt*(t.braking?3:t.racer?.75:.25)));
   if(t.racer){if(!t.braking&&t.prevSpeed!=null)t.speed=Math.min(t.speed,t.prevSpeed+t.accel*Math.max(.12,1-t.prevSpeed/(t.cruiseSpeed*1.04))*dt);t.prevSpeed=t.speed;}
   t.nextZ=t.z+t.speed*DRIVING.motionScale*dt-travel;
