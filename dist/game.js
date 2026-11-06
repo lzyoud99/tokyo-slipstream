@@ -85,7 +85,9 @@ let traffic=[],spawnClock=0,particles=[],topSpeed=320,speedPct=100,trafficDensit
 let loopCameraCache=null,loopCameraCacheWorld=NaN,loopCameraCacheExit=null;
 let best=0,volumeOn=false,soundChosen=false,audio=null,engine=null,engineGain=null,masterGain=null,filter=null,lastAudio=0,noticeTime=0,noticeText='',boosting=false;
 try{best=Number(localStorage.getItem('tokyo-slipstream-best')||0);paint=localStorage.getItem('tokyo-slipstream-paint')||'silver';if(!paints[paint])paint='silver';helmetPaint=localStorage.getItem('tokyo-slipstream-helmet')||'lime';if(!paints[helmetPaint])helmetPaint='lime';}catch{}
-try{let m=localStorage.getItem('tokyo-slipstream-model');if(m==='rs6')m='rsq8';if(CARS[m])model=m;}catch{}
+// Secret: the Batmobile stays hidden until "bat" is typed three times in a row.
+let batUnlocked=false;try{batUnlocked=localStorage.getItem('tokyo-slipstream-bat')==='1';}catch{}
+try{let m=localStorage.getItem('tokyo-slipstream-model');if(m==='rs6')m='rsq8';if(m==='batmobile'&&!batUnlocked)m='porsche';if(CARS[m])model=m;}catch{}
 try{const saved=JSON.parse(localStorage.getItem('tokyo-slipstream-tuning')||'{}');if(saved.geometryVersion===2){if(Number.isFinite(saved.speedPct))speedPct=clamp(Math.round(saved.speedPct/5)*5,50,150);if(Number.isFinite(saved.trafficDensity))trafficDensity=clamp(Math.round(saved.trafficDensity),0,100);}if(Number.isFinite(saved.steeringSensitivity))steeringSensitivity=clamp(saved.steeringSensitivity,.5,3);if(CAMERA_VIEWS.includes(saved.camera))camera=saved.camera;if(['left','right'].includes(saved.driveSide))driveSide=saved.driveSide;}catch{}
 try{const w=localStorage.getItem('tokyo-slipstream-weather');if(WEATHERS[w])weather=w;const a=localStorage.getItem('tokyo-slipstream-aero');if(['road','grip','drag'].includes(a))aeroMode=a;}catch{}
 const CAMERA_VIEWS=['normal','far','low','hood','cockpit','bird'];
@@ -1126,7 +1128,27 @@ function drawUnifiedVehicle(mesh,o){
  const ground=projection(o.z+length*.5,o.x);ctx.fillStyle='#050a1255';ctx.beginPath();ctx.ellipse(ground.x,ground.y,mesh.w*60*ground.w/800*scale,Math.max(2,mesh.l*20*ground.w/800*scale),0,0,Math.PI*2);ctx.fill();
  const normalTransform=n=>{let [x,y,z]=n;const py=y*cp+z*sp,pz=z*cp-y*sp,rx=x*cr-py*sr,ry=x*sr+py*cr;return [rx*cy+pz*sy,ry,pz*cy-rx*sy];};
  VehicleModels.draw(ctx,mesh,project,p=>{const [x,z]=local(p);return trafficCameraDepth(z,x);},{width:W,height:H,brake:o.brake,normalTransform});
+ if(o.jets&&o.jets.length)drawJets(o.jets,project);
 }
+// Rocket exhaust: additive tapered flames from nozzle points in vehicle space (metres).
+function drawJets(jets,project){
+ ctx.save();ctx.globalCompositeOperation='lighter';const STY={flame:[[1.7,'40,90,255',.30],[1.1,'70,150,255',.65],[.5,'210,235,255',.95]],air:[[1.9,'235,242,248',.22],[1.2,'245,250,255',.40],[.6,'255,255,255',.55]]};
+ for(const j of jets){const len=j.len*(.8+Math.random()*.4),b=j.at,t=[b[0]+j.dir[0]*len,b[1]+j.dir[1]*len,b[2]+j.dir[2]*len],P=project(b),T=project(t);if(!P||!T)continue;
+  const side=project([b[0]+(Math.abs(j.dir[0])>.5?0:j.r),b[1]+(Math.abs(j.dir[0])>.5?j.r:0),b[2]]);if(!side)continue;
+  const r=Math.max(2,Math.hypot(side[0]-P[0],side[1]-P[1])),dx=T[0]-P[0],dy=T[1]-P[1],L=Math.hypot(dx,dy)||1,nx=-dy/L*r,ny=dx/L*r;
+  for(const [k,col,a]of STY[j.style||'flame']){
+   const g=ctx.createLinearGradient(P[0],P[1],T[0],T[1]);g.addColorStop(0,`rgba(${col},${a})`);g.addColorStop(1,`rgba(${col},0)`);ctx.fillStyle=g;
+   ctx.beginPath();ctx.moveTo(P[0]+nx*k,P[1]+ny*k);ctx.lineTo(P[0]-nx*k,P[1]-ny*k);ctx.lineTo(T[0]-nx*k*.15,T[1]-ny*k*.15);ctx.lineTo(T[0]+nx*k*.15,T[1]+ny*k*.15);ctx.closePath();ctx.fill();}
+  if(j.style!=='air'){const glow=ctx.createRadialGradient(P[0],P[1],0,P[0],P[1],r*3.2);glow.addColorStop(0,'rgba(150,200,255,.8)');glow.addColorStop(1,'rgba(40,90,255,0)');ctx.fillStyle=glow;ctx.beginPath();ctx.arc(P[0],P[1],r*3.2,0,Math.PI*2);ctx.fill();}}
+ ctx.restore();
+}
+// Boost flames from each car's recorded exhaust outlets.
+function exhaustFlames(mesh){if(!(boosting&&speed>20)||!mesh.exhausts)return null;return mesh.exhausts.map(([x,y,z,r])=>({at:[x,y,z],dir:[0,0,-1],len:.55+Math.min(.5,speed/700),r:r*.9}));}
+function roadsterJets(mesh){const half=mesh.l/2,j=[];
+ if(boosting)for(const x of [-.36,-.12,.12,.36])j.push({at:[x,.30,-half-.02],dir:[0,0,-1],len:1.8,r:.075,style:'air'});
+ if(liftJets||rocketAltitude>.2)for(const s of [-1,1])for(const z of [half*.55,-half*.55])j.push({at:[s*.72,.14,z],dir:[0,-1,0],len:.8+rocketAltitude*.02,r:.08,style:'air'});
+ if(turnJets||Math.abs(roadsterRoll)>.05){const s=turnJets?-Math.sign(turnJets):Math.sign(roadsterRoll);for(const z of [half*.45,-half*.35])j.push({at:[s*1.0,.55,z],dir:[s,0,0],len:.6,r:.06,style:'air'});}
+ return j;}
 // Draws a mesh at road position (rear z, lateral x) with optional yaw, roll, pitch and scale.
 function drawMeshVehicle(mesh,o){
  const {parts,L}=mesh,RH=VEHICLE.roadHalf,{z:rear,x:lat,yaw=0,roll=0,pitch=0,scale=1,lift=0}=o,centerZ=rear+L*scale*.5,near=trafficNearDepth();
@@ -2180,7 +2202,7 @@ function drawAnyRear(id,x,y,w,paintKey,steer=0,brake=false,isPlayer=false){
 }
 function drawPlayer(){
  const z=mode==='lobby'?1600:180,mesh=unifiedPlayerMesh(),scale=mode==='lobby'?2:1;
- drawUnifiedVehicle(mesh,{z,x:playerX,scale,yaw:steering*.045,roll:isBike()?bikeLean(steering):isRoadster()?roadsterRoll:0,pitch:isBike()?bikePitch:0,lift:rocketAltitude*120,brake:brakePressed()});
+ drawUnifiedVehicle(mesh,{z,x:playerX,scale,yaw:steering*.045,roll:isBike()?bikeLean(steering):isRoadster()?roadsterRoll:0,pitch:isBike()?bikePitch:0,lift:rocketAltitude*120,brake:brakePressed(),jets:mode==='lobby'?null:isRoadster()?roadsterJets(mesh):isBike()?null:exhaustFlames(mesh)});
  if(mode==='lobby'){const p=playerPose();$('carCaption').style.left=(p.x+p.w*.5+12)+'px';$('carCaption').style.top=(p.y-p.w*.25)+'px';}
 }
 
@@ -2562,6 +2584,8 @@ $('trackSelect').addEventListener('change',()=>{selectedTrack=$('trackSelect').v
 function setTrafficDensity(value){const before=trafficDensity;trafficDensity=clamp(value,0,100);if(trafficDensity===0)traffic=[];else if(mode==='lobby')seedTraffic(true);else if(trafficDensity<before){const keep=Math.max(1,Math.round(trafficDensity*.18+1));const far=traffic.filter(t=>t.z>2100).sort((a,b)=>a.z-b.z);const remove=new Set(far.slice(Math.max(0,keep-traffic.filter(t=>t.z>=180&&t.z<=2100).length)));traffic=traffic.filter(t=>!remove.has(t));}spawnClock=Math.min(spawnClock,.2);syncTuning();saveTuning();}
  $('trafficSlider').addEventListener('input',()=>setTrafficDensity(Number($('trafficSlider').value)));
 $('steeringSlider').addEventListener('input',()=>{steeringSensitivity=clamp(Number($('steeringSlider').value),.5,3);syncTuning();saveTuning();});
+(()=>{const btn=document.querySelector('[data-model="batmobile"]');if(btn)btn.hidden=!batUnlocked;let buf='';
+ addEventListener('keydown',e=>{if(batUnlocked||e.target instanceof HTMLInputElement||e.key.length!==1)return;buf=(buf+e.key.toLowerCase()).slice(-9);if(buf==='batbatbat'){batUnlocked=true;try{localStorage.setItem('tokyo-slipstream-bat','1');}catch{}if(btn)btn.hidden=false;announce('BATMOBILE UNLOCKED','',2);}});})();
 document.querySelectorAll('[data-model]').forEach(b=>b.onclick=()=>{if(['playing','paused','crashing'].includes(mode))return;model=b.dataset.model;resetDriveEffects();rocketAltitude=0;liftJets=false;turnJets=0;roadsterRoll=0;rocketStrafe=0;attachment='';engineRPM=currentCar().idle;gearIndex=0;try{localStorage.setItem('tokyo-slipstream-model',model);}catch{}syncTuning();});
 document.querySelectorAll('[data-camera]').forEach(b=>b.onclick=()=>setCamera(b.dataset.camera));
 document.querySelectorAll('[data-drive-side]').forEach(b=>b.onclick=()=>{driveSide=b.dataset.driveSide;syncTuning();saveTuning();if(mode==='playing')shell.focus({preventScroll:true});});

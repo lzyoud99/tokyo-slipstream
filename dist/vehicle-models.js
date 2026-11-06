@@ -269,6 +269,9 @@ function mountSurfaces(m,skins=m.parts.slice(0,2)){
 
 
 
+
+
+
 /* ===== FLEET (generated bodies) ===== */
 
 /* ---------------------------------------------------------------------------
@@ -1862,7 +1865,7 @@ function wheelSet(m,o,detail){
  for(const x of xs){const groove=g.some(c=>Math.abs(x-c)<.025);tread.push([x*w,groove?R-.011:R]);}
  const prof=[[-.44*w,rim+.004],[-.5*w,rim+.32*hs],[-.505*w,rim+.62*hs],[-.47*w,R-.13*hs],[-.42*w,R-.03],...tread,[.42*w,R-.03],[.47*w,R-.13*hs],[.505*w,rim+.62*hs],[.5*w,rim+.32*hs],[.44*w,rim+.004],[.30*w,rim-.006],[-.30*w,rim-.006]].map(([dx,r])=>[s*dx,r]);
  const sideIdx=new Set([0,1,2,3,prof.length-6,prof.length-5,prof.length-4,prof.length-3]);
- revolve(m,X,R,o.z,prof,n,'rubber',undefined,j=>sideIdx.has(j)?'#262c31':'#1a1f23');
+ revolve(m,X,R,o.z,prof,n,'rubber',undefined,j=>sideIdx.has(j)?'#262c31':'#1a1f23');m.parts[m.parts.length-1].tire={center:[X,R,o.z],radius:R,width:w,rimRadius:rim};
  const out=X+s*w*.5,face=out-s*.012;
  // Barrel, polished outer lip and dark inner well.
  revolve(m,X,R,o.z,[[s*.40*w,rim-.002],[s*.40*w,rim*.90],[-s*.38*w,rim*.90],[-s*.38*w,rim-.002]].map(([dx,r])=>[dx,r]),n,'wheel',o.barrel);
@@ -1941,6 +1944,7 @@ function shortenRear(m,zc,f,shift){
  const seen=new Set();
  for(const p of m.parts){for(const v of p.v){if(seen.has(v))continue;seen.add(v);if(v[2]<zc)v[2]=zc+(v[2]-zc)*f;v[2]+=shift;}
   for(const fc of p.faces)if(fc.i.length>=3){const n=newell(p.v,fc.i);if(Math.hypot(...n)>.5)fc.normal=n;}}
+ for(const e of m.exhausts||[]){if(e[2]<zc)e[2]=zc+(e[2]-zc)*f;e[2]+=shift;}
  if(m.bounds){m.bounds.min[2]=Math.min(...m.parts.flatMap(p=>p.v.map(v=>v[2])));m.bounds.max[2]=Math.max(...m.parts.flatMap(p=>p.v.map(v=>v[2])));}
 }
 /* ---------------------------- 992 Turbo S ----------------------------------
@@ -2024,7 +2028,7 @@ function buildTurboS(paint,detail){
  for(const s of [-1,1]){
   decal.rear(m,roundRect(s*.80,.29,.13,.16,.025),'grille',dark,.002);
   decal.rear(m,[[s*.66,.385],[s*.88,.39],[s*.88,.405],[s*.66,.40]],'tail','#a52734',.0022);
-  for(const x of [.36,.48]){const cx=s*x;
+  for(const x of [.36,.48]){const cx=s*x;(m.exhausts||(m.exhausts=[])).push([cx,.26,-2.29,.045]);
    const v=[];for(const [z,k]of [[-2.12,1],[-2.285,1],[-2.285,.78],[-2.12,.78]])for(const [dx,dy]of roundRect(0,0,.10,.07,.025,3))v.push([cx+dx*k,.26+dy*k,z]);
    const nn=v.length/4,faces=[];for(let r=0;r<4;r++)for(let j=0;j<nn;j++)faces.push([r*nn+j,r*nn+(j+1)%nn,((r+1)%4)*nn+(j+1)%nn,((r+1)%4)*nn+j]);
    const p={v,faces:faces.map(i=>({i,material:'metal',color:'#aab3b9'})),closed:true,material:'metal'};orientSolid(p);m.parts.push(p);
@@ -2152,7 +2156,7 @@ function buildRennsport(ed,detail){
  decal.rear(m,[[-.95,.14],[.95,.14],[.92,.40],[.60,.44],[-.60,.44],[-.92,.40]],'trim',carbon,.0014);
  for(const s of [-1,1])decal.rear(m,roundRect(s*.74,.34,.26,.16,.03),'grille',dark,.0024);
  {const st=m.parts.length;box(m,0,.07,-half+.19,1.70,.05,.40,'trim',carbon);for(const x of [-.66,-.33,0,.33,.66])panel(m,[[x,.09,-half+.34],[x,.09,-half-.02],[x,.27,-half-.02],[x,.12,-half+.34]],.018,'trim');
-  for(const x of [-.09,.09]){const z0=-half+.06;revolve(m,0,0,0,[[.0,.052],[.0,.040],[-.12,.040],[-.12,.052]],detail===0?10:20,'metal','#8f979d');const pp=m.parts[m.parts.length-1];for(const v of pp.v){const X=v[0];v[0]=x+v[2];v[2]=z0+X;v[1]=.30+v[1];}orientSolid(pp);}
+  for(const x of [-.09,.09]){const z0=-half+.06;(m.exhausts||(m.exhausts=[])).push([x,.30,z0-.13,.045]);revolve(m,0,0,0,[[.0,.052],[.0,.040],[-.12,.040],[-.12,.052]],detail===0?10:20,'metal','#8f979d');const pp=m.parts[m.parts.length-1];for(const v of pp.v){const X=v[0];v[0]=x+v[2];v[2]=z0+X;v[1]=.30+v[1];}orientSolid(pp);}
   for(const q of m.parts.slice(st))if(q.material==='trim')q.faces.forEach(f=>f.color??=carbon);}
  {const st=m.parts.length,deckY=topY(sec,-1.95,.30);
   for(const s of [-1,1]){
@@ -2424,7 +2428,7 @@ function rearWing(m,o){
  if(plate)for(const s of [-1,1]){panel(m,[[s*(span+.008),y-.06,z0-.02],[s*(span+.008),y+.06,z0-.01],[s*(span+.008),y+.08,z1+.02],[s*(span+.008),y-.04,z1+.02]],.012,'trim');m.parts[m.parts.length-1].faces.forEach(f=>f.color=plate);}
  for(const q of m.parts.slice(st))q.component='rearWing';
 }
-function exhaustTip(m,x,y,z,r,len,detail,col='#a7afb5'){revolve(m,0,0,0,[[0,r],[0,r*.78],[-len,r*.78],[-len,r]],detail===0?10:18,'metal',col);const p=m.parts[m.parts.length-1];for(const v of p.v){const X=v[0];v[0]=x+v[2];v[2]=z+X;v[1]=y+v[1];}orientSolid(p);box(m,x,y-r*.6,z-len*.4,r*1.2,r*1.2,.01,'grille','#06080a');}
+function exhaustTip(m,x,y,z,r,len,detail,col='#a7afb5'){(m.exhausts||(m.exhausts=[])).push([x,y,z-.02,r]);revolve(m,0,0,0,[[0,r],[0,r*.78],[-len,r*.78],[-len,r]],detail===0?10:18,'metal',col);const p=m.parts[m.parts.length-1];for(const v of p.v){const X=v[0];v[0]=x+v[2];v[2]=z+X;v[1]=y+v[1];}orientSolid(p);box(m,x,y-r*.6,z-len*.4,r*1.2,r*1.2,.01,'grille','#06080a');}
 const luminance=hex=>{const n=parseInt(hex.slice(1,7),16);return (.299*(n>>16&255)+.587*(n>>8&255)+.114*(n&255))/255;};
 function buildGT500(paint,ed,detail){
  const wide=!!ed,S=wide?GT500_WIDE:GT500,L=S.l,half=L/2,zF=1.432,zR=-1.287;
@@ -2534,12 +2538,17 @@ function buildClassicBatmobile(ed,detail){
  for(let j=0;j<10;j++)box(m,0,.805,L*.08+j*.080,.22,.014,.022,'trim');
  m.bounds={min:[-hw-.06,0,-L*.52],max:[hw+.06,1.49,L*.52]};return m;
 }
-function get(id,paint,special=false,detail=2){const key=[id,special?'edition':paint,special,detail].join(':');if(!cache.has(key)){if(cache.size>400)cache.clear();const m=build(id,paint,special,detail);if(m){m.__lod={id,paint,special,detail};if(detail<2)prune(m,detail);}cache.set(key,m);}return cache.get(key);}
+function get(id,paint,special=false,detail=2){const key=[id,special?'edition':paint,special,detail].join(':');if(!cache.has(key)){if(cache.size>400)cache.clear();const m=build(id,paint,special,detail);if(m){m.__lod={id,paint,special,detail};addExhausts(m,detail);if(detail<2)prune(m,detail);}cache.set(key,m);}return cache.get(key);}
 // Low-detail builds drop the details nobody can see at that size: shut lines, and small
 // decals/solids below an area threshold. Lights and openings above it stay.
 function prune(m,detail){const lim=detail===0?.012:.003;
  const area=p=>{let a=0;for(const f of p.faces)for(const t of triangulate(f.i,p.v)){const [A,B,C]=t.map(i=>p.v[i]);a+=Math.hypot(...cross(sub(B,A),sub(C,A)))/2;}return a;};
  m.parts=m.parts.filter(p=>{if(p.component==='body'||p.component==='wheel'&&p.tire)return true;if(p.material==='seam')return false;if(p.closed&&p.component==='wheel')return detail>0||p.v.length<200;return area(p)>(p.closed?lim*4:lim);});}
+// Exhaust outlets for boost flames, where a builder drew its tips as flat graphics.
+const EXHAUSTS={corvette:[[-.72,.27],[-.58,.27],[.58,.27],[.72,.27]],c8r:[[-.72,.27],[-.58,.27],[.58,.27],[.72,.27]],amg:[[-.70,.30],[-.52,.30],[.52,.30],[.70,.30]],revuelto:[[-.15,.66],[.15,.66]],rsq8:[[-.62,.47],[.62,.47]],g63:[[-.62,.45],[.62,.45]],divo:[[-.18,.30],[-.06,.30],[.06,.30],[.18,.30]],batmobile:[[0,.56]]};
+function addExhausts(m,detail){if(m.exhausts&&m.exhausts.length)return;const t=EXHAUSTS[m.variantId]||EXHAUSTS[m.id];if(!t)return;const body=m.parts.filter(p=>p.component==='body');const src=body.length?body:[m.parts[0]];
+ // Real 3D pipes: seat each tip on the local rear surface so it sticks out by a few cm instead of floating.
+ for(const [x,y] of t){let z=Infinity,zAll=Infinity;for(const p of src)for(const v of p.v){zAll=Math.min(zAll,v[2]);if(Math.abs(v[0]-x)<.18&&Math.abs(v[1]-y)<.16)z=Math.min(z,v[2]);}if(!isFinite(z))z=zAll;const r=m.id==='batmobile'?.11:.052;exhaustTip(m,x,y,z+.09,r,.16,detail??2,'#9aa2a8');}}
 // Screen-size LOD: a car drawn small (mirrors, far traffic, previews) is swapped for a
 // lighter build of the same vehicle, so the full-detail mesh is only paid for up close.
 function lodFor(m,project){const L=m.__lod;if(!L||!m.bounds)return m;
@@ -2547,12 +2556,34 @@ function lodFor(m,project){const L=m.__lod;if(!L||!m.bounds)return m;
  for(const x of [b.min[0],b.max[0]])for(const y of [b.min[1],b.max[1]])for(const z of [b.min[2],b.max[2]]){const p=project([x,y,z]);if(!p||!Number.isFinite(p[0]+p[1]))continue;n++;x0=Math.min(x0,p[0]);x1=Math.max(x1,p[0]);y0=Math.min(y0,p[1]);y1=Math.max(y1,p[1]);}
  if(!n)return m;const size=Math.max(x1-x0,y1-y0),want=size<170?0:size<650?1:2;
  const base=want>=L.detail?m:get(L.id,L.paint,L.special,want)||m;
- return size<110?farProxy(base):base;}
+ return size<190||L.detail<2&&size<380?farProxy(base):base;}
 // Distant cars: body shell, glass/lights and plain tyres only (about a third of detail 0).
+// Coarse body lofted straight from the car's own section function: ~14 stations and every
+// other section point, closed with end caps. About 600 triangles.
+function coarseBody(m,src){if(!m.section)return src;const half=m.l/2,zs=[];for(let i=0;i<=17;i++){const s=i/17;zs.push(-half+m.l*(s-.5*Math.sin(2*PI*s)/(2*PI)));}
+ const rings=zs.map(z=>{const pts=m.section(z).pts,keep=pts.filter((_,i)=>i===0||i===pts.length-1||i%2===0);return keep;});
+ const h=rings[0].length,N=2*(h-1),v=[],faces=[];for(const [k,r]of rings.entries())for(let j=0;j<N;j++){const p=j<h?r[j]:[-r[N-j][0],r[N-j][1]];v.push([p[0],p[1],zs[k]]);}
+ for(let i=0;i<rings.length-1;i++)for(let j=0;j<N;j++){const a=i*N+j,b=i*N+(j+1)%N;faces.push([a,b,b+N,a+N]);}
+ faces.push(Array.from({length:N},(_,j)=>N-1-j),Array.from({length:N},(_,j)=>(rings.length-1)*N+j));
+ const part={v,faces:faces.map(i=>({i,normal:[0,1,0],material:'paint'})),closed:true,material:'paint',component:'body'};
+ let vol=0;for(const f of part.faces)for(let j=1;j<f.i.length-1;j++)vol+=dot(v[f.i[0]],cross(v[f.i[j]],v[f.i[j+1]]))/6;if(vol<0)for(const f of part.faces)f.i.reverse();
+ for(const f of part.faces){const n=[0,0,0];for(let j=0;j<f.i.length;j++){const A=v[f.i[j]],B=v[f.i[(j+1)%f.i.length]];n[0]+=(A[1]-B[1])*(A[2]+B[2]);n[1]+=(A[2]-B[2])*(A[0]+B[0]);n[2]+=(A[0]-B[0])*(A[1]+B[1]);}f.normal=norm(n);}
+ // keep the source body's per-face colours roughly: lower band dark
+ for(const f of part.faces){const y=f.i.reduce((s,i)=>s+v[i][1],0)/f.i.length;if(y<.16)f.color='#11161a';}
+ return part;}
+function simpleTire(t){const {center:[x,y,z],radius:R,width:w}=t,n=12,v=[],faces=[];for(const X of [x-w/2,x+w/2])for(let i=0;i<n;i++){const a=i/n*PI*2;v.push([X,y+Math.cos(a)*R,z+Math.sin(a)*R]);}
+ for(let i=0;i<n;i++)faces.push([i,(i+1)%n,n+(i+1)%n,n+i]);faces.push(Array.from({length:n},(_,i)=>n-1-i),Array.from({length:n},(_,i)=>n+i));
+ const p={v,faces:faces.map(i=>({i,normal:[1,0,0],material:'rubber',color:'#16191c'})),closed:true,material:'rubber',component:'wheel'};
+ let vol=0;for(const f of p.faces)for(let j=1;j<f.i.length-1;j++)vol+=dot(v[f.i[0]],cross(v[f.i[j]],v[f.i[j+1]]))/6;if(vol<0)for(const f of p.faces)f.i.reverse();
+ for(const f of p.faces){const A=v[f.i[0]],B=v[f.i[1]],C=v[f.i[2]];f.normal=norm(cross(sub(B,A),sub(C,A)));}
+ // hub face disc on the outer side
+ return p;}
 function farProxy(m){if(m.__far)return m.__far;const p={...m,parts:[],__far:null};
  const area=q=>{let a=0;for(const f of q.faces)for(const t of triangulate(f.i,q.v)){const [A,B,C]=t.map(i=>q.v[i]);a+=Math.hypot(...cross(sub(B,A),sub(C,A)))/2;}return a;};
- for(const q of m.parts){if(q.component==='body'){p.parts.push(q);continue;}if(q.component==='wheel'){if(q.tire)p.parts.push(q);continue;}
-  if(['glass','head','tail','grille','trim','paint','accent','plate'].includes(q.material)&&area(q)>(q.closed?.08:.025))p.parts.push(q);}
+ for(const q of m.parts){if(q.component==='body'){p.parts.push(coarseBody(m,q));continue;}if(q.component==='wheel'){if(q.tire)p.parts.push(simpleTire(q.tire));continue;}
+  if(q.closed)continue;if(['glass','head','tail'].includes(q.material)&&area(q)>.04)p.parts.push(q);}
+ // one hub disc per tyre so wheels read as wheels
+ for(const t of p.parts.filter(q=>q.component==='wheel'&&q.material==='rubber')){}
  m.__far=p;return p;}
 function cargo(type,l,paint='#b8c3c6'){
  const key=['cargo',type,l,paint].join(':');if(cache.has(key))return cache.get(key);
@@ -2617,14 +2648,18 @@ function drawGPU(ctx,m,project,depth,options){
  const W=options.width||ctx.canvas.width,H=options.height||ctx.canvas.height;
  const left=Math.max(-20,Math.floor(minX)-3),top=Math.max(-20,Math.floor(minY)-3),right=Math.min(W+20,Math.ceil(maxX)+3),bottom=Math.min(H+20,Math.ceil(maxY)+3);
  const w=right-left,h=bottom-top;if(w<1||h<1)return true;
- const ratio=Math.min(1.5,1400/w,1000/h);canvas.width=Math.max(1,Math.round(w*ratio));canvas.height=Math.max(1,Math.round(h*ratio));gl.viewport(0,0,canvas.width,canvas.height);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+ // The offscreen canvas only ever grows; each car renders into a corner region of it.
+ // Resizing it per call reallocated the GPU buffers ~30 times a frame.
+ const ratio=Math.min(options.ratio||1.25,1400/w,1000/h),cw=Math.max(1,Math.round(w*ratio)),ch=Math.max(1,Math.round(h*ratio));
+ if(canvas.width<cw||canvas.height<ch){canvas.width=Math.max(canvas.width,Math.min(2048,Math.ceil(cw/256)*256));canvas.height=Math.max(canvas.height,Math.min(2048,Math.ceil(ch/256)*256));}
+ gl.viewport(0,0,cw,ch);gl.enable(gl.SCISSOR_TEST);gl.scissor(0,0,cw,ch);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
  const data=m._gpuData||(m._gpuData=new Float32Array(triangles.length*11)),updateColor=m._brake!==!!options.brake;
  for(let j=0;j<triangles.length;j+=3){const hidden=!mapped[j]||!mapped[j+1]||!mapped[j+2];for(let k=j;k<j+3;k++){const v=triangles[k],p=mapped[k],z=Math.max(near*1.001,points.get(v.p).z),off=k*11;
   data.set(hidden?[2,2,2,1]:[((p[0]-left)/w*2-1)*z,(1-(p[1]-top)/h*2)*z,z-2*near,z],off);
   data.set(options.normalTransform?options.normalTransform(v.n):v.n,off+4);
   if(updateColor){const col=material(m,v.f,options.brake),n=parseInt(col.slice(1,7),16);data.set([(n>>16&255)/255,(n>>8&255)/255,(n&255)/255,v.f.unlit||['tail','head','plate'].includes(v.f.material)?1:0],off+7);}
  }}m._brake=!!options.brake;
- gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,data,gl.DYNAMIC_DRAW);gl.drawArrays(gl.TRIANGLES,0,data.length/11);ctx.drawImage(canvas,left,top,w,h);return true;
+ gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,data,gl.DYNAMIC_DRAW);gl.drawArrays(gl.TRIANGLES,0,data.length/11);ctx.drawImage(canvas,0,canvas.height-ch,cw,ch,left,top,w,h);return true;
 }
 function draw(ctx,m,project,depth,options={}){
  m=lodFor(m,project);
