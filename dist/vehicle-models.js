@@ -3063,13 +3063,13 @@ function gpuRenderer(){
   'vec3 gnd=mix(vec3(.22,.22,.23),vec3(.10,.10,.11),clamp(-R.y*4.,0.,1.));',
   'vec3 env=mix(gnd,sky,smoothstep(-.025,.035,R.y));',
   // A soft overhead light panel gives the crisp streaks seen on real gloss paint.
-  'env+=vec3(1.4)*smoothstep(.30,.34,R.y)*(1.-smoothstep(.62,.66,R.y))*smoothstep(.65,.55,abs(R.x));',
+  'env+=vec3(1.0)*smoothstep(.30,.34,R.y)*(1.-smoothstep(.62,.66,R.y))*smoothstep(.65,.55,abs(R.x));',
   // The sky is far brighter than paint, so even a few percent of reflection reads clearly.
-  'vec3 hdr=env*mix(1.,2.4,smoothstep(-.03,.05,R.y));',
+  'vec3 hdr=env*mix(1.,2.0,smoothstep(-.03,.05,R.y));',
   'vec3 amb=vec3(.14,.18,.22)*max(0.,n.y)*.2,col;float g=C.a;',
   'if(g<.15){col=C.rgb*(.46+.52*dif)+amb+vec3(pow(rl,12.)*.04);}',
   'else if(g<.4){float F=.03+.35*fres;col=C.rgb*(.44+.52*dif)+amb;col=col*(1.-F*.5)+env*F*.35+vec3(pow(rl,90.)*.5+pow(rl,10.)*.05);}',
-  'else if(g<.6){float F=.09+.91*fres;col=C.rgb*(.36+.52*dif)+amb;col=col*(1.-F*.8)+hdr*F*.9+vec3(pow(rl,220.)*1.3+pow(rl,40.)*.2+pow(rl,8.)*.05);}',
+  'else if(g<.6){float F=.07+.93*fres;col=C.rgb*(.37+.52*dif)+amb;col=col*(1.-F*.75)+hdr*F*.75+vec3(pow(rl,220.)*1.1+pow(rl,40.)*.16+pow(rl,8.)*.04);}',
   'else if(g<.78){float F=.08+.92*fres;col=C.rgb*(.55+.3*dif)*(1.-F*.5)+hdr*F*.8+vec3(pow(rl,300.)*1.5+pow(rl,30.)*.15);}',
   'else{col=C.rgb*(.18+.22*dif)+env*C.rgb*.95+vec3(pow(rl,160.)*1.2+pow(rl,20.)*.2);}',
   'gl_FragColor=vec4(col,1.);}'].join('')));

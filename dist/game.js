@@ -227,13 +227,29 @@ function buildSky(){
  const hz=c.createLinearGradient(0,horizon-H*.08,0,horizon+H*.04);hz.addColorStop(0,pal.hor+'00');hz.addColorStop(.7,pal.hor+'88');hz.addColorStop(1,pal.hor+'00');c.fillStyle=hz;c.fillRect(0,horizon-H*.08,W,H*.12);
 }
 // Water: deep painted gradient plus a mirrored, rippled copy of the sky.
+// Water: deep painted gradient, a rippled mirror of the sky that grows stronger toward the
+// horizon (Fresnel), perspective wave lines drifting toward the viewer, and a glittering
+// sun path when the sun is out.
+const wHash=n=>{const x=Math.sin(n*12.9898)*43758.5453;return x-Math.floor(x);};
 function paintWaterStrip(z1,z2,l1,l2,{reflect=true}={}){
- const pal=skyPalette(),top=projection(RENDER_FAR).y,g=ctx.createLinearGradient(0,top,0,H);g.addColorStop(0,pal.water[0]);g.addColorStop(.08,pal.water[1]);g.addColorStop(1,pal.water[2]);
+ const pal=skyPalette(),a=atmosphere(),top=projection(RENDER_FAR).y,g=ctx.createLinearGradient(0,top,0,H);g.addColorStop(0,pal.water[0]);g.addColorStop(.08,pal.water[1]);g.addColorStop(1,pal.water[2]);
  const samples=Math.max(1,Math.ceil((z2-z1)/1200)),left=[],right=[];for(let i=0;i<=samples;i++){const z=lerp(z1,z2,i/samples),a=projection(z,l1),b=projection(z,l2);left.push([a.x,a.y]);right.push([b.x,b.y]);}
- const shape=[...left,...right.reverse()];poly(shape,g);ctx.save();ctx.globalAlpha=.35;poly(shape,pal.water[2]);ctx.restore();
- if(reflect&&skyCanvas&&gfxQ>=1){ctx.save();ctx.beginPath();shape.forEach((p,i)=>i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]));ctx.closePath();ctx.clip();ctx.globalAlpha=.32;
-  const hy=top;ctx.translate(0,hy*2);ctx.scale(1,-1);const band=4;for(let y=0;y<H*.4;y+=band){const off=Math.sin(y*.21+simTime*1.6)*(1.5+y*.012);ctx.drawImage(skyCanvas,0,(hy-y-band)*DPR,skyCanvas.width,band*DPR,off,hy-y-band,W,band);}ctx.restore();
-  ctx.save();ctx.globalAlpha=.7;const a=atmosphere();for(let i=0;i<46;i++){const zz=lerp(z1,z2,((i*.618+simTime*.01)%1)),p=projection(zz,lerp(l1,l2,(i*.37)%1));if(p.s<=0)continue;const w=p.w*(.2+(i%5)*.06);ctx.fillStyle=a.day&&!a.sunset?'#ffffff':pal.cloudRim;ctx.fillRect(p.x-w/2,p.y,w,Math.max(1,p.w*.008));}ctx.restore();}
+ const shape=[...left,...right.reverse()];poly(shape,g);ctx.save();ctx.globalAlpha=.28;poly(shape,pal.water[2]);ctx.restore();
+ if(!(reflect&&skyCanvas&&gfxQ>=1))return;
+ const hy=top,span=Math.max(1,H-hy);ctx.save();ctx.beginPath();shape.forEach((p,i)=>i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]));ctx.closePath();ctx.clip();
+ // Mirrored sky in thin bands, each nudged sideways by a ripple; stronger near the horizon.
+ ctx.save();ctx.translate(0,hy*2);ctx.scale(1,-1);const band=gfxQ>1?3:4;for(let y=0;y<H*.42;y+=band){const t=Math.min(1,y/(span*.75)),off=Math.sin(y*.23+simTime*1.7)*(1.2+y*.016)+Math.sin(y*.071-simTime*.9)*(.8+y*.01);ctx.globalAlpha=.66-.42*t;ctx.drawImage(skyCanvas,0,(hy-y-band)*DPR,skyCanvas.width,band*DPR,off,hy-y-band,W,band);}ctx.restore();
+ // Wave lines: dark troughs with a faint lit crest, packed tighter toward the horizon.
+ const rows=gfxQ>1?54:34,flow=(simTime*.35)%1,wet=a.wet||a.fog,crest=a.day&&!a.sunset?'rgba(255,255,255,':'rgba(255,236,220,';
+ for(let i=0;i<rows;i++){const t=(i+flow)/rows,y=hy+span*t*t,th=Math.max(1,t*3.2),dashes=4+((i*7)%5);
+  for(let j=0;j<dashes;j++){const h=wHash(i*31+j*7.3),len=(18+h*70)*(.25+t*1.4),x=((h*1.7+j/dashes+i*.137)%1)*(W+len)-len;
+   ctx.fillStyle=`rgba(6,14,26,${.10+t*.10})`;ctx.fillRect(x,y,len,th);ctx.fillStyle=crest+(wet?.03:.06+t*.05)+')';ctx.fillRect(x+len*.15,y-th,len*.7,Math.max(1,th*.5));}}
+ // Sun glitter: flickering sparkles in a column below the sun, wider toward the viewer.
+ if(!a.wet&&!a.fog&&(a.day||a.sunset)){const land=routeSettings().landscape,sunX=W*(a.sunset?(land==='tokyo'?.70:.62):.80),n=gfxQ>1?90:50;ctx.globalCompositeOperation='lighter';
+  for(let k=0;k<n;k++){const t=Math.pow(wHash(k*3.1),1.5),y=hy+span*t*.9,spread=W*(.02+t*.22),x=sunX+(wHash(k*7.7)-.5)*2*spread*wHash(k*1.9+.3),fl=.5+.5*Math.sin(simTime*(5+wHash(k)*6)+k*1.7);
+   if(fl<.35)continue;const w=(2+t*16)*(.5+wHash(k*5.3)),hgt=Math.max(1,t*2.6);ctx.fillStyle=a.sunset?`rgba(255,196,140,${.30*fl})`:`rgba(255,250,235,${.32*fl})`;ctx.fillRect(x-w/2,y,w,hgt);}
+  ctx.globalCompositeOperation='source-over';}
+ ctx.restore();
 }
 // Generate runs of same-direction bends with varied straight intervals; keep turn radii gentle enough to steer at speed.
 function randRoad(r,a,b){return a+(b-a)*r();}
@@ -601,17 +617,31 @@ function drawBuilding(z0,len,side,seed){
  const P=(u,v)=>{const x=lerp(A.x,B.x,u),yb=lerp(A.y,B.y,u),hh=lerp(h(A),h(B),u);return [x,yb-hh*v];};
  const Q=(u0,v0,u1,v1,c)=>poly([P(u0,v0),P(u1,v0),P(u1,v1),P(u0,v1)],c);
  const fl=v=>v*3.3/(storeys*3.3),F=k=>k/storeys;// floor k -> v
+ // Window glass reflects the sky: panes are gathered into one clipped path, filled with a
+ // sky-to-street gradient over a tint, then a diagonal sun glint slides across as you pass.
+ const panes=[],pane=(u0,v0,u1,v1)=>panes.push([P(u0,v0),P(u1,v0),P(u1,v1),P(u0,v1)]);
+ const glassPanes=tintCol=>{if(!panes.length)return;ctx.save();ctx.beginPath();for(const q of panes){ctx.moveTo(q[0][0],q[0][1]);for(let i=1;i<4;i++)ctx.lineTo(q[i][0],q[i][1]);ctx.closePath();}
+  ctx.fillStyle=night?'#1c2636':shade(tintCol);ctx.fill();ctx.clip();
+  // Screen-space reflection: what a pane mirrors depends on where it sits in view, so the
+  // upper windows catch bright sky and the street-level ones the horizon glow.
+  const sp=skyPalette(),st=sp.stops,yb=Math.max(A.y,B.y),gr=ctx.createLinearGradient(0,0,0,Math.max(yb,H*.5));
+  gr.addColorStop(0,st[Math.min(1,st.length-1)]);gr.addColorStop(.45,st[Math.min(2,st.length-1)]);gr.addColorStop(.75,sp.hor);gr.addColorStop(1,shade('#6a7682'));
+  const x0=Math.min(A.x,B.x)-2,xw=Math.abs(B.x-A.x)+4;ctx.globalAlpha=night?.20:a.sunset?.55:.48;ctx.fillStyle=gr;ctx.fillRect(x0,0,xw,Math.max(yb,H*.5));
+  if(!a.wet&&!a.fog&&!night){ctx.globalCompositeOperation='lighter';const sl=.28,col=a.sunset?(sp.sun||'#ffd2a0'):'#fff8ec';
+   for(let j=0;j<2;j++){const c=((A.x/W)*.9+seed*.618+j*.55)%1.4-.2,w=.07+((seed>>(3+j))%3)*.03;ctx.globalAlpha=(a.sunset?.30:.22)*(j?.6:1);
+    poly([P(c,0),P(c+w,0),P(c+w+sl,1),P(c+sl,1)],col);ctx.globalAlpha*=.5;poly([P(c+w+.03,0),P(c+w+.055,0),P(c+w+.055+sl,1),P(c+w+.03+sl,1)],'#ffffff');}}
+  ctx.restore();panes.length=0;};
  poly([[A.x,A.y],[C.x,C.y],[C.x,C.y-h(C)],[A.x,A.y-h(A)]],shade(pal[1]));
  poly([[A.x,A.y],[B.x,B.y],[B.x,B.y-h(B)],[A.x,A.y-h(A)]],shade(pal[0]));
  // shopfront, awning
  Q(0,0,1,F(.82),night?'#3a3226':'#2f3a43');if(glow)Q(.04,F(.12),.96,F(.70),night?'#ffcf88':'#e9b980');Q(0,F(.82),1,F(.96),shade(tokyo?['#7a2f35','#2f4a6e','#3b5e45','#6e5a2c'][seed%4]:['#2a8f8a','#c84d78','#e08a3c'][seed%3]));
  if(detail){
-  if(kind==='glass'||kind==='office'||kind==='condo'){for(let k=1;k<storeys;k++){Q(0,F(k+.15),1,F(k+.85),night?(r()<.5?'#ffd98e':'#1c2636'):shade(kind==='condo'?'#8fc1d0':'#6f8ea3'));if(kind==='condo')Q(0,F(k+.08),1,F(k+.15),shade('#ffffff'));}
+  if(kind==='glass'||kind==='office'||kind==='condo'){for(let k=1;k<storeys;k++){if(night&&r()<.5)Q(0,F(k+.15),1,F(k+.85),'#ffd98e');else pane(0,F(k+.15),1,F(k+.85));if(kind==='condo')Q(0,F(k+.08),1,F(k+.15),shade('#ffffff'));}glassPanes(kind==='condo'?'#8fc1d0':'#6f8ea3');
    for(let j=1;j<4;j++)Q(j/4-.006,F(1),j/4+.006,1,shade(pal[1]));}
-  else if(kind==='pencil'){for(let k=1;k<storeys;k++){const sign=tokyo&&k%2===1&&k<storeys-1;Q(.08,F(k+.2),.92,F(k+.8),sign?['#ff4f8b','#ffd24f','#4fe3ff','#9b6bff','#ff7b3a'][(seed+k)%5]:night&&r()<.6?'#ffd27a':'#26303c');}}
-  else if(kind==='dept'){Q(.12,F(2.3),.88,F(storeys-.8),night||glow?'#1d1f2c':shade('#3c4250'));if(glow){ctx.save();ctx.globalAlpha=.85;Q(.15,F(2.6),.85,F(storeys-1.1),['#ff5fa2','#5fd3ff','#ffce5f'][seed%3]);ctx.restore();}for(let k=1;k<2;k++)Q(0,F(k+.2),1,F(k+.8),night?'#ffd98e':'#506270');}
+  else if(kind==='pencil'){for(let k=1;k<storeys;k++){const sign=tokyo&&k%2===1&&k<storeys-1;if(sign)Q(.08,F(k+.2),.92,F(k+.8),['#ff4f8b','#ffd24f','#4fe3ff','#9b6bff','#ff7b3a'][(seed+k)%5]);else if(night&&r()<.6)Q(.08,F(k+.2),.92,F(k+.8),'#ffd27a');else pane(.08,F(k+.2),.92,F(k+.8));}glassPanes('#26303c');}
+  else if(kind==='dept'){if(night||glow)Q(.12,F(2.3),.88,F(storeys-.8),'#1d1f2c');else{pane(.12,F(2.3),.88,F(storeys-.8));glassPanes('#3c4250');}if(glow){ctx.save();ctx.globalAlpha=.85;Q(.15,F(2.6),.85,F(storeys-1.1),['#ff5fa2','#5fd3ff','#ffce5f'][seed%3]);ctx.restore();}for(let k=1;k<2;k++)Q(0,F(k+.2),1,F(k+.8),night?'#ffd98e':'#506270');}
   else if(kind==='shop'){Q(.06,F(1.4),.94,F(storeys-.4),shade(['#fffbf0','#ffe9a8','#e8f3ff'][seed%3]));for(let k=0;k<4;k++)Q(.12,F(1.8+k*.5),.12+.12*(k+2),F(2.05+k*.5),['#d43c5a','#2a5fae','#1d8a62','#d07a1c'][(seed+k)%4]);}
-  else{for(let k=1;k<storeys;k++)for(let j=0;j<4;j++)Q(j/4+.05,F(k+.25),j/4+.2,F(k+.8),night&&r()<.45?'#ffd27a':night?'#1b2433':shade('#5d6f7d'));}
+  else{for(let k=1;k<storeys;k++)for(let j=0;j<4;j++){if(night&&r()<.45)Q(j/4+.05,F(k+.25),j/4+.2,F(k+.8),'#ffd27a');else pane(j/4+.05,F(k+.25),j/4+.2,F(k+.8));}glassPanes('#5d6f7d');}
   if(kind==='deco'){ctx.save();if(glow){ctx.shadowBlur=12;ctx.shadowColor='#ff5fa2';}Q(0,F(1.02),1,F(1.1),glow?['#ff5fa2','#3fe0d0','#ffb35f'][seed%3]:shade('#ffffff'));Q(0,1-F(.25),1,1,glow?['#3fe0d0','#ff5fa2','#ffb35f'][seed%3]:shade('#ffffff'));ctx.restore();}
  }
  // vertical sign projecting toward the street (Tokyo), seen face-on
@@ -1041,6 +1071,16 @@ const TRAFFIC_COLORS={pearl:'#e6e4dc',graphite:'#3d4248',gunmetal:'#5d666e',navy
 const EXOTIC_TRAFFIC=[{type:'bugatti',chance:.006,colors:['bugblue','bugred','bugblack'],length:560,speed:[150,190]},{type:'lambo',chance:.016,colors:['verde','arancio','giallo','viola'],length:580,speed:[140,180]},{type:'gt911',chance:.03,colors:['gtsblue','gtsgreen','giallo','arctic'],length:540,speed:[130,170]},{type:'vette',chance:.045,colors:['torch','velocity','rapid','amplify','arctic'],length:560,speed:[125,165]}];
 function pickExotic(){const coast=routeSettings().landscape==='miami'||routeSettings().landscape==='west-palm',boost=coast?1.5:1;let roll=Math.random();for(const e of EXOTIC_TRAFFIC){const c=e.chance*boost;if(roll<c)return e;roll-=c;}return null;}
 const TRAFFIC_LIGHT=(()=>{const v=[-.35,1,-.55],m=Math.hypot(...v);return v.map(n=>n/m);})();
+// Clear-coat look for traffic, on the existing flat faces: sky sheen on top panels, a
+// horizon reflection band on the sides and a faint sheen on the back. It reuses the face
+// path just filled, so it costs one extra fill per painted face.
+const GLOSSY_PARTS=new Set(['trunk','mid','hood','cab','cabin','nose','bulge','flare','fender','mirror','frontBumper','rearBumper','bed','box','lip','deflector']);
+function trafficGloss(n,sp){
+ if(n[1]>.55){ctx.fillStyle='rgba(205,218,232,.20)';ctx.fill();return;}
+ if(Math.abs(n[0])>.55&&gfxQ>0){let y0=Infinity,y1=-Infinity;for(const p of sp){if(p[1]<y0)y0=p[1];if(p[1]>y1)y1=p[1];}if(y1-y0<3)return;
+  const gr=ctx.createLinearGradient(0,y0,0,y1);gr.addColorStop(0,'rgba(225,232,240,.30)');gr.addColorStop(.42,'rgba(225,232,240,.12)');gr.addColorStop(.47,'rgba(8,12,16,.14)');gr.addColorStop(1,'rgba(8,12,16,0)');ctx.fillStyle=gr;ctx.fill();return;}
+ if(n[2]<-.55){ctx.fillStyle='rgba(205,218,232,.09)';ctx.fill();}
+}
 const shadeCache=new Map();
 function shadeHex(hex,k){
  const key=hex+k.toFixed(2);let out=shadeCache.get(key);if(out)return out;
@@ -1300,7 +1340,7 @@ function drawMeshVehicle(mesh,o){
    const sp=pts.map(screen);let area=0;for(let k=0;k<sp.length;k++){const a=sp[k],b=sp[(k+1)%sp.length];area+=a[0]*b[1]-b[0]*a[1];}
    if(area<=.01)continue;
    const n=f.normal,light=n[0]*TRAFFIC_LIGHT[0]+n[1]*TRAFFIC_LIGHT[1]+n[2]*TRAFFIC_LIGHT[2],k=part.kind==='wheel'?(f.n==='tread'?.85:1.1):.60+.50*Math.max(0,light)+(n[1]>.6?.06:0);
-   ctx.beginPath();sp.forEach((p,i)=>i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]));ctx.closePath();ctx.fillStyle=shadeHex(part.color,k);ctx.fill();
+   ctx.beginPath();sp.forEach((p,i)=>i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]));ctx.closePath();ctx.fillStyle=shadeHex(part.color,k);ctx.fill();if(GLOSSY_PARTS.has(part.kind))trafficGloss(n,sp);
    ctx.strokeStyle=part.kind==='wheel'?'#05090c':'#0a151b77';ctx.lineWidth=edge*.9;ctx.lineJoin='round';ctx.stroke();
    decorateFace(o,mesh,part,f,p=>depthOf(p)<near?null:screen(p),edge);
   }
