@@ -726,7 +726,7 @@ function drawFleetRear(x,y,w,color,steer=0,brake=false,isPlayer=false){
  const c=paints[color]||paints.silver;ctx.save();ctx.translate(x,y);ctx.scale(w/(isBike()?100:240),w/(isBike()?100:240));
  if(isBike()){
   ctx.fillStyle='#0008';ctx.beginPath();ctx.ellipse(0,3,45,10,0,0,Math.PI*2);ctx.fill();
-  ctx.rotate(bikeLean(steer));window.NinjaPoses.draw(ctx,c,bikePitch,brake,isPlayer?paints[helmetPaint]:null);ctx.restore();return;
+  ctx.rotate(isPlayer?bikeLean():steer*.3);window.NinjaPoses.draw(ctx,c,bikePitch,brake,isPlayer?paints[helmetPaint]:null);ctx.restore();return;
  }
  if(isRoadster()){ctx.translate(0,-70);ctx.rotate(roadsterRoll);ctx.translate(0,70);}
  if(rocketAltitude<.2){ctx.fillStyle='#0007';ctx.beginPath();ctx.ellipse(0,5,137,16,0,0,Math.PI*2);ctx.fill();}
@@ -929,7 +929,8 @@ function drawTeslaCockpit(){
  for(const side of [-1,1]){ctx.strokeStyle='#a8b2b5';ctx.lineWidth=r*.13;ctx.beginPath();ctx.moveTo(side*r*.33,-r*.24);ctx.lineTo(side*r*.90,-r*.30);ctx.quadraticCurveTo(side*r*1.03,r*.02,side*r*.87,r*.46);ctx.lineTo(side*r*.36,r*.49);ctx.stroke();ctx.strokeStyle='#131e29';ctx.lineWidth=r*.22;ctx.beginPath();ctx.moveTo(side*r*.9,-r*.27);ctx.quadraticCurveTo(side*r*1.02,r*.05,side*r*.87,r*.44);ctx.stroke();line(side*r*.3,r*.08,side*r*.84,r*.06,'#263542',r*.17);roundRect(side<0?-r*.80:r*.55,-r*.14,r*.25,r*.09,3,'#657782');}
  poly([[-r*.38,-r*.29],[r*.38,-r*.29],[r*.43,r*.25],[r*.24,r*.51],[-r*.24,r*.51],[-r*.43,r*.25]],'#28333e');line(-r*.15,r*.30,r*.15,r*.30,'#5f6b76',1);ctx.restore();cabinMirrors();
 }
-function bikeLean(input=steering){return input*.42*clamp(speed/65,0,1);}
+let bikeLeanAngle=0;
+function bikeLean(){return bikeLeanAngle;}// tan(lean) = lateral acceleration / g, set in handling()
 function bikeMirror(side,x,y,w,h){
  const outer=side==='left'?-1:1,joinX=side==='left'?W*.29:W*.71;line(joinX,H*.73,x+w*.5,y+h*.88,'#7e8c91',Math.max(2,H*.005));line(joinX,H*.73,x+w*.5,y+h*.88,'#1b2a33',Math.max(1,H*.002));
  const shape=[[x+w*.05,y+h*.18],[x+w*.72,y],[x+w*.98,y+h*.30],[x+w*.86,y+h*.86],[x+w*.32,y+h],[x,y+h*.67]];
@@ -2479,7 +2480,7 @@ function drawWindshield(){
  if(!isBike()){const sweep=Math.sin(weatherClock*(weather==='storm'?5.2:3.6))*.69;for(const side of [-1,1]){const x=W*(side<0?.40:.65),y=H*.53,len=H*.33;line(x,y,x+Math.sin(sweep+side*.4)*len,y-Math.cos(sweep+side*.4)*len,'#07141c',3);}}ctx.restore();
 }
 
-function resetDriveEffects(){carHeading=0;steerAngle=0;yawRate=0;bodyRoll=0;bodyPitch=0;lastSpeed=0;throttleHeld=false;kickdownArmed=false;kickdownPull=false;bikePitch=0;}
+function resetDriveEffects(){bikeLeanAngle=0;carHeading=0;steerAngle=0;yawRate=0;bodyRoll=0;bodyPitch=0;lastSpeed=0;throttleHeld=false;kickdownArmed=false;kickdownPull=false;bikePitch=0;}
 function gearTops(){const c=currentCar(),stretch=Math.pow(Math.max(1,topSpeed/c.stockTop),.45);return c.gears.map(v=>v*stretch);}
 const SHIFT_UP=.80, KICKDOWN_LIMIT=.985;
 function drivePhysics(dt){
@@ -2632,7 +2633,8 @@ function handling(dt,cmd,steerPower){
  playerX+=lateral*dt*UNITS_PER_METRE/VEHICLE.roadHalf;
  // body motion: roll from cornering load, pitch from braking/acceleration
  const latAcc=v*yawRate,lonAcc=(v-lastSpeed)/Math.max(dt,1e-3);lastSpeed=v;
- bodyRoll=lerp(bodyRoll,bike?0:clamp(latAcc*.0065,-.075,.075),1-Math.exp(-dt*6));// body rolls away from the turn
+ bodyRoll=lerp(bodyRoll,bike?0:clamp(latAcc*.0065,-.075,.075),1-Math.exp(-dt*6));
+ bikeLeanAngle=bike?lerp(bikeLeanAngle,clamp(Math.atan2(latAcc,9.81),-.95,.95),1-Math.exp(-dt*10)):0;// body rolls away from the turn
  bodyPitch=lerp(bodyPitch,bike?0:clamp(-lonAcc*.0028,-.05,.05),1-Math.exp(-dt*5));
 }
 // Brushing a wall scrapes off speed; only a hard sideways slam ends the run.

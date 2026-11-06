@@ -285,6 +285,9 @@ function mountSurfaces(m,skins=m.parts.slice(0,2)){
 
 
 
+
+
+
 /* ===== FLEET (generated bodies) ===== */
 
 /* ---------------------------------------------------------------------------
@@ -1770,6 +1773,9 @@ const BK=.002347,bz=px=>(492-px)*BK,by=py=>(612-py)*BK;
 function bikeRing(z,yb,yt,hw,o={}){const n=o.n||12,p=o.p||2.6,yc=(yb+yt)/2,hh=(yt-yb)/2,topW=o.topW??.62,botW=o.botW??.7,out=[];
  for(let i=0;i<n;i++){const t=(250-i*360/n)*Math.PI/180,c=Math.cos(t),s=Math.sin(t),ex=Math.sign(c)*Math.pow(Math.abs(c),2/p),ey=Math.sign(s)*Math.pow(Math.abs(s),2/p);
   const k=ey>0?mix(1,topW,ey):mix(1,botW,-ey);out.push([hw*ex*k+(o.dx||0),yc+hh*ey,z]);}return out;}
+function angRing(z,yb,yt,hw,o={}){const h=yt-yb,bw=o.bw??.5,tw=o.tw??.35,hm=o.hm??.55,dx=o.dx||0;
+ const L=[[bw,0],[.9,.25],[1,hm],[(1+tw)/2,.86],[tw,1]];const pts=[];
+ for(const [fx,fy] of L)pts.push([-hw*fx+dx,yb+h*fy,z]);for(const [fx,fy] of L.slice().reverse())pts.push([hw*fx+dx,yb+h*fy,z]);return pts;}
 function tubeN(m,a,b,r,n,mat,color){const axis=norm(sub(b,a)),u=norm(cross(axis,Math.abs(axis[1])>.9?[1,0,0]:[0,1,0])),v=cross(axis,u),pts=[];
  for(const p of [a,b])for(let j=0;j<n;j++){const an=j/n*Math.PI*2;pts.push(p.map((x,k)=>x+r*(u[k]*Math.cos(an)+v[k]*Math.sin(an))));}
  const f=[Array.from({length:n},(_,j)=>n-1-j),Array.from({length:n},(_,j)=>n+j)];for(let j=0;j<n;j++)f.push([j,(j+1)%n,n+(j+1)%n,n+j]);solid(m,pts,f,mat,color);}
@@ -1788,9 +1794,13 @@ function bikeWheel(m,z,R,rim,w,o,detail){const n=detail===0?14:detail===1?22:36,
   for(const tw of o.twin?[-.16,.16]:[0]){const a2=a+tw;tubeN(m,[0,R+Math.sin(a)*.045,z+Math.cos(a)*.045],[0,R+Math.sin(a2)*(rim-.012),z+Math.cos(a2)*(rim-.012)],o.spokeR||.011,6,'trim',o.rim||'#151719');}}
  revolve(m,0,R,z,[[-.05,.0],[-.05,.045],[.05,.045],[.05,0]],12,'metal',hub);
  for(const x of o.discs||[]){revolve(m,x,R,z,[[-.003,.11],[-.003,o.discR||.165],[.003,o.discR||.165],[.003,.11]],n,'metal','#a9adb1');}}
-function mirror(m,s,base,tip,detail){tubeN(m,base,tip,.008,6,'trim','#16181b');const c=[tip[0]+s*.05,tip[1]+.01,tip[2]-.01];
- box(m,c[0],c[1]-.035,c[2],.13,.07,.03,'trim','#121416');patch(m,s>0?[[c[0]-.06,c[1]-.03,c[2]-.016],[c[0]+.06,c[1]-.03,c[2]-.016],[c[0]+.06,c[1]+.03,c[2]-.016],[c[0]-.06,c[1]+.03,c[2]-.016]]:[[c[0]+.06,c[1]-.03,c[2]-.016],[c[0]-.06,c[1]-.03,c[2]-.016],[c[0]-.06,c[1]+.03,c[2]-.016],[c[0]+.06,c[1]+.03,c[2]-.016]],'glass','#9fb4c4');
- if(detail>0)box(m,c[0]+s*.03,c[1]-.032,c[2]+.017,.05,.012,.004,'head','#ffcf7a');}
+// H2 mirror: swept, angular kite-shaped housing on a short stalk from the fairing
+function mirror(m,s,base,tip,detail){tubeN(m,base,tip,.009,6,'trim','#16181b');
+ const out=[[0,.012],[.075,.03],[.175,.022],[.195,.0],[.165,-.034],[.03,-.03]],d=.032,v=[];
+ for(const zz of [d/2,-d/2])for(const [x,y] of out)v.push([tip[0]+s*x,tip[1]+y,tip[2]+zz-(x*.18)]);const n=out.length;
+ const f=[Array.from({length:n},(_,i)=>i),Array.from({length:n},(_,i)=>n+n-1-i)];for(let i=0;i<n;i++)f.push([i,(i+1)%n,n+(i+1)%n,n+i]);solid(m,v,f,'trim','#121416');
+ const g=out.map(([x,y])=>[tip[0]+s*(x*.92+.008),tip[1]+y*.82,tip[2]-d/2-.002-(x*.18)]);patch(m,s>0?g.slice().reverse():g,'glass','#9fb4c4');
+ if(detail>0){const l=[[.10,-.026],[.17,-.022],[.16,-.032],[.09,-.03]].map(([x,y])=>[tip[0]+s*x,tip[1]+y,tip[2]+d/2+.002-(x*.18)]);patch(m,s>0?l:l.slice().reverse(),'head','#ffcf7a');}}
 
 C.ninja={name:'Kawasaki Ninja H2',l:2.085,w:.77,h:1.125,ax:[(1.0425-.7275)/2.085,(1.0425+.7275)/2.085],roof:[.2,.35,.6,.75],belt:.6,nose:.6,tail:.8,cabin:'ninja',bike:true};
 FLEET.ninja=(paint,ed,detail)=>{
@@ -1798,26 +1808,31 @@ FLEET.ninja=(paint,ed,detail)=>{
  const RN=detail===0?10:detail===1?14:20,BLACK='#111315',DARK='#1d2024',ENG='#2b2e33',CHROME='#c9ccd0',GREEN='#3cc23a',P=paint;
  const zF=bz(182),zR=bz(802),RF=.296,RR=.312;
  // ---- body: front cowl + side fairing
- const cowl=[[106,.700,.830,.035],[115,.665,.870,.085],[135,.640,.915,.135],[175,.635,.950,.185],[225,.590,.960,.225],[275,.500,.925,.245],[320,.455,.850,.24],[355,.440,.740,.22]];
- loft(m,cowl.map(([px,yb,yt,hw])=>bikeRing(bz(px),yb,yt,hw,{n:10,p:1.7,topW:.45,botW:.55})),'paint');const body=m.parts.at(-1);body.component='body';
+ const cowl=[[104,.705,.830,.03,.3],[115,.665,.870,.085,.32],[135,.640,.915,.135,.4],[175,.635,.952,.185,.55],[225,.590,.962,.225,.6],[275,.500,.928,.245,.55],[320,.455,.85,.24,.5],[358,.44,.75,.22,.5]];
+ loft(m,cowl.map(([px,yb,yt,hw,tw])=>angRing(bz(px),yb,yt,hw,{tw:Math.min(.75,tw+.15),bw:.55,hm:.62})),'paint');const body=m.parts.at(-1);body.component='body';body.crease=.97;
  // ---- tank
  const tank=[[345,.70,.92,.19],[400,.70,.975,.25],[450,.70,.995,.26],[500,.70,.98,.25],[540,.72,.925,.22],[565,.74,.83,.17]];
- loft(m,tank.map(([px,yb,yt,hw])=>bikeRing(bz(px),yb,yt,hw*.86,{n:10,topW:.6,botW:.9,p:1.9})),'paint');
+ loft(m,tank.map(([px,yb,yt,hw])=>angRing(bz(px),yb,yt,hw*.88,{tw:.74,bw:.82,hm:.55})),'paint');m.parts.at(-1).crease=.97;
  // ---- seat (black) and tail unit
  loft(m,[[555,.73,.80,.14],[590,.72,.835,.16],[640,.72,.84,.16],[690,.73,.855,.15],[705,.75,.86,.12]].map(([px,yb,yt,hw])=>bikeRing(bz(px),yb,yt,hw,{n:RN,topW:.8,botW:.9})),'trim');m.parts.at(-1).faces.forEach(f=>f.color='#17191c');
- loft(m,[[620,.69,.80,.13],[700,.73,.94,.135],[780,.84,.98,.11],[850,.92,1.0,.06],[858,.95,.99,.02]].map(([px,yb,yt,hw])=>bikeRing(bz(px),yb,yt,hw,{n:10,p:1.7,topW:.55,botW:.7})),'paint');
+ loft(m,[[600,.68,.80,.13],[700,.72,.94,.135],[780,.83,.98,.11],[850,.91,1.0,.065],[858,.94,.99,.045]].map(([px,yb,yt,hw])=>angRing(bz(px),yb,yt,hw,{tw:.72,bw:.6,hm:.66})),'paint');const tailPart=m.parts.at(-1);tailPart.crease=.97;
+ // solid core: inner panels joining fairing, engine, tank, seat and tail; subframe under the tail
+ loft(m,[[330,.45,.76,.17],[450,.52,.74,.17],[560,.56,.76,.15],[640,.64,.78,.12],[720,.72,.84,.09]].map(([px,yb,yt,hw])=>angRing(bz(px),yb,yt,hw,{tw:.7,bw:.7})),'trim');m.parts.at(-1).faces.forEach(f=>f.color='#16181b');
+ loft(m,[[700,.70,.80,.08],[790,.80,.90,.06],[850,.88,.95,.04]].map(([px,yb,yt,hw])=>angRing(bz(px),yb,yt,hw,{tw:.8,bw:.8})),'trim');m.parts.at(-1).faces.forEach(f=>f.color='#16181b');
  // tail light + plate bracket
- box(m,0,by(222),bz(818),.10,.035,.03,'tail');
- path(m,[[0,by(262),bz(800)],[0,by(270),bz(880)],[0,by(300),bz(915)]],.018,6,'trim',BLACK);
- box(m,0,by(350),bz(928),.18,.11,.012,'plate','#e2e3dc');for(const s of [-1,1]){box(m,s*.09,by(283),bz(905),.04,.02,.03,'head','#ff8a3a');}
+ decal.rear(m,[[.055,.945],[-.055,.945],[-.04,.975],[.04,.975]],'tail',undefined,.003);
+ path(m,[[0,.90,bz(830)],[0,.85,bz(870)],[0,.79,bz(905)]],.02,6,'trim',BLACK);
+ box(m,0,.67,bz(910),.18,.12,.012,'plate','#e2e3dc');box(m,0,.785,bz(908),.06,.03,.03,'trim',BLACK);
+ for(const s of [-1,1]){tubeN(m,[0,.845,bz(875)],[s*.11,.845,bz(875)],.008,6,'trim',BLACK);box(m,s*.12,.833,bz(875),.035,.024,.04,'head','#ff8a3a');}
  // belly pan
  loft(m,[[400,.13,.24,.17],[470,.12,.22,.18],[560,.14,.22,.15]].map(([px,yb,yt,hw])=>bikeRing(bz(px),yb,yt,hw,{n:10,topW:.9,botW:.8})),'paint');
  // ---- windscreen (two bent panels) and nose details
- const ws=(t)=>[mix(.25,.14,t),mix(.965,1.127,t),mix(bz(195),bz(286),t)];
+ const ws=(t)=>[mix(.15,.10,t),mix(.95,1.127,t),mix(bz(190),bz(286),t)];
  for(const side of [-1,1]){const pts=[];for(const t of [0,1]){const [hw,y,z]=ws(t);pts.push([0,y+.008,z+.01*t],[side*hw,y-.03,z-.02]);}
   const q=[pts[0],pts[1],pts[3],pts[2]];patch(m,side>0?q:q.slice().reverse(),'glass','#5a6e7c');}
- box(m,0,by(262),bz(110),.07,.05,.03,'head','#f4f8ff');for(const s of [-1,1])box(m,s*.06,by(290),bz(118),.035,.03,.02,'head','#e8f0ff');
- for(const s of [-1,1])box(m,s*.13,by(270),bz(135),.08,.07,.03,'grille','#08090b');// ram-air intakes
+ {const hex=(cx,cy,r)=>Array.from({length:6},(_,i)=>{const a=-Math.PI/2+i*Math.PI/3;return [cx+Math.cos(a)*r,cy+Math.sin(a)*r];}).reverse();
+  decal.front(m,hex(0,.785,.04),'head','#f4f8ff',.003);for(const s of [-1,1])decal.front(m,hex(s*.045,.715,.017),'head','#e8f0ff',.003);
+  for(const s of [-1,1]){const q=[[s*.06,.80],[s*.16,.83],[s*.18,.77],[s*.08,.74]];decal.front(m,s>0?q.slice().reverse():q,'grille','#08090b',.002);}}// headlight, position lamps, ram-air intakes
  // ---- frame: green trellis, both sides
  const head=[0,by(235),bz(300)],piv=[0,by(470),bz(555)];
  for(const s of [-1,1]){const X=s*.19;
@@ -1847,8 +1862,8 @@ FLEET.ninja=(paint,ed,detail)=>{
  box(m,0,top[1]-.02,top[2],.26,.03,.10,'metal','#2a2d31');
  for(const s of [-1,1]){path(m,[[s*.12,top[1]-.03,top[2]-.04],[s*.30,top[1]-.07,top[2]-.10]],.015,6,'trim',BLACK);tubeN(m,[s*.27,top[1]-.065,top[2]-.095],[s*.36,top[1]-.075,top[2]-.11],.021,8,'rubber','#121315');}
  bikeWheel(m,zF,RF,.216,.12,{spokes:5,twin:true,discs:[-.075,.075],discR:.165,stripe:'#3cc23a'},detail);
- loft(m,[[95,.57,.62,.07],[160,.60,.65,.075],[230,.57,.62,.07]].map(([px,yb,yt,hw])=>bikeRing(bz(px),yb,yt,hw,{n:8})),'trim');m.parts.at(-1).faces.forEach(f=>f.color=BLACK);
- for(const s of [-1,1])mirror(m,s,[s*.27,by(215),bz(215)],[s*.33,by(195),bz(225)],detail);
+ loft(m,[[100,.57,.615,.07],[160,.60,.65,.085],[230,.57,.62,.085]].map(([px,yb,yt,hw])=>angRing(bz(px),yb,yt,hw,{tw:.8,bw:.8})),'trim');m.parts.at(-1).faces.forEach(f=>f.color=BLACK);
+ for(const s of [-1,1])mirror(m,s,[s*.17,.93,bz(215)],[s*.25,.955,bz(222)],detail);
  // ---- rear: single-sided swingarm (right), chain (left), wheel
  path(m,[[.10,piv[1],piv[2]],[.13,by(445),bz(650)],[.13,RR+.01,zR]],.04,8,'trim',DARK);
  box(m,.12,RR-.06,zR,.05,.12,.16,'metal','#2b2e33');
@@ -1857,7 +1872,7 @@ FLEET.ninja=(paint,ed,detail)=>{
  bikeWheel(m,zR,RR,.216,.20,{spokes:5,twin:true,rot:.3,discs:[-.085],discR:.125,stripe:'#3cc23a'},detail);
  // footpegs + heel plates
  for(const s of [-1,1]){box(m,s*.19,by(460),bz(585),.06,.06,.12,'metal','#c3c7cc');tubeN(m,[s*.18,by(470),bz(590)],[s*.27,by(470),bz(590)],.012,6,'metal','#9fa4a9');}
- mountSurfaces(m,[body]);
+ mountSurfaces(m,[body,tailPart]);
  m.bounds={min:[-.40,0,-1.05],max:[.40,1.13,1.05]};m.seat={y:by(262),z:bz(600)};m.bar={y:top[1]-.07,z:top[2]-.10,x:.33};m.peg={y:by(470),z:bz(590),x:.24};
  return m;};
 
