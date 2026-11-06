@@ -940,41 +940,53 @@ function bikeMirror(side,x,y,w,h){
 // Ninja H2 rider's view, from the reference POV photos: smoked double-bubble screen, round tach + LCD,
 // fluid reservoirs, black top clamp with green fork caps and the steering damper, clip-ons, angular mirrors, tank.
 function drawNinjaCockpit(){
- const bank=bikeLean()*.28,lift=bikePitch*.22*H,S=Math.min(W/1280,H/720),c=paints[paint]||paints.silver;
- ctx.save();ctx.translate(W*.5,lift);ctx.rotate(bank);ctx.translate(-W*.5,0);
- const X=f=>W*.5+f*S*640,Y=f=>H*.5+f*S*360;// screen in reference-photo units: x -1..1 from centre, y -1..1
- // windscreen: smoked double bubble with a darker lower band
- const scr=[[-.72,.18],[-.66,-.12],[-.40,-.36],[-.12,-.46],[0,-.47],[.12,-.46],[.40,-.36],[.66,-.12],[.72,.18]];
- ctx.beginPath();scr.forEach(([a,b],i)=>i?ctx.lineTo(X(a),Y(b)):ctx.moveTo(X(a),Y(b)));ctx.closePath();ctx.fillStyle='#0a0f1430';ctx.fill();ctx.strokeStyle='#26323a';ctx.lineWidth=3*S;ctx.stroke();
- poly([[X(-.70),Y(.10)],[X(-.62),Y(-.06)],[X(-.36),Y(-.20)],[X(.36),Y(-.20)],[X(.62),Y(-.06)],[X(.70),Y(.10)],[X(.60),Y(.20)],[X(-.60),Y(.20)]],'#0b0f13cc');
- // dash cowl + side panels
- poly([[X(-.66),Y(.20)],[X(-.48),Y(.02)],[X(-.24),Y(-.06)],[X(.24),Y(-.06)],[X(.48),Y(.02)],[X(.66),Y(.20)],[X(.58),Y(.42)],[X(-.58),Y(.42)]],'#101317');
- for(const s of [-1,1])poly([[X(s*.66),Y(.20)],[X(s*.86),Y(.30)],[X(s*.80),Y(.62)],[X(s*.58),Y(.42)]],'#0d1013','#20262c');
- // round tachometer (left) and LCD (right)
- const tx=X(-.12),ty=Y(.10),tr=58*S;ctx.fillStyle='#07090b';ctx.beginPath();ctx.arc(tx,ty,tr*1.12,0,Math.PI*2);ctx.fill();ctx.fillStyle='#14181c';ctx.beginPath();ctx.arc(tx,ty,tr,0,Math.PI*2);ctx.fill();
- for(let i=0;i<=14;i++){const a=Math.PI*.75+i/14*Math.PI*1.5,red=i>=12;line(tx+Math.cos(a)*tr*.78,ty+Math.sin(a)*tr*.78,tx+Math.cos(a)*tr*.94,ty+Math.sin(a)*tr*.94,red?'#ff4a3a':'#f2a64a',2*S);}
- const rf=Math.min(1,engineRPM/currentCar().redline),na=Math.PI*.75+rf*Math.PI*1.5;line(tx,ty,tx+Math.cos(na)*tr*.85,ty+Math.sin(na)*tr*.85,'#ff3b2f',3*S);ctx.fillStyle='#2a2f35';ctx.beginPath();ctx.arc(tx,ty,6*S,0,Math.PI*2);ctx.fill();
- roundRect(X(.0),Y(.02),118*S,62*S,5*S,'#05080b');roundRect(X(.0)+5*S,Y(.02)+5*S,108*S,52*S,3*S,'#122a3a');
- cabinText(String(gearIndex+1),X(.0)+16*S,Y(.02)+44*S,30*S,'#7cf0a4','center');cabinText(String(dispSpeed()),X(.0)+82*S,Y(.02)+40*S,26*S,'#e6f2f6','center');cabinText(SPU(),X(.0)+82*S,Y(.02)+54*S,9*S,'#9fb9c4','center');
- // fluid reservoirs
- for(const s of [-1,1]){const rx=X(s*.30),ry=Y(.04);roundRect(rx-16*S,ry,32*S,30*S,6*S,'#7a6a3c');roundRect(rx-17*S,ry-8*S,34*S,10*S,4*S,'#c9ced3');}
- // top clamp with green fork caps, steering damper, ignition
- poly([[X(-.44),Y(.44)],[X(-.36),Y(.34)],[X(.36),Y(.34)],[X(.44),Y(.44)],[X(.30),Y(.56)],[X(-.30),Y(.56)]],'#1c1f23','#2e3338');
- for(const s of [-1,1]){const fx=X(s*.25),fy=Y(.44),r=30*S;ctx.fillStyle='#1fb36a';ctx.beginPath();ctx.arc(fx,fy,r,0,Math.PI*2);ctx.fill();ctx.fillStyle='#14834b';ctx.beginPath();ctx.arc(fx,fy,r*.55,0,Math.PI*2);ctx.fill();ctx.fillStyle='#c9ced3';for(const k of [-1,1]){ctx.beginPath();ctx.arc(fx+k*r*.42,fy-r*.2,r*.16,0,Math.PI*2);ctx.fill();}}
- roundRect(X(-.36),Y(.50),X(.36)-X(-.36),16*S,8*S,'#16191c');roundRect(X(-.18),Y(.50)+3*S,X(.08)-X(-.18),10*S,5*S,'#b9bec3');
- ctx.fillStyle='#0c0e10';ctx.beginPath();ctx.arc(X(0),Y(.30),12*S,0,Math.PI*2);ctx.fill();line(X(0),Y(.28),X(.01),Y(.19),'#30363c',6*S);
- // clip-on bars, switchgear, levers, grips with gloved hands
- for(const s of [-1,1]){const b0=[X(s*.36),Y(.50)],b1=[X(s*.92),Y(.74)];line(b0[0],b0[1],b1[0],b1[1],'#121417',22*S);
-  poly([[X(s*.52),Y(.52)],[X(s*.64),Y(.55)],[X(s*.62),Y(.66)],[X(s*.50),Y(.62)]],'#1a1d21','#2c3136');
-  line(X(s*.56),Y(.55),X(s*.98),Y(.58),'#2a2e33',7*S);line(X(s*.62),Y(.66),X(s*1.02),Y(.86),'#0f1113',34*S);
-  ctx.save();ctx.translate(X(s*.86),Y(.80));ctx.rotate(s*.38);roundRect(-62*S,-30*S,124*S,64*S,24*S,'#0c0d0f');line(-48*S,-6*S,46*S,-6*S,'#e7e9ea',4*S);line(-48*S,6*S,30*S,6*S,'#e7e9ea',2*S);ctx.restore();}
- // tank
- const tg=ctx.createLinearGradient(X(-.4),0,X(.4),0);tg.addColorStop(0,c[2]);tg.addColorStop(.45,c[0]);tg.addColorStop(.6,c[1]);tg.addColorStop(1,c[2]);
- poly([[X(-.46),Y(1.05)],[X(-.42),Y(.78)],[X(-.24),Y(.64)],[X(.24),Y(.64)],[X(.42),Y(.78)],[X(.46),Y(1.05)]],tg);
- ctx.fillStyle='#8f989e';ctx.beginPath();ctx.ellipse(X(0),Y(.84),62*S,36*S,0,0,Math.PI*2);ctx.fill();ctx.fillStyle='#3a4248';ctx.beginPath();ctx.ellipse(X(0),Y(.84),46*S,26*S,0,0,Math.PI*2);ctx.fill();
+ // Traced from the rider-POV photo (1280x720). Everything sits on one dark inner-fairing/frame mass.
+ const bank=bikeLean()*.28,lift=bikePitch*.22*H,c=paints[paint]||paints.silver,sc=Math.min(W/1280,H/720)*1.0,P=(x,y)=>[W*.5+(x-640)*sc,H-(720-y)*sc],Q=pts=>pts.map(([x,y])=>P(x,y)),k=sc;// even scale, anchored bottom-centre
+ const shape=(pts,fill,stroke,lw)=>{const q=Q(pts);ctx.beginPath();q.forEach(([a,b],i)=>i?ctx.lineTo(a,b):ctx.moveTo(a,b));ctx.closePath();if(fill){ctx.fillStyle=fill;ctx.fill();}if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=(lw||2)*k;ctx.stroke();}};
+ const circ=(x,y,r,fill)=>{const [a,b]=P(x,y);ctx.fillStyle=fill;ctx.beginPath();ctx.arc(a,b,r*k,0,Math.PI*2);ctx.fill();};
+ ctx.save();ctx.translate(W*.5,H+lift);ctx.rotate(bank);ctx.translate(-W*.5,-H);
+ // windscreen (smoked, double bubble) behind everything
+ shape([[452,305],[470,262],[525,215],[600,188],[672,181],[750,190],[815,215],[870,258],[905,305]],'#1a1f2599','#0c0f12',2);
+ shape([[452,305],[480,270],[540,250],[600,244],[640,262],[700,262],[745,244],[810,250],[870,272],[905,305]],'#0d1013aa');
+ // inner fairing + frame: one continuous dark mass from the screen base to the tank
+ shape([[386,418],[446,300],[540,282],[670,276],[800,282],[908,300],[978,428],[1020,560],[1040,720],[300,720],[330,560]],'#0e1013');
+ shape([[386,418],[446,300],[470,302],[430,410]],'#1b1f24');shape([[978,428],[908,300],[885,302],[930,420]],'#1b1f24');// fairing edges catching light
+ // instrument binnacle, round tach, LCD
+ shape([[575,318],[620,302],[700,300],[780,318],[790,405],[700,425],[600,422],[570,395]],'#07090b');
+ circ(648,368,62,'#1a1d21');circ(648,368,54,'#0b0d10');
+ {const [cx,cy]=P(648,368),r=54*k;for(let i=0;i<=12;i++){const a=Math.PI*.8+i/12*Math.PI*1.4;line(cx+Math.cos(a)*r*.74,cy+Math.sin(a)*r*.74,cx+Math.cos(a)*r*.9,cy+Math.sin(a)*r*.9,i>=10?'#ff3b30':'#e9583f',2*k);}
+  const na=Math.PI*.8+Math.min(1,engineRPM/currentCar().redline)*Math.PI*1.4;line(cx,cy,cx+Math.cos(na)*r*.82,cy+Math.sin(na)*r*.82,'#ff2a1f',3*k);circ(648,368,6,'#30353a');}
+ shape([[672,340],[770,340],[770,396],[672,396]],'#05070a','#2b3036',2);shape([[678,346],[764,346],[764,390],[678,390]],'#1d2b33');
+ {const [a,b]=P(690,384);cabinText(String(gearIndex+1),a,b,22*k,'#b8f5c8','center');const [d,e]=P(738,380);cabinText(String(dispSpeed()),d,e,20*k,'#e8eef0','center');}
+ // fluid reservoirs on the dash, ignition key
+ for(const [x,y] of [[512,388],[838,392]]){shape([[x-20,y-14],[x+20,y-14],[x+18,y+26],[x-18,y+26]],'#15181b','#2a2f34',1.5);circ(x,y-14,20,'#2b3035');circ(x,y-14,12,'#4a5056');}
+ shape([[700,420],[730,420],[734,452],[696,452]],'#111316');circ(715,436,16,'#1b1e22');shape([[709,416],[721,416],[721,438],[709,438]],'#3a3f45');
+ // top triple clamp with green fork caps and the steering damper
+ shape([[480,452],[560,432],[800,432],[878,458],[868,522],[790,548],[560,548],[492,512]],'#202327','#33383e',2);
+ shape([[600,452],[760,452],[740,470],[620,470]],'#2b2f34');circ(675,470,8,'#5b6168');circ(675,494,12,'#c9ced3');circ(675,494,6,'#30353a');
+ for(const [x,y,r] of [[532,474,34],[826,487,38]]){circ(x,y,r+4,'#121417');circ(x,y,r,'#22b05c');circ(x,y,r*.62,'#1a8d48');circ(x-r*.36,y-r*.12,r*.16,'#cfd4d8');circ(x+r*.3,y-r*.25,r*.16,'#cfd4d8');circ(x+r*.05,y+r*.32,r*.16,'#cfd4d8');}
+ shape([[500,512],[600,508],[790,516],[790,536],[600,532],[500,532]],'#16181b','#2c3035',1.5);shape([[520,516],[600,514],[600,528],[520,528]],'#c7ccd1');shape([[600,512],[640,512],[640,532],[600,532]],'#0a0b0d');
+ // clip-on bars (seated in the fork legs below the clamp), switchgear, levers
+ shape([[470,470],[495,488],[300,575],[275,555]],'#121417');shape([[880,470],[858,488],[1015,580],[1040,560]],'#121417');
+ shape([[430,450],[478,452],[488,500],[440,512],[420,488]],'#1b1e22','#2c3136',1.5);shape([[882,452],[930,456],[946,498],[900,512],[878,490]],'#1b1e22','#2c3136',1.5);
+ shape([[440,452],[455,446],[485,505],[470,512]],'#8f949a');shape([[905,455],[920,452],[905,510],[890,505]],'#8f949a');
+ // gloved hands on the grips, forearms to the corners
+ shape([[-500,820],[-500,700],[150,600],[240,590],[290,640],[250,690],[200,760],[-500,820]],'#3a4450');
+ shape([[230,540],[300,515],[390,520],[420,560],[400,620],[330,650],[260,655],[220,615]],'#121315','#202226',1.5);
+ shape([[150,600],[240,575],[255,620],[200,650],[140,640]],'#0d0e10');line(...P(250,560),...P(380,555),'#e9eaeb',3*k);
+ shape([[1780,820],[1780,700],[1150,610],[1060,600],[1010,640],[1060,690],[1110,760],[1780,820]],'#3a4450');
+ shape([[900,530],[990,515],[1080,540],[1120,600],[1080,650],[1000,650],[935,610],[910,570]],'#121315','#202226',1.5);line(...P(990,545),...P(1100,580),'#e9eaeb',3*k);
+ // tank with knee-pad texture and fuel cap
+ const [t0]=P(380,0),[t1]=P(980,0),tg=ctx.createLinearGradient(t0,0,t1,0);tg.addColorStop(0,c[2]);tg.addColorStop(.42,c[0]);tg.addColorStop(.58,c[1]);tg.addColorStop(1,c[2]);
+ shape([[360,720],[400,612],[520,586],[840,586],[960,612],[1000,720]],tg);shape([[560,600],[800,600],[812,720],[548,720]],'#0b0c0e99');
+ {const [a,b]=P(680,600),[cx,cy]=P(680,665);ctx.fillStyle='#ffffff10';for(let yy=0;yy<6;yy++)for(let xx=0;xx<10;xx++){ctx.beginPath();ctx.arc(cx-118*k+xx*26*k,cy-40*k+yy*18*k,3*k,0,Math.PI*2);ctx.fill();}}
  ctx.restore();
- // angular mirrors on stalks at the screen edges (show the real view behind)
- bikeMirror('left',X(-.98),Y(-.18),W*.17,H*.11);bikeMirror('right',X(.98)-W*.17,Y(-.18),W*.17,H*.11);
+ // mirrors: angular housings on stalks off the fairing, glass shows the live rear view
+ for(const [side,body,glass,stalk] of [['left',[[252,322],[292,300],[398,302],[426,330],[404,368],[330,380],[268,366]],[[262,324],[296,307],[392,309],[414,332],[396,362],[332,372],[275,360]],[[420,332],[452,322]]],['right',[[960,330],[984,303],[1086,300],[1132,322],[1116,366],[1044,386],[984,370]],[[970,332],[990,309],[1082,307],[1122,325],[1108,360],[1044,378],[990,364]],[[930,322],[962,332]]]]){
+  ctx.save();ctx.translate(W*.5,H+lift);ctx.rotate(bank);ctx.translate(-W*.5,-H);
+  line(...P(...stalk[0]),...P(...stalk[1]),'#0e1013',12*k);shape(body,'#0b0c0e','#1f2327',2);
+  const g=Q(glass);ctx.save();ctx.beginPath();g.forEach(([a,b],i)=>i?ctx.lineTo(a,b):ctx.moveTo(a,b));ctx.closePath();ctx.clip();
+  const xs=g.map(p=>p[0]),ys=g.map(p=>p[1]),x0=Math.min(...xs),y0=Math.min(...ys);drawMirror(side,x0,y0,Math.max(...xs)-x0,Math.max(...ys)-y0);ctx.fillStyle='#8fb4d822';ctx.fill();ctx.restore();ctx.restore();}
 }
 function drawBikeCockpit(){if(model==='ninja'){drawNinjaCockpit();return;}
  const bank=bikeLean()*.28,x=W*.5,y=H*(.80-bikePitch*.22);ctx.save();ctx.translate(x,y);ctx.rotate(bank);
