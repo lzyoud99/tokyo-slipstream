@@ -932,12 +932,51 @@ function drawTeslaCockpit(){
 let bikeLeanAngle=0;
 function bikeLean(){return bikeLeanAngle;}// tan(lean) = lateral acceleration / g, set in handling()
 function bikeMirror(side,x,y,w,h){
- const outer=side==='left'?-1:1,joinX=side==='left'?W*.29:W*.71;line(joinX,H*.73,x+w*.5,y+h*.88,'#7e8c91',Math.max(2,H*.005));line(joinX,H*.73,x+w*.5,y+h*.88,'#1b2a33',Math.max(1,H*.002));
+ const outer=side==='left'?-1:1,joinX=side==='left'?W*.29:W*.71,joinY=model==='ninja'?H*.5:H*.73;line(joinX,joinY,x+w*.5,y+h*.88,'#7e8c91',Math.max(2,H*.005));line(joinX,joinY,x+w*.5,y+h*.88,'#1b2a33',Math.max(1,H*.002));
  const shape=[[x+w*.05,y+h*.18],[x+w*.72,y],[x+w*.98,y+h*.30],[x+w*.86,y+h*.86],[x+w*.32,y+h],[x,y+h*.67]];
  ctx.save();ctx.beginPath();shape.forEach(([a,b],i)=>i?ctx.lineTo(a,b):ctx.moveTo(a,b));ctx.closePath();ctx.clip();drawMirror(side,x,y,w,h);ctx.restore();poly(shape,'#ffffff00','#71858e');
  if(traffic.some(t=>(outer<0?t.x<playerX-.12:t.x>playerX+.12)&&Math.abs(t.x-playerX)<.85&&t.z<playerFront()+100&&t.z+(t.length||440)>-40)){ctx.fillStyle='#f4bd59';ctx.beginPath();ctx.arc(x+w*(outer<0?.76:.24),y+h*.25,3,0,Math.PI*2);ctx.fill();}
 }
-function drawBikeCockpit(){
+// Ninja H2 rider's view, from the reference POV photos: smoked double-bubble screen, round tach + LCD,
+// fluid reservoirs, black top clamp with green fork caps and the steering damper, clip-ons, angular mirrors, tank.
+function drawNinjaCockpit(){
+ const bank=bikeLean()*.28,lift=bikePitch*.22*H,S=Math.min(W/1280,H/720),c=paints[paint]||paints.silver;
+ ctx.save();ctx.translate(W*.5,lift);ctx.rotate(bank);ctx.translate(-W*.5,0);
+ const X=f=>W*.5+f*S*640,Y=f=>H*.5+f*S*360;// screen in reference-photo units: x -1..1 from centre, y -1..1
+ // windscreen: smoked double bubble with a darker lower band
+ const scr=[[-.72,.18],[-.66,-.12],[-.40,-.36],[-.12,-.46],[0,-.47],[.12,-.46],[.40,-.36],[.66,-.12],[.72,.18]];
+ ctx.beginPath();scr.forEach(([a,b],i)=>i?ctx.lineTo(X(a),Y(b)):ctx.moveTo(X(a),Y(b)));ctx.closePath();ctx.fillStyle='#0a0f1430';ctx.fill();ctx.strokeStyle='#26323a';ctx.lineWidth=3*S;ctx.stroke();
+ poly([[X(-.70),Y(.10)],[X(-.62),Y(-.06)],[X(-.36),Y(-.20)],[X(.36),Y(-.20)],[X(.62),Y(-.06)],[X(.70),Y(.10)],[X(.60),Y(.20)],[X(-.60),Y(.20)]],'#0b0f13cc');
+ // dash cowl + side panels
+ poly([[X(-.66),Y(.20)],[X(-.48),Y(.02)],[X(-.24),Y(-.06)],[X(.24),Y(-.06)],[X(.48),Y(.02)],[X(.66),Y(.20)],[X(.58),Y(.42)],[X(-.58),Y(.42)]],'#101317');
+ for(const s of [-1,1])poly([[X(s*.66),Y(.20)],[X(s*.86),Y(.30)],[X(s*.80),Y(.62)],[X(s*.58),Y(.42)]],'#0d1013','#20262c');
+ // round tachometer (left) and LCD (right)
+ const tx=X(-.12),ty=Y(.10),tr=58*S;ctx.fillStyle='#07090b';ctx.beginPath();ctx.arc(tx,ty,tr*1.12,0,Math.PI*2);ctx.fill();ctx.fillStyle='#14181c';ctx.beginPath();ctx.arc(tx,ty,tr,0,Math.PI*2);ctx.fill();
+ for(let i=0;i<=14;i++){const a=Math.PI*.75+i/14*Math.PI*1.5,red=i>=12;line(tx+Math.cos(a)*tr*.78,ty+Math.sin(a)*tr*.78,tx+Math.cos(a)*tr*.94,ty+Math.sin(a)*tr*.94,red?'#ff4a3a':'#f2a64a',2*S);}
+ const rf=Math.min(1,engineRPM/currentCar().redline),na=Math.PI*.75+rf*Math.PI*1.5;line(tx,ty,tx+Math.cos(na)*tr*.85,ty+Math.sin(na)*tr*.85,'#ff3b2f',3*S);ctx.fillStyle='#2a2f35';ctx.beginPath();ctx.arc(tx,ty,6*S,0,Math.PI*2);ctx.fill();
+ roundRect(X(.0),Y(.02),118*S,62*S,5*S,'#05080b');roundRect(X(.0)+5*S,Y(.02)+5*S,108*S,52*S,3*S,'#122a3a');
+ cabinText(String(gearIndex+1),X(.0)+16*S,Y(.02)+44*S,30*S,'#7cf0a4','center');cabinText(String(dispSpeed()),X(.0)+82*S,Y(.02)+40*S,26*S,'#e6f2f6','center');cabinText(SPU(),X(.0)+82*S,Y(.02)+54*S,9*S,'#9fb9c4','center');
+ // fluid reservoirs
+ for(const s of [-1,1]){const rx=X(s*.30),ry=Y(.04);roundRect(rx-16*S,ry,32*S,30*S,6*S,'#7a6a3c');roundRect(rx-17*S,ry-8*S,34*S,10*S,4*S,'#c9ced3');}
+ // top clamp with green fork caps, steering damper, ignition
+ poly([[X(-.44),Y(.44)],[X(-.36),Y(.34)],[X(.36),Y(.34)],[X(.44),Y(.44)],[X(.30),Y(.56)],[X(-.30),Y(.56)]],'#1c1f23','#2e3338');
+ for(const s of [-1,1]){const fx=X(s*.25),fy=Y(.44),r=30*S;ctx.fillStyle='#1fb36a';ctx.beginPath();ctx.arc(fx,fy,r,0,Math.PI*2);ctx.fill();ctx.fillStyle='#14834b';ctx.beginPath();ctx.arc(fx,fy,r*.55,0,Math.PI*2);ctx.fill();ctx.fillStyle='#c9ced3';for(const k of [-1,1]){ctx.beginPath();ctx.arc(fx+k*r*.42,fy-r*.2,r*.16,0,Math.PI*2);ctx.fill();}}
+ roundRect(X(-.36),Y(.50),X(.36)-X(-.36),16*S,8*S,'#16191c');roundRect(X(-.18),Y(.50)+3*S,X(.08)-X(-.18),10*S,5*S,'#b9bec3');
+ ctx.fillStyle='#0c0e10';ctx.beginPath();ctx.arc(X(0),Y(.30),12*S,0,Math.PI*2);ctx.fill();line(X(0),Y(.28),X(.01),Y(.19),'#30363c',6*S);
+ // clip-on bars, switchgear, levers, grips with gloved hands
+ for(const s of [-1,1]){const b0=[X(s*.36),Y(.50)],b1=[X(s*.92),Y(.74)];line(b0[0],b0[1],b1[0],b1[1],'#121417',22*S);
+  poly([[X(s*.52),Y(.52)],[X(s*.64),Y(.55)],[X(s*.62),Y(.66)],[X(s*.50),Y(.62)]],'#1a1d21','#2c3136');
+  line(X(s*.56),Y(.55),X(s*.98),Y(.58),'#2a2e33',7*S);line(X(s*.62),Y(.66),X(s*1.02),Y(.86),'#0f1113',34*S);
+  ctx.save();ctx.translate(X(s*.86),Y(.80));ctx.rotate(s*.38);roundRect(-62*S,-30*S,124*S,64*S,24*S,'#0c0d0f');line(-48*S,-6*S,46*S,-6*S,'#e7e9ea',4*S);line(-48*S,6*S,30*S,6*S,'#e7e9ea',2*S);ctx.restore();}
+ // tank
+ const tg=ctx.createLinearGradient(X(-.4),0,X(.4),0);tg.addColorStop(0,c[2]);tg.addColorStop(.45,c[0]);tg.addColorStop(.6,c[1]);tg.addColorStop(1,c[2]);
+ poly([[X(-.46),Y(1.05)],[X(-.42),Y(.78)],[X(-.24),Y(.64)],[X(.24),Y(.64)],[X(.42),Y(.78)],[X(.46),Y(1.05)]],tg);
+ ctx.fillStyle='#8f989e';ctx.beginPath();ctx.ellipse(X(0),Y(.84),62*S,36*S,0,0,Math.PI*2);ctx.fill();ctx.fillStyle='#3a4248';ctx.beginPath();ctx.ellipse(X(0),Y(.84),46*S,26*S,0,0,Math.PI*2);ctx.fill();
+ ctx.restore();
+ // angular mirrors on stalks at the screen edges (show the real view behind)
+ bikeMirror('left',X(-.98),Y(-.18),W*.17,H*.11);bikeMirror('right',X(.98)-W*.17,Y(-.18),W*.17,H*.11);
+}
+function drawBikeCockpit(){if(model==='ninja'){drawNinjaCockpit();return;}
  const bank=bikeLean()*.28,x=W*.5,y=H*(.80-bikePitch*.22);ctx.save();ctx.translate(x,y);ctx.rotate(bank);
  // Angular smoked windscreen, instrument binnacle and the H2's fork top bridge.
  ctx.fillStyle='#7ca8bd0b';ctx.strokeStyle='#a0b8c169';ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(-W*.29,H*.02);ctx.bezierCurveTo(-W*.28,-H*.31,-W*.13,-H*.40,0,-H*.39);ctx.bezierCurveTo(W*.13,-H*.40,W*.28,-H*.31,W*.29,H*.02);ctx.lineTo(W*.20,H*.09);ctx.lineTo(-W*.20,H*.09);ctx.closePath();ctx.fill();ctx.stroke();

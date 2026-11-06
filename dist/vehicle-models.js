@@ -295,6 +295,7 @@ function mountSurfaces(m,skins=m.parts.slice(0,2)){
 
 
 
+
 /* ===== FLEET (generated bodies) ===== */
 
 /* ---------------------------------------------------------------------------
@@ -1863,11 +1864,11 @@ FLEET.ninja=(paint,ed,detail)=>{
  revolve(m,-.202,by(340),bz(440),[[-.002,0],[-.002,.042],[.002,.042],[.002,0]],RN,'metal','#c6cbd0');// impeller face
  path(m,[[-.12,by(300),bz(250)],[-.17,by(325),bz(360)],[-.19,by(340),bz(420)]],.038,10,'trim',BLACK);// ram-air duct, mostly hidden by the fairing
  // ---- exhaust: chrome headers, collector, right-side silencer
- const GOLD='#c8923c';for(const x of [-.12,-.04,.04,.12])path(m,[[x,by(420),bz(370)],[x*.9,by(500),bz(345)],[x*.6,by(545),bz(390)],[x*.3,by(550),bz(470)]],.018,8,'metal',GOLD);
- box(m,0,by(560),bz(535),.16,.05,.10,'metal','#b8853a');
+ const GOLD=CHROME;for(const x of [-.12,-.04,.04,.12])path(m,[[x,by(420),bz(370)],[x*.9,by(500),bz(345)],[x*.6,by(545),bz(390)],[x*.3,by(550),bz(470)]],.018,8,'metal',GOLD);
+ box(m,0,by(560),bz(535),.16,.05,.10,'metal','#b9bdc2');
  path(m,[[.06,by(550),bz(560)],[.14,by(500),bz(640)]],.035,10,'metal',GOLD);
- tubeN(m,[.16,by(500),bz(640)],[.17,by(400),bz(760)],.085,detail===0?8:14,'metal',GOLD);
- revolve(m,0,0,0,[[0,.07],[0,.05],[-.03,.05],[-.03,.07]],detail===0?8:14,'metal','#8f6427');{const p=m.parts.at(-1);for(const v of p.v){const X=v[0];v[0]=.17+v[2];v[2]=bz(760)+X-.005;v[1]=by(400)+v[1];}}
+ tubeN(m,[.16,by(500),bz(640)],[.17,by(400),bz(760)],.085,detail===0?8:14,'metal','#aeb3b8');
+ revolve(m,0,0,0,[[0,.07],[0,.05],[-.03,.05],[-.03,.07]],detail===0?8:14,'metal','#2c2f33');{const p=m.parts.at(-1);for(const v of p.v){const X=v[0];v[0]=.17+v[2];v[2]=bz(760)+X-.005;v[1]=by(400)+v[1];}}
  (m.exhausts=[]).push([.17,by(400),bz(765),.06]);
  // ---- front: fork, wheel, brakes, fender, clip-ons, mirrors
  const top=[0,by(232),bz(290)];
