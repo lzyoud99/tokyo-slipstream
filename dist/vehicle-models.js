@@ -2460,11 +2460,11 @@ function buildRennsport(ed,detail){
  const zz=pts=>pts.map(([z,y])=>[Z(z),y*.985]);
  // --- Greenhouse.
  decal.top(m,[[-.71,Z(.885)],[-.45,Z(.95)],[0,Z(.985)],[.45,Z(.95)],[.71,Z(.885)],[.66,Z(.80)],[.575,Z(.40)],[.555,Z(.30)],[-.555,Z(.30)],[-.575,Z(.40)],[-.66,Z(.80)]],'trim',carbon,.0012);
- decal.top(m,[[-.66,Z(.875)],[.66,Z(.875)],[.62,Z(.79)],[.545,Z(.42)],[.525,Z(.325)],[-.525,Z(.325)],[-.545,Z(.42)],[-.62,Z(.79)]],'glass',glass,.0022);
+ decal.top(m,[[-.66,Z(.875)],[.66,Z(.875)],[.62,Z(.79)],[.545,Z(.42)],[.525,Z(.325)],[-.525,Z(.325)],[-.545,Z(.42)],[-.62,Z(.79)]],'glass',glass,.005);
  for(const s of [-1,1]){
   decal.side(m,s,zz([[.76,.893],[.52,1.065],[.31,1.212],[.10,1.248],[-.25,1.255],[-.56,1.214],[-.82,1.150],[-1.03,1.082],[-.87,.985],[-.62,.946],[-.30,.924],[.25,.912]]),'trim',carbon,.0012);
-  decal.side(m,s,zz([[.70,.912],[.50,1.058],[.31,1.190],[.12,1.226],[-.24,1.231],[-.255,.932],[.25,.925]]),'glass',glass,.0022);
-  decal.side(m,s,zz([[-.31,1.229],[-.55,1.196],[-.80,1.136],[-.975,1.080],[-.84,.997],[-.60,.958],[-.31,.937]]),'glass',glass,.0022);
+  decal.side(m,s,zz([[.70,.912],[.50,1.058],[.31,1.190],[.12,1.226],[-.24,1.231],[-.255,.932],[.25,.925]]),'glass',glass,.005);
+  decal.side(m,s,zz([[-.31,1.229],[-.55,1.196],[-.80,1.136],[-.975,1.080],[-.84,.997],[-.60,.958],[-.31,.937]]),'glass',glass,.005);
  }
  // Carbon roof with escape hatch and pull tabs; dark engine window behind it.
  decal.top(m,[[-.50,Z(.30)],[.50,Z(.30)],[.51,Z(-.70)],[.46,Z(-1.0)],[-.46,Z(-1.0)],[-.51,Z(-.70)]],'accent',carbon,.0016);
@@ -2799,23 +2799,23 @@ function buildGT500(paint,ed,detail){
  // the deck lip into a recessed lamp band, with an open diffuser below.
  const ax=x=>Math.min(Math.abs(x),.80);
  const fGrille=[[-.30,.68],[.30,.68],[.44,.60],[.50,.20],[-.50,.20],[-.44,.60]],fIntake=[[.57,.20],[.78,.20],[.815,.36],[.80,.48],[.53,.48]],fLamp=[[.48,.56],[.82,.56],[.81,.64],[.72,.72],[.48,.72]];
- const rPanel=[[-.80,.60],[.80,.60],[.70,.84],[-.70,.84]],rDiff=[[-.66,.20],[.66,.20],[.76,.40],[-.76,.40]];
+ const rPanel=[[-.80,.60],[.80,.60],[.70,.84],[-.70,.84]],rDiff=[[-.66,.24],[.66,.24],[.76,.40],[-.76,.40]];
  const st=detail===0?.08:detail===1?.04:.02,polyRecess=(x,y,p,d)=>polyRecessE(x,y,p,d,st);
  const frontDepth=(x,y)=>{const X=Math.abs(x);return .28*Math.pow(clamp((X-.50)/.36,0,1),1.25)+.02*clamp((.70-y)/.5,0,1)
    +Math.max(polyRecess(x,y,fGrille,.09),polyRecess(X,y,fIntake,.09),polyRecess(X,y,fLamp,.05));};
  const rearDepth=(x,y)=>.20*Math.pow(clamp((Math.abs(x)-.48)/.38,0,1),1.25)+.03*clamp((.86-y)/.06,0,1)
    +Math.max(polyRecess(x,y,rPanel,.075),polyRecess(x,y,rDiff,.10));
  sculptFascias(body,L,frontDepth,rearDepth,detail,{step:st,blend:.6});
- const nose=fasciaSampler(body,1),tail=fasciaSampler(body,-1);body.crease=.86;
+ const nose=fasciaSampler(body,1),tail=fasciaSampler(body,-1);body.crease=detail>1?.86:.72;// coarser in-game grids need more smoothing
  const glass='#18242e',frame='#101418',dark='#07090b',carbon='#1b1f24',chrome='#c5ccd1';
  const stripe=wide?'#14181d':luminance(base)>.62?'#1d2228':'#eef0ef';
  // --- Greenhouse.
- decal.top(m,[[-.70,.80],[-.4,.86],[0,.88],[.4,.86],[.70,.80],[.66,.70],[.58,.30],[.55,.18],[-.55,.18],[-.58,.30],[-.66,.70]],'trim',frame,.0012);
- decal.top(m,[[-.65,.79],[.65,.79],[.62,.70],[.545,.31],[.515,.21],[-.515,.21],[-.545,.31],[-.62,.70]],'glass',glass,.0022);
+ decal.top(m,[[-.70,.80],[-.4,.86],[0,.88],[.4,.86],[.70,.80],[.66,.70],[.58,.30],[.55,.18],[-.55,.18],[-.58,.30],[-.66,.70]],'trim',frame,.003);
+ decal.top(m,[[-.65,.79],[.65,.79],[.62,.70],[.545,.31],[.515,.21],[-.515,.21],[-.545,.31],[-.62,.70]],'glass',glass,.005);
  for(const s of [-1,1]){
-  decal.side(m,s,[[.70,.905],[.47,1.06],[.20,1.205],[-.30,1.245],[-.70,1.228],[-.98,1.14],[-1.20,1.025],[-1.10,.985],[-.50,.94],[.20,.915]],'trim',frame,.0012);
-  decal.side(m,s,[[.64,.925],[.45,1.055],[.20,1.185],[-.27,1.222],[-.33,.952],[.20,.932]],'glass',glass,.0022);
-  decal.side(m,s,[[-.37,1.222],[-.70,1.208],[-.95,1.13],[-1.12,1.03],[-1.03,1.0],[-.60,.965],[-.37,.955]],'glass',glass,.0022);
+  decal.side(m,s,[[.70,.905],[.47,1.06],[.20,1.205],[-.30,1.245],[-.70,1.228],[-.98,1.14],[-1.20,1.025],[-1.10,.985],[-.50,.94],[.20,.915]],'trim',frame,.003);
+  decal.side(m,s,[[.64,.925],[.45,1.055],[.20,1.185],[-.27,1.222],[-.33,.952],[.20,.932]],'glass',glass,.005);
+  decal.side(m,s,[[-.37,1.222],[-.70,1.208],[-.95,1.13],[-1.12,1.03],[-1.03,1.0],[-.60,.965],[-.37,.955]],'glass',glass,.005);
   // Shut lines, handle, sculpted side character line and the wing vent.
   surfaceLine(m,[[s*3,.92,.86],[s*3,.60,.90],[s*3,.30,.88],[s*3,.15,.84]],.006,'seam','#2c343b',0,.001);
   surfaceLine(m,[[s*3,.95,-.48],[s*3,.65,-.55],[s*3,.30,-.52],[s*3,.15,-.45]],.006,'seam','#2c343b',0,.001);
@@ -2873,6 +2873,7 @@ function buildGT500(paint,ed,detail){
   for(const s of [-1,1])prism8(m,[[s*(w-.018),.12,zs-.15],[s*w,.12,zs-.15],[s*w,.17,zs-.15],[s*(w-.018),.17,zs-.15],[s*(w*.80-.018),.115,zs+.045],[s*w*.80,.115,zs+.045],[s*w*.80,.14,zs+.03],[s*(w*.80-.018),.14,zs+.03]],'trim',carbon);}
  // --- Rear. Recessed gloss-black lamp band under the deck lip, angular tri-bar lamps,
  // body-colour bumper with the plate, and an open diffuser with fins and quad tips.
+ decal.rear(m,inset(rPanel,-.014),'trim','#0b0e11',.0012);decal.rear(m,inset(rDiff,-.014),'trim','#0b0e11',.0012);
  decal.rear(m,inset(rPanel,.008),'trim','#0d1115',.0016);
  for(const s of [-1,1]){
   const S2=p=>p.map(([x,y])=>[s*x,y]);
@@ -2890,9 +2891,9 @@ function buildGT500(paint,ed,detail){
  decal.rear(m,inset(rDiff,.006),'trim',carbon,.0016);
  decal.rear(m,roundRect(0,.49,.42,.115,.02),'plate','#d9dacd',.0022);
  livery.rear(m,'GT 500',0,.49,.05,'#2a2f35',.0032,{wide:1.1,weight:.16});
- {const zd=tail(0,.30);for(const x of [-.34,-.17,0,.17,.34])prism8(m,[[x-.007,.225,zd+.005],[x+.007,.225,zd+.005],[x+.007,.40,zd+.005],[x-.007,.40,zd+.005],[x-.007,.225,zd-.07],[x+.007,.225,zd-.07],[x+.007,.36,zd-.07],[x-.007,.36,zd-.07]],'trim','#15191d');
+ {const zd=tail(0,.32);for(const x of [-.34,-.17,0,.17,.34])prism8(m,[[x-.007,.245,zd+.005],[x+.007,.245,zd+.005],[x+.007,.40,zd+.005],[x-.007,.40,zd+.005],[x-.007,.245,zd-.07],[x+.007,.245,zd-.07],[x+.007,.36,zd-.07],[x-.007,.36,zd-.07]],'trim','#15191d');
   // Quad tips root in the diffuser floor and stand just proud of the bumper.
-  for(const s of [-1,1])for(const x of [.51,.625])exhaustTip(m,s*x,.31,tail(s*x,.31)+.01,.05,.105,detail);}
+  for(const s of [-1,1])for(const x of [.51,.625])exhaustTip(m,s*x,.32,tail(s*x,.32)+.01,.05,.105,detail);}
  // Deck-lid lip: a short wedge kicked up along the trailing edge.
  {const z0=-half+.005,z1=-half+.10;const ty=(x,z)=>topY(sec,z,x)-.004;
   prism8(m,[[-.72,ty(.72,z0),z0],[.72,ty(.72,z0),z0],[.72,ty(.72,z0)+.035,z0],[-.72,ty(.72,z0)+.035,z0],[-.72,ty(.72,z1),z1],[.72,ty(.72,z1),z1],[.72,ty(.72,z1)+.004,z1],[-.72,ty(.72,z1)+.004,z1]],'paint',base);}
@@ -2963,8 +2964,10 @@ function addRearGlass(m){const g=REAR_GLASS[m.variantId];if(!g||m.__rearGlass)re
  const topAt=z=>{let y=0;for(const q of body.v)if(Math.abs(q[2]-z)<.08&&Math.abs(q[0])<.25)y=Math.max(y,q[1]);return y;};
  const FRAME='#0d1115',GLASS='#1b2834';
  if(g.top){const [z0,z1]=g.top,w0=g.abs?g.abs[0]:halfAt(z0,topAt(z0)-.04)*g.w[0],w1=g.abs?g.abs[1]:halfAt(z1,topAt(z1)-.04)*g.w[1];
-  decal.top(m,[[-w0-.03,z0+.03],[w0+.03,z0+.03],[w1+.03,z1-.03],[-w1-.03,z1-.03]],'trim',FRAME,.0014);
-  decal.top(m,[[-w0,z0],[w0,z0],[w1,z1],[-w1,z1]],'glass',GLASS,.0024);}
+  // Laid near-flush on a steep fastback, so it sits a little higher than flat decals to
+  // stay clear of the paint at in-game depth precision.
+  decal.top(m,[[-w0-.03,z0+.03],[w0+.03,z0+.03],[w1+.03,z1-.03],[-w1-.03,z1-.03]],'trim',FRAME,.004);
+  decal.top(m,[[-w0,z0],[w0,z0],[w1,z1],[-w1,z1]],'glass',GLASS,.007);}
  else{const [y0,y1]=g.rear,hw=halfAt(g.z,(y0+y1)/2)*g.w;
   decal.rear(m,[[hw+.03,y0-.03],[-hw-.03,y0-.03],[-hw*.94-.03,y1+.03],[hw*.94+.03,y1+.03]],'trim',FRAME,.0014);
   decal.rear(m,[[hw,y0],[-hw,y0],[-hw*.94,y1],[hw*.94,y1]],'glass',GLASS,.0024);}
@@ -3047,7 +3050,29 @@ function gpuRenderer(){
  const canvas=document.createElement('canvas'),gl=canvas.getContext('webgl',{alpha:true,antialias:true,premultipliedAlpha:false,preserveDrawingBuffer:false});if(!gl)return gpu=null;
  const compile=(type,src)=>{const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));return s;};
  const program=gl.createProgram();gl.attachShader(program,compile(gl.VERTEX_SHADER,'attribute vec4 position;attribute vec3 normal;attribute vec4 color;varying vec3 N;varying vec4 C;void main(){gl_Position=position;N=normal;C=color;}'));
- gl.attachShader(program,compile(gl.FRAGMENT_SHADER,'precision mediump float;varying vec3 N;varying vec4 C;void main(){vec3 n=normalize(N);vec3 light=normalize(vec3(-.45,.85,-.4));float diffuse=max(0.,dot(n,light));float spec=pow(max(0.,dot(n,normalize(vec3(-.2,.6,-.8)))),30.);float k=.46+.52*diffuse;vec3 lit=C.rgb*k+vec3(.14,.18,.22)*max(0.,n.y)*.2+vec3(spec*.18);gl_FragColor=vec4(mix(lit,C.rgb,C.a),1.);}'));
+ gl.attachShader(program,compile(gl.FRAGMENT_SHADER,[
+  // Colour alpha carries the surface type: 0 matte, .3 satin trim, .5 clear-coated paint,
+  // .7 glass, .85 metal, 1 unlit (lamps, plates). Normals arrive roughly in camera space
+  // (camera behind and a little above), so V is a fixed view direction.
+  'precision mediump float;varying vec3 N;varying vec4 C;',
+  'void main(){vec3 n=normalize(N);if(C.a>.95){gl_FragColor=vec4(C.rgb,1.);return;}',
+  'vec3 L=normalize(vec3(-.45,.85,-.4)),V=normalize(vec3(0.,.35,-1.)),R=reflect(-V,n);',
+  'float dif=max(0.,dot(n,L)),ndv=max(0.,dot(n,V)),fres=pow(1.-ndv,5.),rl=max(0.,dot(R,L));',
+  // Studio-like surroundings: bright horizon band, blue-grey sky above, dark road below.
+  'vec3 sky=mix(vec3(.86,.88,.90),vec3(.46,.58,.74),clamp(R.y*1.8,0.,1.));',
+  'vec3 gnd=mix(vec3(.22,.22,.23),vec3(.10,.10,.11),clamp(-R.y*4.,0.,1.));',
+  'vec3 env=mix(gnd,sky,smoothstep(-.025,.035,R.y));',
+  // A soft overhead light panel gives the crisp streaks seen on real gloss paint.
+  'env+=vec3(1.4)*smoothstep(.30,.34,R.y)*(1.-smoothstep(.62,.66,R.y))*smoothstep(.65,.55,abs(R.x));',
+  // The sky is far brighter than paint, so even a few percent of reflection reads clearly.
+  'vec3 hdr=env*mix(1.,2.4,smoothstep(-.03,.05,R.y));',
+  'vec3 amb=vec3(.14,.18,.22)*max(0.,n.y)*.2,col;float g=C.a;',
+  'if(g<.15){col=C.rgb*(.46+.52*dif)+amb+vec3(pow(rl,12.)*.04);}',
+  'else if(g<.4){float F=.03+.35*fres;col=C.rgb*(.44+.52*dif)+amb;col=col*(1.-F*.5)+env*F*.35+vec3(pow(rl,90.)*.5+pow(rl,10.)*.05);}',
+  'else if(g<.6){float F=.09+.91*fres;col=C.rgb*(.36+.52*dif)+amb;col=col*(1.-F*.8)+hdr*F*.9+vec3(pow(rl,220.)*1.3+pow(rl,40.)*.2+pow(rl,8.)*.05);}',
+  'else if(g<.78){float F=.08+.92*fres;col=C.rgb*(.55+.3*dif)*(1.-F*.5)+hdr*F*.8+vec3(pow(rl,300.)*1.5+pow(rl,30.)*.15);}',
+  'else{col=C.rgb*(.18+.22*dif)+env*C.rgb*.95+vec3(pow(rl,160.)*1.2+pow(rl,20.)*.2);}',
+  'gl_FragColor=vec4(col,1.);}'].join('')));
  gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));gl.useProgram(program);const buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
  for(const [name,size,offset] of [['position',4,0],['normal',3,16],['color',4,28]]){const a=gl.getAttribLocation(program,name);gl.enableVertexAttribArray(a);gl.vertexAttribPointer(a,size,gl.FLOAT,false,44,offset);}
  gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);gpu={canvas,gl,buffer,program};return gpu;
@@ -3079,14 +3104,35 @@ function drawGPU(ctx,m,project,depth,options){
  for(let j=0;j<triangles.length;j+=3){const hidden=!mapped[j]||!mapped[j+1]||!mapped[j+2];for(let k=j;k<j+3;k++){const v=triangles[k],p=mapped[k],off=k*11;
   if(hidden){data[off]=2;data[off+1]=2;data[off+2]=2;data[off+3]=1;}else{const z=Math.max(near*1.001,points.get(v.p).z);data[off]=((p[0]-left)*sx-1)*z;data[off+1]=(1-(p[1]-top)*sy)*z;data[off+2]=z-2*near;data[off+3]=z;}
   let n=v.n;if(nt){let c=nCache.get(n);if(!c){c=nt(n);nCache.set(n,c);}n=c;}data[off+4]=n[0];data[off+5]=n[1];data[off+6]=n[2];
-  if(updateColor){const col=material(m,v.f,options.brake),n=parseInt(col.slice(1,7),16);data.set([(n>>16&255)/255,(n>>8&255)/255,(n&255)/255,v.f.unlit||['tail','head','plate'].includes(v.f.material)?1:0],off+7);}
+  if(updateColor){const col=material(m,v.f,options.brake),n=parseInt(col.slice(1,7),16);data.set([(n>>16&255)/255,(n>>8&255)/255,(n&255)/255,v.f.unlit||['tail','head','plate'].includes(v.f.material)?1:GLOSS[v.f.material]??.5],off+7);}
  }}m._brake=!!options.brake;
  gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,data,gl.DYNAMIC_DRAW);gl.drawArrays(gl.TRIANGLES,0,data.length/11);ctx.drawImage(canvas,0,canvas.height-ch,cw,ch,left,top,w,h);return true;
 }
 const CPU_LIGHT=norm([-.45,.85,-.4]);
+// Tail-lamp glow: lit lamp surfaces are grouped into clusters once per mesh, then each
+// cluster facing the camera gets a soft additive halo (stronger under braking).
+function glowClusters(m){if(m._glow)return m._glow;const out=[];
+ for(const p of m.parts){const f=p.faces.filter(f=>f.material==='tail'&&f.color!=='#a82230');// skip side reflectorsif(!f.length||f.length<p.faces.length*.5)continue;
+  let c=[0,0,0],n=[0,0,0],k=0;for(const face of f){for(const i of face.i){c=add(c,p.v[i]);k++;}n=add(n,face.normal);}c=c.map(x=>x/k);n=norm(n);if(n[2]>-.3)continue;// rear-facing lamps only
+  let r=0,x0=Infinity,x1=-Infinity;for(const face of f)for(const i of face.i){r=Math.max(r,Math.hypot(p.v[i][0]-c[0],p.v[i][1]-c[1]));x0=Math.min(x0,p.v[i][0]);x1=Math.max(x1,p.v[i][0]);}
+  // A wide light bar becomes a row of small glows instead of one big haze.
+  if(x1-x0>.3){const k2=Math.ceil((x1-x0)/.15);for(let j=0;j<k2;j++)out.push({c:[mix(x0+.06,x1-.06,k2>1?j/(k2-1):.5),c[1],c[2]],n,r:.08,w:1});continue;}
+  const near=out.find(q=>Math.hypot(q.c[0]-c[0],q.c[1]-c[1],q.c[2]-c[2])<.16);
+  if(near){const t=near.w/(near.w+1);near.c=near.c.map((x,j)=>x*t+c[j]*(1-t));near.r=Math.max(near.r,r,Math.hypot(near.c[0]-c[0],near.c[1]-c[1])+r*.6);near.n=norm(add(near.n.map(x=>x*near.w),n));near.w++;}
+  else out.push({c,n,r:Math.max(r,.03),w:1});}
+ return m._glow=out;}
+function drawGlow(ctx,m,project,options){if(options.glow===false)return;const cl=glowClusters(m);if(!cl.length)return;const nt=options.normalTransform;
+ ctx.save();ctx.globalCompositeOperation='lighter';
+ for(const g of cl){const n=nt?nt(g.n):g.n;if(n[2]>.15)continue;const a=project(g.c),b=project(add(g.c,[g.r,0,0])),e=project(add(g.c,[0,g.r,0]));if(!a||!b||!e)continue;
+  const pr=Math.max(Math.hypot(b[0]-a[0],b[1]-a[1]),Math.hypot(e[0]-a[0],e[1]-a[1])),R=Math.max(2.5,pr*(options.brake?2.4:1.8)),face=Math.min(1,Math.max(0,-n[2]+.15)),al=(options.brake?.55:.32)*face;
+  if(!(R<400)||al<.02)continue;const gr=ctx.createRadialGradient(a[0],a[1],0,a[0],a[1],R);gr.addColorStop(0,`rgba(255,70,50,${al})`);gr.addColorStop(.35,`rgba(255,30,20,${al*.45})`);gr.addColorStop(1,'rgba(255,0,0,0)');
+  ctx.fillStyle=gr;ctx.beginPath();ctx.arc(a[0],a[1],R,0,PI*2);ctx.fill();}
+ ctx.restore();}
+// Surface finish per material for the GPU shader (see its colour-alpha note).
+const GLOSS={paint:.5,accent:.5,wheel:.5,brake:.3,trim:.3,glass:.7,metal:.85,rubber:0,grille:0,seam:0,under:0,well:0};
 function draw(ctx,m,project,depth,options={}){
  if(!(arguments[4]&&arguments[4].fullDetail))m=lodFor(m,project);
- if(!options.cpu&&!m.blocky&&drawGPU(ctx,m,project,depth,options))return;
+ if(!options.cpu&&!m.blocky&&drawGPU(ctx,m,project,depth,options)){drawGlow(ctx,m,project,options);return;}
  // 2D painter: each shared vertex is projected once; fill colours are cached per shade step.
  const visible=[],light=CPU_LIGHT,pc=new Map(),P=q=>{let r=pc.get(q);if(r===undefined){const s=project(q);r=s&&Number.isFinite(s[0]+s[1])?[s[0],s[1],depth(q)]:null;pc.set(q,r);}return r;};
  for(const f of faces(m)){const pts=[];let ok=true,d=0;for(const q of f.points){const r=P(q);if(!r){ok=false;break;}pts.push(r);d+=r[2];}if(!ok)continue;
@@ -3095,6 +3141,7 @@ function draw(ctx,m,project,depth,options={}){
  for(const {f,pts,big} of visible){const n=nt?nt(f.normal):f.normal,isLight=f.unlit||f.material==='head'||f.material==='tail';let k=isLight?1:.56+.43*Math.max(0,dot(n,light));if(f.material==='glass')k=.75+.3*Math.max(0,n[1]);
   const base=material(m,f,options.brake),key=base+(Math.round(k*50));let col=cache.get(key);if(!col){col=shade(base,Math.round(k*50)/50);cache.set(key,col);}
   ctx.fillStyle=col;ctx.beginPath();ctx.moveTo(pts[0][0],pts[0][1]);for(let a=1;a<pts.length;a++)ctx.lineTo(pts[a][0],pts[a][1]);ctx.closePath();ctx.fill();if(big){ctx.strokeStyle=col;ctx.stroke();}}
+ drawGlow(ctx,m,project,options);
 }
 Object.assign(V,{lodFor,configs:C,editions,get,cargo,faces,draw,material,shade,build,triangulate,rendererStatus:()=>gpu?.gl?'WebGL depth rendering':'Canvas fallback',vector:{dot,cross,norm,sub}});
 root.VehicleModels=V;if(typeof module!=='undefined')module.exports=V;
