@@ -2634,7 +2634,8 @@ function handling(dt,cmd,steerPower){
  // body motion: roll from cornering load, pitch from braking/acceleration
  const latAcc=v*yawRate,lonAcc=(v-lastSpeed)/Math.max(dt,1e-3);lastSpeed=v;
  bodyRoll=lerp(bodyRoll,bike?0:clamp(latAcc*.0065,-.075,.075),1-Math.exp(-dt*6));
- bikeLeanAngle=bike?lerp(bikeLeanAngle,clamp(Math.atan2(latAcc,9.81),-.95,.95),1-Math.exp(-dt*10)):0;// body rolls away from the turn
+ {const raw=Math.atan2(latAcc,9.81),dz=Math.sign(raw)*Math.max(0,Math.abs(raw)-.03);// small corrections stay upright
+ bikeLeanAngle=bike?lerp(bikeLeanAngle,clamp(dz*.5,-.42,.42),1-Math.exp(-dt*4)):0;}// gentler, capped near 24 degrees// body rolls away from the turn
  bodyPitch=lerp(bodyPitch,bike?0:clamp(-lonAcc*.0028,-.05,.05),1-Math.exp(-dt*5));
 }
 // Brushing a wall scrapes off speed; only a hard sideways slam ends the run.
