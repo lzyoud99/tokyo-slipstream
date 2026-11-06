@@ -2720,7 +2720,7 @@ function buildClassicBatmobile(ed,detail){
  for(let j=0;j<10;j++)box(m,0,.805,L*.08+j*.080,.22,.014,.022,'trim');
  m.bounds={min:[-hw-.06,0,-L*.52],max:[hw+.06,1.49,L*.52]};return m;
 }
-function get(id,paint,special=false,detail=2){const key=[id,special?'edition':paint,special,detail].join(':');if(!cache.has(key)){if(cache.size>400)cache.clear();const m=build(id,paint,special,detail);if(m){m.__lod={id,paint,special,detail};addExhausts(m,detail);if(detail<2)prune(m,detail);}cache.set(key,m);}return cache.get(key);}
+function get(id,paint,special=false,detail=2){const key=[id,special?'edition':paint,special,detail].join(':');if(!cache.has(key)){if(cache.size>400)cache.clear();const m=build(id,paint,special,detail);if(m){m.__lod={id,paint,special,detail};addExhausts(m,detail);addRearGlass(m);if(detail<2)prune(m,detail);}cache.set(key,m);}return cache.get(key);}
 // Low-detail builds drop the details nobody can see at that size: shut lines, and small
 // decals/solids below an area threshold. Lights and openings above it stay.
 function prune(m,detail){const lim=detail===0?.012:.003;
@@ -2731,6 +2731,24 @@ const EXHAUSTS={corvette:[[-.72,.27],[-.58,.27],[.58,.27],[.72,.27]],c8r:[[-.72,
 function addExhausts(m,detail){if(m.exhausts&&m.exhausts.length)return;const t=EXHAUSTS[m.variantId]||EXHAUSTS[m.id];if(!t)return;const body=m.parts.filter(p=>p.component==='body');const src=body.length?body:[m.parts[0]];
  // Real 3D pipes: seat each tip on the local rear surface so it sticks out by a few cm instead of floating.
  for(const [x,y] of t){let z=Infinity,zAll=Infinity;for(const p of src)for(const v of p.v){zAll=Math.min(zAll,v[2]);if(Math.abs(v[0]-x)<.18&&Math.abs(v[1]-y)<.16)z=Math.min(z,v[2]);}if(!isFinite(z))z=zAll;const r=m.id==='batmobile'?.11:.052;exhaustTip(m,x,y,z+.09,r,.16,detail??2,'#9aa2a8');}}
+// Rear windows laid onto the skin (fastback / engine-cover glass from above, pickup cab glass from behind).
+const REAR_GLASS={
+ mustang:{top:[-.36,-1.30],abs:[.56,.60]},gt500_carbon:{top:[-.36,-1.30],abs:[.56,.60]},
+ jesko:{top:[-.16,-.72],w:[.56,.40]},jesko_attack:{top:[-.16,-.72],w:[.56,.40]},
+ zonda:{top:[-.20,-.60],w:[.62,.50]},
+ raptor:{rear:[1.64,1.97],z:-.87,w:.66},raptortrax:{rear:[1.93,2.27],z:-.87,w:.66}};
+function addRearGlass(m){const g=REAR_GLASS[m.variantId];if(!g||m.__rearGlass)return;m.__rearGlass=true;const body=m.parts.find(p=>p.component==='body');if(!body)return;
+ // half-width of the body near (z,y)
+ const halfAt=(z,y)=>{let w=0;for(const q of body.v)if(Math.abs(q[2]-z)<.09&&q[1]>y-.12&&q[1]<y+.12)w=Math.max(w,Math.abs(q[0]));return w||.5;};
+ const topAt=z=>{let y=0;for(const q of body.v)if(Math.abs(q[2]-z)<.08&&Math.abs(q[0])<.25)y=Math.max(y,q[1]);return y;};
+ const FRAME='#0d1115',GLASS='#1b2834';
+ if(g.top){const [z0,z1]=g.top,w0=g.abs?g.abs[0]:halfAt(z0,topAt(z0)-.04)*g.w[0],w1=g.abs?g.abs[1]:halfAt(z1,topAt(z1)-.04)*g.w[1];
+  decal.top(m,[[-w0-.03,z0+.03],[w0+.03,z0+.03],[w1+.03,z1-.03],[-w1-.03,z1-.03]],'trim',FRAME,.0014);
+  decal.top(m,[[-w0,z0],[w0,z0],[w1,z1],[-w1,z1]],'glass',GLASS,.0024);}
+ else{const [y0,y1]=g.rear,hw=halfAt(g.z,(y0+y1)/2)*g.w;
+  decal.rear(m,[[hw+.03,y0-.03],[-hw-.03,y0-.03],[-hw*.94-.03,y1+.03],[hw*.94+.03,y1+.03]],'trim',FRAME,.0014);
+  decal.rear(m,[[hw,y0],[-hw,y0],[-hw*.94,y1],[hw*.94,y1]],'glass',GLASS,.0024);}
+ mountSurfaces(m,[body]);m._faces=null;}
 // Screen-size LOD: a car drawn small (mirrors, far traffic, previews) is swapped for a
 // lighter build of the same vehicle, so the full-detail mesh is only paid for up close.
 function lodFor(m,project){const L=m.__lod;if(!L||!m.bounds||m.blocky)return m;
