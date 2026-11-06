@@ -2957,7 +2957,8 @@ function addExhausts(m,detail){if(m.exhausts&&m.exhausts.length)return;const t=E
  for(const [x,y] of t){let z=Infinity,zAll=Infinity;for(const p of src)for(const v of p.v){zAll=Math.min(zAll,v[2]);if(Math.abs(v[0]-x)<.18&&Math.abs(v[1]-y)<.16)z=Math.min(z,v[2]);}if(!isFinite(z))z=zAll;const r=m.id==='batmobile'?.11:.052;exhaustTip(m,x,y,z+.09,r,.16,detail??2,'#9aa2a8');}}
 // Rear windows laid onto the skin (fastback / engine-cover glass from above, pickup cab glass from behind).
 const REAR_GLASS={
- mustang:{top:[-.36,-1.30],abs:[.56,.60]},gt500_carbon:{top:[-.36,-1.30],abs:[.56,.60]},
+ // Fastback glass starts where the roof begins to slope (not at its peak) and stops above the deck lid.
+ mustang:{top:[-.74,-1.42],abs:[.50,.60]},gt500_carbon:{top:[-.74,-1.42],abs:[.50,.60]},
  jesko:{top:[-.16,-.72],w:[.56,.40]},jesko_attack:{top:[-.16,-.72],w:[.56,.40]},
  zonda:{top:[-.20,-.60],w:[.62,.50]},
  raptor:{rear:[1.64,1.97],z:-.87,w:.66},raptortrax:{rear:[1.93,2.27],z:-.87,w:.66}};
