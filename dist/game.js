@@ -270,7 +270,10 @@ let roadFrameWorld=NaN,roadBase=null;
 function curve(z){if(onSpeedway())return speedwayCurve(z);if(world!==roadFrameWorld){roadFrameWorld=world;roadBase=roadAt(world+playerFront());}const base=roadBase,point=roadAt(world+z);return (point.x-base.x-base.slope*(z-playerFront()))/VEHICLE.roadHalf;}
 // Keep overhead car sizes stable; its actual road motion is never divided by the camera zoom.
 function birdMetrics(){const ahead=Math.max(2200,(topSpeed-110)*1.6*4.5),scale=Math.min(H*.78/ahead,W*.72/(VEHICLE.roadHalf*2));return {scale,halfWidth:VEHICLE.roadHalf*scale,ahead,playerY:H*.80};}
-function cockpitMetrics(){if(camera==='hood'&&mode!=='lobby')return {eyeZ:VEHICLE.playerRear+VEHICLE.playerLength*(isBike()?.62:.90),eyeHeight:(isBike()?150:96)+rocketAltitude*UNITS_PER_METRE,eyeX:cameraX,focal:Math.min(W*.90,H*1.8),horizon:H*.30};return {eyeZ:VEHICLE.playerRear+VEHICLE.playerLength*.60,eyeHeight:(isBike()?138+Math.sin(bikePitch)*65:132)+rocketAltitude*UNITS_PER_METRE,eyeX:cameraX+(isBike()?0:(driveSide==='left'?-1:1)*VEHICLE.playerWidth*.24),focal:Math.min(W*.90,H*1.8),horizon:H*.30};}
+// First person turns and rolls with the vehicle: the world is drawn rotated, the cockpit stays fixed.
+function viewYaw(){return lookYaw+(activeView()==='cockpit'&&mode==='playing'?carHeading:0);}
+function viewRoll(){if(activeView()!=='cockpit'||mode!=='playing')return 0;return isBike()?-bikeLean()*.75:-bodyRoll;}
+function cockpitMetrics(){if(camera==='hood'&&mode!=='lobby')return {eyeZ:VEHICLE.playerRear+VEHICLE.playerLength*(isBike()?.62:.90),eyeHeight:(isBike()?150:96)+rocketAltitude*UNITS_PER_METRE,eyeX:cameraX,focal:Math.min(W*.90,H*1.8),horizon:H*.30};return {eyeZ:VEHICLE.playerRear+VEHICLE.playerLength*.60,eyeHeight:(isBike()?168+Math.sin(bikePitch)*65:132)+rocketAltitude*UNITS_PER_METRE,eyeX:cameraX+(isBike()?0:(driveSide==='left'?-1:1)*VEHICLE.playerWidth*.24),focal:Math.min(W*.90,H*1.8),horizon:H*.30};}
 function activeLoopCamera(){
  if(loopCameraCacheWorld===world&&loopCameraCacheExit===exitTransition)return loopCameraCache;
  loopCameraCacheWorld=world;loopCameraCacheExit=exitTransition;loopCameraCache=null;
@@ -292,7 +295,7 @@ function projection(z,lateral=0){
   return {x:W*.5+side*scale,y:H*.30+(300+rocketAltitude*UNITS_PER_METRE*.78)*scale,s:w/(W*.66),w,depth,side};
  }
  if(view==='bird'){const b=birdMetrics();return {x:W*.5+(curve(z)-curve(playerFront()))*b.halfWidth-cameraX*b.halfWidth+lateral*b.halfWidth,y:b.playerY-(z-(180+VEHICLE.playerLength*.5))*b.scale,s:b.scale,w:b.halfWidth};}
- if(view==='cockpit'){const c=cockpitMetrics(),X=(curve(z)-curve(c.eyeZ))*VEHICLE.roadHalf-c.eyeX*VEHICLE.roadHalf+lateral*VEHICLE.roadHalf,Zd=z-c.eyeZ,cy=Math.cos(lookYaw),sy=Math.sin(lookYaw),Xr=X*cy-Zd*sy,depth=X*sy+Zd*cy,scale=c.focal/Math.max(30,depth),w=VEHICLE.roadHalf*scale;return {x:W*.5+Xr*scale,y:c.horizon+c.eyeHeight*scale,s:w/(W*.66),w,depth};}
+ if(view==='cockpit'){const c=cockpitMetrics(),X=(curve(z)-curve(c.eyeZ))*VEHICLE.roadHalf-c.eyeX*VEHICLE.roadHalf+lateral*VEHICLE.roadHalf,Zd=z-c.eyeZ,vy=viewYaw(),cy=Math.cos(vy),sy=Math.sin(vy),Xr=X*cy-Zd*sy,depth=X*sy+Zd*cy,scale=c.focal/Math.max(30,depth),w=VEHICLE.roadHalf*scale;return {x:W*.5+Xr*scale,y:c.horizon+c.eyeHeight*scale,s:w/(W*.66),w,depth};}
  if(mode==='lobby'){const scale=520/(z+520);return {x:W*.60+lateral*W*.66*scale,y:H*.365+H*.735*scale,s:scale,w:W*.66*scale};}
  const cam=chaseCam(),focal=Math.min(W*.80,H*1.40),scale=focal/Math.max(40,z+cam.dist),w=VEHICLE.roadHalf*scale;
  return {x:W*.5+(curve(z)-curve(180)-cameraX+lateral)*w,y:H*cam.horizon+(cam.height+rocketAltitude*UNITS_PER_METRE*.78)*scale,s:w/(W*.66),w};
@@ -941,7 +944,7 @@ function bikeMirror(side,x,y,w,h){
 // fluid reservoirs, black top clamp with green fork caps and the steering damper, clip-ons, angular mirrors, tank.
 function drawNinjaCockpit(){
  // Traced from the rider-POV photo (1280x720). Everything sits on one dark inner-fairing/frame mass.
- const bank=bikeLean()*.28,lift=bikePitch*.22*H,c=paints[paint]||paints.silver,sc=Math.min(W/1280,H/720)*1.0,P=(x,y)=>[W*.5+(x-640)*sc,H-(720-y)*sc],Q=pts=>pts.map(([x,y])=>P(x,y)),k=sc;// even scale, anchored bottom-centre
+ const bank=0,lift=-bikePitch*.38*H+H*.08,c=paints[paint]||paints.silver,sc=Math.min(W/1280,H/720)*1.0,P=(x,y)=>[W*.5+(x-640)*sc,H-(720-y)*sc],Q=pts=>pts.map(([x,y])=>P(x,y)),k=sc;// even scale, anchored bottom-centre
  const shape=(pts,fill,stroke,lw)=>{const q=Q(pts);ctx.beginPath();q.forEach(([a,b],i)=>i?ctx.lineTo(a,b):ctx.moveTo(a,b));ctx.closePath();if(fill){ctx.fillStyle=fill;ctx.fill();}if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=(lw||2)*k;ctx.stroke();}};
  const circ=(x,y,r,fill)=>{const [a,b]=P(x,y);ctx.fillStyle=fill;ctx.beginPath();ctx.arc(a,b,r*k,0,Math.PI*2);ctx.fill();};
  ctx.save();ctx.translate(W*.5,H+lift);ctx.rotate(bank);ctx.translate(-W*.5,-H);
@@ -989,7 +992,7 @@ function drawNinjaCockpit(){
   const xs=g.map(p=>p[0]),ys=g.map(p=>p[1]),x0=Math.min(...xs),y0=Math.min(...ys);drawMirror(side,x0,y0,Math.max(...xs)-x0,Math.max(...ys)-y0);ctx.fillStyle='#8fb4d822';ctx.fill();ctx.restore();ctx.restore();}
 }
 function drawBikeCockpit(){if(model==='ninja'){drawNinjaCockpit();return;}
- const bank=bikeLean()*.28,x=W*.5,y=H*(.80-bikePitch*.22);ctx.save();ctx.translate(x,y);ctx.rotate(bank);
+ const bank=0,x=W*.5,y=H*(.86-bikePitch*.38);ctx.save();ctx.translate(x,y);ctx.rotate(bank);
  // Angular smoked windscreen, instrument binnacle and the H2's fork top bridge.
  ctx.fillStyle='#7ca8bd0b';ctx.strokeStyle='#a0b8c169';ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(-W*.29,H*.02);ctx.bezierCurveTo(-W*.28,-H*.31,-W*.13,-H*.40,0,-H*.39);ctx.bezierCurveTo(W*.13,-H*.40,W*.28,-H*.31,W*.29,H*.02);ctx.lineTo(W*.20,H*.09);ctx.lineTo(-W*.20,H*.09);ctx.closePath();ctx.fill();ctx.stroke();
  poly([[-W*.20,H*.22],[-W*.16,-H*.03],[-W*.085,-H*.10],[W*.085,-H*.10],[W*.16,-H*.03],[W*.20,H*.22]],paints[paint][2]);
@@ -2321,10 +2324,11 @@ function drawScene(crashing){
  if(!skyCanvas||skyCanvas.width<1||skyCanvas.height<1)return;
  if(!onSpeedway()&&sceneNow()!==skyScene&&!crashScene){prevSky=skyCanvas;buildSky();skyFade=0;}
  ctx.setTransform(DPR,0,0,DPR,0,0);ctx.save();if(shake>0)ctx.translate(rand(-shake,shake),rand(-shake*.5,shake*.5));
+ {const r=viewRoll();ctx.save();if(r){ctx.translate(W*.5,H*.62);ctx.rotate(r);ctx.scale(1.12,1.12);ctx.translate(-W*.5,-H*.62);}}// world rolls with the vehicle
  const view=activeView();if(view==='bird'){drawBirdScene();drawWeather(false);if(impact>0){ctx.fillStyle=`rgba(233,85,52,${impact*.13})`;ctx.fillRect(0,0,W,H);}ctx.restore();return;}
  ctx.save();if(onSpeedway()&&view!=='bird'){const bank=speedwayBank();ctx.fillStyle='#07131c';ctx.fillRect(0,0,W,H);ctx.translate(W*.5,H*.62);ctx.rotate(bank);ctx.scale(1.06,1.06);ctx.translate(-W*.5,-H*.62);}if(view==='cockpit'&&isRoadster()&&Math.abs(roadsterRoll)>.01){ctx.translate(W*.5,H*.45);ctx.rotate(-roadsterRoll);ctx.translate(-W*.5,-H*.45);ctx.fillStyle='#142631';ctx.fillRect(-W,-H,W*3,H*3);}
  if(view==='cockpit'&&isBike()){ctx.translate(W*.5,H*.5);ctx.rotate(-steering*.10);ctx.translate(-W*.5,-H*.5);}
- const skyPan=onSpeedway()?(((speedwayHeading(world+playerFront()-trackStartWorld)*W*.8)%W)+W)%W-W-cameraX*W*.025:-roadAt(world+playerFront()).slope*W*.55-cameraX*W*.025;const lookPan=activeView()==='cockpit'?-lookYaw*W*.9:0;const skyDrop=activeView()==='normal'&&!activeLoopCamera()?(chaseCam().horizon-.30)*H:0;if(skyDrop>0)for(const shift of [-2*W,-W,0,W,2*W])ctx.drawImage(skyCanvas,0,0,skyCanvas.width,2,skyPan+lookPan+shift,0,W,skyDrop+1);for(const shift of [-2*W,-W,0,W,2*W])ctx.drawImage(skyCanvas,skyPan+lookPan+shift,skyDrop,W,H);if(prevSky&&skyFade<1){ctx.globalAlpha=1-skyFade;for(const shift of [-2*W,-W,0,W,2*W])ctx.drawImage(prevSky,skyPan+lookPan+shift,skyDrop,W,H);ctx.globalAlpha=1;skyFade=Math.min(1,skyFade+.012);}
+ const skyPan=onSpeedway()?(((speedwayHeading(world+playerFront()-trackStartWorld)*W*.8)%W)+W)%W-W-cameraX*W*.025:-roadAt(world+playerFront()).slope*W*.55-cameraX*W*.025;const lookPan=activeView()==='cockpit'?-viewYaw()*W*.9:0;const skyDrop=activeView()==='normal'&&!activeLoopCamera()?(chaseCam().horizon-.30)*H:0;if(skyDrop>0)for(const shift of [-2*W,-W,0,W,2*W])ctx.drawImage(skyCanvas,0,0,skyCanvas.width,2,skyPan+lookPan+shift,0,W,skyDrop+1);for(const shift of [-2*W,-W,0,W,2*W])ctx.drawImage(skyCanvas,skyPan+lookPan+shift,skyDrop,W,H);if(prevSky&&skyFade<1){ctx.globalAlpha=1-skyFade;for(const shift of [-2*W,-W,0,W,2*W])ctx.drawImage(prevSky,skyPan+lookPan+shift,skyDrop,W,H);ctx.globalAlpha=1;skyFade=Math.min(1,skyFade+.012);}
  drawRoad();if(onSpeedway())drawSpeedwayScenery();else{drawExitRamps();drawSurfaceEffects();drawTunnelFloors();if(routeSettings().street)drawCrosswalks();}
  const near=view==='cockpit'?cockpitMetrics().eyeZ+100:80;
   const objects=[];const speedway=onSpeedway();if(!speedway)drawTunnels(objects);if(!speedway&&routeSettings().landscape==='miami'){for(let i=0;i<5;i++){const z=12000+i*26000-(world%26000);if(z>near+100&&z<RENDER_FAR&&!exitOpenAt(z,-1)&&!exitOpenAt(z,1))objects.push({z,draw:()=>drawOverpass(z,i+Math.floor(world/26000))});}}for(const e of exitEvents){for(const [distanceMeters,offset] of [[1000,120000],[500,60000],[300,36000],[100,12000]]){const z=e.world-world-offset;if(z>near+40&&z<RENDER_FAR)objects.push({z,draw:()=>drawExitSign(e,z,distanceMeters)});}}for(let i=0;i<36;i++){let z=i*4800+180-(world%4800);if(z>near&&!inTunnel(z)){for(const side of [-1,1])if(!exitOpenAt(z,side))objects.push({z,draw:()=>drawLamp(z,side)});}}
@@ -2352,6 +2356,7 @@ if(crashing)pushCrashObjects(objects);else traffic.forEach(t=>{if((mode==='lobby
  // Fine speed trails stay at the edges, keeping traffic readable.
  if(speed>220){const alpha=clamp((speed-220)/200,0,1);ctx.globalAlpha=alpha*.24;for(let i=0;i<14;i++){let sy=(simTime*speed*1.4+i*71)%(H*.5)+H*.43;let s=(sy-H*.365)/(H*.735),right=i%2;let x=right?W*.57+W*.62*s:W*.57-W*.62*s;line(x,sy,x+(right?24:-24)*s,sy+35*s,'#a1cad0',1);}ctx.globalAlpha=1;}
  sunsetGrade();drawWeather(false);drawModeOverlay();ctx.restore();
+ ctx.restore();// end of world roll
  if(view==='cockpit'){if(camera==='hood')drawHoodCam();else{ctx.save();ctx.translate(-lookYaw*W*.95,0);drawCockpit();drawWindshield();if(lookYaw&&!isBike())drawSideDoors();ctx.restore();}}
 
  for(let p of particles){ctx.globalAlpha=Math.max(0,p.life);ctx.fillStyle=p.color;ctx.fillRect(p.x,p.y,p.size,p.size);}ctx.globalAlpha=1;
@@ -2832,7 +2837,7 @@ window.addEventListener('keydown',e=>{
 // Keep keyboard focus inside dialogs and let every action work with Enter.
 document.addEventListener('keydown',e=>{if(e.key!=='Tab')return;const modal=[...document.querySelectorAll('.modal-shade')].find(x=>!x.hidden);if(!modal)return;const items=[...modal.querySelectorAll('button:not(:disabled)')];if(e.shiftKey&&document.activeElement===items[0]){e.preventDefault();items.at(-1).focus();}else if(!e.shiftKey&&document.activeElement===items.at(-1)){e.preventDefault();items[0].focus();}});
 function updateClock(){try{$('tokyoTime').textContent=new Intl.DateTimeFormat('en-GB',{timeZone:routeSettings().timeZone,hour:'2-digit',minute:'2-digit'}).format(new Date());}catch{}}
-new ResizeObserver(resize).observe(canvas);document.addEventListener('fullscreenchange',()=>requestAnimationFrame(resize));applyGraphics();window.__slipWarp=d=>{world=d;};window.__slipDebug=()=>({carHeading,yawRate,steerAngle,tunnelLayer,attachment,rocketAltitude,world,gfxQ,DPR,playerX,speed,steeringSensitivity,mode,lod:window.VehicleModels&&VehicleModels.lodScale});resetRoad();syncTuning();seedTraffic(true);updateClock();setInterval(updateClock,60000);
+new ResizeObserver(resize).observe(canvas);document.addEventListener('fullscreenchange',()=>requestAnimationFrame(resize));applyGraphics();window.__slipWarp=d=>{world=d;};window.__slipDebug=()=>({bikePitch,boost,boosting,carHeading,yawRate,steerAngle,tunnelLayer,attachment,rocketAltitude,world,gfxQ,DPR,playerX,speed,steeringSensitivity,mode,lod:window.VehicleModels&&VehicleModels.lodScale});resetRoad();syncTuning();seedTraffic(true);updateClock();setInterval(updateClock,60000);
 let last=performance.now(),simulationLag=0,frameEma=16,slowFrames=0,fastFrames=0;function frame(now){const fdt=now-last;frameEma=lerp(frameEma,Math.min(100,fdt),.05);if(mode==='playing'&&gfxSetting==='auto'){if(frameEma>24){if(++slowFrames>120&&gfxQ>0){gfxQ--;slowFrames=0;applyGraphics();}}else slowFrames=0;if(frameEma<14){if(++fastFrames>600&&gfxQ<2){gfxQ++;fastFrames=0;applyGraphics();}}else fastFrames=0;}simulationLag+=clamp(fdt/1000,0,.2);last=now;while(simulationLag>=1/60){update(1/60);simulationLag-=1/60;}draw();requestAnimationFrame(frame);}requestAnimationFrame(frame);
 // ---------- Expanding menu tabs ----------
 const CAMERA_NAMES={normal:'Normal',far:'High chase',low:'Low chase',hood:'Hood',cockpit:'First person',bird:"Bird's-eye"};
