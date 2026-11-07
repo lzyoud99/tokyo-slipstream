@@ -54,7 +54,7 @@ function buildGT500(paint,ed,detail){
    +Math.max(polyRecess(x,y,fGrille,.16),polyRecess(X,y,fIntake,.13),polyRecess(X,y,fLamp,.09));};
  const rearDepth=(x,y)=>.15*Math.pow(clamp((Math.abs(x)-.56)/.36,0,1),1.8)+.03*clamp((.86-y)/.06,0,1)
    +Math.max(polyRecess(x,y,rPanel,.075),polyRecess(x,y,rDiff,.10));
- sculptFascias(body,L,frontDepth,rearDepth,detail,{step:st,blend:.6});
+ const mx=p=>p.map(([x,y])=>[-x,y]);sculptFascias(body,L,frontDepth,rearDepth,detail,{step:st,blend:.6,snap:[fGrille,fIntake,mx(fIntake),fLamp,mx(fLamp)]});
  // The lower rear valance is black body surface (not a decal), so it wraps the rounded corners cleanly.
  for(const f of body.faces){let y=0,z=0;for(const i of f.i){y+=body.v[i][1];z+=body.v[i][2];}y/=f.i.length;z/=f.i.length;if(y<.40&&z<-1.70&&f.material!=='trim'){f.color='#0b0e11';f.material='trim';}}
  const nose=fasciaSampler(body,1),tail=fasciaSampler(body,-1);body.crease=detail>1?.86:.72;// coarser in-game grids need more smoothing
@@ -82,7 +82,8 @@ function buildGT500(paint,ed,detail){
  }
  // --- Stripes over hood, roof and deck (two wide bands with a body-colour gap).
  for(const s of [-1,1]){const a=.045,b=.27,zs=[[2.27,0],[1.95,0],[.80,0]];
-  decal.top(m,[[s*a,2.29],[s*b,2.29],[s*b,.80],[s*a,.80]],'accent',stripe,.0015);
+  decal.top(m,[[s*a,2.235],[s*b,2.235],[s*b,.80],[s*a,.80]],'accent',stripe,.0015);
+  decal.front(m,[[s*a,.705],[s*b,.705],[s*b,.80],[s*a,.80]],'accent',stripe,.0018);// stripe continues down the nose to the grille
   decal.top(m,[[s*a,.15],[s*b*.92,.15],[s*b*.92,-.92],[s*a,-.92]],'accent',stripe,.0028);
   decal.top(m,[[s*a,-1.66],[s*b,-1.66],[s*b,-2.21],[s*a,-2.21]],'accent',stripe,.0015);
   decal.rear(m,[[s*a,.88],[s*b,.88],[s*b,.98],[s*a,.98]],'accent',stripe,.0015);
@@ -163,7 +164,7 @@ function buildGT500(paint,ed,detail){
  mountSurfaces(m,[body]);delete m.decalSkin;m.bounds={min:[-1.1,0,-half-.05],max:[1.1,1.36,half+.05]};return m;
 }
 
-// Helper used by buildGT500 (lives next to roundedRecess in dist/vehicle-models.js).
+// Helpers used by buildGT500 (live next to roundedRecess in dist/vehicle-models.js).
 // Sharp-edged recess under a convex polygon (any winding): full depth inside, a short
 // wall of width `edge` at the boundary.
 function polyRecessE(x,y,poly,depth,edge=.02){
@@ -171,3 +172,7 @@ function polyRecessE(x,y,poly,depth,edge=.02){
  for(let j=0;j<poly.length;j++){const a=poly[j],b=poly[(j+1)%poly.length];let nx=b[1]-a[1],ny=a[0]-b[0];const l=Math.hypot(nx,ny)||1;nx/=l;ny/=l;if((c[0]-a[0])*nx+(c[1]-a[1])*ny>0){nx=-nx;ny=-ny;}d=Math.max(d,(x-a[0])*nx+(y-a[1])*ny);}
  return depth*clamp(-d/edge,0,1);
 }
+// Parallel inward offset of a convex polygon (any winding) by d.
+function offsetPoly(poly,d){const n=poly.length,c=poly.reduce((s,p)=>[s[0]+p[0]/n,s[1]+p[1]/n],[0,0]),L=[];
+ for(let j=0;j<n;j++){const a=poly[j],b=poly[(j+1)%n];let nx=b[1]-a[1],ny=a[0]-b[0];const l=Math.hypot(nx,ny)||1;nx/=l;ny/=l;if((c[0]-a[0])*nx+(c[1]-a[1])*ny<0){nx=-nx;ny=-ny;}L.push([a[0]+nx*d,a[1]+ny*d,b[0]-a[0],b[1]-a[1]]);}
+ return L.map((A,j)=>{const B=L[(j+n-1)%n],den=A[2]*B[3]-A[3]*B[2];if(Math.abs(den)<1e-12)return [A[0],A[1]];const t=((B[0]-A[0])*B[3]-(B[1]-A[1])*B[2])/den;return [A[0]+A[2]*t,A[1]+A[3]*t];});}
