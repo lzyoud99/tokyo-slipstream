@@ -50,9 +50,9 @@ const ROUTES={
  turnpike:{title:"FLORIDA'S TURNPIKE",badge:'FL TPKE',code:'FL',region:'FLORIDA / TURNPIKE',blurb:'The inland line between Miami and Palm Beach.',zone:'SOUTH FLORIDA',timeZone:'America/New_York',landscape:'west-palm',roadSeed:2701,turnMin:650,turnMax:1250,bendMin:36000,bendMax:65000,connections:[{label:'I-95 NORTH / WEST PALM BEACH',to:'i95-west-palm',side:1},{label:'I-95 SOUTH / MIAMI',to:'i95-miami',side:-1},{label:'I-595 WEST / I-75',to:'i595',side:1}]},
  palmetto:{title:'SR 826 / PALMETTO EXPRESSWAY',badge:'SR 826',code:'N',region:'FLORIDA / MIAMI-DADE',blurb:'A fast loop through northwest Miami-Dade.',zone:'MIAMI',timeZone:'America/New_York',landscape:'miami',roadSeed:8261,turnMin:850,turnMax:1500,bendMin:30000,bendMax:60000,connections:[{label:'SR 836 EAST / AIRPORT',to:'i95-miami',side:-1},{label:'FLORIDA TURNPIKE NORTH',to:'turnpike',side:1}]},
  k1:{title:'K1 YOKOHANE LINE',badge:'K1',code:'K1',region:'JAPAN / YOKOHANE ROUTE',blurb:'Leave the bay and follow the Yokohane line.',zone:'TOKYO',timeZone:'Asia/Tokyo',landscape:'tokyo',roadSeed:1001,turnMin:1000,turnMax:1800,bendMin:48000,bendMax:82000,connections:[{label:'WANGAN LINE / HANEDA',to:'tokyo',side:-1},{label:'C1 INNER CIRCULAR',to:'c1',side:1}]},
-shibuya:{selectable:true,title:'SHIBUYA / SURFACE STREETS',badge:'渋谷',code:'S',region:'JAPAN / TOKYO STREETS',blurb:'Down the ramp into the neon.<br>Shibuya avenues under the towers.',zone:'TOKYO',timeZone:'Asia/Tokyo',landscape:'tokyo',street:true,roadSeed:1301,turnMin:900,turnMax:1600,bendMin:26000,bendMax:46000,connections:[{label:'SHUTO 3 / C1 INNER CIRCULAR',to:'c1',side:1},{label:'WANGAN LINE / BAYSHORE',to:'tokyo',side:-1}]},
- bayshore:{selectable:true,title:'SOUTH BAYSHORE DRIVE',badge:'BAYSHORE',code:'BAY',region:'FLORIDA / COCONUT GROVE TO BRICKELL',blurb:'Up Biscayne Bay from Coconut Grove.<br>A shaded boulevard of banyans, palms and bayfront condos to Brickell.',zone:'MIAMI',timeZone:'America/New_York',landscape:'miami',street:true,scene:'bayshore',roadSeed:3071,turnMin:1100,turnMax:1900,bendMin:24000,bendMax:42000,connections:[]},
- brickell:{selectable:true,title:'BRICKELL / DOWNTOWN STREETS',badge:'BRICKELL',code:'MIA',region:'FLORIDA / MIAMI STREETS',blurb:'Off the interstate and into Miami.<br>Brickell Avenue between the towers.',zone:'MIAMI',timeZone:'America/New_York',landscape:'miami',street:true,roadSeed:3051,turnMin:900,turnMax:1500,bendMin:26000,bendMax:46000,connections:[{label:'I-95 NORTH / FORT LAUDERDALE',to:'i95-miami',side:1},{label:'S BAYSHORE DR / COCONUT GROVE',to:'bayshore',side:1},{label:'SR 836 WEST / AIRPORT',to:'palmetto',side:-1}]},
+shibuya:{selectable:true,title:'SHIBUYA / SURFACE STREETS',badge:'渋谷',code:'S',region:'JAPAN / TOKYO STREETS',blurb:'Down the ramp into the neon.<br>Shibuya avenues under the towers.',zone:'TOKYO',timeZone:'Asia/Tokyo',landscape:'tokyo',street:true,roadSeed:1301,turnMin:2200,turnMax:3200,bendMin:20000,bendMax:28000,connections:[{label:'SHUTO 3 / C1 INNER CIRCULAR',to:'c1',side:1},{label:'WANGAN LINE / BAYSHORE',to:'tokyo',side:-1}]},
+ bayshore:{selectable:true,title:'SOUTH BAYSHORE DRIVE',badge:'BAYSHORE',code:'BAY',region:'FLORIDA / COCONUT GROVE TO BRICKELL',blurb:'Up Biscayne Bay from Coconut Grove.<br>A shaded boulevard of banyans, palms and bayfront condos to Brickell.',zone:'MIAMI',timeZone:'America/New_York',landscape:'miami',street:true,scene:'bayshore',roadSeed:3071,turnMin:2200,turnMax:3200,bendMin:20000,bendMax:28000,connections:[]},
+ brickell:{selectable:true,title:'BRICKELL / DOWNTOWN STREETS',badge:'BRICKELL',code:'MIA',region:'FLORIDA / MIAMI STREETS',blurb:'Off the interstate and into Miami.<br>Brickell Avenue between the towers.',zone:'MIAMI',timeZone:'America/New_York',landscape:'miami',street:true,roadSeed:3051,turnMin:2200,turnMax:3200,bendMin:20000,bendMax:28000,connections:[{label:'I-95 NORTH / FORT LAUDERDALE',to:'i95-miami',side:1},{label:'S BAYSHORE DR / COCONUT GROVE',to:'bayshore',side:1},{label:'SR 836 WEST / AIRPORT',to:'palmetto',side:-1}]},
  c1:{title:'C1 INNER CIRCULAR',city:true,badge:'C1',code:'C1',region:'JAPAN / SHUTO EXPRESSWAY',blurb:'A tight loop beneath the Tokyo towers.',zone:'TOKYO',timeZone:'Asia/Tokyo',landscape:'tokyo',roadSeed:1002,turnMin:1250,turnMax:2100,bendMin:36000,bendMax:68000,connections:[{label:'WANGAN LINE / BAYSHORE',to:'tokyo',side:1},{label:'SHIBUYA EXIT / STREETS',to:'shibuya',side:-1},{label:'K1 YOKOHANE / HANEDA',to:'k1',side:-1}]}
 };
 let selectedRoute='tokyo',activeRoute='tokyo';
@@ -2751,7 +2751,8 @@ function drawWindshield(){
  if(!isBike()){const sweep=Math.sin(weatherClock*(weather==='storm'?5.2:3.6))*.69;for(const side of [-1,1]){const x=W*(side<0?.40:.65),y=H*.53,len=H*.33;line(x,y,x+Math.sin(sweep+side*.4)*len,y-Math.cos(sweep+side*.4)*len,'#07141c',3);}}ctx.restore();
 }
 
-function resetDriveEffects(){bikeLeanAngle=0;carHeading=0;steerAngle=0;yawRate=0;bodyRoll=0;bodyPitch=0;lastSpeed=0;throttleHeld=false;kickdownArmed=false;kickdownPull=false;bikePitch=0;}
+let roadAnglePrev=null;
+function resetDriveEffects(){roadAnglePrev=null;bikeLeanAngle=0;carHeading=0;steerAngle=0;yawRate=0;bodyRoll=0;bodyPitch=0;lastSpeed=0;throttleHeld=false;kickdownArmed=false;kickdownPull=false;bikePitch=0;}
 function gearTops(){const c=currentCar(),stretch=Math.pow(Math.max(1,topSpeed/c.stockTop),.45);return c.gears.map(v=>v*stretch);}
 const SHIFT_UP=.80, KICKDOWN_LIMIT=.985;
 function drivePhysics(dt){
@@ -2898,9 +2899,14 @@ function handling(dt,cmd,steerPower){
  let r=flying?0:v/wb*Math.tan(steerAngle);r=clamp(r,-aMax/Math.max(v,4),aMax/Math.max(v,4));
  yawRate=lerp(yawRate,r,1-Math.exp(-dt*9*(1+2*snap)));
  carHeading+=yawRate*dt;
+ // Bends: the road turns under the car. Its heading is kept relative to the world, so the
+ // heading relative to the road changes by the road's own turn; without steering you run wide.
+ if(!onSpeedway()&&!flying&&!activeLoopCamera()){const ra=Math.atan(roadAt(world+playerFront()).slope);if(roadAnglePrev!=null&&Math.abs(ra-roadAnglePrev)<.2)carHeading-=ra-roadAnglePrev;roadAnglePrev=ra;}
  // straight-line assist: hands-off, the car settles back parallel to the road
- if(!cmd||flying)carHeading-=carHeading*Math.min(1,dt*(flying?6:2.6));
- carHeading=clamp(carHeading,-.5,.5);
+ // Hands-off assist toward the road direction is weak (like self-aligning tyres on a
+ // straight), so bends still have to be steered through.
+ if(!cmd||flying)carHeading-=carHeading*Math.min(1,dt*(flying?6:.7));
+ carHeading=clamp(carHeading,-.7,.7);
  const lateral=v*Math.sin(carHeading)*clamp(v/6,0,1);
  playerX+=lateral*dt*UNITS_PER_METRE/VEHICLE.roadHalf;
  // body motion: roll from cornering load, pitch from braking/acceleration
@@ -3045,6 +3051,7 @@ window.addEventListener('keydown',e=>{
  if(e.code==='KeyT'&&isRoadster()){e.preventDefault();aeroMode=['road','grip','drag'][(['road','grip','drag'].indexOf(aeroMode)+1)%3];syncTuning();}
  if(e.code==='KeyP'||e.code==='Escape'){e.preventDefault();if(!$('helpModal').hidden)closeHelp();else pause();}
  if(e.code==='KeyN'){e.preventDefault();toggleMusic();}
+ if(e.code==='KeyF'){e.preventDefault();fpsOn=!fpsOn;try{localStorage.setItem('tokyo-slipstream-fps',fpsOn?'1':'0')}catch{}fpsBox.hidden=!fpsOn;}
  if(e.code==='KeyU'){e.preventDefault();setUnits(units==='mph'?'kmh':'mph');announce(units==='mph'?'MILES PER HOUR':'KILOMETRES PER HOUR','PRESS U TO SWITCH',1.2);}
  if(e.code==='KeyC'){e.preventDefault();setCamera(CAMERA_VIEWS[(CAMERA_VIEWS.indexOf(camera)+1)%CAMERA_VIEWS.length]);}
  if(e.code==='Enter'&&!['BUTTON','A'].includes(e.target.tagName)){if(mode==='lobby'||mode==='crashed')start();else if(mode==='paused'&&$('helpModal').hidden)resume();}
@@ -3053,7 +3060,12 @@ window.addEventListener('keydown',e=>{
 document.addEventListener('keydown',e=>{if(e.key!=='Tab')return;const modal=[...document.querySelectorAll('.modal-shade')].find(x=>!x.hidden);if(!modal)return;const items=[...modal.querySelectorAll('button:not(:disabled)')];if(e.shiftKey&&document.activeElement===items[0]){e.preventDefault();items.at(-1).focus();}else if(!e.shiftKey&&document.activeElement===items.at(-1)){e.preventDefault();items[0].focus();}});
 function updateClock(){try{$('tokyoTime').textContent=new Intl.DateTimeFormat('en-GB',{timeZone:routeSettings().timeZone,hour:'2-digit',minute:'2-digit'}).format(new Date());}catch{}}
 new ResizeObserver(resize).observe(canvas);document.addEventListener('fullscreenchange',()=>requestAnimationFrame(resize));applyGraphics();window.__slipWarp=d=>{world=d;};window.__slipDebug=()=>({bikePitch,boost,boosting,carHeading,yawRate,steerAngle,tunnelLayer,attachment,rocketAltitude,world,gfxQ,DPR,playerX,speed,steeringSensitivity,mode,lod:window.VehicleModels&&VehicleModels.lodScale});resetRoad();syncTuning();seedTraffic(true);updateClock();setInterval(updateClock,60000);
-let last=performance.now(),simulationLag=0,frameEma=16,slowFrames=0,fastFrames=0;function frame(now){const fdt=now-last;frameEma=lerp(frameEma,Math.min(100,fdt),.05);if(mode==='playing'&&gfxSetting==='auto'){if(frameEma>24){if(++slowFrames>120&&gfxQ>0){gfxQ--;slowFrames=0;applyGraphics();}}else slowFrames=0;if(frameEma<14){if(++fastFrames>600&&gfxQ<2){gfxQ++;fastFrames=0;applyGraphics();}}else fastFrames=0;}/* Each displayed frame advances physics by exactly the time that passed, in equal steps of at most 1/120 s. Fixed 1/60 s steps left some frames with no step and others with two on high-refresh screens, so fast steering looked like it skipped frames. */const sdt=clamp(fdt/1000,0,.1),steps=Math.max(1,Math.ceil(sdt*120-1e-6));last=now;if(sdt>0)for(let i=0;i<steps;i++)update(sdt/steps);draw();requestAnimationFrame(frame);}requestAnimationFrame(frame);
+/* Frame-rate readout (F key): fps, average and worst frame time, graphics level. */
+let fpsOn=false;try{fpsOn=localStorage.getItem('tokyo-slipstream-fps')==='1'}catch{}
+const fpsBox=document.createElement('div');fpsBox.id='fpsBox';fpsBox.hidden=!fpsOn;fpsBox.style.cssText='position:fixed;top:8px;right:8px;z-index:9999;font:12px/1.35 ui-monospace,monospace;color:#d8ffe0;background:#000a;padding:4px 8px;border-radius:4px;pointer-events:none;white-space:pre';document.body.appendChild(fpsBox);
+let fpsN=0,fpsSum=0,fpsMax=0,fpsT=performance.now();
+function fpsTick(now,fdt){if(!fpsOn)return;fpsN++;fpsSum+=fdt;fpsMax=Math.max(fpsMax,fdt);if(now-fpsT>=500){fpsBox.textContent=`${Math.round(fpsN*1000/(now-fpsT))} fps\n${(fpsSum/fpsN).toFixed(1)} ms avg · ${fpsMax.toFixed(0)} ms worst\ngfx ${['LOW','MED','HIGH'][gfxQ]}${gfxSetting==='auto'?' (auto)':''}`;fpsN=0;fpsSum=0;fpsMax=0;fpsT=now;}}
+let last=performance.now(),simulationLag=0,frameEma=16,slowFrames=0,fastFrames=0;function frame(now){const fdt=now-last;frameEma=lerp(frameEma,Math.min(100,fdt),.05);if(mode==='playing'&&gfxSetting==='auto'){if(frameEma>24){if(++slowFrames>120&&gfxQ>0){gfxQ--;slowFrames=0;applyGraphics();}}else slowFrames=0;if(frameEma<14){if(++fastFrames>600&&gfxQ<2){gfxQ++;fastFrames=0;applyGraphics();}}else fastFrames=0;}/* Each displayed frame advances physics by exactly the time that passed, in equal steps of at most 1/120 s. Fixed 1/60 s steps left some frames with no step and others with two on high-refresh screens, so fast steering looked like it skipped frames. */const sdt=clamp(fdt/1000,0,.1),steps=Math.max(1,Math.ceil(sdt*120-1e-6));last=now;if(sdt>0)for(let i=0;i<steps;i++)update(sdt/steps);draw();fpsTick(now,fdt);requestAnimationFrame(frame);}requestAnimationFrame(frame);
 // ---------- Expanding menu tabs ----------
 const CAMERA_NAMES={normal:'Normal',far:'High chase',low:'Low chase',hood:'Hood',cockpit:'First person',bird:"Bird's-eye"};
 function updateMenuSummaries(){

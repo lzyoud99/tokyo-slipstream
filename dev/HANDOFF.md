@@ -32,8 +32,8 @@ Branch: `vehicle-rebuild-2026-11` (PR #1). The owner publishes releases; don't m
 
 ## Road plan (set 2026-11-06)
 - **v108**: released by the owner.
-- **v109**: the Mustang changes made after v108 (grille bottom diagonals, wider rear with lamps further apart, black lower valance, rear window, slightly rounded corners) plus all the bikes: Ducati Panigale V4 R, Harley-Davidson Fat Boy and Vespa GTS 310, each measured from its photos with a fitted rider and a first-person view; the optional Ninja H2 nose rebuild; then ask the owner about motorcycle customization beyond helmet colour.
-- **v110**: a large bug-fix and performance-optimization update.
+- **v109**: big performance update (no visual quality loss), Bayshore as a one-way 4-lane street without highway signs, shorter and smoother exits that never cut through roads (some as 90° turns into the new road's right lane), realistic bend mechanics (you must steer through bends), sharper bends on Shibuya/Brickell/Bayshore, an FPS readout on the F key, plus the Mustang changes made after v108.
+- **v110**: all the bikes: Ducati Panigale V4 R, Harley-Davidson Fat Boy, Vespa GTS 310, each measured from photos with a fitted rider and a first-person view; the optional Ninja H2 nose; then ask about motorcycle customization beyond helmet colour.
 - **v111**: new game modes.
 
 ## Owner preferences
