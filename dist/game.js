@@ -372,7 +372,7 @@ function drawRoad(){
  const paint=A.day?'#f4f1e8':'#e8e4f0',edgeL=japan?paint:'#f2c94c';
  roadStrip(near,RENDER_FAR,-1.02,-.992,edgeL);roadStrip(near,RENDER_FAR,.992,1.02,paint);
  for(const [z1,z2] of roadDashes(world+near,RENDER_FAR-near)){for(let lane=-.5;lane<=.5;lane+=.5)roadStrip(z1+near,z2+near,lane-.012,lane+.012,paint);}
- {const glow=!A.day||A.sunset;ctx.save();if(glow){ctx.shadowColor='#ffd27a';ctx.shadowBlur=6;}for(let z=Math.ceil((world+near)/2400)*2400+1680-world;z<Math.min(RENDER_FAR,60000);z+=2400){for(const lane of [-.5,0,.5]){const p=projection(z,lane);if(p.s<=0)continue;const r=Math.max(.8,p.w*.008);ctx.fillStyle=glow?'#ffe2a0':'#ffffff';ctx.fillRect(p.x-r,p.y-r*.5,r*2,r);}for(const sd of [-1,1]){const p=projection(z,sd*1.04);if(p.s<=0)continue;const r=Math.max(.8,p.w*.009);ctx.fillStyle=sd<0?'#ffb04a':'#ff5a4a';ctx.fillRect(p.x-r,p.y-r*.5,r*2,r);}}ctx.restore();}
+ {const glow=!A.day||A.sunset;ctx.save();/* glow drawn as a cheap halo, not shadowBlur */for(let z=Math.ceil((world+near)/2400)*2400+1680-world;z<Math.min(RENDER_FAR,60000);z+=2400){for(const lane of [-.5,0,.5]){const p=projection(z,lane);if(p.s<=0)continue;const r=Math.max(.8,p.w*.008);if(glow){ctx.fillStyle='rgba(255,210,122,.28)';ctx.fillRect(p.x-r*2.2,p.y-r*1.4,r*4.4,r*2.8);}ctx.fillStyle=glow?'#ffe2a0':'#ffffff';ctx.fillRect(p.x-r,p.y-r*.5,r*2,r);}for(const sd of [-1,1]){const p=projection(z,sd*1.04);if(p.s<=0)continue;const r=Math.max(.8,p.w*.009);ctx.fillStyle=sd<0?'#ffb04a':'#ff5a4a';ctx.fillRect(p.x-r,p.y-r*.5,r*2,r);}}ctx.restore();}
  // Low concrete barriers with a red-and-white kerb at their foot.
  for(const side of [-1,1]){
   groundRibbon(near,RENDER_FAR,side*1.12,0,side*1.12,46,A.sunset?'#8a6e86':A.day?'#c9ccd2':'#34344e');
@@ -394,7 +394,7 @@ function drawOverpass(z,seed){
  // Short connector arcs suggest the layered ramps of a South Florida interchange.
  for(const side of [-1,1]){const outer=p.x+side*half*.88,inner=p.x+side*p.w*1.20;ctx.strokeStyle='#66706d';ctx.lineWidth=Math.max(2,18*s);ctx.beginPath();ctx.moveTo(inner,p.y-260*s);ctx.bezierCurveTo(inner+side*45*s,deckY+70*s,outer-side*30*s,deckY+20*s,outer,deckY-slab);ctx.stroke();}
 }
-function drawLamp(z,side){drawFooting(z,side*1.23);const p=projection(z,side*1.23),s=p.s,x=p.x,y=p.y,hh=480*s;ctx.lineWidth=Math.max(1,8*s);ctx.strokeStyle='#30434a';ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x,y-hh);ctx.quadraticCurveTo(x,y-hh-22*s,x-side*85*s,y-hh-22*s);ctx.stroke();line(x,y-hh,x,y,'#78908a66',Math.max(1,1.8*s));roundRect(x-10*s,y-14*s,20*s,14*s,2*s,'#536862');const lx=x-side*85*s,ly=y-hh-22*s;ctx.shadowColor='#d0e8b4';ctx.shadowBlur=14*s;roundRect(lx-14*s,ly-2*s,28*s,4*s,2*s,'#ebf2c8');ctx.shadowBlur=0;
+function drawLamp(z,side){drawFooting(z,side*1.23);const p=projection(z,side*1.23),s=p.s,x=p.x,y=p.y,hh=480*s;ctx.lineWidth=Math.max(1,8*s);ctx.strokeStyle='#30434a';ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x,y-hh);ctx.quadraticCurveTo(x,y-hh-22*s,x-side*85*s,y-hh-22*s);ctx.stroke();line(x,y-hh,x,y,'#78908a66',Math.max(1,1.8*s));roundRect(x-10*s,y-14*s,20*s,14*s,2*s,'#536862');const lx=x-side*85*s,ly=y-hh-22*s;roundRect(lx-24*s,ly-9*s,48*s,18*s,9*s,'rgba(208,232,180,.22)');roundRect(lx-14*s,ly-2*s,28*s,4*s,2*s,'#ebf2c8');
  const glow=ctx.createRadialGradient(lx,ly,0,lx,ly,70*s);glow.addColorStop(0,'#e6f8c027');glow.addColorStop(1,'#e6f8c000');ctx.fillStyle=glow;ctx.fillRect(lx-70*s,ly-70*s,140*s,140*s);
 }
 function drawSign(z){const pole=1.31;drawFooting(z,-pole,.12,130);drawFooting(z,pole,.12,130);const p=projection(z),s=p.s,y=p.y-440*s,x=p.x-p.w*.91,w=p.w*1.82,h=95*s,left=p.x-p.w*pole,right=p.x+p.w*pole;
@@ -591,7 +591,7 @@ function drawLanternRail(z,next){
  const a=atmosphere(),glow=!a.day||a.sunset,pA=roadPoint(z,-1.53,0),tA=roadPoint(z,-1.53,150),tB=roadPoint(next,-1.53,150),p=projection(z);if(p.s<=0)return;
  line(pA[0],pA[1],tA[0],tA[1],a.day?'#6b5a4a':'#2a2030',Math.max(1,10*p.s));line(tA[0],tA[1],tB[0],tB[1],a.day?'#8a7a6a':'#3a2a3a',Math.max(1,4*p.s));
  const L=[];for(let i=1;i<6;i++){const u=i/6,x=lerp(tA[0],tB[0],u),y=lerp(tA[1],tB[1],u)+Math.sin(u*Math.PI)*28*p.s*2;L.push([x,y]);}
- ctx.save();if(glow){ctx.shadowColor='#ffb347';ctx.shadowBlur=14*p.s+2;}for(const [x,y] of L){const r=Math.max(1.2,18*p.s);ctx.fillStyle=glow?'#ffb04a':'#f0dcc0';ctx.beginPath();ctx.ellipse(x,y+r,r*.8,r,0,0,Math.PI*2);ctx.fill();}ctx.restore();
+ const r=Math.max(1.2,18*p.s);if(glow){ctx.fillStyle='rgba(255,179,71,.25)';ctx.beginPath();for(const [x,y] of L){ctx.moveTo(x+r*1.7,y+r);ctx.ellipse(x,y+r,r*1.7,r*1.9,0,0,Math.PI*2);}ctx.fill();}ctx.fillStyle=glow?'#ffb04a':'#f0dcc0';ctx.beginPath();for(const [x,y] of L){ctx.moveTo(x+r*.8,y+r);ctx.ellipse(x,y+r,r*.8,r,0,0,Math.PI*2);}ctx.fill();
 }
 function drawBeachHut(z,seed){const p=projection(z,1.75),s=p.s;if(s<=0)return;const x=p.x,y=p.y,w=150*s,h=140*s,a=atmosphere();roundRect(x-w/2,y-h,w,h,3*s,a.day?'#f7f4ee':'#b8b0c8');roundRect(x+w*.1,y-h,w*.4,h,2*s,a.day?'#dcd6cc':'#8a82a0');roundRect(x-w*.55,y-h-12*s,w*1.1,14*s,3*s,['#ff6f6f','#4fc3d6','#ffd23a'][seed%3]);}
 function drawDuneFence(z){const p=projection(z,1.48),q=projection(z+650,1.48);if(p.s<=0)return;const h=70*p.s;line(p.x,p.y,p.x,p.y-h,'#9a7a54',Math.max(1,7*p.s));ctx.strokeStyle='#d8c49a';ctx.lineWidth=Math.max(1,3*p.s);ctx.beginPath();ctx.moveTo(p.x,p.y-h*.8);ctx.quadraticCurveTo((p.x+q.x)/2,(p.y+q.y)/2-h*.4,q.x,q.y-70*q.s*.8);ctx.stroke();}
@@ -785,14 +785,15 @@ function drawSakura(z,side,seed,lateralOverride){
  for(const [dx,reach,lift] of limbs){ctx.lineWidth=Math.max(1,11*s);ctx.beginPath();ctx.moveTo(cx,y-h);ctx.quadraticCurveTo(cx+dx*R*.35,y-h-R*lift*.6,cx+dx*R*reach*.8,cy-R*lift*.3);ctx.stroke();}
  ctx.lineCap='butt';
  // Canopy built from clumps: dark undersides first, then lit tops and individual blossoms.
- const rr=rng(seed*97+5),C=s>.06?(gfxQ>1?26:16):s>.025?10:6,clumps=[];
- for(let i=0;i<C;i++){const ang=rr()*Math.PI*2,d=Math.sqrt(rr()),px=cx+Math.cos(ang)*d*R,py=cy+Math.sin(ang)*d*R*.55,cr=R*(.17+rr()*.15);clumps.push([px,py,cr]);}
+ // Fewer, larger clumps keep the same canopy at about half the draw calls (the Wangan's main cost).
+ const rr=rng(seed*97+5),C=s>.06?(gfxQ>1?14:10):s>.025?7:5,grow=C>=10?1.22:1.12,clumps=[];
+ for(let i=0;i<C;i++){const ang=rr()*Math.PI*2,d=Math.sqrt(rr()),px=cx+Math.cos(ang)*d*R,py=cy+Math.sin(ang)*d*R*.55,cr=R*(.17+rr()*.15)*grow;clumps.push([px,py,cr]);}
  clumps.sort((a,b)=>a[1]-b[1]);
  ctx.fillStyle=pal.shade;ctx.beginPath();for(const [px,py,cr] of clumps){ctx.moveTo(px+cr,py+cr*.18);ctx.arc(px,py+cr*.18,cr,0,Math.PI*2);}ctx.fill();
  ctx.fillStyle=pal.mid;ctx.beginPath();for(const [px,py,cr] of clumps){if(py>cy+R*.38)continue;ctx.moveTo(px-cr*.08+cr*.82,py-cr*.05);ctx.arc(px-cr*.08,py-cr*.05,cr*.82,0,Math.PI*2);}ctx.fill();
  ctx.fillStyle=pal.hi;ctx.globalAlpha=.75;ctx.beginPath();for(const [px,py,cr] of clumps){if(py>cy+R*.12)continue;for(const [ox,oy,k] of [[-.3,-.35,.26],[.15,-.4,.18],[-.05,-.15,.14]]){ctx.moveTo(px+cr*ox+cr*k,py+cr*oy);ctx.arc(px+cr*ox,py+cr*oy,cr*k,0,Math.PI*2);}}ctx.fill();ctx.globalAlpha=1;
- if(s>.06&&gfxQ>1){ctx.fillStyle=pal.spark;for(let i=0;i<40;i++){const ang=rr()*Math.PI*2,d=Math.sqrt(rr()),px=cx+Math.cos(ang)*d*R*1.05,py=cy+Math.sin(ang)*d*R*.6;ctx.fillRect(px,py,Math.max(1,3*s),Math.max(1,3*s));}}
- if(night&&s>.04&&seed%3===0){const lx=cx+side*R*.15,ly=y-h*.72;ctx.save();ctx.shadowColor='#ffb347';ctx.shadowBlur=22*s;roundRect(lx-15*s,ly,30*s,42*s,13*s,'#ff7a3a');ctx.restore();line(lx,ly-22*s,lx,ly,'#2a1a14',Math.max(1,2*s));}
+ if(s>.06&&gfxQ>1){ctx.fillStyle=pal.spark;for(let i=0;i<18;i++){const ang=rr()*Math.PI*2,d=Math.sqrt(rr()),px=cx+Math.cos(ang)*d*R*1.05,py=cy+Math.sin(ang)*d*R*.6;ctx.fillRect(px,py,Math.max(1,3*s),Math.max(1,3*s));}}
+ if(night&&s>.04&&seed%3===0){const lx=cx+side*R*.15,ly=y-h*.72;roundRect(lx-30*s,ly-14*s,60*s,70*s,28*s,'rgba(255,179,71,.25)');roundRect(lx-15*s,ly,30*s,42*s,13*s,'#ff7a3a');line(lx,ly-22*s,lx,ly,'#2a1a14',Math.max(1,2*s));}
 }
 // ---------- South Bayshore Drive: shade-tree canopy, date palms, hedges ----------
 const bHash=n=>{const x=Math.sin(n*12.9898+78.233)*43758.5453;return x-Math.floor(x);};
@@ -1557,7 +1558,7 @@ function drawTrafficCar(t){
 // Glass, lights, plates, grilles, rims and panel lines are painted onto whichever faces face the camera.
 function decorateFace(o,mesh,part,face,S,edge){
  const {L,h}=mesh,glass='#102837',rim='#6e858799',k=part.kind,n=face.n,v=part.v,fi=face.orig.map(i=>v[i]),style=mesh.style||{};
- const quad=(pts,fill,stroke,glow)=>{const sp=pts.map(S);if(sp.some(p=>!p))return;if(glow){ctx.shadowColor=glow;ctx.shadowBlur=glow==='#ff6b5c'?14:6;}poly(sp,fill);ctx.shadowBlur=0;if(fill===glass)glassReflect(sp);if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=edge*.8;ctx.stroke();}};
+ const quad=(pts,fill,stroke,glow)=>{const sp=pts.map(S);if(sp.some(p=>!p))return;if(glow){ctx.save();ctx.globalAlpha=.32;ctx.lineJoin='round';ctx.lineWidth=glow==='#ff6b5c'?9:4;ctx.strokeStyle=glow;poly(sp,null,glow);ctx.restore();}poly(sp,fill);if(fill===glass)glassReflect(sp);if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=edge*.8;ctx.stroke();}};
  const lerp3=(p,q,u)=>[p[0]+(q[0]-p[0])*u,p[1]+(q[1]-p[1])*u,p[2]+(q[2]-p[2])*u];
  const inset=(u0,u1,w0,w1)=>{const [p0,p1,p2,p3]=fi;const at=(u,w)=>lerp3(lerp3(p0,p1,u),lerp3(p3,p2,u),w);return [at(u0,w0),at(u1,w0),at(u1,w1),at(u0,w1)];};
  const brake=o.braking?'#ff8a72':'#d9544f',tail=o.braking?'#ff6b5c':null,lamp=(u0,u1,w0,w1)=>quad(inset(u0,u1,w0,w1),brake,null,tail),head=(u0,u1,w0,w1)=>quad(inset(u0,u1,w0,w1),'#e6efd4',null,'#e6efd4');
@@ -2558,7 +2559,7 @@ function drawScene(crashing){
  const near=view==='cockpit'?cockpitMetrics().eyeZ+100:Math.min(80,roadNear()+260)// follows the chase camera: the high cam sits ~12 m back;
   const objects=[];const speedway=onSpeedway();if(!speedway)drawTunnels(objects);if(!speedway&&routeSettings().landscape==='miami'&&routeSettings().scene!=='bayshore'){for(let i=0;i<5;i++){const z=12000+i*26000-(world%26000);if(z>near+100&&z<RENDER_FAR&&!exitOpenAt(z,-1)&&!exitOpenAt(z,1))objects.push({z,draw:()=>drawOverpass(z,i+Math.floor(world/26000))});}}for(const e of exitEvents){for(const distanceMeters of [1000,500,300,100]){const z=e.world-world-exitLead(e)-distanceMeters*UNITS_PER_METRE;/* distances count to where the exit lane starts, so every sign stands before the split */if(z>near+40&&z<RENDER_FAR)objects.push({z,draw:()=>drawExitSign(e,z,distanceMeters)});}}for(let i=0;i<36;i++){let z=i*4800+180-(world%4800);if(z>near&&!inTunnel(z)){for(const side of [-1,1])if(!exitOpenAt(z,side))objects.push({z,draw:()=>drawLamp(z,side)});}}
   const land=routeSettings().landscape,florida=land!=='tokyo';
-  if(!speedway&&!inTunnel())for(const row of TREE_ROWS){if(row.back&&gfxQ<2)continue;const count=Math.ceil(row.far/row.spacing)+1;for(let i=0;i<count;i++){const z=i*row.spacing+row.offset-(world%row.spacing);if(z<=near||z>row.far||inTunnel(z))continue;const n=i+Math.floor(world/row.spacing);if(z>row.thin*(gfxQ<1?.55:1)&&n%2)continue;const scene=sceneAt(world+z);
+  if(!speedway&&!inTunnel())for(const row of TREE_ROWS){if(row.back&&gfxQ<2)continue;const count=Math.ceil(row.far/row.spacing)+1;for(let i=0;i<count;i++){const z=i*row.spacing+row.offset-(world%row.spacing);if(z<=near||z>row.far||inTunnel(z))continue;const n=i+Math.floor(world/row.spacing);if(z>row.thin*(gfxQ<1?.55:1)*(routeSettings().landscape==='tokyo'?.52:1)&&n%2)continue;const scene=sceneAt(world+z);
    // Scene props that are not trees.
    if(!row.back&&scene==='canal'){objects.push({z,draw:()=>drawLanternRail(z,z+row.spacing)});}
    if(!row.back&&scene==='beach'&&n%2===0)objects.push({z:z+300,draw:()=>drawDuneFence(z+300)});
