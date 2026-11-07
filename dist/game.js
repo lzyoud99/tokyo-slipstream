@@ -8,9 +8,9 @@ const rand=(a,b)=>a+Math.random()*(b-a), lanes=[-.75,-.25,.25,.75];
 // One world metre is 120 units: lane and body dimensions share the speed/distance scale.
 const UNITS_PER_METRE=120;
 const ROAD_BARRIER={inner:1.12,outer:1.17,height:46};
-const EXIT_SPLIT_LEAD=40000,EXIT_SPLIT_RAMP=.075,EXIT_MERGE_CLEARANCE=220000,EXIT_BRANCH_DISTANCE=70000,EXIT_LOOP_DISTANCE=180000,EXIT_LOOP_START=.42,EXIT_LOOP_END=.69,EXIT_LANE_INNER=.31,EXIT_LANE_OUTER_START=.82,EXIT_LANE_OUTER_END=.64;
+const EXIT_SPLIT_LEAD=40000,EXIT_SPLIT_RAMP=.075,EXIT_MERGE_CLEARANCE=220000,EXIT_BRANCH_DISTANCE=70000,EXIT_LOOP_DISTANCE=180000,EXIT_LOOP_START=.42,EXIT_LOOP_END=.69,EXIT_LANE_INNER=.31,EXIT_LANE_OUTER_START=.34,EXIT_LANE_OUTER_END=.64;
 const DRIVING={motionScale:UNITS_PER_METRE/3.6,trafficMax:142};
-const TRAFFIC_FAR=150000,RENDER_FAR=130000;
+const TRAFFIC_FAR=150000;let RENDER_FAR=130000;/* shortened in the high chase view (see draw) */
 // Base engine power: Porsche Newsroom 2020 Turbo S premiere; Ford 2020 Mustang technical specifications.
 const CARS={
  porsche:{name:'Porsche 911 Turbo S',caption:'PORSCHE 911',trim:'TURBO S / 992',length:544,mass:1640,power:478000,drag:.68,traction:10.65,brake:12,stockTop:330,idle:850,redline:7200,cylinders:6,sound:0,width:.29,short:'911',gears:[67,110,158,207,260,318,390,475]},
@@ -42,9 +42,9 @@ for(const [id,shape] of Object.entries(VehicleModels.configs)){if(CARS[id]){CARS
 
 // A compact highway network: the three garage starts connect to additional roads at marked exits.
 const ROUTES={
- tokyo:{selectable:true,title:'Wangan Horizon run',badge:'湾岸線',code:'B',region:'JAPAN / TOKYO EXPRESSWAY',blurb:'Your car. Endless highway.<br>Find your line through the Tokyo roads.',zone:'TOKYO',timeZone:'Asia/Tokyo',landscape:'tokyo',roadSeed:1201,turnMin:650,turnMax:1100,bendMin:50000,bendMax:82000,connections:[{label:'K1 YOKOHANE / HANEDA',to:'k1',side:1},{label:'C1 INNER CIRCULAR',to:'c1',side:-1},{label:'SHIBUYA / SURFACE STREETS',to:'shibuya',side:1},{label:'K1 YOKOHANE / YOKOHAMA',to:'k1',side:-1}]},
+ tokyo:{selectable:true,title:'Wangan Horizon run',badge:'湾岸線',code:'B',region:'JAPAN / TOKYO EXPRESSWAY',blurb:'Your car. Endless highway.<br>Find your line through the Tokyo roads.',zone:'TOKYO',timeZone:'Asia/Tokyo',landscape:'tokyo',roadSeed:1201,turnMin:650,turnMax:1100,bendMin:50000,bendMax:82000,connections:[{label:'K1 YOKOHANE / HANEDA',to:'k1',side:1},{label:'C1 INNER CIRCULAR',to:'c1',side:-1},{label:'SHIBUYA / SURFACE STREETS',to:'shibuya',side:1}]},
  'i95-miami':{selectable:true,title:'I-95 / Miami',badge:'MIAMI',code:'95',region:'FLORIDA / MIAMI',blurb:'South Florida from the streets.<br>Take I-95 through the Miami skyline and its maze of interchanges.',zone:'MIAMI',timeZone:'America/New_York',landscape:'miami',roadSeed:9501,turnMin:700,turnMax:1250,bendMin:30000,bendMax:55000,connections:[{label:'I-595 WEST / I-75',to:'i595',side:1},{label:'BRICKELL AVE / DOWNTOWN',to:'brickell',side:-1},{label:'S BAYSHORE DR / COCONUT GROVE',to:'bayshore',side:1},{label:"FLORIDA'S TURNPIKE NORTH",to:'turnpike',side:-1},{label:'SR 826 / PALMETTO NORTH',to:'palmetto',side:1}]},
- 'i95-west-palm':{selectable:true,title:'I-95 / West Palm Beach',badge:'WEST PALM',code:'95',region:'FLORIDA / PALM BEACH COUNTY',blurb:'Palm Beach County to the horizon.<br>Follow I-95 past the coast.',zone:'WEST PALM BEACH',timeZone:'America/New_York',landscape:'west-palm',roadSeed:9542,turnMin:500,turnMax:1000,bendMin:42000,bendMax:76000,connections:[{label:"FLORIDA'S TURNPIKE SOUTH",to:'turnpike',side:1},{label:'SR 710 WEST',to:'turnpike',side:-1},{label:'I-95 SOUTH / MIAMI',to:'i95-miami',side:1}]},
+ 'i95-west-palm':{selectable:true,title:'I-95 / West Palm Beach',badge:'WEST PALM',code:'95',region:'FLORIDA / PALM BEACH COUNTY',blurb:'Palm Beach County to the horizon.<br>Follow I-95 past the coast.',zone:'WEST PALM BEACH',timeZone:'America/New_York',landscape:'west-palm',roadSeed:9542,turnMin:500,turnMax:1000,bendMin:42000,bendMax:76000,connections:[{label:"FLORIDA'S TURNPIKE SOUTH",to:'turnpike',side:1},{label:'SR 710 WEST / I-75',to:'i75',side:-1},{label:'I-95 SOUTH / MIAMI',to:'i95-miami',side:1}]},
  i595:{title:'I-595 WEST / EVERGLADES',badge:'I-595',code:'W',region:'FLORIDA / BROWARD COUNTY',blurb:'Across the western edge of Broward County.',zone:'FORT LAUDERDALE',timeZone:'America/New_York',landscape:'everglades',roadSeed:5951,turnMin:750,turnMax:1400,bendMin:37000,bendMax:65000,connections:[{label:'I-75 NORTH / ALLIGATOR ALLEY',to:'i75',side:1},{label:'I-95 EAST / FORT LAUDERDALE',to:'i95-miami',side:-1}]},
  i75:{title:'I-75 / ALLIGATOR ALLEY',badge:'I-75',code:'W',region:'FLORIDA / EVERGLADES',blurb:'Open sky, long bridges, and the Everglades.',zone:'EVERGLADES',timeZone:'America/New_York',landscape:'everglades',roadSeed:7501,turnMin:700,turnMax:1350,bendMin:39000,bendMax:70000,connections:[{label:'I-595 EAST / FORT LAUDERDALE',to:'i595',side:-1},{label:'FLORIDA CITY / TURNPIKE',to:'turnpike',side:1}]},
  turnpike:{title:"FLORIDA'S TURNPIKE",badge:'FL TPKE',code:'FL',region:'FLORIDA / TURNPIKE',blurb:'The inland line between Miami and Palm Beach.',zone:'SOUTH FLORIDA',timeZone:'America/New_York',landscape:'west-palm',roadSeed:2701,turnMin:650,turnMax:1250,bendMin:36000,bendMax:65000,connections:[{label:'I-95 NORTH / WEST PALM BEACH',to:'i95-west-palm',side:1},{label:'I-95 SOUTH / MIAMI',to:'i95-miami',side:-1},{label:'I-595 WEST / I-75',to:'i595',side:1}]},
@@ -76,7 +76,7 @@ function SPU(){return units==='mph'?'MPH':'KM/H';}
 function dispDist(km){return units==='mph'?(km*.621371).toFixed(2)+' MI':km.toFixed(2)+' KM';}
 function setUnits(u){units=u==='mph'?'mph':'kmh';try{localStorage.setItem('tokyo-slipstream-units',units);}catch{}syncTuning();updateHud();}
 const WEATHERS={sunset:{label:'Sunset',icon:'☀',temperature:'28°C',grip:1,wet:0,fog:0,day:true,snow:0,sunset:true},night:{label:'Clear night',icon:'☾',temperature:'23°C',grip:1,wet:0,fog:0,day:false,snow:0},day:{label:'Clear day',icon:'☀',temperature:'26°C',grip:1,wet:0,fog:0,day:true,snow:0},rain:{label:'Rain',icon:'☂',temperature:'18°C',grip:.78,wet:.65,fog:.10,day:false,snow:0},storm:{label:'Storm',icon:'ϟ',temperature:'16°C',grip:.64,wet:1,fog:.26,day:false,snow:0},fog:{label:'Dense fog',icon:'≋',temperature:'12°C',grip:.88,wet:.12,fog:.83,day:false,snow:0},snow:{label:'Snow',icon:'❄',temperature:'−2°C',grip:.50,wet:.18,fog:.34,day:false,snow:1}};
-let weather='sunset',aeroMode='grip',rocketAltitude=0,liftJets=false,turnJets=0,roadsterRoll=0,rocketStrafe=0,attachment='',roofBonusClock=0,roofBonusTotal=0,steeringSensitivity=1,brakeForce=1,steerRamp=0,steerHold=0,gfxSetting='auto',weatherClock=0;
+let weather='sunset',aeroMode='grip',rocketAltitude=0,liftJets=false,turnJets=0,roadsterRoll=0,rocketStrafe=0,attachment='',roofBonusClock=0,roofBonusTotal=0,steeringSensitivity=10,brakeForce=1,steerRamp=-3,steerHold=0,gfxSetting='auto',weatherClock=0;
 const atmosphere=()=>WEATHERS[weather];
 const isRoadster=()=>model==='roadster';
 const isBike=()=>!!currentCar().bike;
@@ -91,7 +91,7 @@ try{best=Number(localStorage.getItem('tokyo-slipstream-best')||0);paint=localSto
 // Secret: the Batmobile stays hidden until "bat" is typed three times in a row.
 let batUnlocked=false;try{batUnlocked=localStorage.getItem('tokyo-slipstream-bat')==='1';}catch{}
 try{let m=localStorage.getItem('tokyo-slipstream-model');if(m==='rs6')m='rsq8';if(m==='batmobile'&&!batUnlocked)m='porsche';if(CARS[m])model=m;}catch{}
-try{const saved=JSON.parse(localStorage.getItem('tokyo-slipstream-tuning')||'{}');if(saved.geometryVersion===2){if(Number.isFinite(saved.speedPct))speedPct=clamp(Math.round(saved.speedPct/5)*5,50,150);if(Number.isFinite(saved.trafficDensity))trafficDensity=clamp(Math.round(saved.trafficDensity),0,100);}if(Number.isFinite(saved.steeringSensitivity))steeringSensitivity=clamp(saved.steeringSensitivity,.5,9.5);if(Number.isFinite(saved.steerRamp))steerRamp=clamp(saved.steerRamp,-3,1);if(Number.isFinite(saved.brakeForce))brakeForce=clamp(saved.brakeForce,.4,2.5);if(['auto','0','1','2'].includes(String(saved.gfx)))gfxSetting=String(saved.gfx);if(CAMERA_VIEWS.includes(saved.camera))camera=saved.camera;if(['left','right'].includes(saved.driveSide))driveSide=saved.driveSide;}catch{}
+try{const saved=JSON.parse(localStorage.getItem('tokyo-slipstream-tuning')||'{}');if(saved.geometryVersion===2){if(Number.isFinite(saved.speedPct))speedPct=clamp(Math.round(saved.speedPct/5)*5,50,150);if(Number.isFinite(saved.trafficDensity))trafficDensity=clamp(Math.round(saved.trafficDensity),0,100);}if(Number.isFinite(saved.steeringSensitivity))steeringSensitivity=clamp(saved.steeringSensitivity,1,100);if(Number.isFinite(saved.steerRamp))steerRamp=clamp(saved.steerRamp,-9,1);if(Number.isFinite(saved.brakeForce))brakeForce=clamp(saved.brakeForce,.4,2.5);if(['auto','0','1','2'].includes(String(saved.gfx)))gfxSetting=String(saved.gfx);if(CAMERA_VIEWS.includes(saved.camera))camera=saved.camera;if(['left','right'].includes(saved.driveSide))driveSide=saved.driveSide;}catch{}
 try{const w=localStorage.getItem('tokyo-slipstream-weather');if(WEATHERS[w])weather=w;const a=localStorage.getItem('tokyo-slipstream-aero');if(['road','grip','drag'].includes(a))aeroMode=a;}catch{}
 const CAMERA_VIEWS=['normal','far','low','hood','cockpit','bird'];
 const CHASE_CAMS={police:{dist:1900,height:420,horizon:.26},normal:{dist:700,height:300,horizon:.30},far:{dist:1500,height:660,horizon:.24},low:{dist:430,height:118,horizon:.40}};
@@ -121,7 +121,7 @@ function syncTuning(){try{document.documentElement.classList.toggle('loc-miami',
  document.querySelectorAll('[data-model]').forEach(b=>{b.classList.toggle('selected',b.dataset.model===model);b.setAttribute('aria-pressed',String(b.dataset.model===model));});
  $('speedSlider').value=String(speedPct);$('speedSlider').style.setProperty('--range-fill',(speedPct-50)+'%');$('speedSlider').setAttribute('aria-valuetext',speedPct+' percent, '+Math.round(toU(topSpeed))+' '+SPU());$('speedSettingValue').innerHTML=speedPct+'% <small>· '+Math.round(toU(topSpeed))+' '+SPU()+'</small>';document.querySelectorAll('[data-units]').forEach(b=>{b.classList.toggle('selected',b.dataset.units===units);b.setAttribute('aria-pressed',String(b.dataset.units===units));});
  $('trafficSlider').value=String(trafficDensity);$('trafficSlider').style.setProperty('--range-fill',trafficDensity+'%');const label=trafficDensity===0?'EMPTY':trafficDensity<31?'LIGHT':trafficDensity<71?'FLOW':'HEAVY';$('trafficSlider').setAttribute('aria-valuetext',trafficDensity+' percent, '+label.toLowerCase());$('trafficSettingValue').textContent=trafficDensity+'% · '+label;
- $('steeringSlider').value=String(steeringSensitivity);$('steeringSlider').style.setProperty('--range-fill',((steeringSensitivity-.5)/9*100)+'%');$('brakeSlider').value=String(brakeForce);$('brakeSlider').style.setProperty('--range-fill',((brakeForce-.4)/2.1*100)+'%');$('brakeSettingValue').textContent=Math.round(brakeForce*100)+'% · '+(brakeForce<.8?'SOFT':brakeForce>1.6?'RACE':'STOCK');$('steerRampSlider').value=String(steerRamp);$('steerRampSlider').style.setProperty('--range-fill',((steerRamp+3)/4*100)+'%');$('steerRampValue').textContent=steerRamp<-2.2?'HYPER':steerRamp<-1.4?'RAZOR+':steerRamp<-.6?'RAZOR':steerRamp<-.05?'SNAPPY':steerRamp<.15?'INSTANT':steerRamp<.65?'SMOOTH':'GRADUAL';document.querySelectorAll('[data-gfx]').forEach(b=>{const on=b.dataset.gfx===gfxSetting;b.classList.toggle('selected',on);b.setAttribute('aria-pressed',String(on));});$('steeringSlider').setAttribute('aria-valuetext',steeringSensitivity<.85?'low sensitivity':steeringSensitivity>2.2?'high sensitivity':'medium sensitivity');$('steeringSettingValue').textContent=steeringSensitivity.toFixed(2).replace(/0$/,'')+'× · '+(steeringSensitivity<.85?'LOW':steeringSensitivity>8?'MAX':steeringSensitivity>5.5?'EXTREME':steeringSensitivity>2.2?'HIGH':'MEDIUM');
+ {const s=sFromSens(steeringSensitivity);$('steeringSlider').value=String(s);$('steeringSlider').style.setProperty('--range-fill',((s+1)/2*100)+'%');}$('brakeSlider').value=String(brakeForce);$('brakeSlider').style.setProperty('--range-fill',((brakeForce-.4)/2.1*100)+'%');$('brakeSettingValue').textContent=Math.round(brakeForce*100)+'% · '+(brakeForce<.8?'SOFT':brakeForce>1.6?'RACE':'STOCK');{const s=sFromRamp(steerRamp);$('steerRampSlider').value=String(s);$('steerRampSlider').style.setProperty('--range-fill',((s+1)/2*100)+'%');$('steerRampValue').textContent=(d=>(d<1?d.toFixed(2):d.toFixed(1)).replace(/\.?0+$/,''))(Math.pow(10,-s))+'× · '+(s<-.6?'EXTREME':s<-.15?'SNAPPIER':s<.15?'DEFAULT':s<.6?'SMOOTH':'GRADUAL');}document.querySelectorAll('[data-gfx]').forEach(b=>{const on=b.dataset.gfx===gfxSetting;b.classList.toggle('selected',on);b.setAttribute('aria-pressed',String(on));});{const d=steeringSensitivity/10;$('steeringSlider').setAttribute('aria-valuetext',d<.6?'low sensitivity':d>1.7?'high sensitivity':'medium sensitivity');$('steeringSettingValue').textContent=(d<1?d.toFixed(2):d.toFixed(1)).replace(/\.?0+$/,'')+'× · '+(d<.3?'VERY LOW':d<.75?'LOW':d<1.35?'DEFAULT':d<3.5?'HIGH':'EXTREME');}
  document.querySelectorAll('[data-camera]').forEach(b=>{b.classList.toggle('selected',b.dataset.camera===camera);b.setAttribute('aria-pressed',String(b.dataset.camera===camera));});shell.dataset.view=activeView();
  document.querySelectorAll('[data-helmet]').forEach(b=>{b.classList.toggle('selected',b.dataset.helmet===helmetPaint);b.setAttribute('aria-pressed',String(b.dataset.helmet===helmetPaint));});
  document.querySelectorAll('[data-drive-side]').forEach(b=>{b.classList.toggle('selected',b.dataset.driveSide===driveSide);b.setAttribute('aria-pressed',String(b.dataset.driveSide===driveSide));});shell.dataset.driveSide=driveSide;
@@ -136,6 +136,11 @@ function rng(seed){return ()=>{seed=(seed*1664525+1013904223)>>>0;return seed/42
 const JAPAN_LOOP=720000,MIAMI_LOOP=600000;
 // Graphics quality adapts to the machine: 2 full detail, 1 lighter, 0 lightest.
 let gfxQ=2,tunnelLayer='out',windowedH=0;
+/* Steering sliders are log/two-sided scales centred on the owner's preferred feel:
+   sensitivity: slider s in [-1,1] shows 10^s x, internally 10*10^s (old scale 1..100, old 10x = middle);
+   ramp-up: s in [-1,1], middle = old minimum (-3); left extends to -9 (snappier), right to +1 (gradual). */
+const sensFromS=s=>10*Math.pow(10,s),sFromSens=v=>clamp(Math.log10(v/10),-1,1);
+const rampFromS=s=>s>=0?-3+4*s:-3+6*s,sFromRamp=r=>clamp(r>=-3?(r+3)/4:(r+3)/6,-1,1);
 function applyGraphics(){if(gfxSetting!=='auto')gfxQ=+gfxSetting;if(window.VehicleModels)VehicleModels.lodScale=[.6,.8,1][gfxQ];resize();}
 function sceneAt(at){
  if(onSpeedway())return 'speedway';const land=routeSettings().landscape;if(routeSettings().scene)return routeSettings().scene;if(routeSettings().street)return 'city';if(routeSettings().city&&((at%300000)+300000)%300000<200000)return 'city';
@@ -345,6 +350,17 @@ function drawFooting(z,lateral,width=.09,depth=110){
  poly([roadPoint(a,lo,16),roadPoint(b,lo,16),roadPoint(b,hi,16),roadPoint(a,hi,16)],atmosphere().day?'#949b90':'#62756e');
  poly([roadPoint(a,lo),roadPoint(a,hi),roadPoint(a,hi,16),roadPoint(a,lo,16)],'#314943');
 }
+// The road's asphalt gradient (screen-space), shared by exit ramps so they read as the same road.
+function asphaltFill(){const A=atmosphere(),wet=A.wet>.3,g=ctx.createLinearGradient(0,projection(RENDER_FAR).y,0,H);
+ if(A.sunset){g.addColorStop(0,'#7a5a7e');g.addColorStop(.25,'#4a3f62');g.addColorStop(1,'#25243a');}
+ else if(A.day&&!wet){g.addColorStop(0,'#8e98ac');g.addColorStop(.25,'#5a6274');g.addColorStop(1,'#353b4a');}
+ else{g.addColorStop(0,'#3a3658');g.addColorStop(.25,'#25243e');g.addColorStop(1,'#15172a');}return g;}
+// Where the main road's wall and kerb give way to an exit on one side: from the start of the
+// split to the nose (where the ramp has fully separated), or around a street corner.
+function exitNoseT(e){if(e.noseT!=null)return e.noseT;let t=0;while(t<1&&exitRampLateral(e,t)*e.side-EXIT_LANE_INNER<1.17)t+=.004;return e.noseT=Math.min(1,t);}
+function exitWallGaps(side,near,far){const gaps=[];for(const e of exitEvents){if(e.side!==side)continue;const s=e.world-world-exitLead(e);
+  if(e.turn){const tz=e.world-world;gaps.push([tz-300,tz+TURN_ARC/(Math.PI/2)+900]);}else gaps.push([s,s+exitSpan(e)*exitNoseT(e)]);}
+ const out=[];let z=near;for(const [a,b] of gaps.sort((A,B)=>A[0]-B[0])){if(b<=z||a>=far)continue;if(a>z)out.push([z,Math.min(a,far)]);z=Math.max(z,b);}if(z<far)out.push([z,far]);return out;}
 function drawRoad(){
  const near=roadNear(),day=atmosphere().day;
  // A full ground plane meets the same horizon as the road, with no exposed ribbon edge.
@@ -359,10 +375,7 @@ function drawRoad(){
  // Road: deep blue-violet asphalt that picks up the sky colour as it recedes.
  const A=atmosphere(),pal=skyPalette(),wet=A.wet>.3,japan=routeSettings().landscape==='tokyo';
  roadStrip(near,RENDER_FAR,-1.2,1.2,A.day?'#2c3140':'#14162a');
- const asphalt=ctx.createLinearGradient(0,projection(RENDER_FAR).y,0,H);
- if(A.sunset){asphalt.addColorStop(0,'#7a5a7e');asphalt.addColorStop(.25,'#4a3f62');asphalt.addColorStop(1,'#25243a');}
- else if(A.day&&!wet){asphalt.addColorStop(0,'#8e98ac');asphalt.addColorStop(.25,'#5a6274');asphalt.addColorStop(1,'#353b4a');}
- else{asphalt.addColorStop(0,'#3a3658');asphalt.addColorStop(.25,'#25243e');asphalt.addColorStop(1,'#15172a');}
+ const asphalt=asphaltFill();
  roadStrip(near,RENDER_FAR,-1.07,1.07,asphalt);
  // Sky sheen: a soft reflection band in the distance, much stronger on wet roads.
  {const top=projection(RENDER_FAR).y,sh=ctx.createLinearGradient(0,top,0,top+H*(wet?.45:.22));sh.addColorStop(0,pal.hor+(wet?'aa':'66'));sh.addColorStop(1,pal.hor+'00');ctx.save();ctx.globalCompositeOperation='screen';ctx.globalAlpha=wet?.8:.55;roadStrip(Math.max(near,8000),RENDER_FAR,-1.07,1.07,sh);ctx.restore();}
@@ -375,9 +388,10 @@ function drawRoad(){
  {const glow=!A.day||A.sunset;ctx.save();/* glow drawn as a cheap halo, not shadowBlur */for(let z=Math.ceil((world+near)/2400)*2400+1680-world;z<Math.min(RENDER_FAR,60000);z+=2400){for(const lane of [-.5,0,.5]){const p=projection(z,lane);if(p.s<=0)continue;const r=Math.max(.8,p.w*.008);if(glow){ctx.fillStyle='rgba(255,210,122,.28)';ctx.fillRect(p.x-r*2.2,p.y-r*1.4,r*4.4,r*2.8);}ctx.fillStyle=glow?'#ffe2a0':'#ffffff';ctx.fillRect(p.x-r,p.y-r*.5,r*2,r);}for(const sd of [-1,1]){const p=projection(z,sd*1.04);if(p.s<=0)continue;const r=Math.max(.8,p.w*.009);ctx.fillStyle=sd<0?'#ffb04a':'#ff5a4a';ctx.fillRect(p.x-r,p.y-r*.5,r*2,r);}}ctx.restore();}
  // Low concrete barriers with a red-and-white kerb at their foot.
  for(const side of [-1,1]){
-  groundRibbon(near,RENDER_FAR,side*1.12,0,side*1.12,46,A.sunset?'#8a6e86':A.day?'#c9ccd2':'#34344e');
-  groundRibbon(near,RENDER_FAR,side*1.12,46,side*1.17,46,A.sunset?'#ffd0b0':A.day?'#eef0f2':'#5a5a7a');
-  const step=900;for(let w0=Math.floor((world+near)/step)*step;w0<world+Math.min(RENDER_FAR,70000);w0+=step){const z1=Math.max(near,w0-world),z2=w0+step-world;if(z2<=z1)continue;roadStrip(z1,z2,side<0?-1.075:1.03,side<0?-1.03:1.075,(Math.floor(w0/step)&1)?'#e8433a':'#f4f1e8');}
+  const spans=exitWallGaps(side,near,RENDER_FAR);
+  for(const [z1,z2] of spans){groundRibbon(z1,z2,side*1.12,0,side*1.12,46,A.sunset?'#8a6e86':A.day?'#c9ccd2':'#34344e');groundRibbon(z1,z2,side*1.12,46,side*1.17,46,A.sunset?'#ffd0b0':A.day?'#eef0f2':'#5a5a7a');}
+  const inSpan=z=>spans.some(([a,b])=>z>=a&&z<b);
+  const step=900;for(let w0=Math.floor((world+near)/step)*step;w0<world+Math.min(RENDER_FAR,70000);w0+=step){const z1=Math.max(near,w0-world),z2=w0+step-world;if(z2<=z1||!inSpan((z1+z2)/2))continue;roadStrip(z1,z2,side<0?-1.075:1.03,side<0?-1.03:1.075,(Math.floor(w0/step)&1)?'#e8433a':'#f4f1e8');}
  }
  // Bridge expansion joints and barrier posts.
   for(let i=0;i<36;i++){let z=i*900-(world%900);if(z<0)continue;let a=projection(z),b=projection(z+15);line(a.x-a.w,a.y,a.x+a.w,a.y,'#101e2855',Math.max(.5,a.s*3));for(let side of [-1,1]){if(exitOpenAt(z,side))continue;let x=a.x+side*a.w*1.12;line(x,a.y,x,a.y-46*a.s,'#293b40',Math.max(1,6*a.s));line(x+side*3*a.s,a.y-46*a.s,x+side*3*a.s,a.y-51*a.s,'#b7c5b577',Math.max(1,2*a.s));}}
@@ -440,21 +454,25 @@ function drawExitRamps(near=roadNear(),far=RENDER_FAR){
    const RH=VEHICLE.roadHalf,L=[],Rr=[],K1=[],K2=[];for(let i=0;i<center.length;i++){const a=center[Math.max(0,i-1)],b=center[Math.min(center.length-1,i+1)],dz=b.z-a.z,dx=(b.mid-a.mid)*RH,n=Math.hypot(dz,dx)||1,nz=-dx/n,nx=dz/n,p=center[i],wi=EXIT_LANE_INNER*RH,wo=.70*RH,s=e.side;
     L.push([p.z-s*nz*wi,p.mid-s*nx*wi/RH]);Rr.push([p.z+s*nz*wo,p.mid+s*nx*wo/RH]);K1.push([p.z-s*nz*(wi+60),p.mid-s*nx*(wi+60)/RH]);K2.push([p.z+s*nz*(wo+60),p.mid+s*nx*(wo+60)/RH]);}
    const A=atmosphere();poly([...K1.map(q=>roadPoint(q[0],q[1])),...K2.slice().reverse().map(q=>roadPoint(q[0],q[1]))],A.day?'#c9c4b8':'#4a4a5e');
-   poly([...L.map(q=>roadPoint(q[0],q[1])),...Rr.slice().reverse().map(q=>roadPoint(q[0],q[1]))],A.day?'#3a4150':'#1a1c30');
+   poly([...L.map(q=>roadPoint(q[0],q[1])),...Rr.slice().reverse().map(q=>roadPoint(q[0],q[1]))],asphaltFill());
    for(let i=1;i<center.length;i++){const p=center[i-1],q=center[i];if(Math.floor(i/3)%2===0)line(...roadPoint(p.z,p.mid),...roadPoint(q.z,q.mid),'#e2e6d6d9',Math.max(1,projection(Math.max(p.z,1)).s*3));}
    continue;}
-  poly([...inner.map(p=>roadPoint(p.z,p.x)),...outer.slice().reverse().map(p=>roadPoint(p.z,p.x))],atmosphere().wet>.4?'#253a43':'#303c42');
+  // Same asphalt as the main road; the ramp surface only fills beyond the road edge, so the
+  // rightmost lane simply peels away from the carriageway.
+  const A=atmosphere(),sd=e.side,noseT=exitNoseT(e),edgeX=p=>sd*Math.max(p.x*sd,1.06),paintCol=A.day?'#f4f1e8':'#e8e4f0';
+  poly([...inner.map(p=>roadPoint(p.z,edgeX(p))),...outer.slice().reverse().map(p=>roadPoint(p.z,p.x))],asphaltFill());
   // Expansion joints cross the ramp perpendicular to its changing direction.
-  for(let i=2;i<center.length-2;i++){const p=center[i];if(p.t<.015||p.t>.985||Math.floor((p.z-start)/2400)%2!==0)continue;const prev=center[i-2],next=center[i+2],dx=(next.mid-prev.mid)*VEHICLE.roadHalf,dz=next.z-prev.z,normal=Math.hypot(dx,dz)||1,half=(p.outerWidth+EXIT_LANE_INNER)*VEHICLE.roadHalf*.5;line(...roadPoint(p.z+dx*half/normal,p.mid-dz*half/(normal*VEHICLE.roadHalf)),...roadPoint(p.z-dx*half/normal,p.mid+dz*half/(normal*VEHICLE.roadHalf)),'#101e2855',Math.max(.5,projection(p.z).s*3));}
-  // The split begins at the rightmost travel lane, then a striped gore opens between the highway and ramp.
-  for(const p of center){if(p.t>.015&&p.t<.24&&Math.floor((p.z-start)/1300)%3===0){const edge=p.mid-e.side*EXIT_LANE_INNER,main=e.side*.94;line(...roadPoint(p.z,main),...roadPoint(p.z,edge),'#e2e2c5a8',Math.max(1,projection(p.z).s*2));}}
-  // Fixed-height barriers follow the exit lane through its curve.
-  for(const [edge,from,color] of [[outer,0,'#697775'],[inner,EXIT_SPLIT_RAMP,'#566663']]){for(let i=1;i<edge.length;i++){if(center[i].t<from)continue;const p=edge[i-1],q=edge[i],h1=34,h2=34;
-    poly([roadPoint(p.z,p.x),roadPoint(q.z,q.x),roadPoint(q.z,q.x,h2),roadPoint(p.z,p.x,h1)],color);
-    line(...roadPoint(p.z,p.x,h1),...roadPoint(q.z,q.x,h2),'#c0c8b5a8',Math.max(1,projection(p.z).s*2));
-  }}
-  // Dashed lane marker follows the same curved centerline as the ramp.
-  for(let i=1;i<center.length;i++){const p=center[i-1],q=center[i];if(Math.floor((p.z-start)/1800)%2===0)line(...roadPoint(p.z,p.mid),...roadPoint(q.z,q.mid),'#e2e6d6d9',Math.max(1,projection(p.z).s*3));}
+  for(let i=2;i<center.length-2;i++){const p=center[i];if(p.t<noseT||p.t>.985||Math.floor((p.z-start)/2400)%2!==0)continue;const prev=center[i-2],next=center[i+2],dx=(next.mid-prev.mid)*VEHICLE.roadHalf,dz=next.z-prev.z,normal=Math.hypot(dx,dz)||1,half=(p.outerWidth+EXIT_LANE_INNER)*VEHICLE.roadHalf*.5;line(...roadPoint(p.z+dx*half/normal,p.mid-dz*half/(normal*VEHICLE.roadHalf)),...roadPoint(p.z-dx*half/normal,p.mid+dz*half/(normal*VEHICLE.roadHalf)),'#101e2855',Math.max(.5,projection(p.z).s*3));}
+  // Painted gore: chevron stripes between the carriageway edge and the ramp until the nose.
+  for(const p of center){const ie=inner[center.indexOf(p)].x*sd;if(p.t>.01&&p.t<noseT&&ie>1.02&&Math.floor((p.z-start)/900)%2===0)line(...roadPoint(p.z,sd*1.0),...roadPoint(p.z+500,sd*Math.min(ie,1.12)),paintCol,Math.max(1,projection(Math.max(p.z,1)).s*3));}
+  // Solid edge lines on both sides of the ramp.
+  for(let i=1;i<center.length;i++){const w=Math.max(1,projection(Math.max(center[i].z,1)).s*3);const po=outer[i-1],qo=outer[i];line(...roadPoint(po.z,po.x-sd*.025),...roadPoint(qo.z,qo.x-sd*.025),paintCol,w);
+   if(center[i].t>=noseT){const pi=inner[i-1],qi=inner[i];line(...roadPoint(pi.z,pi.x+sd*.025),...roadPoint(qi.z,qi.x+sd*.025),paintCol,w);}}
+  // Walls: the outer wall carries straight on from the main road's wall; the dividing wall
+  // starts at the nose. Same height and colours as the main barrier.
+  const wallC=A.sunset?'#8a6e86':A.day?'#c9ccd2':'#34344e',capC=A.sunset?'#ffd0b0':A.day?'#eef0f2':'#5a5a7a';
+  for(const [edge,from,lean] of [[outer,0,1],[inner,noseT,-1]]){const face=[],top=[],cap=[];for(let i=0;i<edge.length;i++){if(center[i].t<from)continue;const q=edge[i];face.push(roadPoint(q.z,q.x,0));top.push(roadPoint(q.z,q.x,46));cap.push(roadPoint(q.z,q.x+sd*lean*.05,46));}
+   if(face.length>1){poly([...face,...top.slice().reverse()],wallC);poly([...top,...cap.slice().reverse()],capC);}}
  }
 }
 function drawExitSign(e,z,distanceMeters){
@@ -2542,7 +2560,7 @@ function pushCrashObjects(objects){const cs=crashScene;
 function crashOverlay(){const cs=crashScene;if(cs.age<.32){ctx.fillStyle=`rgba(255,218,184,${.14*(1-cs.age/.32)})`;ctx.fillRect(0,0,W,H);}
  const bar=Math.min(H*.045,25);ctx.fillStyle='#061119';ctx.fillRect(0,0,W,bar);ctx.fillRect(0,H-bar,W,bar);
  ctx.fillStyle='#f3e8d8';ctx.font=`600 ${Math.max(10,Math.min(14,W*.012))}px Arial`;ctx.textAlign='left';ctx.fillText('IMPACT  /  REPLAY',W*.035,H*.12);ctx.fillStyle='#c9bfb0';ctx.font=`${Math.max(9,Math.min(11,W*.01))}px Arial`;ctx.fillText(cs.rate.toFixed(2)+'× SLOW MOTION  ·  '+Math.round(cs.o.speed)+' KM/H AT IMPACT',W*.035,H*.12+20);}
-function draw(){
+function draw(){RENDER_FAR=mode==='playing'&&camera==='far'?112000:130000;
  // Crash replay in the game world: the normal renderer follows the wreck, driven by the crash physics.
  if(crashScene&&['crashing','crashed'].includes(mode)){const cs=crashScene,saved={world,cameraX,camera,playerX,rocketAltitude};
   world=cs.o.world+cs.focus.z*120;const lat=(cs.focus.x-cs.road(cs.focus.z,0))*120/800;crashView=crashView||{x:lat};crashView.x=lerp(crashView.x,lat,.08);cameraX=crashView.x;playerX=crashView.x;camera=camera==='bird'?'bird':'normal';rocketAltitude=0;
@@ -2607,9 +2625,11 @@ function drawPlayer(){
  const lp=mode==='lobby'?null:activeLoopCamera(),mesh=unifiedPlayerMesh(),scale=1,hl=lp?mesh.l*60:0;
  /* On a turning ramp the car is drawn around its centre, so put that centre half a length ahead along its heading. */
  const z=mode==='lobby'?LOBBY_Z:180+(lp?lp.longitudinal+Math.cos(lp.yaw)*hl-hl:0);
+ /* On a highway ramp the body follows the ramp's curve (its tangent), not straight ahead. */
+ let rampYaw=0;if(!lp&&exitTransition&&mode!=='lobby'){const e=exitTransition,sp=exitSpan(e),t=clamp((world+playerFront()-(e.world-exitLead(e)))/sp,0,1),a=exitRampPoint(e,Math.max(0,t-.003)),b=exitRampPoint(e,Math.min(1,t+.003));rampYaw=Math.atan2((b.x-a.x)*VEHICLE.roadHalf,(b.z-a.z)||1);}
  /* Tracked vehicles: pick the belt phase from distance travelled (shown at most 3.5 m/s so it never strobes). */
  const shown=mode==='lobby'?mesh:playerPlayMesh(mesh),drawn=shown&&shown.treads?VehicleModels.trackVariant(shown,Math.floor(treadDist/.01)):shown;
- drawUnifiedVehicle(drawn,{z,x:lp?lp.x+Math.sin(lp.yaw)*hl/VEHICLE.roadHalf:playerX,scale,fullDetail:true,yaw:mode==="lobby"?0:lp?lp.yaw:isBike()?carHeading:visYaw,steer:mode==='lobby'||lp||isBike()?0:steerAngle,roll:isBike()?-bikeLean(steering):isRoadster()&&rocketAltitude>.1?roadsterRoll:mode==='lobby'?0:bodyRoll,pitch:isBike()?bikePitch:mode==='lobby'?0:bodyPitch,lift:rocketAltitude*120,brake:brakePressed(),jets:mode==='lobby'?null:isRoadster()?roadsterJets(mesh):isBike()?null:exhaustFlames(mesh)});
+ drawUnifiedVehicle(drawn,{z,x:lp?lp.x+Math.sin(lp.yaw)*hl/VEHICLE.roadHalf:playerX,scale,fullDetail:true,yaw:mode==="lobby"?0:lp?lp.yaw:exitTransition?rampYaw:isBike()?carHeading:visYaw,steer:mode==='lobby'||lp||isBike()?0:steerAngle,roll:isBike()?-bikeLean(steering):isRoadster()&&rocketAltitude>.1?roadsterRoll:mode==='lobby'?0:bodyRoll,pitch:isBike()?bikePitch:mode==='lobby'?0:bodyPitch,lift:rocketAltitude*120,brake:brakePressed(),jets:mode==='lobby'?null:isRoadster()?roadsterJets(mesh):isBike()?null:exhaustFlames(mesh)});
  if(mode==='lobby'){const p=playerPose();$('carCaption').style.left=(p.x+p.w*.5+12)+'px';$('carCaption').style.top=(p.y-p.w*.25)+'px';}
 }
 
@@ -3043,7 +3063,7 @@ $('modeSelect').addEventListener('change',()=>{gameMode=$('modeSelect').value;tr
 $('trackSelect').addEventListener('change',()=>{selectedTrack=$('trackSelect').value;try{localStorage.setItem('tokyo-slipstream-track',selectedTrack);}catch{}syncTuning();});
 function setTrafficDensity(value){const before=trafficDensity;trafficDensity=clamp(value,0,100);if(trafficDensity===0)traffic=[];else if(mode==='lobby')seedTraffic(true);else if(trafficDensity<before){const keep=Math.max(1,Math.round(trafficDensity*.18+1));const far=traffic.filter(t=>t.z>2100).sort((a,b)=>a.z-b.z);const remove=new Set(far.slice(Math.max(0,keep-traffic.filter(t=>t.z>=180&&t.z<=2100).length)));traffic=traffic.filter(t=>!remove.has(t));}spawnClock=Math.min(spawnClock,.2);syncTuning();saveTuning();}
  $('trafficSlider').addEventListener('input',()=>setTrafficDensity(Number($('trafficSlider').value)));
-$('steeringSlider').addEventListener('input',()=>{steeringSensitivity=clamp(Number($('steeringSlider').value),.5,9.5);syncTuning();saveTuning();});$('brakeSlider').addEventListener('input',()=>{brakeForce=clamp(Number($('brakeSlider').value),.4,2.5);syncTuning();saveTuning();});$('steerRampSlider').addEventListener('input',()=>{steerRamp=clamp(Number($('steerRampSlider').value),-3,1);syncTuning();saveTuning();});document.querySelectorAll('[data-gfx]').forEach(b=>b.onclick=()=>{gfxSetting=b.dataset.gfx;applyGraphics();syncTuning();saveTuning();});
+$('steeringSlider').addEventListener('input',()=>{steeringSensitivity=sensFromS(clamp(Number($('steeringSlider').value),-1,1));syncTuning();saveTuning();});$('brakeSlider').addEventListener('input',()=>{brakeForce=clamp(Number($('brakeSlider').value),.4,2.5);syncTuning();saveTuning();});$('steerRampSlider').addEventListener('input',()=>{steerRamp=rampFromS(clamp(Number($('steerRampSlider').value),-1,1));syncTuning();saveTuning();});document.querySelectorAll('[data-gfx]').forEach(b=>b.onclick=()=>{gfxSetting=b.dataset.gfx;applyGraphics();syncTuning();saveTuning();});
 (()=>{const btn=document.querySelector('[data-model="batmobile"]');if(btn)btn.hidden=!batUnlocked;let buf='';
  addEventListener('keydown',e=>{if(batUnlocked||e.target instanceof HTMLInputElement||e.key.length!==1)return;buf=(buf+e.key.toLowerCase()).slice(-9);if(buf==='batbatbat'){batUnlocked=true;try{localStorage.setItem('tokyo-slipstream-bat','1');}catch{}if(btn)btn.hidden=false;announce('BATMOBILE UNLOCKED','',2);}});})();
 document.querySelectorAll('[data-model]').forEach(b=>b.onclick=()=>{if(['playing','paused','crashing'].includes(mode))return;model=b.dataset.model;resetDriveEffects();rocketAltitude=0;liftJets=false;turnJets=0;roadsterRoll=0;rocketStrafe=0;attachment='';engineRPM=currentCar().idle;gearIndex=0;try{localStorage.setItem('tokyo-slipstream-model',model);}catch{}syncTuning();});
