@@ -47,8 +47,11 @@ function buildGT500(paint,ed,detail){
  const fGrille=[[-.30,.68],[.30,.68],[.44,.60],[.50,.34],[.40,.20],[-.40,.20],[-.50,.34],[-.44,.60]],fIntake=[[.57,.20],[.78,.20],[.815,.36],[.80,.48],[.53,.48],[.57,.34]],fIntakeLo=[[.48,.20],[.58,.20],[.57,.34]],fLamp=[[.48,.56],[.82,.56],[.81,.64],[.72,.72],[.48,.72]];
  const rPanel=[[-.86,.60],[.86,.60],[.80,.84],[-.80,.84]],rDiff=[[-.74,.16],[.74,.16],[.92,.32],[.96,.40],[-.96,.40],[-.92,.32]];// black lower valance: runs to the bottom edge and out to the corners
  const st=detail===0?.08:detail===1?.04:.02,polyRecess=(x,y,p,d)=>polyRecessE(x,y,p,d,st);
- const frontDepth=(x,y)=>{const X=Math.abs(x);return .28*Math.pow(clamp((X-.50)/.36,0,1),1.25)+.02*clamp((.70-y)/.5,0,1)
-   +Math.max(polyRecess(x,y,fGrille,.09),polyRecess(X,y,fIntake,.09),polyRecess(X,y,fIntakeLo,.09),polyRecess(X,y,fLamp,.05));};
+ // Shark nose: the grille and fangs form one flat front plane; at the fangs' outer edge a
+ // crisp vertical crease sends the corners sweeping back hard. The face leans forward (hood
+ // lip overhangs the grille), the lower lip comes forward again, and the openings are deep.
+ const frontDepth=(x,y)=>{const X=Math.abs(x);return .33*Math.pow(clamp((X-.56)/.32,0,1),1.05)+.045*clamp((.64-y)/.30,0,1)-.045*clamp((.24-y)/.07,0,1)
+   +Math.max(polyRecess(x,y,fGrille,.16),polyRecess(X,y,fIntake,.13),polyRecess(X,y,fIntakeLo,.13),polyRecess(X,y,fLamp,.065));};
  const rearDepth=(x,y)=>.15*Math.pow(clamp((Math.abs(x)-.56)/.36,0,1),1.8)+.03*clamp((.86-y)/.06,0,1)
    +Math.max(polyRecess(x,y,rPanel,.075),polyRecess(x,y,rDiff,.10));
  sculptFascias(body,L,frontDepth,rearDepth,detail,{step:st,blend:.6});
