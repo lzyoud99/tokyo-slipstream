@@ -61,7 +61,7 @@ function buildGT500(paint,ed,detail){
   return (x,y)=>mz+a*(x-mx)+b*(y-my)+off+.04;})();
  const frontDepth=(x,y,onCap=true)=>{const X=Math.abs(x),bd=bodyDepth(X,y);if(!onCap)return bd;
    const w=polyRecess(X,y,fLamp,1),lamp=bd+(Math.max(bd,lampPlane(X,y))-bd)*w;
-   return Math.max(lamp,bd+Math.max(polyRecess(x,y,fGrille,.16),polyRecess(X,y,fIntake,.13)));};
+   return Math.max(lamp,bd+Math.max(polyRecess(x,y,fGrille,.10),polyRecess(X,y,fIntake,.11)));};
  const rearDepth=(x,y)=>.15*Math.pow(clamp((Math.abs(x)-.56)/.36,0,1),1.8)+.03*clamp((.86-y)/.06,0,1)
    +Math.max(polyRecess(x,y,rPanel,.075),polyRecess(x,y,rDiff,.10));
  const mx=p=>p.map(([x,y])=>[-x,y]);sculptFascias(body,L,frontDepth,rearDepth,detail,{step:st,blend:.6,snap:[fGrille,fIntake,mx(fIntake),fLamp,mx(fLamp)]});
