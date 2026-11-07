@@ -8,7 +8,7 @@ const rand=(a,b)=>a+Math.random()*(b-a), lanes=[-.75,-.25,.25,.75];
 // One world metre is 120 units: lane and body dimensions share the speed/distance scale.
 const UNITS_PER_METRE=120;
 const ROAD_BARRIER={inner:1.12,outer:1.17,height:46};
-const EXIT_SPLIT_LEAD=90000,EXIT_SPLIT_RAMP=.075,EXIT_MERGE_CLEARANCE=220000,EXIT_BRANCH_DISTANCE=180000,EXIT_LOOP_DISTANCE=180000,EXIT_LOOP_START=.42,EXIT_LOOP_END=.69,EXIT_LANE_INNER=.31,EXIT_LANE_OUTER_START=.82,EXIT_LANE_OUTER_END=.64;
+const EXIT_SPLIT_LEAD=40000,EXIT_SPLIT_RAMP=.075,EXIT_MERGE_CLEARANCE=220000,EXIT_BRANCH_DISTANCE=70000,EXIT_LOOP_DISTANCE=180000,EXIT_LOOP_START=.42,EXIT_LOOP_END=.69,EXIT_LANE_INNER=.31,EXIT_LANE_OUTER_START=.82,EXIT_LANE_OUTER_END=.64;
 const DRIVING={motionScale:UNITS_PER_METRE/3.6,trafficMax:142};
 const TRAFFIC_FAR=150000,RENDER_FAR=130000;
 // Base engine power: Porsche Newsroom 2020 Turbo S premiere; Ford 2020 Mustang technical specifications.
@@ -101,8 +101,8 @@ function saveTuning(){try{localStorage.setItem('tokyo-slipstream-tuning',JSON.st
 function routeSettings(){return ROUTES[activeRoute]||ROUTES.tokyo;}
 function syncRouteUI(){const r=routeSettings();$('routeBadgeName').textContent=r.badge;$('routeBadgeCode').textContent=r.code;$('routeRegion').textContent=r.region;$('routeTitle').textContent=r.title;$('routeBlurb').innerHTML=r.blurb;$('zoneLabel').textContent=r.zone;$('routeSelect').value=selectedRoute;$('routeSelect').disabled=mode!=='lobby';if(typeof trackActive!=='undefined'&&onSpeedway()){const t=TRACKS[selectedTrack];$('routeBadgeName').textContent='OVAL';$('routeBadgeCode').textContent='NS';$('routeRegion').textContent='STOCK CAR SERIES / '+t.laps+' LAPS';$('routeTitle').textContent=t.name;}}
 function selectRoute(id){if(!ROUTES[id]?.selectable||mode!=='lobby')return;selectedRoute=id;activeRoute=id;try{localStorage.setItem('tokyo-slipstream-route',id);}catch{}resetRoad(Math.floor(Math.random()*0x7fffffff));buildSky();syncTuning();}
-function takeHighwayExit(exit){if(exitTransition||!ROUTES[exit.destination])return;if(gameMode==='police'&&heat>0){const bonus=heat*3000;score+=bonus;bustTimer=0;setTimeout(()=>announce('THEY FOLLOWED YOU OFF',`+${bonus.toLocaleString()} / STILL WANTED`,2.5),3200);}exitTransition={...exit,startX:playerX,distance:exit.loop?EXIT_LOOP_DISTANCE:EXIT_BRANCH_DISTANCE};loopCameraCacheWorld=NaN;traffic=[];spawnClock=Infinity;particles=[];announce(exit.loop?'TAKE THE LOOP RAMP':'EXIT RAMP',exit.label+' / FOLLOW THE RAMP',3);}
-function finishHighwayExit(){if(!exitTransition)return;const destination=ROUTES[exitTransition.destination];if(!destination){exitTransition=null;return;}const mergeSide=exitTransition.side;activeRoute=exitTransition.destination;exitTransition=null;playerX=mergeSide*.75;cameraX=playerX;steering=0;traffic=[];spawnClock=5;particles=[];resetRoad((Math.floor(Math.random()*0x7fffffff)^destination.roadSeed)>>>0);buildSky();syncRouteUI();announce('RAMP MERGED',destination.title+' / '+(mergeSide>0?'RIGHT':'LEFT')+' LANE',2.4);}
+function takeHighwayExit(exit){if(exitTransition||!ROUTES[exit.destination])return;if(gameMode==='police'&&heat>0){const bonus=heat*3000;score+=bonus;bustTimer=0;setTimeout(()=>announce('THEY FOLLOWED YOU OFF',`+${bonus.toLocaleString()} / STILL WANTED`,2.5),3200);}exitTransition={...exit,startX:playerX,distance:exitDist(exit)};loopCameraCacheWorld=NaN;traffic=[];spawnClock=Infinity;particles=[];announce(exit.turn?'TURN '+(exit.side>0?'RIGHT':'LEFT'):exit.loop?'TAKE THE LOOP RAMP':'EXIT RAMP',exit.label+(exit.turn?'':' / FOLLOW THE RAMP'),3);}
+function finishHighwayExit(){if(!exitTransition)return;const destination=ROUTES[exitTransition.destination];if(!destination){exitTransition=null;return;}const mergeSide=exitTransition.side;activeRoute=exitTransition.destination;exitTransition=null;playerX=mergeSide*.75;cameraX=playerX;steering=0;traffic=[];spawnClock=5;particles=[];resetRoad((Math.floor(Math.random()*0x7fffffff)^destination.roadSeed)>>>0);buildSky();syncRouteUI();announce(destination.street?'NOW ON':'RAMP MERGED',destination.title+' / '+(mergeSide>0?'RIGHT':'LEFT')+' LANE',2.4);}
 function syncMenu(){if(shell.dataset.mode!==mode){shell.dataset.mode=mode;$('garageSettings').hidden=mode!=='lobby'&&mode!=='paused';$('rocketControls').hidden=!isRoadster()||mode!=='playing';}garageSettings.classList.toggle('pause-menu',mode==='paused');}
 function syncModeUI(){const ms=$('modeSelect'),ts=$('trackSelect');if(!ms)return;ms.value=gameMode;$('trackSetting').hidden=gameMode!=='track';
  ts.innerHTML=Object.entries(TRACKS).map(([id,t])=>{let b=null;try{b=JSON.parse(localStorage.getItem('tokyo-slipstream-oval:'+id)||'null');}catch{}return `<option value="${id}">${t.name} · ${t.laps} laps × ${(t.lap/1609.34).toFixed(2)} mi${b?' · best '+fmtTime(b.time):''}</option>`;}).join('');ts.value=selectedTrack;
@@ -277,7 +277,7 @@ function ensureExitEvents(until){
  if(!links.length)return;
  while(nextExitWorld<until){
   const r=rng((roadSeed+exitIndex*104729+0x5f3759df)>>>0),link=links[exitIndex%links.length];
-  exitEvents.push({world:nextExitWorld,side:link.side,label:link.label,destination:link.to,index:exitIndex,loop:false});
+  exitEvents.push({world:nextExitWorld,side:link.side,label:link.label,destination:link.to,index:exitIndex,loop:false,turn:!!settings.street});
   const spacing=activeRoute==='i95-miami'?[120000,175000]:[160000,240000];
   nextExitWorld+=randRoad(r,spacing[0],spacing[1]);exitIndex++;
  }
@@ -294,12 +294,12 @@ function cockpitMetrics(){if(camera==='hood'&&mode!=='lobby')return {eyeZ:VEHICL
 function activeLoopCamera(){
  if(loopCameraCacheWorld===world&&loopCameraCacheExit===exitTransition)return loopCameraCache;
  loopCameraCacheWorld=world;loopCameraCacheExit=exitTransition;loopCameraCache=null;
- if(!exitTransition?.loop)return null;
- const span=EXIT_SPLIT_LEAD+exitTransition.distance,t=clamp((world+playerFront()-(exitTransition.world-EXIT_SPLIT_LEAD))/span,0,1),e=exitTransition;
+ if(!exitTransition?.loop&&!exitTransition?.turn)return null;
+ const e=exitTransition,span=exitSpan(e),t=clamp((world+playerFront()-(e.world-exitLead(e)))/span,0,1),LS=loopStartOf(e);
  const a=exitRampPoint(e,clamp(t-.001,0,1)),b=exitRampPoint(e,clamp(t+.001,0,1)),dx=(b.x-a.x)*VEHICLE.roadHalf,dz=b.z-a.z;
  let yaw=Math.atan2(dx,dz);
  // Hold the approach straight; the camera starts turning as the loop itself begins.
- if(t<EXIT_LOOP_START)yaw*=clamp((t-(EXIT_LOOP_START-.025))/.025,0,1);
+ if(t<LS)yaw*=clamp((t-(LS-.025))/.025,0,1);
  loopCameraCache={x:exitRampLateral(e,t),longitudinal:exitRampLongitudinal(e,t),yaw,c:Math.cos(yaw),s:Math.sin(yaw)};return loopCameraCache;
 }
 function projection(z,lateral=0){
@@ -307,9 +307,9 @@ function projection(z,lateral=0){
  const loop=activeLoopCamera();
  if(loop&&view!=='bird'&&view!=='cockpit'){
   const dx=(curve(z)+lateral-loop.x)*VEHICLE.roadHalf,dz=z-180-loop.longitudinal,c=loop.c,s=loop.s,side=dx*c-dz*s,depth=dx*s+dz*c;
-  if(depth<80)return {x:W*.5,y:H*3,s:0,w:0,depth,side};
+  /* the camera sits 700 behind the car, so clip against the camera, not the car */if(depth+700<80)return {x:W*.5,y:H*3,s:0,w:0,depth:depth+700,side};
   const focal=Math.min(W*.80,H*1.40),scale=focal/Math.max(40,depth+700),w=VEHICLE.roadHalf*scale;
-  return {x:W*.5+side*scale,y:H*.30+(300+rocketAltitude*UNITS_PER_METRE*.78)*scale,s:w/(W*.66),w,depth,side};
+  return {x:W*.5+side*scale,y:H*.30+(300+rocketAltitude*UNITS_PER_METRE*.78)*scale,s:w/(W*.66),w,depth:depth+700,side};
  }
  if(view==='bird'){const b=birdMetrics();return {x:W*.5+(curve(z)-curve(playerFront()))*b.halfWidth-cameraX*b.halfWidth+lateral*b.halfWidth,y:b.playerY-(z-(180+VEHICLE.playerLength*.5))*b.scale,s:b.scale,w:b.halfWidth};}
  if(view==='cockpit'){const c=cockpitMetrics(),X=(curve(z)-curve(c.eyeZ))*VEHICLE.roadHalf-c.eyeX*VEHICLE.roadHalf+lateral*VEHICLE.roadHalf,Zd=z-c.eyeZ,vy=viewYaw(),cy=Math.cos(vy),sy=Math.sin(vy),Xr=X*cy-Zd*sy,depth=X*sy+Zd*cy,scale=c.focal/Math.max(30,depth),w=VEHICLE.roadHalf*scale;return {x:W*.5+Xr*scale,y:c.horizon+c.eyeHeight*scale,s:w/(W*.66),w,depth};}
@@ -333,7 +333,7 @@ function roadDashes(position=world,far=RENDER_FAR){
  return spans;
 }
 function roadNear(){return activeView()==='cockpit'?cockpitMetrics().eyeZ+30:mode==='lobby'?0:100-chaseCam().dist;}
-function roadPoint(z,lateral,height=0){const loop=activeLoopCamera();if(loop){const dx=(lateral-loop.x)*VEHICLE.roadHalf,dz=z-180,c=loop.c,s=loop.s,side=dx*c-dz*s,depth=dx*s+dz*c;if(depth<80)return [W*.5,H*3];const focal=Math.min(W*.80,H*1.40),scale=focal/(depth+700);return [W*.5+side*scale,H*.30+(300+rocketAltitude*UNITS_PER_METRE*.78-height)*scale];}const p=projection(z,lateral);return [p.x,p.y-height*p.w/VEHICLE.roadHalf];}
+function roadPoint(z,lateral,height=0){const loop=activeLoopCamera();if(loop){const dx=(lateral-loop.x)*VEHICLE.roadHalf,dz=z-180,c=loop.c,s=loop.s,side=dx*c-dz*s,depth=dx*s+dz*c;if(depth+700<80)return [W*.5,H*3];const focal=Math.min(W*.80,H*1.40),scale=focal/(depth+700);return [W*.5+side*scale,H*.30+(300+rocketAltitude*UNITS_PER_METRE*.78-height)*scale];}const p=projection(z,lateral);return [p.x,p.y-height*p.w/VEHICLE.roadHalf];}
 function groundRibbon(near,far,l1,h1,l2,h2,color){
  const count=Math.max(1,Math.ceil((far-near)/350)),a=[],b=[];
  for(let i=0;i<=count;i++){const z=lerp(near,far,i/count);a.push(roadPoint(z,l1,h1));b.push(roadPoint(z,l2,h2));}
@@ -407,11 +407,20 @@ function drawSign(z){const pole=1.31;drawFooting(z,-pole,.12,130);drawFooting(z,
  for(let n of [.25,.75]){let gx=x+w*n;line(gx,y-10*s,gx,y-2*s,'#c9d8c2',3*s);ctx.fillStyle='#d6e5c72a';ctx.fillRect(gx-22*s,y,44*s,h*.7);}
 }
 function upcomingExit(after=world+playerFront()){ensureExitEvents(after+RENDER_FAR);return exitEvents.find(e=>e.world>=after);}
-function exitWindow(at=world+playerFront()){ensureExitEvents(at+RENDER_FAR);return exitEvents.find(e=>at>=e.world-EXIT_SPLIT_LEAD&&at<=e.world+7000);}
-function exitOpenAt(z,side){const at=world+z;ensureExitEvents(at+1000);return exitEvents.some(e=>{const clearance=e.loop?40000:0;return e.side===side&&at>=e.world-EXIT_SPLIT_LEAD-clearance&&at<=e.world+(e.loop?EXIT_LOOP_DISTANCE:EXIT_BRANCH_DISTANCE)+clearance;});}
+// Per-exit geometry. Highway exits are ramps (or loops); street exits are a 90-degree turn
+// at a cross street into the new road's right lane.
+const TURN_LEAD=26000,TURN_ARC=7500,TURN_STRAIGHT=7000,TURN_DISTANCE=TURN_ARC+TURN_STRAIGHT,TURN_START=TURN_LEAD/(TURN_LEAD+TURN_DISTANCE),TURN_END=(TURN_LEAD+TURN_ARC)/(TURN_LEAD+TURN_DISTANCE);
+const exitLead=e=>e.turn?TURN_LEAD:EXIT_SPLIT_LEAD,exitDist=e=>e.turn?TURN_DISTANCE:e.loop?EXIT_LOOP_DISTANCE:EXIT_BRANCH_DISTANCE,exitSpan=e=>exitLead(e)+exitDist(e),loopStartOf=e=>e.turn?TURN_START:EXIT_LOOP_START,loopEndOf=e=>e.turn?TURN_END:EXIT_LOOP_END;
+function exitWindow(at=world+playerFront()){ensureExitEvents(at+RENDER_FAR);return exitEvents.find(e=>at>=e.world-exitLead(e)&&at<=e.world+7000);}
+function exitOpenAt(z,side){const at=world+z;ensureExitEvents(at+1000);return exitEvents.some(e=>{if(e.side!==side)return false;if(e.turn){const tz=e.world;return at>=tz-500&&at<=tz+TURN_ARC/(Math.PI/2)+1400;}const clearance=e.loop?40000:0;return at>=e.world-exitLead(e)-clearance&&at<=e.world+exitDist(e)+clearance;});/* a street turn only opens a cross-street gap */}
 function exitRampPoint(e,t){
- const span=EXIT_SPLIT_LEAD+(e.loop?EXIT_LOOP_DISTANCE:EXIT_BRANCH_DISTANCE),ease=u=>u*u*(3-2*u),approach=ease(clamp(t/EXIT_SPLIT_RAMP,0,1)),extensionEnd=e.loop?EXIT_LOOP_START:.42,extension=ease(clamp((t-EXIT_SPLIT_RAMP)/(extensionEnd-EXIT_SPLIT_RAMP),0,1)),entry=1.20,out=5.5,side=e.side;
+ const span=exitSpan(e),ease=u=>u*u*(3-2*u),approach=ease(clamp(t/EXIT_SPLIT_RAMP,0,1)),extensionEnd=e.loop?EXIT_LOOP_START:.42,extension=ease(clamp((t-EXIT_SPLIT_RAMP)/(extensionEnd-EXIT_SPLIT_RAMP),0,1)),entry=1.20,out=5.5,side=e.side;
  const approachX=.78+(entry-.78)*approach+(out-entry)*extension;
+ if(e.turn){// right lane -> short slip to the kerb -> quarter circle -> straight along the new road
+  const ts=TURN_START,te=TURN_END,x0=.78+(1.12-.78)*ease(clamp(t/ts,0,1)),z0=span*ts,R=span*(te-ts)/(Math.PI/2);
+  if(t<ts)return {z:span*t,x:side*x0};const th=clamp((t-ts)/(te-ts),0,1)*Math.PI/2;
+  if(t<=te)return {z:z0+R*Math.sin(th),x:side*(x0+R*(1-Math.cos(th))/VEHICLE.roadHalf)};
+  return {z:z0+R,x:side*(x0+(R+(t-te)*span)/VEHICLE.roadHalf)};}
  if(!e.loop){const merge=ease(clamp((t-.72)/.28,0,1));return {z:span*t,x:side*(approachX-(out-.75)*merge)};}
  const radius=span*(EXIT_LOOP_END-EXIT_LOOP_START)/(Math.PI*1.5),loopStartZ=span*EXIT_LOOP_START,theta=clamp((t-EXIT_LOOP_START)/(EXIT_LOOP_END-EXIT_LOOP_START),0,1)*Math.PI*1.5,loopEndZ=loopStartZ-radius,loopEndX=out+radius/VEHICLE.roadHalf;
  if(t<EXIT_LOOP_START)return {z:span*t,x:side*approachX};
@@ -420,13 +429,20 @@ function exitRampPoint(e,t){
  const u=clamp((t-EXIT_LOOP_END)/(1-EXIT_LOOP_END),0,1),p0={x:loopEndX,z:loopEndZ},p1={x:loopEndX-radius*.42/VEHICLE.roadHalf,z:loopEndZ},p3={x:.75,z:span},p2={x:.75,z:span-span*.25},v=1-u;
  return {z:v*v*v*p0.z+3*v*v*u*p1.z+3*v*u*u*p2.z+u*u*u*p3.z,x:side*(v*v*v*p0.x+3*v*v*u*p1.x+3*v*u*u*p2.x+u*u*u*p3.x)};
 }
-function exitRampLongitudinal(e,t){const span=EXIT_SPLIT_LEAD+(e.loop?EXIT_LOOP_DISTANCE:EXIT_BRANCH_DISTANCE);return exitRampPoint(e,t).z-span*t;}
+function exitRampLongitudinal(e,t){const span=exitSpan(e);return exitRampPoint(e,t).z-span*t;}
 function exitRampLateral(e,t){return exitRampPoint(e,t).x;}
 function drawExitRamps(near=roadNear(),far=RENDER_FAR){
  ensureExitEvents(world+far+EXIT_MERGE_CLEARANCE);
- for(const e of exitEvents){const length=EXIT_SPLIT_LEAD+(e.loop?EXIT_LOOP_DISTANCE:EXIT_BRANCH_DISTANCE),margin=e.loop?40000:2500,start=e.world-world-EXIT_SPLIT_LEAD,end=start+length;if(end<near-margin||start>far+margin)continue;
-  const a=Math.max(near-margin,start),b=Math.min(far+margin,end);if(b<=a)continue;const center=[],steps=Math.max(24,Math.ceil((b-a)/320)),cameraT=clamp((world+playerFront()-(e.world-EXIT_SPLIT_LEAD))/length,0,1),cameraOffset=exitRampLongitudinal(e,cameraT);
+ for(const e of exitEvents){const length=exitSpan(e),margin=e.loop||e.turn?40000:2500,start=e.world-world-exitLead(e),end=start+length;if(end<near-margin||start>far+margin)continue;
+  const a=Math.max(near-margin,start),b=Math.min(far+margin,end);if(b<=a)continue;const center=[],steps=Math.max(24,Math.ceil((b-a)/320)),cameraT=clamp((world+playerFront()-(e.world-exitLead(e)))/length,0,1),cameraOffset=exitRampLongitudinal(e,cameraT);
   const inner=[],outer=[];for(let i=0;i<=steps;i++){const baseZ=lerp(a,b,i/steps),t=clamp((baseZ-start)/length,0,1),z=baseZ+exitRampLongitudinal(e,t)-cameraOffset,mid=exitRampLateral(e,t),split=t/EXIT_SPLIT_RAMP,splitEase=split*split*(3-2*split),outerWidth=lerp(EXIT_LANE_OUTER_START,EXIT_LANE_OUTER_END,clamp(splitEase,0,1));inner.push({z,x:mid-e.side*EXIT_LANE_INNER});outer.push({z,x:mid+e.side*outerWidth});center.push({z,mid,t,outerWidth});}
+  if(e.turn){// a city corner: width follows the centreline normal so the cross street keeps its width once it points sideways
+   const RH=VEHICLE.roadHalf,L=[],Rr=[],K1=[],K2=[];for(let i=0;i<center.length;i++){const a=center[Math.max(0,i-1)],b=center[Math.min(center.length-1,i+1)],dz=b.z-a.z,dx=(b.mid-a.mid)*RH,n=Math.hypot(dz,dx)||1,nz=-dx/n,nx=dz/n,p=center[i],wi=EXIT_LANE_INNER*RH,wo=.70*RH,s=e.side;
+    L.push([p.z-s*nz*wi,p.mid-s*nx*wi/RH]);Rr.push([p.z+s*nz*wo,p.mid+s*nx*wo/RH]);K1.push([p.z-s*nz*(wi+60),p.mid-s*nx*(wi+60)/RH]);K2.push([p.z+s*nz*(wo+60),p.mid+s*nx*(wo+60)/RH]);}
+   const A=atmosphere();poly([...K1.map(q=>roadPoint(q[0],q[1])),...K2.slice().reverse().map(q=>roadPoint(q[0],q[1]))],A.day?'#c9c4b8':'#4a4a5e');
+   poly([...L.map(q=>roadPoint(q[0],q[1])),...Rr.slice().reverse().map(q=>roadPoint(q[0],q[1]))],A.day?'#3a4150':'#1a1c30');
+   for(let i=1;i<center.length;i++){const p=center[i-1],q=center[i];if(Math.floor(i/3)%2===0)line(...roadPoint(p.z,p.mid),...roadPoint(q.z,q.mid),'#e2e6d6d9',Math.max(1,projection(Math.max(p.z,1)).s*3));}
+   continue;}
   poly([...inner.map(p=>roadPoint(p.z,p.x)),...outer.slice().reverse().map(p=>roadPoint(p.z,p.x))],atmosphere().wet>.4?'#253a43':'#303c42');
   // Expansion joints cross the ramp perpendicular to its changing direction.
   for(let i=2;i<center.length-2;i++){const p=center[i];if(p.t<.015||p.t>.985||Math.floor((p.z-start)/2400)%2!==0)continue;const prev=center[i-2],next=center[i+2],dx=(next.mid-prev.mid)*VEHICLE.roadHalf,dz=next.z-prev.z,normal=Math.hypot(dx,dz)||1,half=(p.outerWidth+EXIT_LANE_INNER)*VEHICLE.roadHalf*.5;line(...roadPoint(p.z+dx*half/normal,p.mid-dz*half/(normal*VEHICLE.roadHalf)),...roadPoint(p.z-dx*half/normal,p.mid+dz*half/(normal*VEHICLE.roadHalf)),'#101e2855',Math.max(.5,projection(p.z).s*3));}
@@ -1253,7 +1269,7 @@ function shadeHex(hex,k){
 }
 function trafficCameraDepth(z,lateral){
  const view=activeView(),loop=activeLoopCamera();
- if(loop&&view!=='bird'&&view!=='cockpit'){const dx=(curve(z)+lateral-loop.x)*VEHICLE.roadHalf,dz=z-180-loop.longitudinal;return dx*loop.s+dz*loop.c;}
+ if(loop&&view!=='bird'&&view!=='cockpit'){const dx=(curve(z)+lateral-loop.x)*VEHICLE.roadHalf,dz=z-180-loop.longitudinal;return dx*loop.s+dz*loop.c+700;}
  if(view==='cockpit')return projection(z,lateral).depth;
  if(mode==='lobby')return z+520;
  return z+chaseCam().dist;
@@ -2584,8 +2600,10 @@ function drawAnyRear(id,x,y,w,paintKey,steer=0,brake=false,isPlayer=false){
  const saved=model;model=id;try{(id==='mustang'?drawMustang:id==='porsche'?drawPorsche:drawFleetRear)(x,y,w,paintKey,steer,brake,isPlayer);}finally{model=saved;}
 }
 function drawPlayer(){
- const z=mode==='lobby'?LOBBY_Z:180,mesh=unifiedPlayerMesh(),scale=1;
- drawUnifiedVehicle(mode==='lobby'?mesh:playerPlayMesh(mesh),{z,x:playerX,scale,fullDetail:true,yaw:mode==='lobby'?0:carHeading+steerAngle*.12,roll:isBike()?-bikeLean(steering):isRoadster()&&rocketAltitude>.1?roadsterRoll:mode==='lobby'?0:bodyRoll,pitch:isBike()?bikePitch:mode==='lobby'?0:bodyPitch,lift:rocketAltitude*120,brake:brakePressed(),jets:mode==='lobby'?null:isRoadster()?roadsterJets(mesh):isBike()?null:exhaustFlames(mesh)});
+ const lp=mode==='lobby'?null:activeLoopCamera(),mesh=unifiedPlayerMesh(),scale=1,hl=lp?mesh.l*60:0;
+ /* On a turning ramp the car is drawn around its centre, so put that centre half a length ahead along its heading. */
+ const z=mode==='lobby'?LOBBY_Z:180+(lp?lp.longitudinal+Math.cos(lp.yaw)*hl-hl:0);
+ drawUnifiedVehicle(mode==='lobby'?mesh:playerPlayMesh(mesh),{z,x:lp?lp.x+Math.sin(lp.yaw)*hl/VEHICLE.roadHalf:playerX,scale,fullDetail:true,yaw:mode==="lobby"?0:lp?lp.yaw:carHeading+steerAngle*.12,roll:isBike()?-bikeLean(steering):isRoadster()&&rocketAltitude>.1?roadsterRoll:mode==='lobby'?0:bodyRoll,pitch:isBike()?bikePitch:mode==='lobby'?0:bodyPitch,lift:rocketAltitude*120,brake:brakePressed(),jets:mode==='lobby'?null:isRoadster()?roadsterJets(mesh):isBike()?null:exhaustFlames(mesh)});
  if(mode==='lobby'){const p=playerPose();$('carCaption').style.left=(p.x+p.w*.5+12)+'px';$('carCaption').style.top=(p.y-p.w*.25)+'px';}
 }
 
@@ -2807,18 +2825,18 @@ function update(dt){scrapeClock-=dt;
   const travel=drivePhysics(dt);updateRocket(dt);let collision=null;
   const flight=flightControlsActive(),input=(keys.has('KeyD')||(!flight&&keys.has('ArrowRight'))?1:0)-(keys.has('KeyA')||(!flight&&keys.has('ArrowLeft'))?1:0);
   if(input){steerHold=Math.sign(steerHold)===input?steerHold+input*dt:input*dt;}else steerHold=0;const rampT=Math.max(0,steerRamp)*.9,ramp=rampT<.02?1:.35+.65*Math.min(1,Math.abs(steerHold)/rampT);const steerPower=Math.pow(steeringSensitivity,1.3);handling(dt,input*ramp,steerPower);cameraX=lerp(cameraX,playerX,1-Math.exp(-dt*8));
-  const roadProgress=world+travel+playerFront(),nearExit=exitWindow(roadProgress),exitSide=nearExit?.side||0,exitDistance=nearExit?.loop?EXIT_LOOP_DISTANCE:EXIT_BRANCH_DISTANCE,exitSpan=EXIT_SPLIT_LEAD+exitDistance,exitSplitProgress=nearExit?clamp((roadProgress-(nearExit.world-EXIT_SPLIT_LEAD))/exitSpan,0,1):1;
+  const roadProgress=world+travel+playerFront(),nearExit=exitWindow(roadProgress),exitSide=nearExit?.side||0,exitSplitProgress=nearExit?clamp((roadProgress-(nearExit.world-exitLead(nearExit)))/exitSpan(nearExit),0,1):1;
   if(nearExit&&input*exitSide>0&&playerX*exitSide>.48)exitSteeringIntent=nearExit.index;
   else if(nearExit&&input*exitSide<0&&playerX*exitSide<1.2)exitSteeringIntent=-1;
   const exitCenter=nearExit?exitRampLateral(nearExit,exitSplitProgress)*exitSide:0,splitEase=clamp(exitSplitProgress/EXIT_SPLIT_RAMP,0,1),exitOuterWidth=lerp(EXIT_LANE_OUTER_START,EXIT_LANE_OUTER_END,splitEase*splitEase*(3-2*splitEase)),exitInner=exitCenter-EXIT_LANE_INNER+VEHICLE.playerWidth*.5,exitOuter=exitCenter+exitOuterWidth-VEHICLE.playerWidth*.5,insideExit=(x)=>x>exitInner&&x<exitOuter,canTakeExit=!exitTransition&&!!nearExit&&exitSteeringIntent===nearExit.index&&exitSplitProgress>=EXIT_SPLIT_RAMP&&rocketAltitude<1.3&&(insideExit(frameX*exitSide)||insideExit(playerX*exitSide));
-  if(exitTransition){const span=exitTransition.distance+EXIT_SPLIT_LEAD,t=clamp((roadProgress-(exitTransition.world-EXIT_SPLIT_LEAD))/span,0,1),target=exitRampLateral(exitTransition,t),rawX=playerX;playerX=lerp(rawX,target,Math.min(1,dt*12));carHeading*=Math.exp(-dt*6);cameraX=lerp(cameraX,playerX,1-Math.exp(-dt*12));
+  if(exitTransition){const span=exitSpan(exitTransition),t=clamp((roadProgress-(exitTransition.world-exitLead(exitTransition)))/span,0,1),target=exitRampLateral(exitTransition,t),rawX=playerX;playerX=lerp(rawX,target,Math.min(1,dt*12));carHeading*=Math.exp(-dt*6);cameraX=lerp(cameraX,playerX,1-Math.exp(-dt*12));
    const side=exitTransition.side,center=target*side,margin=VEHICLE.playerWidth*.5,split=t/EXIT_SPLIT_RAMP,splitEase=split*split*(3-2*split),outerWidth=lerp(EXIT_LANE_OUTER_START,EXIT_LANE_OUTER_END,clamp(splitEase,0,1)),inner=center-EXIT_LANE_INNER+margin,outer=center+outerWidth-margin,before=frameX*side,after=rawX*side;
    let wall=null;if(t>=EXIT_SPLIT_RAMP&&before>=inner&&after<inner)wall={edge:inner};else if(before<=outer&&after>outer)wall={edge:outer};
    if(wall&&!collision){const lv=(rawX-frameX)*VEHICLE.roadHalf/UNITS_PER_METRE/dt;if(Math.abs(lv)>WALL_CRASH_LATERAL)collision={fraction:clamp((wall.edge-before)/(after-before),0,1),barrier:side};else{playerX=(wall.edge+(after>wall.edge?-.01:.01))*side;wallScrape(lv,side);}}
   }
  const lateralVelocity=(playerX-frameX)*VEHICLE.roadHalf/UNITS_PER_METRE/dt;
   const exitApproachOpen=!!nearExit&&exitSplitProgress<EXIT_SPLIT_RAMP&&playerX*exitSide>.48;let exitWallHit=null;if(!exitTransition&&nearExit&&rocketAltitude<1.3){const before=frameX*exitSide,after=playerX*exitSide;if(exitSplitProgress<EXIT_SPLIT_RAMP&&before<=exitOuter&&after>exitOuter)exitWallHit={edge:exitOuter};else if(exitSplitProgress>=EXIT_SPLIT_RAMP&&before<exitInner&&after>=exitInner&&!canTakeExit)exitWallHit={edge:exitInner};else if(exitSplitProgress>=EXIT_SPLIT_RAMP&&before<=exitOuter&&after>exitOuter&&!canTakeExit)exitWallHit={edge:exitOuter};if(exitWallHit&&!collision){if(Math.abs(lateralVelocity)>WALL_CRASH_LATERAL)collision={fraction:clamp((exitWallHit.edge-before)/(after-before),0,1),barrier:exitSide};else{playerX=(exitWallHit.edge+(after>exitWallHit.edge?-.01:.01))*exitSide;wallScrape(lateralVelocity,exitSide);}}}
-  const rampSideOpen=!!exitTransition||exitApproachOpen,barrierLimit=rampSideOpen?(nearExit?.loop||exitTransition?.loop?42:7.2):ROAD_BARRIER.inner-VEHICLE.playerWidth*.5;
+  const rampSideOpen=!!exitTransition||exitApproachOpen,barrierLimit=rampSideOpen?(nearExit?.loop||exitTransition?.loop||nearExit?.turn||exitTransition?.turn?42:7.2):ROAD_BARRIER.inner-VEHICLE.playerWidth*.5;
   if(!canTakeExit&&rocketAltitude<=1.3&&Math.abs(playerX)>barrierLimit&&Math.abs(lateralVelocity)>WALL_CRASH_LATERAL&&speed>110){const limit=Math.sign(playerX)*barrierLimit;const f=clamp((limit-frameX)/(playerX-frameX),0,1);collision={fraction:f,barrier:Math.sign(playerX)};}
  if(collision){/* Preserve the sweep until the first barrier contact is resolved. */}
   else if(rocketAltitude>1.3){playerX=clamp(playerX,-1.6,1.6);}else if(Math.abs(playerX)>barrierLimit&&!rampSideOpen){playerX=clamp(playerX,-barrierLimit,barrierLimit);wallScrape(lateralVelocity,Math.sign(playerX));speed=Math.max(0,speed-70*dt);shake=1.7;if(Math.random()<.3*dt*60){const p=projection(180);particles.push({x:p.x+Math.sign(playerX)*p.w*ROAD_BARRIER.inner,y:p.y-12,vx:rand(-50,50),vy:rand(20,140),life:.55,size:rand(1,3),color:'#f7ca78'});}}else if(rampSideOpen)playerX=clamp(playerX,-barrierLimit,barrierLimit);
