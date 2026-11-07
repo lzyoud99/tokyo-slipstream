@@ -3080,12 +3080,8 @@ function faces(m){
 }
 // Callback projection permits the exact road-camera transform to be shared with all views.
 let gpu;
-function gpuRenderer(){
- if(typeof document==='undefined')return null;if(gpu!==undefined)return gpu;
- const canvas=document.createElement('canvas'),gl=canvas.getContext('webgl',{alpha:true,antialias:true,premultipliedAlpha:false,preserveDrawingBuffer:false});if(!gl)return gpu=null;
- const compile=(type,src)=>{const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));return s;};
- const program=gl.createProgram();gl.attachShader(program,compile(gl.VERTEX_SHADER,'attribute vec4 position;attribute vec3 normal;attribute vec4 color;varying vec3 N;varying vec4 C;void main(){gl_Position=position;N=normal;C=color;}'));
- gl.attachShader(program,compile(gl.FRAGMENT_SHADER,[
+const gpuStats={static:0,fallback:0};
+const FS_SRC=[
   // Colour alpha carries the surface type: 0 matte, .3 satin trim, .5 clear-coated paint,
   // .7 glass, .85 metal, 1 unlit (lamps, plates). Normals arrive roughly in camera space
   // (camera behind and a little above), so V is a fixed view direction.
@@ -3107,10 +3103,23 @@ function gpuRenderer(){
   'else if(g<.6){float F=.07+.93*fres;col=C.rgb*(.37+.52*dif)+amb;col=col*(1.-F*.75)+hdr*F*.75+vec3(pow(rl,220.)*1.1+pow(rl,40.)*.16+pow(rl,8.)*.04);}',
   'else if(g<.78){float F=.08+.92*fres;col=C.rgb*(.55+.3*dif)*(1.-F*.5)+hdr*F*.8+vec3(pow(rl,300.)*1.5+pow(rl,30.)*.15);}',
   'else{col=C.rgb*(.18+.22*dif)+env*C.rgb*.95+vec3(pow(rl,160.)*1.2+pow(rl,20.)*.2);}',
-  'gl_FragColor=vec4(col,1.);}'].join('')));
+  'gl_FragColor=vec4(col,1.);}'].join('');
+function gpuRenderer(){
+ if(typeof document==='undefined')return null;if(gpu!==undefined)return gpu;
+ const canvas=document.createElement('canvas'),gl=canvas.getContext('webgl',{alpha:true,antialias:true,premultipliedAlpha:false,preserveDrawingBuffer:false});if(!gl)return gpu=null;
+ const compile=(type,src)=>{const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));return s;};
+ const program=gl.createProgram();gl.attachShader(program,compile(gl.VERTEX_SHADER,'attribute vec4 position;attribute vec3 normal;attribute vec4 color;varying vec3 N;varying vec4 C;void main(){gl_Position=position;N=normal;C=color;}'));
+ gl.attachShader(program,compile(gl.FRAGMENT_SHADER,FS_SRC));
  gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));gl.useProgram(program);const buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
  for(const [name,size,offset] of [['position',4,0],['normal',3,16],['color',4,28]]){const a=gl.getAttribLocation(program,name);gl.enableVertexAttribArray(a);gl.vertexAttribPointer(a,size,gl.FLOAT,false,44,offset);}
- gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);gpu={canvas,gl,buffer,program};return gpu;
+ gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);gpu={canvas,gl,buffer,program};
+ // Static program: each mesh is uploaded once; per frame only a 4x4 clip matrix and a 3x3
+ // normal matrix are sent, so vertices are transformed on the GPU instead of in JavaScript.
+ try{const p2=gl.createProgram();
+  gl.attachShader(p2,compile(gl.VERTEX_SHADER,'attribute vec3 pos;attribute vec3 normal;attribute vec4 color;attribute vec3 brakeColor;uniform mat4 M;uniform mat3 NM;uniform float brake;varying vec3 N;varying vec4 C;void main(){gl_Position=M*vec4(pos,1.);N=NM*normal;C=vec4(mix(color.rgb,brakeColor,brake),color.a);}'));
+  gl.attachShader(p2,compile(gl.FRAGMENT_SHADER,FS_SRC));gl.linkProgram(p2);
+  if(gl.getProgramParameter(p2,gl.LINK_STATUS)){const loc=n=>gl.getAttribLocation(p2,n);gpu.static={program:p2,attr:{pos:loc('pos'),normal:loc('normal'),color:loc('color'),brakeColor:loc('brakeColor')},M:gl.getUniformLocation(p2,'M'),NM:gl.getUniformLocation(p2,'NM'),brake:gl.getUniformLocation(p2,'brake')};}}catch(e){gpu.static=null;}
+ return gpu;
 }
 function smoothNormals(m){
  if(m._triangles)return m._triangles;const tris=[];
@@ -3118,8 +3127,48 @@ function smoothNormals(m){
   for(let j=0;j<part.faces.length;j++){const f=part.faces[j];for(const triangle of triangulate(f.i,part.v))for(const i of triangle)tris.push({p:part.v[i],n:normals[j][f.i.indexOf(i)],f});}
  }return m._triangles=tris;
 }
+const hexRGB=h=>{const n=parseInt(h.slice(1,7),16);return [(n>>16&255)/255,(n>>8&255)/255,(n&255)/255];};
+function staticBuffer(g,m){const gl=g.gl;if(m._vbo&&m._vbo.gl===gl)return m._vbo;const tris=smoothNormals(m),n=tris.length,d=new Float32Array(n*13),cc=new Map();
+ const col=(f,brake)=>{const c=material(m,f,brake),k=c+(brake?'b':'');let r=cc.get(k);if(!r){r=hexRGB(c);cc.set(k,r);}return r;};
+ for(let k=0;k<n;k++){const v=tris[k],o=k*13,f=v.f,a=col(f,false),b=col(f,true);d[o]=v.p[0];d[o+1]=v.p[1];d[o+2]=v.p[2];d[o+3]=v.n[0];d[o+4]=v.n[1];d[o+5]=v.n[2];d[o+6]=a[0];d[o+7]=a[1];d[o+8]=a[2];d[o+9]=f.unlit||['tail','head','plate'].includes(f.material)?1:GLOSS[f.material]??.5;d[o+10]=b[0];d[o+11]=b[1];d[o+12]=b[2];}
+ const buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,d,gl.STATIC_DRAW);m._vbo={gl,buffer,count:n,bytes:d.byteLength};
+ // Keep GPU memory bounded (paint changes in the garage create new meshes): free the oldest buffers past ~192 MB.
+ VBO_LRU.push(m);VBO_BYTES+=d.byteLength;while(VBO_BYTES>192e6&&VBO_LRU.length>1){const old=VBO_LRU.shift();if(old._vbo){VBO_BYTES-=old._vbo.bytes;old._vbo.gl.deleteBuffer(old._vbo.buffer);old._vbo=null;}}
+ return m._vbo;}
+const VBO_LRU=[];let VBO_BYTES=0;
+// The game's camera is a perspective projection whose clip coordinates are affine in the
+// vehicle's local coordinates (exact for a straight road under the car, very close on a
+// bend), so a 4x4 matrix fitted from four points reproduces it; a fifth and the bounds corners
+// verify the fit, and anything outside tolerance falls back to the per-vertex path.
+function drawGPUStatic(ctx,m,project,depth,options,g){
+ const S=g.static;if(!S||!m.bounds)return false;const b=m.bounds,cx=(b.min[0]+b.max[0])/2,cy=(b.min[1]+b.max[1])/2,cz=(b.min[2]+b.max[2])/2;
+ const corners=[];for(const x of [b.min[0],b.max[0]])for(const y of [b.min[1],b.max[1]])for(const z of [b.min[2],b.max[2]])corners.push([x,y,z]);
+ const sp=[],dp=[];let minX=Infinity,minY=Infinity,maxX=-Infinity,maxY=-Infinity,minD=Infinity;
+ for(const c of corners){const p=project(c),d=depth(c);if(!p||!Number.isFinite(p[0]+p[1])||!(d>0))return false;sp.push(p);dp.push(d);minX=Math.min(minX,p[0]);maxX=Math.max(maxX,p[0]);minY=Math.min(minY,p[1]);maxY=Math.max(maxY,p[1]);minD=Math.min(minD,d);}
+ const W=options.width||ctx.canvas.width,H=options.height||ctx.canvas.height;
+ const left=Math.max(-20,Math.floor(minX)-3),top=Math.max(-20,Math.floor(minY)-3),right=Math.min(W+20,Math.ceil(maxX)+3),bottom=Math.min(H+20,Math.ceil(maxY)+3),w=right-left,h=bottom-top;if(w<1||h<1)return true;
+ const near=Math.max(.00001,minD*.25),sx=2/w,sy=2/h;
+ const clip=(p)=>{const q=project(p),d=depth(p);if(!q||!(d>0))return null;return [((q[0]-left)*sx-1)*d,(1-(q[1]-top)*sy)*d,d-2*near,d];};
+ const o=[cx,cy,cz],c0=clip(o);if(!c0)return false;const cols=[];for(let i=0;i<3;i++){const p=o.slice();p[i]+=1;const c=clip(p);if(!c)return false;cols.push(c.map((v,k)=>v-c0[k]));}
+ const M=new Float32Array(16);for(let r=0;r<4;r++){M[r]=cols[0][r];M[4+r]=cols[1][r];M[8+r]=cols[2][r];M[12+r]=c0[r]-cols[0][r]*cx-cols[1][r]*cy-cols[2][r]*cz;}
+ // verify at every bounds corner: predicted screen position within 1 px of the real projection
+ for(let k=0;k<8;k++){const p=corners[k];const X=M[0]*p[0]+M[4]*p[1]+M[8]*p[2]+M[12],Y=M[1]*p[0]+M[5]*p[1]+M[9]*p[2]+M[13],Wc=M[3]*p[0]+M[7]*p[1]+M[11]*p[2]+M[15];if(!(Wc>0))return false;const px=((X/Wc)+1)/sx+left,py=(1-Y/Wc)/sy+top;if(Math.abs(px-sp[k][0])>1||Math.abs(py-sp[k][1])>1)return false;}
+ const nt=options.normalTransform,NM=new Float32Array(9);for(let i=0;i<3;i++){const e=[0,0,0];e[i]=1;const r=nt?nt(e):e;NM[i*3]=r[0];NM[i*3+1]=r[1];NM[i*3+2]=r[2];}
+ const {canvas,gl}=g,vbo=staticBuffer(g,m);
+ const ratio=Math.min(options.ratio||1.25,1400/w,1000/h),cw=Math.max(1,Math.round(w*ratio)),ch=Math.max(1,Math.round(h*ratio));
+ if(canvas.width<cw||canvas.height<ch){canvas.width=Math.max(canvas.width,Math.min(2048,Math.ceil(cw/256)*256));canvas.height=Math.max(canvas.height,Math.min(2048,Math.ceil(ch/256)*256));}
+ gl.viewport(0,0,cw,ch);gl.enable(gl.SCISSOR_TEST);gl.scissor(0,0,cw,ch);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+ gl.useProgram(S.program);gl.bindBuffer(gl.ARRAY_BUFFER,vbo.buffer);const A=S.attr;
+ for(const [a,size,off] of [[A.pos,3,0],[A.normal,3,12],[A.color,4,24],[A.brakeColor,3,40]]){if(a<0)continue;gl.enableVertexAttribArray(a);gl.vertexAttribPointer(a,size,gl.FLOAT,false,52,off);}
+ gl.uniformMatrix4fv(S.M,false,M);gl.uniformMatrix3fv(S.NM,false,NM);gl.uniform1f(S.brake,options.brake?1:0);
+ gl.drawArrays(gl.TRIANGLES,0,vbo.count);
+ for(const a of [A.pos,A.normal,A.color,A.brakeColor])if(a>=0)gl.disableVertexAttribArray(a);
+ gl.useProgram(g.program);gl.bindBuffer(gl.ARRAY_BUFFER,g.buffer);for(const [name,size,offset] of [['position',4,0],['normal',3,16],['color',4,28]]){const a=gl.getAttribLocation(g.program,name);gl.enableVertexAttribArray(a);gl.vertexAttribPointer(a,size,gl.FLOAT,false,44,offset);}
+ ctx.drawImage(canvas,0,canvas.height-ch,cw,ch,left,top,w,h);return true;
+}
 function drawGPU(ctx,m,project,depth,options){
  let renderer;try{renderer=gpuRenderer();}catch{return false;}if(!renderer)return false;
+ if(!options.noStatic&&drawGPUStatic(ctx,m,project,depth,options,renderer)){gpuStats.static++;return true;}gpuStats.fallback++;
  const {canvas,gl,buffer}=renderer,triangles=smoothNormals(m),points=new Map();for(const v of triangles)if(!points.has(v.p))points.set(v.p,{p:project(v.p),z:depth(v.p)});
  let minimumDepth=Infinity,minX=Infinity,minY=Infinity,maxX=-Infinity,maxY=-Infinity;
  for(const v of points.values())if(v.p&&Number.isFinite(v.p[0]+v.p[1])){if(v.z>0)minimumDepth=Math.min(minimumDepth,v.z);minX=Math.min(minX,v.p[0]);minY=Math.min(minY,v.p[1]);maxX=Math.max(maxX,v.p[0]);maxY=Math.max(maxY,v.p[1]);}
@@ -3178,6 +3227,6 @@ function draw(ctx,m,project,depth,options={}){
   ctx.fillStyle=col;ctx.beginPath();ctx.moveTo(pts[0][0],pts[0][1]);for(let a=1;a<pts.length;a++)ctx.lineTo(pts[a][0],pts[a][1]);ctx.closePath();ctx.fill();if(big){ctx.strokeStyle=col;ctx.stroke();}}
  drawGlow(ctx,m,project,options);
 }
-Object.assign(V,{lodFor,configs:C,editions,get,cargo,faces,draw,material,shade,build,triangulate,rendererStatus:()=>gpu?.gl?'WebGL depth rendering':'Canvas fallback',vector:{dot,cross,norm,sub}});
+Object.assign(V,{gpuStats,lodFor,configs:C,editions,get,cargo,faces,draw,material,shade,build,triangulate,rendererStatus:()=>gpu?.gl?'WebGL depth rendering':'Canvas fallback',vector:{dot,cross,norm,sub}});
 root.VehicleModels=V;if(typeof module!=='undefined')module.exports=V;
 })(typeof window==='undefined'?globalThis:window);
