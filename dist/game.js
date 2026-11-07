@@ -1511,12 +1511,15 @@ function drawMeshVehicle(mesh,o){
  const sideVisible=s=>{const q=[[0,s,0],[L,s,0],[L,s,mesh.h],[0,s,mesh.h]];if(s>0)q.reverse();if(q.some(p=>depthOf(p)<near))return false;const sp=q.map(screen);let a=0;for(let k=0;k<4;k++){const P=sp[k],Q=sp[(k+1)%4];a+=P[0]*Q[1]-Q[0]*P[1];}return a>0;};
  let camSide=sideVisible(mesh.hw)?1:sideVisible(-mesh.hw)?-1:0;
  // Close to the camera the side test can be clipped away; then the car's screen position tells us which side we see.
- if(!camSide&&depthOf([0,0,0])<near*4){const c=screen([L*.75,0,0]),e=screen([L*.75,mesh.hw,0]);const dx=W*.5-c[0];if(Math.abs(dx)>Math.abs(e[0]-c[0])*.5)camSide=Math.sign(dx);}
+ if(!camSide){const c=screen([L*.75,0,0]),e=screen([L*.75,mesh.hw,0]);const dx=W*.5-c[0];if(Math.abs(dx)>Math.abs(e[0]-c[0])*.5)camSide=Math.sign(dx);}
  o.camSide=camSide;
  const layerOf=p=>p.offset&&camSide&&Math.sign(p.offset)!==camSide?(p.farLayer!=null?p.farLayer:.6):p.layer;
- const ordered=parts.map(p=>{let d=0;for(const v of p.v)d+=depthOf(v);return {p,d:d/p.v.length,l:layerOf(p)};}).sort((A,B)=>A.l-B.l||B.d-A.d);
- for(const {p:part} of ordered){
-  for(const f of part.faces){
+ // Painter's order per face (not per part) within each layer: whole-part sorting let large
+ // parts (cabin, hood, bed) and small ones overlap wrongly, showing far-side pieces through the car.
+ const items=[];for(const part of parts){const l=layerOf(part);for(const f of part.faces){let d=0;for(const i of f.i)d+=depthOf(part.v[i]);items.push({part,f,l,d:d/f.i.length});}}
+ items.sort((A,B)=>A.l-B.l||B.d-A.d);
+ for(const {part,f} of items){
+  {
    const pts=clipFace(f.i.map(i=>part.v[i]));if(pts.length<3)continue;
    const sp=pts.map(screen);let area=0;for(let k=0;k<sp.length;k++){const a=sp[k],b=sp[(k+1)%sp.length];area+=a[0]*b[1]-b[0]*a[1];}
    if(area<=.01)continue;
@@ -1754,7 +1757,7 @@ function updateCop(t,dt,travel){
  const copTop=copTopSpeed(),behind=t.z+t.length<180,ahead=t.z>playerFront()+400;
  const target=behind?Math.min(copTop,speed+45):ahead?Math.max(0,speed-40):Math.min(copTop,speed+8);
  let goal=target;const tail=180-(t.z+t.length);if(tail>-40&&tail<320&&Math.abs(t.x-playerX)<.35)goal=Math.min(goal,speed+(tail-60)*.4);
- t.speed=lerp(t.speed,Math.max(0,goal),Math.min(1,dt*2.2));t.braking=t.speed>goal+5;
+ t.speed=lerp(t.speed,Math.max(0,goal),Math.min(1,dt*2.2));(t.speed>goal+5?(t.braking=true,t.brakeTimer=.7):((t.brakeTimer=(t.brakeTimer||0)-dt)<=0&&t.speed<goal+1&&(t.braking=false)));
  const dz=180-(t.z+t.length);if(dz<5000){const aim=playerX+Math.sin(simTime*1.3+(t.swerve||0))*(dz>600?.18:0),dir=Math.sign(aim-t.x);t.x+=dir*Math.min(Math.abs(aim-t.x),dt*(.45+heat*.06));t.targetX=playerX;}
  t.x=clamp(t.x,-.9,.9);t.nextZ=t.z+t.speed*DRIVING.motionScale*dt-travel;
 }
@@ -2866,7 +2869,7 @@ function update(dt){scrapeClock-=dt;
    t.changeIn=changed?rand(5,10):rand(.7,2);
   }
   if(t.signal)t.signalTime-=dt;if(trafficSteer(t,dt)){t.lane=t.targetLane;t.x=t.targetX;t.signal=false;t.targetLane=null;}
-  let leader=traffic.filter(o=>o!==t&&(Math.abs(o.x-t.x)<.29||o.lane===t.targetLane||o.targetLane===t.lane||(t.targetLane!=null&&o.targetLane===t.targetLane))&&o.z>t.z).sort((a,b)=>a.z-b.z)[0];if(t.z<180-(t.length||560)&&Math.abs(t.x-playerX)<.31&&(!leader||leader.z>180))leader={z:180,speed};const gap=leader?leader.z-t.z-(t.length||560):Infinity,safeGap=380+(leader?Math.max(0,t.speed-leader.speed)*DRIVING.motionScale*1.5:0);t.braking=gap<safeGap;t.speed=lerp(t.speed,t.braking?Math.max(0,Math.min(t.cruiseSpeed,leader.speed-8)):t.cruiseSpeed,Math.min(1,dt*(t.braking?3:t.racer?.75:.25)));
+  let leader=traffic.filter(o=>o!==t&&(Math.abs(o.x-t.x)<.29||o.lane===t.targetLane||o.targetLane===t.lane||(t.targetLane!=null&&o.targetLane===t.targetLane))&&o.z>t.z).sort((a,b)=>a.z-b.z)[0];if(t.z<180-(t.length||560)&&Math.abs(t.x-playerX)<.31&&(!leader||leader.z>180))leader={z:180,speed};const gap=leader?leader.z-t.z-(t.length||560):Infinity,safeGap=380+(leader?Math.max(0,t.speed-leader.speed)*DRIVING.motionScale*1.5:0);/* hysteresis + minimum on-time so brake lights don't flicker as the gap hovers at the threshold */if(gap<safeGap){t.braking=true;t.brakeTimer=.7;}else{t.brakeTimer=(t.brakeTimer||0)-dt;if(gap>safeGap*1.3&&t.brakeTimer<=0)t.braking=false;}t.speed=lerp(t.speed,t.braking?Math.max(0,Math.min(t.cruiseSpeed,leader.speed-8)):t.cruiseSpeed,Math.min(1,dt*(t.braking?3:t.racer?.75:.25)));
   if(t.racer){if(!t.braking&&t.prevSpeed!=null)t.speed=Math.min(t.speed,t.prevSpeed+t.accel*Math.max(.12,1-t.prevSpeed/(t.cruiseSpeed*1.04))*dt);t.prevSpeed=t.speed;}
   t.nextZ=t.z+t.speed*DRIVING.motionScale*dt-travel;
   // Sweep both axes and retain the earliest contact within this simulation frame.
