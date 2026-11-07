@@ -1473,7 +1473,7 @@ function drawUnifiedVehicle(mesh,o){
  const project=p=>{const [x,z,y]=local(p),d=trafficCameraDepth(z,x);if(d<trafficNearDepth())return null;const pr=projection(z,x);return [pr.x,pr.y-y*pr.w/800];};
  {const gf=projection(o.z+length*.98,o.x),gr=projection(o.z+length*.02,o.x),cx=(gf.x+gr.x)/2,cyy=(gf.y+gr.y)/2,ry=Math.max(1.5,Math.abs(gr.y-gf.y)*.46),rx=mesh.w*60*(gf.w+gr.w)/1600*scale*.92;ctx.fillStyle='#050a1255';ctx.beginPath();ctx.ellipse(cx,cyy,rx,ry,0,0,Math.PI*2);ctx.fill();}
  const normalTransform=n=>{let [x,y,z]=n;const py=y*cp+z*sp,pz=z*cp-y*sp,rx=x*cr-py*sr,ry=x*sr+py*cr;return [rx*cy+pz*sy,ry,pz*cy-rx*sy];};
- VehicleModels.draw(ctx,mesh,project,p=>{const [x,z]=local(p);return trafficCameraDepth(z,x);},{width:W,height:H,brake:o.brake,normalTransform,fullDetail:o.fullDetail,ratio:mode==='lobby'?1.25:[.85,1,1.25][gfxQ]});
+ VehicleModels.draw(ctx,mesh,project,p=>{const [x,z]=local(p);return trafficCameraDepth(z,x);},{width:W,height:H,brake:o.brake,normalTransform,fullDetail:o.fullDetail,steer:o.steer||0,ratio:mode==='lobby'?1.25:[.85,1,1.25][gfxQ]});
  if(o.jets&&o.jets.length)drawJets(o.jets,project);
 }
 // Rocket exhaust: additive tapered flames from nozzle points in vehicle space (metres).
@@ -2603,7 +2603,9 @@ function drawPlayer(){
  const lp=mode==='lobby'?null:activeLoopCamera(),mesh=unifiedPlayerMesh(),scale=1,hl=lp?mesh.l*60:0;
  /* On a turning ramp the car is drawn around its centre, so put that centre half a length ahead along its heading. */
  const z=mode==='lobby'?LOBBY_Z:180+(lp?lp.longitudinal+Math.cos(lp.yaw)*hl-hl:0);
- drawUnifiedVehicle(mode==='lobby'?mesh:playerPlayMesh(mesh),{z,x:lp?lp.x+Math.sin(lp.yaw)*hl/VEHICLE.roadHalf:playerX,scale,fullDetail:true,yaw:mode==="lobby"?0:lp?lp.yaw:isBike()?carHeading:visYaw,roll:isBike()?-bikeLean(steering):isRoadster()&&rocketAltitude>.1?roadsterRoll:mode==='lobby'?0:bodyRoll,pitch:isBike()?bikePitch:mode==='lobby'?0:bodyPitch,lift:rocketAltitude*120,brake:brakePressed(),jets:mode==='lobby'?null:isRoadster()?roadsterJets(mesh):isBike()?null:exhaustFlames(mesh)});
+ /* Tracked vehicles: pick the belt phase from distance travelled (shown at most 3.5 m/s so it never strobes). */
+ const shown=mode==='lobby'?mesh:playerPlayMesh(mesh),drawn=shown&&shown.treads?VehicleModels.trackVariant(shown,Math.floor(treadDist/.01)):shown;
+ drawUnifiedVehicle(drawn,{z,x:lp?lp.x+Math.sin(lp.yaw)*hl/VEHICLE.roadHalf:playerX,scale,fullDetail:true,yaw:mode==="lobby"?0:lp?lp.yaw:isBike()?carHeading:visYaw,steer:mode==='lobby'||lp||isBike()?0:steerAngle,roll:isBike()?-bikeLean(steering):isRoadster()&&rocketAltitude>.1?roadsterRoll:mode==='lobby'?0:bodyRoll,pitch:isBike()?bikePitch:mode==='lobby'?0:bodyPitch,lift:rocketAltitude*120,brake:brakePressed(),jets:mode==='lobby'?null:isRoadster()?roadsterJets(mesh):isBike()?null:exhaustFlames(mesh)});
  if(mode==='lobby'){const p=playerPose();$('carCaption').style.left=(p.x+p.w*.5+12)+'px';$('carCaption').style.top=(p.y-p.w*.25)+'px';}
 }
 
@@ -2769,7 +2771,7 @@ function drawWindshield(){
  if(!isBike()){const sweep=Math.sin(weatherClock*(weather==='storm'?5.2:3.6))*.69;for(const side of [-1,1]){const x=W*(side<0?.40:.65),y=H*.53,len=H*.33;line(x,y,x+Math.sin(sweep+side*.4)*len,y-Math.cos(sweep+side*.4)*len,'#07141c',3);}}ctx.restore();
 }
 
-let roadAnglePrev=null,visYaw=0;
+let roadAnglePrev=null,visYaw=0,treadDist=0;
 function resetDriveEffects(){roadAnglePrev=null;visYaw=0;bikeLeanAngle=0;carHeading=0;steerAngle=0;yawRate=0;bodyRoll=0;bodyPitch=0;lastSpeed=0;throttleHeld=false;kickdownArmed=false;kickdownPull=false;bikePitch=0;}
 function gearTops(){const c=currentCar(),stretch=Math.pow(Math.max(1,topSpeed/c.stockTop),.45);return c.gears.map(v=>v*stretch);}
 const SHIFT_UP=.80, KICKDOWN_LIMIT=.985;
@@ -2836,6 +2838,7 @@ function update(dt){scrapeClock-=dt;
    if(wall&&!collision){const lv=(rawX-frameX)*VEHICLE.roadHalf/UNITS_PER_METRE/dt;if(Math.abs(lv)>WALL_CRASH_LATERAL)collision={fraction:clamp((wall.edge-before)/(after-before),0,1),barrier:side};else{playerX=(wall.edge+(after>wall.edge?-.01:.01))*side;wallScrape(lv,side);}}
   }
  const lateralVelocity=(playerX-frameX)*VEHICLE.roadHalf/UNITS_PER_METRE/dt;
+ treadDist+=Math.min(speed/3.6,3.5)*dt;
  /* The drawn body points along its actual velocity (sideways vs forward speed), lightly smoothed. */
  if(!exitTransition)visYaw=lerp(visYaw,Math.atan2(lateralVelocity,Math.max(3,speed/3.6)),1-Math.exp(-dt*18));else visYaw=0;
   const exitApproachOpen=!!nearExit&&exitSplitProgress<EXIT_SPLIT_RAMP&&playerX*exitSide>.48;let exitWallHit=null;if(!exitTransition&&nearExit&&rocketAltitude<1.3){const before=frameX*exitSide,after=playerX*exitSide;if(exitSplitProgress<EXIT_SPLIT_RAMP&&before<=exitOuter&&after>exitOuter)exitWallHit={edge:exitOuter};else if(exitSplitProgress>=EXIT_SPLIT_RAMP&&before<exitInner&&after>=exitInner&&!canTakeExit)exitWallHit={edge:exitInner};else if(exitSplitProgress>=EXIT_SPLIT_RAMP&&before<=exitOuter&&after>exitOuter&&!canTakeExit)exitWallHit={edge:exitOuter};if(exitWallHit&&!collision){if(Math.abs(lateralVelocity)>WALL_CRASH_LATERAL)collision={fraction:clamp((exitWallHit.edge-before)/(after-before),0,1),barrier:exitSide};else{playerX=(exitWallHit.edge+(after>exitWallHit.edge?-.01:.01))*exitSide;wallScrape(lateralVelocity,exitSide);}}}

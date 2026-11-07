@@ -213,8 +213,18 @@ function trackUnit(m,x,z,detail){
  for(let i=-2;i<=2;i++){const zz=z+i*.26;cylinder(m,x,.20,zz,.17,.32);cylinder(m,x+side*.18,.20,zz,.065,.02,'metal',blue,16);}
  for(const dz of [-.55,.55]){beam(m,[x+side*.2,.77,z],[x+side*.2,.20,z+dz],.055,'metal',blue);beam(m,[x+side*.2,.20,z+dz],[x+side*.2,.20,z],.035,'metal',blue);}
  beam(m,[x,.77,z],[x-side*.25,1.03,z],.055,'metal',blue);
- if(detail>0)for(let i=0;i<n;i++){const a=path[i],b=path[(i+1)%n],count=Math.max(1,Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])/.08));for(let j=0;j<count;j++){const u=j/count,Y=mix(a[1],b[1],u),Z=z+mix(a[0],b[0],u);beam(m,[x-width*.55,Y,Z],[x+width*.55,Y,Z],.018,'rubber','#2a3033');}}
+ if(detail>0){(m.treads||(m.treads=[])).push({x,z,width,path});treadBeams(m,{x,z,width,path},0);}
 }
+// Tread blocks every ~8 cm around the belt, offset along the loop by `phase` (0..1 of a pitch)
+// so the belt can be shown revolving. Each block is tagged so a shifted copy can replace it.
+const TREAD_PITCH=.08;
+function treadBeams(m,t,phase){const {x,z,width,path}=t,n=path.length,len=[];let per=0;for(let i=0;i<n;i++){const a=path[i],b=path[(i+1)%n];len.push(Math.hypot(b[0]-a[0],b[1]-a[1]));per+=len[i];}
+ const count=Math.round(per/TREAD_PITCH),step=per/count;
+ for(let k=0;k<count;k++){let d=((k+phase)*step)%per,i=0;while(d>len[i]){d-=len[i];i=(i+1)%n;}const a=path[i],b=path[(i+1)%n],u=len[i]?d/len[i]:0,Y=mix(a[1],b[1],u),Z=z+mix(a[0],b[0],u),st=m.parts.length;
+  beam(m,[x-width*.55,Y,Z],[x+width*.55,Y,Z],.018,'rubber','#2a3033');for(const p of m.parts.slice(st)){p.tread=true;p.component='wheel';}}}
+// Shifted copies of a tracked vehicle for animating its belts (cached per phase step).
+function trackVariant(m,k,steps=8){if(!m||!m.treads||!m.treads.length)return m;k=((k%steps)+steps)%steps;if(!k)return m;const cache=m._treadVariants||(m._treadVariants=[]);if(cache[k])return cache[k];
+ const v={...m,parts:m.parts.filter(p=>!p.tread),_faces:null,_triangles:null,_gpuData:null,_vbo:null,_treadVariants:null,_glow:null};for(const t of m.treads)treadBeams(v,t,k/steps);return cache[k]=v;}
 function capsuleLight(m,x,y,z,w,h,front,mat){
  const pts=[];for(let i=0;i<24;i++){const a=i/24*2*PI;pts.push([x+Math.cos(a)*w/2,y+Math.sin(a)*h/2,z]);}if(front)pts.reverse();patch(m,pts,mat);
 }
@@ -3123,15 +3133,22 @@ function gpuRenderer(){
 }
 function smoothNormals(m){
  if(m._triangles)return m._triangles;const tris=[];
- for(const part of m.parts){const normals=partNormals(part);
-  for(let j=0;j<part.faces.length;j++){const f=part.faces[j];for(const triangle of triangulate(f.i,part.v))for(const i of triangle)tris.push({p:part.v[i],n:normals[j][f.i.indexOf(i)],f});}
+ for(let pi=0;pi<m.parts.length;pi++){const part=m.parts[pi],normals=partNormals(part);
+  for(let j=0;j<part.faces.length;j++){const f=part.faces[j];for(const triangle of triangulate(f.i,part.v))for(const i of triangle)tris.push({p:part.v[i],n:normals[j][f.i.indexOf(i)],f,pi});}
  }return m._triangles=tris;
 }
 const hexRGB=h=>{const n=parseInt(h.slice(1,7),16);return [(n>>16&255)/255,(n>>8&255)/255,(n&255)/255];};
-function staticBuffer(g,m){const gl=g.gl;if(m._vbo&&m._vbo.gl===gl)return m._vbo;const tris=smoothNormals(m),n=tris.length,d=new Float32Array(n*13),cc=new Map();
+// Front wheels (parts near a front tyre centre) are stored after the body as separate ranges,
+// so they can be drawn turned by the steering angle about their own vertical axis.
+function frontWheelGroups(m){if(m.bike)return [];const tires=m.parts.filter(p=>p.tire&&p.tire.center[2]>0).map(p=>p.tire);if(!tires.length)return [];
+ return tires.map(t=>{const parts=new Set();m.parts.forEach((p,i)=>{if(p.component!=='wheel'&&!p.tire)return;let c=[0,0,0];for(const v of p.v){c[0]+=v[0];c[1]+=v[1];c[2]+=v[2];}c=c.map(x=>x/p.v.length);if(Math.hypot(c[0]-t.center[0],c[1]-t.center[1],c[2]-t.center[2])<t.radius*1.05)parts.add(i);});return {center:t.center,parts};});}
+function staticBuffer(g,m){const gl=g.gl;if(m._vbo&&m._vbo.gl===gl)return m._vbo;const all=smoothNormals(m),groups=frontWheelGroups(m),gOf=new Map();groups.forEach((gr,k)=>gr.parts.forEach(pi=>gOf.set(pi,k)));
+ const order=[all.filter(v=>!gOf.has(v.pi))],ranges=[];groups.forEach((gr,k)=>order.push(all.filter(v=>gOf.get(v.pi)===k)));
+ let start=order[0].length;groups.forEach((gr,k)=>{ranges.push({first:start,count:order[k+1].length,center:gr.center});start+=order[k+1].length;});
+ const tris=order.flat(),n=tris.length,d=new Float32Array(n*13),cc=new Map();
  const col=(f,brake)=>{const c=material(m,f,brake),k=c+(brake?'b':'');let r=cc.get(k);if(!r){r=hexRGB(c);cc.set(k,r);}return r;};
  for(let k=0;k<n;k++){const v=tris[k],o=k*13,f=v.f,a=col(f,false),b=col(f,true);d[o]=v.p[0];d[o+1]=v.p[1];d[o+2]=v.p[2];d[o+3]=v.n[0];d[o+4]=v.n[1];d[o+5]=v.n[2];d[o+6]=a[0];d[o+7]=a[1];d[o+8]=a[2];d[o+9]=f.unlit||['tail','head','plate'].includes(f.material)?1:GLOSS[f.material]??.5;d[o+10]=b[0];d[o+11]=b[1];d[o+12]=b[2];}
- const buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,d,gl.STATIC_DRAW);m._vbo={gl,buffer,count:n,bytes:d.byteLength};
+ const buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,d,gl.STATIC_DRAW);m._vbo={gl,buffer,count:n,bytes:d.byteLength,bodyCount:order[0].length,wheels:ranges};
  // Keep GPU memory bounded (paint changes in the garage create new meshes): free the oldest buffers past ~192 MB.
  VBO_LRU.push(m);VBO_BYTES+=d.byteLength;while(VBO_BYTES>192e6&&VBO_LRU.length>1){const old=VBO_LRU.shift();if(old._vbo){VBO_BYTES-=old._vbo.bytes;old._vbo.gl.deleteBuffer(old._vbo.buffer);old._vbo=null;}}
  return m._vbo;}
@@ -3161,7 +3178,14 @@ function drawGPUStatic(ctx,m,project,depth,options,g){
  gl.useProgram(S.program);gl.bindBuffer(gl.ARRAY_BUFFER,vbo.buffer);const A=S.attr;
  for(const [a,size,off] of [[A.pos,3,0],[A.normal,3,12],[A.color,4,24],[A.brakeColor,3,40]]){if(a<0)continue;gl.enableVertexAttribArray(a);gl.vertexAttribPointer(a,size,gl.FLOAT,false,52,off);}
  gl.uniformMatrix4fv(S.M,false,M);gl.uniformMatrix3fv(S.NM,false,NM);gl.uniform1f(S.brake,options.brake?1:0);
- gl.drawArrays(gl.TRIANGLES,0,vbo.count);
+ const steer=Math.max(-.6,Math.min(.6,options.steer||0));
+ if(!vbo.wheels.length||Math.abs(steer)<1e-4)gl.drawArrays(gl.TRIANGLES,0,vbo.count);
+ else{gl.drawArrays(gl.TRIANGLES,0,vbo.bodyCount);const cs=Math.cos(steer),sn=Math.sin(steer);
+  for(const w of vbo.wheels){const [cx,,cz]=w.center;// A = T(c)·Ry·T(-c); Ry turns the wheel's forward (+z) toward +x for a right turn
+   const A=[cs,0,-sn,0, 0,1,0,0, sn,0,cs,0, cx-cs*cx-sn*cz,0,cz+sn*cx-cs*cz,1],MW=new Float32Array(16);
+   for(let c=0;c<4;c++)for(let r=0;r<4;r++){let v=0;for(let k=0;k<4;k++)v+=M[k*4+r]*A[c*4+k];MW[c*4+r]=v;}
+   const NW=new Float32Array(9),R=[cs,0,-sn, 0,1,0, sn,0,cs];for(let c=0;c<3;c++)for(let r=0;r<3;r++){let v=0;for(let k=0;k<3;k++)v+=NM[k*3+r]*R[c*3+k];NW[c*3+r]=v;}
+   gl.uniformMatrix4fv(S.M,false,MW);gl.uniformMatrix3fv(S.NM,false,NW);gl.drawArrays(gl.TRIANGLES,w.first,w.count);}}
  for(const a of [A.pos,A.normal,A.color,A.brakeColor])if(a>=0)gl.disableVertexAttribArray(a);
  gl.useProgram(g.program);gl.bindBuffer(gl.ARRAY_BUFFER,g.buffer);for(const [name,size,offset] of [['position',4,0],['normal',3,16],['color',4,28]]){const a=gl.getAttribLocation(g.program,name);gl.enableVertexAttribArray(a);gl.vertexAttribPointer(a,size,gl.FLOAT,false,44,offset);}
  ctx.drawImage(canvas,0,canvas.height-ch,cw,ch,left,top,w,h);return true;
@@ -3227,6 +3251,6 @@ function draw(ctx,m,project,depth,options={}){
   ctx.fillStyle=col;ctx.beginPath();ctx.moveTo(pts[0][0],pts[0][1]);for(let a=1;a<pts.length;a++)ctx.lineTo(pts[a][0],pts[a][1]);ctx.closePath();ctx.fill();if(big){ctx.strokeStyle=col;ctx.stroke();}}
  drawGlow(ctx,m,project,options);
 }
-Object.assign(V,{gpuStats,lodFor,configs:C,editions,get,cargo,faces,draw,material,shade,build,triangulate,rendererStatus:()=>gpu?.gl?'WebGL depth rendering':'Canvas fallback',vector:{dot,cross,norm,sub}});
+Object.assign(V,{trackVariant,gpuStats,lodFor,configs:C,editions,get,cargo,faces,draw,material,shade,build,triangulate,rendererStatus:()=>gpu?.gl?'WebGL depth rendering':'Canvas fallback',vector:{dot,cross,norm,sub}});
 root.VehicleModels=V;if(typeof module!=='undefined')module.exports=V;
 })(typeof window==='undefined'?globalThis:window);

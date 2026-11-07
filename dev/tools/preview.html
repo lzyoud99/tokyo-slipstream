@@ -33,7 +33,7 @@ function run(){
   ctx.save();ctx.beginPath();ctx.rect(ox,oy,W,H);ctx.clip();
   const sh=[];for(let j=0;j<40;j++){const a=j/40*Math.PI*2;sh.push(project([Math.cos(a)*m.w*.62,0,Math.sin(a)*L*.56]));}
   if(name!=='ref'&&name!=='reftop'&&sh.every(Boolean)){ctx.fillStyle='rgba(30,38,44,.28)';ctx.beginPath();sh.forEach((p,i)=>i?ctx.lineTo(...p):ctx.moveTo(...p));ctx.fill();}
-  V.draw(ctx,m,project,depth,{cpu:q.get('cpu')==='1',width:c.width,height:c.height,normalTransform:n=>[dot(n,right),dot(n,up),dot(n,fwd)]});
+  V.draw(ctx,m,project,depth,{steer:+(q.get('steer')||0),cpu:q.get('cpu')==='1',width:c.width,height:c.height,normalTransform:n=>[dot(n,right),dot(n,up),dot(n,fwd)]});
   ctx.restore();
   if(name!=='ref'&&name!=='reftop'){ctx.fillStyle='#1d252b';ctx.font='15px sans-serif';ctx.fillText(name,ox+10,oy+20);}
  });
