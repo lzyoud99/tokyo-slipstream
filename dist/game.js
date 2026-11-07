@@ -2890,7 +2890,8 @@ function handling(dt,cmd,steerPower){
  const flying=isRoadster()&&rocketAltitude>.1&&!turnJets&&attachment!=='roof';
  // speed-sensitive lock: generous at parking speed, small at highway speed
  const s0=Math.max(0,-steerRamp),snap=Math.min(1,s0)+Math.max(0,s0-1)*.6;// below 'instant'; past the old Razor end (-1) each step adds 60%
- const lock=lerp(.45,.055,clamp(v/75,0,1))*Math.sqrt(steeringSensitivity)*(bike?1.25:1)*(1+.35*snap);
+/* Wheel angle is capped at 1.2 rad: past 90 degrees tan() flips sign and the car would steer the wrong way at low speed. */
+ const lock=Math.min(1.2,lerp(.45,.055,clamp(v/75,0,1))*Math.sqrt(steeringSensitivity)*(bike?1.25:1)*(1+.35*snap));
  steerAngle=lerp(steerAngle,cmd*lock,1-Math.exp(-dt*(5+4*steerPower)*(1+3*snap)));
  steering=clamp(steerAngle/Math.max(.001,lock),-1,1);
  const mu=1.05*clamp(c.traction/10.65,.75,1.3)*Math.max(.45,atmosphere().grip)*(isRoadster()&&aeroMode==='grip'?1.25:1)*(1+.9*snap),aMax=9.81*mu;// snappy settings trade realism for grip
