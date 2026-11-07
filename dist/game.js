@@ -780,6 +780,12 @@ function drawBuilding(z0,len,side,seed,bay=false){
   else{for(let k=1;k<storeys;k++)for(let j=0;j<4;j++){if(night&&r()<.45)Q(j/4+.05,F(k+.25),j/4+.2,F(k+.8),'#ffd27a');else pane(j/4+.05,F(k+.25),j/4+.2,F(k+.8));}glassPanes('#5d6f7d');}
   if(kind==='deco'){ctx.save();if(glow){ctx.shadowBlur=12;ctx.shadowColor='#ff5fa2';}Q(0,F(1.02),1,F(1.1),glow?['#ff5fa2','#3fe0d0','#ffb35f'][seed%3]:shade('#ffffff'));Q(0,1-F(.25),1,1,glow?['#3fe0d0','#ff5fa2','#ffb35f'][seed%3]:shade('#ffffff'));ctx.restore();}
  }
+ // Far away: a flat 2D facade with the same floor rhythm (window bands, balcony lines, lit
+ // windows at night) instead of a plain block, so detail fades in rather than popping.
+ if(!detail&&px>2){const fh=Math.abs(h(A))/storeys,every=fh<1.4?2:1,gp=new Path2D(),sp=new Path2D(),lp=new Path2D(),add=(path,q)=>{path.moveTo(q[0][0],q[0][1]);for(let i=1;i<4;i++)path.lineTo(q[i][0],q[i][1]);path.closePath();};
+  const condoLike=kind==='condo'||bay,glassy=kind==='glass'||kind==='office'||condoLike||kind==='pencil'||kind==='tile';
+  if(glassy){for(let k=bay?0:1;k<storeys;k+=every){const q=[P(0,F(k+.18)),P(1,F(k+.18)),P(1,F(k+.82)),P(0,F(k+.82))];if(night&&r()<.4)add(lp,q);else add(gp,q);if(condoLike)add(sp,[P(0,F(k)),P(1,F(k)),P(1,F(k+.12)),P(0,F(k+.12))]);}
+   ctx.fillStyle=night?'#1c2636':shade(kind==='office'?'#4f8f99':condoLike?'#7fa6b2':'#5d6f7d');ctx.fill(gp);if(condoLike){ctx.fillStyle=shade('#f4f4f0');ctx.fill(sp);}if(night){ctx.fillStyle='#ffd98e';ctx.fill(lp);}}}
  // vertical sign projecting toward the street (Tokyo), seen face-on
  if(tokyo&&detail&&kind!=='glass'&&seed%3!==2){const zS=zA+len*.15,o0=projection(zS,inner),o1=projection(zS,inner-side*.17);if(o0.w>0&&o1.w>0){const v0=F(1.3),v1=Math.min(.96,v0+F(Math.min(5,storeys-2)));const hh=p=>hU*p.w/800;
   const c=['#ff4f8b','#4fe3ff','#ffd24f','#9b6bff','#ff7b3a'][seed%5],pts=[[o0.x,o0.y-hh(o0)*v0],[o1.x,o1.y-hh(o1)*v0],[o1.x,o1.y-hh(o1)*v1],[o0.x,o0.y-hh(o0)*v1]];
