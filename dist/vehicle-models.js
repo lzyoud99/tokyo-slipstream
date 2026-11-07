@@ -2812,13 +2812,13 @@ function buildGT500(paint,ed,detail){
  // corner intakes, and the lamps sit in slim angular slots. The tail tucks under
  // the deck lip into a recessed lamp band, with an open diffuser below.
  const ax=x=>Math.min(Math.abs(x),.80);
- const fGrille=[[-.44,.70],[.44,.70],[.555,.56],[.36,.20],[-.36,.20],[-.555,.56]],fIntake=[[.44,.20],[.86,.20],[.88,.30],[.87,.47],[.59,.47]],fLamp=[[.62,.595],[.80,.605],[.83,.64],[.78,.70],[.565,.718],[.548,.69]];// grille is a hexagon; lamps sit out on the corners
+ const fGrille=[[-.44,.70],[.44,.70],[.555,.56],[.36,.20],[-.36,.20],[-.555,.56]],fIntake=[[.44,.20],[.86,.20],[.88,.30],[.87,.47],[.59,.47]],fLamp=[[.625,.595],[.83,.61],[.89,.66],[.89,.75],[.555,.74],[.545,.705]];// grille is a hexagon; lamps sit out on the corners
  const rPanel=[[-.86,.60],[.86,.60],[.80,.84],[-.80,.84]],rDiff=[[-.74,.16],[.74,.16],[.92,.32],[.96,.40],[-.96,.40],[-.92,.32]];// black lower valance: runs to the bottom edge and out to the corners
  const st=detail===0?.08:detail===1?.025:.02,polyRecess=(x,y,p,d)=>polyRecessE(x,y,p,d,st);
  // Convex nose: in plan the face rounds back like an arc toward the corners, and in profile
  // it bulges forward at mid-height and rolls back toward the hood lip and the splitter.
  // The openings are cut deep into it.
- const bodyDepth=(X,y)=>{const t=clamp((X-.28)/.72,0,1),v=clamp((y-.44)/.34,-1,1);return .42*(1-Math.sqrt(1-t*t))+.07*v*v;};
+ const bodyDepth=(X,y)=>{const t=clamp((X-.30)/.60,0,1),v=clamp((y-.44)/.34,-1,1);return .30*(1-Math.sqrt(1-t*t))+.07*v*v;};
  // Headlamp floor is a flat plane (like a real lens) set behind the curved corner, so it
  // stays flat at any mesh resolution: least-squares plane through the outline's depths,
  // pushed back until it clears the body by at least 4 cm everywhere inside the lamp.
@@ -2894,9 +2894,9 @@ function buildGT500(paint,ed,detail){
   decal.front(m,S2([[vin(.405)+.012,.405],[.85,.405],[.85,.45],[vin(.45)+.012,.45]]),'head','#e8a43a',.0030);
   // Headlamp: big swept lens, projector, and the three slanted LED bars.
   decal.front(m,S2(inset(fLamp,.008)),'glass','#1f2c37',.0020);
-  decal.front(m,S2(ellipse(.748,.655,.042,.035,20)),'metal','#aeb8c0',.0030);
-  decal.front(m,S2(ellipse(.748,.655,.027,.022,16)),'glass','#3a4c5a',.0034);
-  for(let j=0;j<3;j++){const x=.618+j*.042;decal.front(m,S2([[x,.612],[x+.026,.613],[x+.006,.70],[x-.02,.699]]),'head','#f2f8ff',.0036);}
+  decal.front(m,S2(ellipse(.835,.70,.046,.038,20)),'metal','#aeb8c0',.0030);
+  decal.front(m,S2(ellipse(.835,.70,.029,.024,16)),'glass','#3a4c5a',.0034);
+  for(let j=0;j<3;j++){const x=.635+j*.048;decal.front(m,S2([[x,.61],[x+.03,.612],[x+.004,.725],[x-.026,.723]]),'head','#f2f8ff',.0036);}
  }
  // Splitter: carbon blade proud of the bumper, with a kicked-up leading edge and end fences.
  // Full-width carbon lip: a thick blade under the whole nose with its front edge showing,
