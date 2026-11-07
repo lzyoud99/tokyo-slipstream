@@ -2627,7 +2627,14 @@ function drawAnyRear(id,x,y,w,paintKey,steer=0,brake=false,isPlayer=false){
  if(window.SupercarArt&&SupercarArt.has(id)){SupercarArt.drawRear(ctx,id,paints[paintKey]||paints.silver,x,y,w,{paint:paintKey,brake,boost:isPlayer&&boosting,speed:isPlayer?speed:200,steer,lean:CARS[id]?.bike?bikeLean(steer):0,pitch:isPlayer?bikePitch:0,helmet:paints[helmetPaint]||paints.lime});return;}
  const saved=model;model=id;try{(id==='mustang'?drawMustang:id==='porsche'?drawPorsche:drawFleetRear)(x,y,w,paintKey,steer,brake,isPlayer);}finally{model=saved;}
 }
-function drawPlayer(){
+// Warm-up: while in the garage, build and upload every mesh the selected car will use in play
+// (both in-game detail levels, belt phases for tracked vehicles), one step per idle slot, so a
+// run never starts with a 1-2 s build + upload stall.
+let warmKey='',warmQueue=[];
+function scheduleWarm(){const base=unifiedPlayerMesh(),L=base&&base.__lod;if(!L)return;const key=L.id+':'+L.paint+':'+L.special;if(key===warmKey)return;warmKey=key;
+ warmQueue=[1,0].map(d=>()=>{const m=VehicleModels.get(L.id,L.paint,L.special,d);VehicleModels.warm(m);if(m&&m.treads)for(let k=1;k<8;k++)warmQueue.push(()=>VehicleModels.warm(VehicleModels.trackVariant(m,k)));});pumpWarm();}
+function pumpWarm(){if(!warmQueue.length)return;const run=()=>{const job=warmQueue.shift();if(job)job();if(warmQueue.length)pumpWarm();};(window.requestIdleCallback?requestIdleCallback(run,{timeout:600}):setTimeout(run,60));}
+function drawPlayer(){if(mode==='lobby')scheduleWarm();
  const lp=mode==='lobby'?null:activeLoopCamera(),mesh=unifiedPlayerMesh(),scale=1,hl=lp?mesh.l*60:0;
  /* On a turning ramp the car is drawn around its centre, so put that centre half a length ahead along its heading. */
  const z=mode==='lobby'?LOBBY_Z:180+(lp?lp.longitudinal+Math.cos(lp.yaw)*hl-hl:0);

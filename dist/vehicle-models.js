@@ -223,6 +223,8 @@ function treadBeams(m,t,phase){const {x,z,width,path}=t,n=path.length,len=[];let
  for(let k=0;k<count;k++){let d=((k+phase)*step)%per,i=0;while(d>len[i]){d-=len[i];i=(i+1)%n;}const a=path[i],b=path[(i+1)%n],u=len[i]?d/len[i]:0,Y=mix(a[1],b[1],u),Z=z+mix(a[0],b[0],u),st=m.parts.length;
   beam(m,[x-width*.55,Y,Z],[x+width*.55,Y,Z],.018,'rubber','#2a3033');for(const p of m.parts.slice(st)){p.tread=true;p.component='wheel';}}}
 // Shifted copies of a tracked vehicle for animating its belts (cached per phase step).
+// Pre-upload a mesh to the GPU (normals, buffer) so the first in-game frame doesn't stall.
+function warm(m){if(!m)return;try{const g=gpuRenderer();if(g&&g.static)staticBuffer(g,m);else smoothNormals(m);}catch(e){}}
 function trackVariant(m,k,steps=8){if(!m||!m.treads||!m.treads.length)return m;k=((k%steps)+steps)%steps;if(!k)return m;const cache=m._treadVariants||(m._treadVariants=[]);if(cache[k])return cache[k];
  const v={...m,parts:m.parts.filter(p=>!p.tread),_faces:null,_triangles:null,_gpuData:null,_vbo:null,_treadVariants:null,_glow:null};for(const t of m.treads)treadBeams(v,t,k/steps);return cache[k]=v;}
 function capsuleLight(m,x,y,z,w,h,front,mat){
@@ -3251,6 +3253,6 @@ function draw(ctx,m,project,depth,options={}){
   ctx.fillStyle=col;ctx.beginPath();ctx.moveTo(pts[0][0],pts[0][1]);for(let a=1;a<pts.length;a++)ctx.lineTo(pts[a][0],pts[a][1]);ctx.closePath();ctx.fill();if(big){ctx.strokeStyle=col;ctx.stroke();}}
  drawGlow(ctx,m,project,options);
 }
-Object.assign(V,{trackVariant,gpuStats,lodFor,configs:C,editions,get,cargo,faces,draw,material,shade,build,triangulate,rendererStatus:()=>gpu?.gl?'WebGL depth rendering':'Canvas fallback',vector:{dot,cross,norm,sub}});
+Object.assign(V,{warm,trackVariant,gpuStats,lodFor,configs:C,editions,get,cargo,faces,draw,material,shade,build,triangulate,rendererStatus:()=>gpu?.gl?'WebGL depth rendering':'Canvas fallback',vector:{dot,cross,norm,sub}});
 root.VehicleModels=V;if(typeof module!=='undefined')module.exports=V;
 })(typeof window==='undefined'?globalThis:window);
