@@ -293,8 +293,11 @@ function curve(z){if(onSpeedway())return speedwayCurve(z);if(world!==roadFrameWo
 // Keep overhead car sizes stable; its actual road motion is never divided by the camera zoom.
 function birdMetrics(){const ahead=Math.max(2200,(topSpeed-110)*1.6*4.5),scale=Math.min(H*.78/ahead,W*.72/(VEHICLE.roadHalf*2));return {scale,halfWidth:VEHICLE.roadHalf*scale,ahead,playerY:H*.80};}
 // First person turns and rolls with the vehicle: the world is drawn rotated, the cockpit stays fixed.
-function viewYaw(){return lookYaw+(activeView()==='cockpit'&&mode==='playing'?carHeading*.3:0);}// partial: eyes keep tracking the road
-function viewRoll(){if(activeView()!=='cockpit'||mode!=='playing')return 0;return isBike()?-bikeLean()*.35:-bodyRoll*.6;}
+/* The view follows heading (partially: eyes keep tracking the road) and roll through a ~0.25 s
+   smoothing filter updated per physics step, so snappy steering settings don't jerk the camera. */
+let viewYawS=0,viewRollS=0;
+function viewYaw(){return lookYaw+(activeView()==='cockpit'&&mode==='playing'?viewYawS:0);}
+function viewRoll(){if(activeView()!=='cockpit'||mode!=='playing')return 0;return viewRollS;}
 function cockpitMetrics(){if(camera==='hood'&&mode!=='lobby')return {eyeZ:VEHICLE.playerRear+VEHICLE.playerLength*(isBike()?.62:.90),eyeHeight:(isBike()?150:96)+rocketAltitude*UNITS_PER_METRE,eyeX:cameraX,focal:Math.min(W*.90,H*1.8),horizon:H*.30};return {eyeZ:VEHICLE.playerRear+VEHICLE.playerLength*.60,eyeHeight:(isBike()?168+Math.sin(bikePitch)*180:132)+rocketAltitude*UNITS_PER_METRE,eyeX:cameraX+(isBike()?0:(driveSide==='left'?-1:1)*VEHICLE.playerWidth*.24),focal:Math.min(W*.90,H*1.8),horizon:H*.30};}
 function activeLoopCamera(){
  if(loopCameraCacheWorld===world&&loopCameraCacheExit===exitTransition)return loopCameraCache;
@@ -1480,7 +1483,9 @@ let popupLights=false;
 // Rebuilt bikes come from VehicleModels and get their rider merged in (helmet colour from the helmet picker).
 const riderCache=new Map();
 function bikeWithRider(bike,detail){const helmet=(paints[helmetPaint]||paints.lime)[0],key=bike.id+':'+bike.paint+':'+helmet+':'+detail;if(riderCache.has(key))return riderCache.get(key);
- const rider=VehicleModels.get('rider',helmet,false,detail);const m={...bike,parts:[...bike.parts,...(rider?rider.parts:[])],_faces:null,_gpuData:null,__lod:null,bike:true};
+ const rider=VehicleModels.get('rider',helmet,false,detail);const m={...bike,parts:[...bike.parts,...(rider?rider.parts:[])],_faces:null,_gpuData:null,_vbo:null,_triangles:null,__lod:null,bike:true};
+ /* bounds must include the rider, or the GPU path crops the drawing area at the bike's height */
+ if(bike.bounds){const mn=bike.bounds.min.slice(),mx=bike.bounds.max.slice();for(const p of (rider?rider.parts:[]))for(const v of p.v)for(let k=0;k<3;k++){mn[k]=Math.min(mn[k],v[k]);mx[k]=Math.max(mx[k],v[k]);}m.bounds={min:mn,max:mx};}
  if(riderCache.size>12)riderCache.clear();riderCache.set(key,m);return m;}
 function unifiedPlayerMesh(){if(isBike()){const b=VehicleModels.get(model,(paints[paint]||paints.silver)[0],specialEdition(),mode==='lobby'?2:gfxQ>0?2:1);if(b)return bikeWithRider(b,mode==='lobby'?2:gfxQ>0?2:1);}
  return VehicleModels.get(model==='miata'&&popupLights?'miata_lights':model,(paints[paint]||paints.silver)[0],specialEdition(),2)||legacyUnified(playerMesh(model),'player:'+model+':'+paint+':'+helmetPaint);}
@@ -2813,7 +2818,7 @@ function drawWindshield(){
 }
 
 let roadAnglePrev=null,visYaw=0,treadDist=0,frontWheelAngle=0,wheelHeadPrev=null;
-function resetDriveEffects(){roadAnglePrev=null;visYaw=0;frontWheelAngle=0;wheelHeadPrev=null;bikeLeanAngle=0;carHeading=0;steerAngle=0;yawRate=0;bodyRoll=0;bodyPitch=0;lastSpeed=0;throttleHeld=false;kickdownArmed=false;kickdownPull=false;bikePitch=0;}
+function resetDriveEffects(){viewYawS=0;viewRollS=0;roadAnglePrev=null;visYaw=0;frontWheelAngle=0;wheelHeadPrev=null;bikeLeanAngle=0;carHeading=0;steerAngle=0;yawRate=0;bodyRoll=0;bodyPitch=0;lastSpeed=0;throttleHeld=false;kickdownArmed=false;kickdownPull=false;bikePitch=0;}
 function gearTops(){const c=currentCar(),stretch=Math.pow(Math.max(1,topSpeed/c.stockTop),.45);return c.gears.map(v=>v*stretch);}
 const SHIFT_UP=.80, KICKDOWN_LIMIT=.985;
 function drivePhysics(dt){
@@ -2881,7 +2886,8 @@ function update(dt){scrapeClock-=dt;
  const lateralVelocity=(playerX-frameX)*VEHICLE.roadHalf/UNITS_PER_METRE/dt;
  treadDist+=Math.min(speed/3.6,3.5)*dt;
  /* The drawn body points along its actual velocity (sideways vs forward speed), lightly smoothed. */
- if(!exitTransition)visYaw=lerp(visYaw,Math.atan2(lateralVelocity,Math.max(3,speed/3.6)),1-Math.exp(-dt*18));else visYaw=0;
+ if(!exitTransition)visYaw=lerp(visYaw,Math.atan2(lateralVelocity,Math.max(3,speed/3.6)),1-Math.exp(-dt*9));else visYaw=0;
+ {const k=1-Math.exp(-dt*4);viewYawS=lerp(viewYawS,carHeading*.3,k);viewRollS=lerp(viewRollS,isBike()?-bikeLean()*.35:-bodyRoll*.6,k);}
  /* Front-wheel angle from the actual motion: the turn rate of the velocity direction (including
     the road's own curve) gives delta = atan(wheelbase * turn rate / speed), the angle a real car
     needs for that path. At walking pace, where that is ill-defined, fall back to the steering input. */
