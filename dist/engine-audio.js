@@ -1,7 +1,7 @@
 /* Combustion pulses, two exhaust banks and resonant pipes, rendered on the audio thread. */
 class SlipstreamEngine extends AudioWorkletProcessor {
  static get parameterDescriptors(){return [{name:'rpm',defaultValue:850,minValue:0,maxValue:22000,automationRate:'k-rate'},{name:'load',defaultValue:0,minValue:0,maxValue:1,automationRate:'k-rate'},{name:'speed',defaultValue:0,minValue:0,maxValue:750,automationRate:'k-rate'},{name:'model',defaultValue:0,minValue:0,maxValue:6,automationRate:'k-rate'},{name:'shift',defaultValue:0,minValue:0,maxValue:1,automationRate:'k-rate'},{name:'thrust',defaultValue:0,minValue:0,maxValue:1,automationRate:'k-rate'},{name:'rain',defaultValue:0,minValue:0,maxValue:1,automationRate:'k-rate'},{name:'turbine',defaultValue:0,minValue:0,maxValue:2,automationRate:'k-rate'},{name:'deep',defaultValue:0,minValue:0,maxValue:1,automationRate:'k-rate'},{name:'boost',defaultValue:0,minValue:0,maxValue:1,automationRate:'k-rate'}];}
- constructor(){super();this.phase=0;this.crank=0;this.cam=0;this.event=0;this.pulse=[0,0];this.body=[0,0];this.pipes=[new Float32Array(4096),new Float32Array(4096)];this.cursor=0;this.noise=1234567;this.air=0;this.last=[0,0];this.motorPhase=0;this.spool=0;this.tph=[0,0,0,0];this.tlp=0;this.tbp=0;this.sub=[0,0];this.sub2=[0,0];
+ constructor(){super();this.bEnv=0;this.phase=0;this.crank=0;this.cam=0;this.event=0;this.pulse=[0,0];this.body=[0,0];this.pipes=[new Float32Array(4096),new Float32Array(4096)];this.cursor=0;this.noise=1234567;this.air=0;this.last=[0,0];this.motorPhase=0;this.spool=0;this.tph=[0,0,0,0];this.tlp=0;this.tbp=0;this.sub=[0,0];this.sub2=[0,0];
   // Per-car engine profile from the game: firing pattern, pipes, tone and forced induction.
   this.cfg=null;this.cyc=0;this.ev=0;this.scPh=0;this.tSpool=0;this.tPh=0;this.bo=0;this.lastLoad=0;
   this.port.onmessage=e=>{this.cfg=e.data||null;this.ev=0;};}
@@ -44,7 +44,8 @@ class SlipstreamEngine extends AudioWorkletProcessor {
     for(let k=0;k<4;k++)this.tph[k]=(this.tph[k]+fr[k]/sr)%1;
     const whine=(Math.sin(this.tph[0]*6.283)*.5+Math.sin(this.tph[1]*6.283)*.32+Math.sin(this.tph[2]*6.283)*.28)*(.025+.06*sp)+Math.sin(this.tph[3]*6.283)*.018*sp*sp;
     this.tlp+=.18*(noise-this.tlp);const hiss=(noise-this.tlp)*(.012+.05*sp*sp);this.tbp+=.02*(this.tlp-this.tbp);const roar=this.tbp*(.10+.30*sp);
-    const bst=p.boost?.[0]||0,jet=(whine*(1+1.6*bst)+hiss*(1+.8*bst)+roar)*tb;for(let ch=0;ch<out.length;ch++){out[ch][i]+=jet*(ch?1:.96);if(tb>1)out[ch][i]=Math.tanh(out[ch][i]*1.05)*.97;}}
+    /* the turbine is only heard while boost is held: fades in over ~0.12 s, out over ~0.35 s; the spool keeps tracking underneath so the pitch is right when it comes in */
+    const bst=p.boost?.[0]||0;this.bEnv+=(bst-this.bEnv)*(bst>this.bEnv?8:3)/sr;const jet=(whine*2.6+hiss*1.8+roar)*tb*this.bEnv;for(let ch=0;ch<out.length;ch++){out[ch][i]+=jet*(ch?1:.96);if(tb>1&&this.bEnv>1e-4){const x=out[ch][i];out[ch][i]=x+(Math.tanh(x*1.05)*.97-x)*this.bEnv;}}}
    this.cursor=(this.cursor+1)&4095;
   }return true;
  }
