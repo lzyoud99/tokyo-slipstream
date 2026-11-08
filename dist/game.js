@@ -1056,7 +1056,7 @@ function cabinMap(x,y,w,h,accent='#7abbd1'){
 }
 function referenceWheel(kind){
  const x=cabinX(.385),y=H*.87,r=Math.min(H*.205,W*.215),square=kind==='corvette'||kind==='revuelto';
- ctx.save();ctx.translate(x,y);ctx.rotate(steering*.52);
+ ctx.save();ctx.translate(x,y);ctx.rotate(clamp(frontWheelAngle*14,-2.6,2.6));
  // Paddles sit behind the rim and move with the wheel.
  roundRect(-r*.86,-r*.47,r*.18,r*.72,4,'#76858a');roundRect(r*.68,-r*.47,r*.18,r*.72,4,'#76858a');cabinText('−',-r*.77,-r*.32,r*.15,'#111a21','center');cabinText('+',r*.77,-r*.32,r*.15,'#111a21','center');
  const rim=()=>{ctx.beginPath();if(square){ctx.moveTo(-r*.67,-r*.77);ctx.bezierCurveTo(-r*.99,-r*.61,-r*1.04,r*.47,-r*.69,r*.77);ctx.quadraticCurveTo(0,r*.98,r*.69,r*.77);ctx.bezierCurveTo(r*1.04,r*.47,r*.99,-r*.61,r*.67,-r*.77);ctx.quadraticCurveTo(0,-r*.99,-r*.67,-r*.77);}else{ctx.moveTo(-r*.72,r*.78);ctx.bezierCurveTo(-r*1.15,r*.45,-r*1.23,-r*.56,-r*.64,-r*.84);ctx.bezierCurveTo(-r*.25,-r*1.11,r*.25,-r*1.11,r*.64,-r*.84);ctx.bezierCurveTo(r*1.23,-r*.56,r*1.15,r*.45,r*.72,r*.78);ctx.quadraticCurveTo(0,r*.95,-r*.72,r*.78);}ctx.closePath();};
@@ -1147,7 +1147,7 @@ function drawTeslaCockpit(){
  cabinText('ROCKET',sx+sw*.07,sy+sh*.55,sh*.08,'#b4c7d3');cabinText(aeroMode==='grip'?'FAN GRIP':aeroMode==='drag'?'LOW DRAG':'ROAD MODE',sx+sw*.07,sy+sh*.70,sh*.065,'#83b5c0');cabinText('ALT  '+rocketAltitude.toFixed(1)+' M',sx+sw*.07,sy+sh*.85,sh*.062,'#aebec7');
  const ax=sx+sw*.70,ay=sy+sh*.43;poly([[ax-sw*.12,ay+sh*.13],[ax-sw*.16,ay-sh*.02],[ax-sw*.09,ay-sh*.11],[ax+sw*.09,ay-sh*.11],[ax+sw*.16,ay-sh*.02],[ax+sw*.12,ay+sh*.13]],'#7e8b95');poly([[ax-sw*.08,ay-sh*.09],[ax+sw*.08,ay-sh*.09],[ax+sw*.11,ay],[ax-sw*.11,ay]],'#243446');line(ax-sw*.12,ay+sh*.07,ax+sw*.12,ay+sh*.07,'#c43c4d',2);
  cabinText(attachment?attachment.toUpperCase():'THRUST  '+Math.round(boost)+'%',sx+sw*.52,sy+sh*.72,sh*.065,'#d8c4c9');cabinText('SPACE LIFT   T AERO',sx+sw*.52,sy+sh*.90,sh*.055,'#7d98a9');
- const x=cabinX(.385),y=H*.825,r=Math.min(H*.205,W*.19);ctx.save();ctx.translate(x,y);ctx.rotate(steering*.45);
+ const x=cabinX(.385),y=H*.825,r=Math.min(H*.205,W*.19);ctx.save();ctx.translate(x,y);ctx.rotate(clamp(frontWheelAngle*14,-2.6,2.6));
  // Open-top squared yoke, metallic frame, and broad central airbag.
  for(const side of [-1,1]){ctx.strokeStyle='#a8b2b5';ctx.lineWidth=r*.13;ctx.beginPath();ctx.moveTo(side*r*.33,-r*.24);ctx.lineTo(side*r*.90,-r*.30);ctx.quadraticCurveTo(side*r*1.03,r*.02,side*r*.87,r*.46);ctx.lineTo(side*r*.36,r*.49);ctx.stroke();ctx.strokeStyle='#131e29';ctx.lineWidth=r*.22;ctx.beginPath();ctx.moveTo(side*r*.9,-r*.27);ctx.quadraticCurveTo(side*r*1.02,r*.05,side*r*.87,r*.44);ctx.stroke();line(side*r*.3,r*.08,side*r*.84,r*.06,'#263542',r*.17);roundRect(side<0?-r*.80:r*.55,-r*.14,r*.25,r*.09,3,'#657782');}
  poly([[-r*.38,-r*.29],[r*.38,-r*.29],[r*.43,r*.25],[r*.24,r*.51],[-r*.24,r*.51],[-r*.43,r*.25]],'#28333e');line(-r*.15,r*.30,r*.15,r*.30,'#5f6b76',1);ctx.restore();cabinMirrors();
@@ -2070,7 +2070,7 @@ function cpPaddles(r,col){for(const s of [-1,1]){roundRect(s*r*1.0-(s<0?r*.22:0)
 const centreX=()=>driveSide==='left'?W*.63:W*.37;
 // Steering wheels: rim shape, spokes and the details on them differ per car.
 function cpWheel(c,IN,style){
- const r=c.wheelR*(style==='small'?.86:style==='big'?1.06:1);ctx.save();ctx.translate(c.wheelX,c.wheelY);ctx.rotate(steering*.55);
+ const r=c.wheelR*(style==='small'?.86:style==='big'?1.06:1);ctx.save();ctx.translate(c.wheelX,c.wheelY);ctx.rotate(clamp(frontWheelAngle*14,-2.6,2.6));
  if(['flat','jesko','dshape','big'].includes(style))cpPaddles(r,style==='big'?'#ff7a1a':IN.trim);
  const flat=style!=='small'&&style!=='wood'&&style!=='classic';
  ctx.strokeStyle=IN.wheel;ctx.lineWidth=r*(style==='small'?.17:.22);ctx.beginPath();if(flat){ctx.arc(0,0,r,Math.PI/2+.46,Math.PI/2-.46+Math.PI*2);ctx.closePath();}else ctx.arc(0,0,r,0,Math.PI*2);ctx.stroke();
@@ -2255,7 +2255,7 @@ function cockpitVents(style,IN){
  }
 }
 function cockpitWheel(c,IN,style){
- const r=c.wheelR;ctx.save();ctx.translate(c.wheelX,c.wheelY);ctx.rotate(steering*.55);
+ const r=c.wheelR;ctx.save();ctx.translate(c.wheelX,c.wheelY);ctx.rotate(clamp(frontWheelAngle*14,-2.6,2.6));
  if(style==='race'){
   // Reference race wheels have an open centre, shaped grips and discrete switch pods.
   const points=[[-.91,-.62],[-.60,-.75],[-.42,-.38],[.42,-.38],[.60,-.75],[.91,-.62],[.97,.35],[.67,.70],[-.67,.70],[-.97,.35]].map(p=>p.map(v=>v*r));
@@ -2289,9 +2289,13 @@ function cockpitWheel(c,IN,style){
 }
 function cockpitShifter(c,IN,style){
  const cxs=c.hand==='left'?W*.63:W*.37;poly([[cxs-W*.075,H*.80],[cxs+W*.075,H*.80],[cxs+W*.12,H],[cxs-W*.07,H]],IN.console);line(cxs-W*.074,H*.80,cxs-W*.07,H,IN.trim,2.5);line(cxs+W*.075,H*.80,cxs+W*.12,H,IN.trim,2.5);
- if(style==='gated'){roundRect(cxs-W*.035,H*.84,W*.07,H*.10,4,'#c9d0d2');for(let i=0;i<3;i++){roundRect(cxs-W*.028+i*W*.022,H*.85,W*.01,H*.08,2,'#11171a');}line(cxs-W*.028,H*.89,cxs+W*.028,H*.89,'#11171a',H*.008);
-  line(cxs,H*.89,cxs+steering*W*.01,H*.80,'#d8dfe1',W*.006);ctx.fillStyle='#d8dfe1';ctx.beginPath();ctx.arc(cxs+steering*W*.01,H*.795,W*.012,0,Math.PI*2);ctx.fill();}
- else if(style==='ball'||style==='wood'){line(cxs,H*.92,cxs,H*.84,'#2a3236',W*.008);ctx.fillStyle=style==='wood'?'#94582f':'#d8dfe1';ctx.beginPath();ctx.arc(cxs,H*.835,W*.016,0,Math.PI*2);ctx.fill();ck.txt('1 3 5',cxs,H*.832,H*.012,style==='wood'?'#ead9b5':'#2a3236');}
+ // H-pattern: the lever sits in the slot for the current gear (1 front-left, 2 back-left, 3 front-middle...),
+ // passing through neutral during a shift.
+ const nG=(currentCar().gears||[1,2,3,4,5,6]).length,cols=Math.max(2,Math.ceil(nG/2)),gw=W*.022,gx=k=>cxs+(k-(cols-1)/2)*gw,shifting=shiftTime>0,gi=gearIndex,col=Math.floor(gi/2),row=gi%2;
+ const knobX=shifting?cxs:gx(col),knobY=shifting?H*.89:row?H*.928:H*.852;
+ if(style==='gated'){roundRect(cxs-gw*cols/2-W*.008,H*.84,gw*cols+W*.016,H*.10,4,'#c9d0d2');for(let i=0;i<cols;i++){roundRect(gx(i)-W*.005,H*.85,W*.01,H*.08,2,'#11171a');}line(gx(0),H*.89,gx(cols-1),H*.89,'#11171a',H*.008);
+  line(cxs,H*.96,knobX,knobY-H*.06,'#d8dfe1',W*.006);ctx.fillStyle='#d8dfe1';ctx.beginPath();ctx.arc(knobX,knobY-H*.065,W*.012,0,Math.PI*2);ctx.fill();ck.txt(String(shifting?'N':gi+1),knobX,knobY-H*.062,H*.012,'#2a3236');}
+ else if(style==='ball'||style==='wood'){const bx=cxs+(knobX-cxs)*1.4,by=H*.835+(knobY-H*.89)*.9;line(cxs,H*.95,bx,by,'#2a3236',W*.008);ctx.fillStyle=style==='wood'?'#94582f':'#d8dfe1';ctx.beginPath();ctx.arc(bx,by,W*.016,0,Math.PI*2);ctx.fill();ck.txt('1 3 5',bx,by-H*.003,H*.012,style==='wood'?'#ead9b5':'#2a3236');}
  else if(style==='rotary'){ctx.fillStyle='#2a3236';ctx.beginPath();ctx.arc(cxs,H*.87,W*.024,0,Math.PI*2);ctx.fill();ctx.strokeStyle=IN.accent;ctx.lineWidth=2;ctx.stroke();ck.txt('P R N D S',cxs,H*.92,H*.013,'#c9d0d2');}
  else if(style==='toggles'){for(let i=0;i<5;i++){const x=cxs-W*.044+i*W*.022;roundRect(x-W*.007,H*.85,W*.014,H*.03,2,'#0b1013');line(x,H*.865,x,H*.845,'#d8dfe1',2.5);}}
  else{roundRect(cxs-W*.012,H*.86,W*.027,H*.06,4,'#2a3236');roundRect(cxs-W*.008,H*.865,W*.020,H*.035,4,IN.trim);}
@@ -2516,7 +2520,7 @@ function drawCockpit(){
  for(const vx of [W*.09,W*.91]){roundRect(vx-W*.040,H*.625,W*.080,H*.055,3,'#020a11');for(let i=1;i<6;i++)line(vx-W*.035,H*(.627+i*.008),vx+W*.035,H*(.627+i*.008),'#66797c',1);}
  line(W*.05,H*.79,W*.95,H*.79,'#b1c2bd44',2);line(W*.05,H*.80,W*.95,H*.80,'#060e15',3);
  // Larger leather wheel is in front of the gauge housing, not a separate floating dial.
- const r=c.wheelR;ctx.save();ctx.translate(c.wheelX,c.wheelY);ctx.rotate(steering*.55);ctx.strokeStyle='#02070b';ctx.lineWidth=r*.22;ctx.beginPath();ctx.arc(0,0,r,0,Math.PI*2);ctx.stroke();ctx.strokeStyle='#627575';ctx.lineWidth=r*.025;ctx.beginPath();ctx.arc(0,0,r-r*.09,Math.PI*.98,Math.PI*2.02);ctx.stroke();
+ const r=c.wheelR;ctx.save();ctx.translate(c.wheelX,c.wheelY);ctx.rotate(clamp(frontWheelAngle*14,-2.6,2.6));ctx.strokeStyle='#02070b';ctx.lineWidth=r*.22;ctx.beginPath();ctx.arc(0,0,r,0,Math.PI*2);ctx.stroke();ctx.strokeStyle='#627575';ctx.lineWidth=r*.025;ctx.beginPath();ctx.arc(0,0,r-r*.09,Math.PI*.98,Math.PI*2.02);ctx.stroke();
  for(let i=0;i<24;i++){const a=Math.PI+i/23*Math.PI;line(Math.cos(a)*r*.91,Math.sin(a)*r*.91,Math.cos(a)*r*.96,Math.sin(a)*r*.96,'#a0a89b66',.8);}
  for(const a of [Math.PI*.08,Math.PI*.92,Math.PI*.5]){line(Math.cos(a)*r*.22,Math.sin(a)*r*.22,Math.cos(a)*r*.91,Math.sin(a)*r*.91,'#50646b',r*.15);line(Math.cos(a)*r*.28,Math.sin(a)*r*.28,Math.cos(a)*r*.84,Math.sin(a)*r*.84,'#10232f',r*.10);}
  ctx.fillStyle='#182935';ctx.beginPath();ctx.ellipse(0,0,r*.37,r*.32,0,0,Math.PI*2);ctx.fill();line(-r*.10,r*.09,r*.10,r*.09,'#536770',r*.012);ctx.restore();
@@ -2642,7 +2646,7 @@ function drawPlayer(){if(mode==='lobby')scheduleWarm();
  let rampYaw=0;if(!lp&&exitTransition&&mode!=='lobby'){const e=exitTransition,sp=exitSpan(e),t=clamp((world+playerFront()-(e.world-exitLead(e)))/sp,0,1),a=exitRampPoint(e,Math.max(0,t-.003)),b=exitRampPoint(e,Math.min(1,t+.003));rampYaw=Math.atan2((b.x-a.x)*VEHICLE.roadHalf,(b.z-a.z)||1);}
  /* Tracked vehicles: pick the belt phase from distance travelled (shown at most 3.5 m/s so it never strobes). */
  const shown=mode==='lobby'?mesh:playerPlayMesh(mesh),drawn=shown&&shown.treads?VehicleModels.trackVariant(shown,Math.floor(treadDist/.01)):shown;
- drawUnifiedVehicle(drawn,{z,x:lp?lp.x+Math.sin(lp.yaw)*hl/VEHICLE.roadHalf:playerX,scale,fullDetail:true,yaw:mode==="lobby"?0:lp?lp.yaw:exitTransition?rampYaw:isBike()?carHeading:visYaw,steer:mode==='lobby'||lp||isBike()?0:steerAngle,roll:isBike()?-bikeLean(steering):isRoadster()&&rocketAltitude>.1?roadsterRoll:mode==='lobby'?0:bodyRoll,pitch:isBike()?bikePitch:mode==='lobby'?0:bodyPitch,lift:rocketAltitude*120,brake:brakePressed(),jets:mode==='lobby'?null:isRoadster()?roadsterJets(mesh):isBike()?null:exhaustFlames(mesh)});
+ drawUnifiedVehicle(drawn,{z,x:lp?lp.x+Math.sin(lp.yaw)*hl/VEHICLE.roadHalf:playerX,scale,fullDetail:true,yaw:mode==="lobby"?0:lp?lp.yaw:exitTransition?rampYaw:isBike()?carHeading:visYaw,steer:mode==='lobby'||lp||isBike()?0:frontWheelAngle,roll:isBike()?-bikeLean(steering):isRoadster()&&rocketAltitude>.1?roadsterRoll:mode==='lobby'?0:bodyRoll,pitch:isBike()?bikePitch:mode==='lobby'?0:bodyPitch,lift:rocketAltitude*120,brake:brakePressed(),jets:mode==='lobby'?null:isRoadster()?roadsterJets(mesh):isBike()?null:exhaustFlames(mesh)});
  if(mode==='lobby'){const p=playerPose();$('carCaption').style.left=(p.x+p.w*.5+12)+'px';$('carCaption').style.top=(p.y-p.w*.25)+'px';}
 }
 
@@ -2808,8 +2812,8 @@ function drawWindshield(){
  if(!isBike()){const sweep=Math.sin(weatherClock*(weather==='storm'?5.2:3.6))*.69;for(const side of [-1,1]){const x=W*(side<0?.40:.65),y=H*.53,len=H*.33;line(x,y,x+Math.sin(sweep+side*.4)*len,y-Math.cos(sweep+side*.4)*len,'#07141c',3);}}ctx.restore();
 }
 
-let roadAnglePrev=null,visYaw=0,treadDist=0;
-function resetDriveEffects(){roadAnglePrev=null;visYaw=0;bikeLeanAngle=0;carHeading=0;steerAngle=0;yawRate=0;bodyRoll=0;bodyPitch=0;lastSpeed=0;throttleHeld=false;kickdownArmed=false;kickdownPull=false;bikePitch=0;}
+let roadAnglePrev=null,visYaw=0,treadDist=0,frontWheelAngle=0,wheelHeadPrev=null;
+function resetDriveEffects(){roadAnglePrev=null;visYaw=0;frontWheelAngle=0;wheelHeadPrev=null;bikeLeanAngle=0;carHeading=0;steerAngle=0;yawRate=0;bodyRoll=0;bodyPitch=0;lastSpeed=0;throttleHeld=false;kickdownArmed=false;kickdownPull=false;bikePitch=0;}
 function gearTops(){const c=currentCar(),stretch=Math.pow(Math.max(1,topSpeed/c.stockTop),.45);return c.gears.map(v=>v*stretch);}
 const SHIFT_UP=.80, KICKDOWN_LIMIT=.985;
 function drivePhysics(dt){
@@ -2878,6 +2882,11 @@ function update(dt){scrapeClock-=dt;
  treadDist+=Math.min(speed/3.6,3.5)*dt;
  /* The drawn body points along its actual velocity (sideways vs forward speed), lightly smoothed. */
  if(!exitTransition)visYaw=lerp(visYaw,Math.atan2(lateralVelocity,Math.max(3,speed/3.6)),1-Math.exp(-dt*18));else visYaw=0;
+ /* Front-wheel angle from the actual motion: the turn rate of the velocity direction (including
+    the road's own curve) gives delta = atan(wheelbase * turn rate / speed), the angle a real car
+    needs for that path. At walking pace, where that is ill-defined, fall back to the steering input. */
+ {const vv=speed/3.6,hv=visYaw+Math.atan(roadAt(world+playerFront()).slope),rate=wheelHeadPrev==null||Math.abs(hv-wheelHeadPrev)>.3?0:(hv-wheelHeadPrev)/dt;wheelHeadPrev=hv;
+  const kin=Math.atan(2.6*rate/Math.max(vv,1)),target=vv<2?steerAngle:lerp(steerAngle,kin,clamp((vv-2)/4,0,1));frontWheelAngle=lerp(frontWheelAngle,clamp(target,-.6,.6),1-Math.exp(-dt*14));}
   const exitApproachOpen=!!nearExit&&exitSplitProgress<EXIT_SPLIT_RAMP&&playerX*exitSide>.48;let exitWallHit=null;if(!exitTransition&&nearExit&&rocketAltitude<1.3){const before=frameX*exitSide,after=playerX*exitSide;if(exitSplitProgress<EXIT_SPLIT_RAMP&&before<=exitOuter&&after>exitOuter)exitWallHit={edge:exitOuter};else if(exitSplitProgress>=EXIT_SPLIT_RAMP&&before<exitInner&&after>=exitInner&&!canTakeExit)exitWallHit={edge:exitInner};else if(exitSplitProgress>=EXIT_SPLIT_RAMP&&before<=exitOuter&&after>exitOuter&&!canTakeExit)exitWallHit={edge:exitOuter};if(exitWallHit&&!collision){if(Math.abs(lateralVelocity)>WALL_CRASH_LATERAL)collision={fraction:clamp((exitWallHit.edge-before)/(after-before),0,1),barrier:exitSide};else{playerX=(exitWallHit.edge+(after>exitWallHit.edge?-.01:.01))*exitSide;wallScrape(lateralVelocity,exitSide);}}}
   const rampSideOpen=!!exitTransition||exitApproachOpen,barrierLimit=rampSideOpen?(nearExit?.loop||exitTransition?.loop||nearExit?.turn||exitTransition?.turn?42:7.2):ROAD_BARRIER.inner-VEHICLE.playerWidth*.5;
   if(!canTakeExit&&rocketAltitude<=1.3&&Math.abs(playerX)>barrierLimit&&Math.abs(lateralVelocity)>WALL_CRASH_LATERAL&&speed>110){const limit=Math.sign(playerX)*barrierLimit;const f=clamp((limit-frameX)/(playerX-frameX),0,1);collision={fraction:f,barrier:Math.sign(playerX)};}
