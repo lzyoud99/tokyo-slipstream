@@ -93,7 +93,7 @@ let batUnlocked=false;try{batUnlocked=localStorage.getItem('tokyo-slipstream-bat
 try{let m=localStorage.getItem('tokyo-slipstream-model');if(m==='rs6')m='rsq8';if(m==='batmobile'&&!batUnlocked)m='porsche';if(CARS[m])model=m;}catch{}
 try{const saved=JSON.parse(localStorage.getItem('tokyo-slipstream-tuning')||'{}');if(saved.geometryVersion===2){if(Number.isFinite(saved.speedPct))speedPct=clamp(Math.round(saved.speedPct/5)*5,50,150);if(Number.isFinite(saved.trafficDensity))trafficDensity=clamp(Math.round(saved.trafficDensity),0,100);}if(Number.isFinite(saved.steeringSensitivity))steeringSensitivity=clamp(saved.steeringSensitivity,1,100);if(Number.isFinite(saved.steerRamp))steerRamp=clamp(saved.steerRamp,-9,1);if(Number.isFinite(saved.brakeForce))brakeForce=clamp(saved.brakeForce,.4,2.5);if(['auto','0','1','2'].includes(String(saved.gfx)))gfxSetting=String(saved.gfx);if(CAMERA_VIEWS.includes(saved.camera))camera=saved.camera;if(['left','right'].includes(saved.driveSide))driveSide=saved.driveSide;}catch{}
 try{const w=localStorage.getItem('tokyo-slipstream-weather');if(WEATHERS[w])weather=w;const a=localStorage.getItem('tokyo-slipstream-aero');if(['road','grip','drag'].includes(a))aeroMode=a;}catch{}
-const CAMERA_VIEWS=['normal','far','low','hood','cockpit','bird'];
+const CAMERA_VIEWS=['normal','far','low','cockpit','bird'];
 const CHASE_CAMS={police:{dist:1900,height:420,horizon:.26},normal:{dist:700,height:300,horizon:.30},far:{dist:1500,height:660,horizon:.24},low:{dist:430,height:118,horizon:.40}};
 function chaseCam(){if(mode==='lobby')return CHASE_CAMS.normal;if(camera==='normal'&&typeof gameMode!=='undefined'&&gameMode==='police')return CHASE_CAMS.police;return CHASE_CAMS[camera]||CHASE_CAMS.normal;}
 function activeView(){return mode==='lobby'?'normal':camera==='hood'?'cockpit':camera==='far'||camera==='low'?'normal':camera;}
@@ -291,7 +291,10 @@ function ensureExitEvents(until){
 }
 function roadAt(position){extendRoad(position+RENDER_FAR);let lo=0,hi=roadSegments.length-1;while(lo<hi){const mid=(lo+hi)>>>1;if(position>=roadSegments[mid].end)lo=mid+1;else hi=mid;}const seg=roadSegments[lo],u=clamp((position-seg.start)/(seg.end-seg.start),0,1),ease=u*u*u*(10+u*(-15+6*u)),derivative=30*u*u*(u-1)*(u-1)/(seg.end-seg.start);return {x:lerp(seg.x0,seg.x1,ease),slope:(seg.x1-seg.x0)*derivative,bend:seg.bend};}
 let roadFrameWorld=NaN,roadBase=null;
-function curve(z){if(onSpeedway())return speedwayCurve(z);if(world!==roadFrameWorld){roadFrameWorld=world;roadBase=roadAt(world+playerFront());}const base=roadBase,point=roadAt(world+z);return (point.x-base.x-base.slope*(z-playerFront()))/VEHICLE.roadHalf;}
+/* per-frame memo: the same z values are projected many times a frame */
+const curveMemo=new Map();
+function curve(z){if(onSpeedway())return speedwayCurve(z);if(world!==roadFrameWorld){roadFrameWorld=world;roadBase=roadAt(world+playerFront());curveMemo.clear();}{const m=curveMemo.get(z);if(m!==undefined)return m;}if(curveMemo.size>30000)curveMemo.clear();const r=curveRaw(z);curveMemo.set(z,r);return r;}
+function curveRaw(z){const base=roadBase,point=roadAt(world+z);return (point.x-base.x-base.slope*(z-playerFront()))/VEHICLE.roadHalf;}
 // Keep overhead car sizes stable; its actual road motion is never divided by the camera zoom.
 function birdMetrics(){const ahead=Math.max(2200,(topSpeed-110)*1.6*4.5),scale=Math.min(H*.78/ahead,W*.72/(VEHICLE.roadHalf*2));return {scale,halfWidth:VEHICLE.roadHalf*scale,ahead,playerY:H*.80};}
 // First person turns and rolls with the vehicle: the world is drawn rotated, the cockpit stays fixed.
@@ -300,7 +303,10 @@ function birdMetrics(){const ahead=Math.max(2200,(topSpeed-110)*1.6*4.5),scale=M
 let viewYawS=0,viewRollS=0;
 function viewYaw(){return lookYaw+(activeView()==='cockpit'&&mode==='playing'?viewYawS:0);}
 function viewRoll(){if(activeView()!=='cockpit'||mode!=='playing')return 0;return viewRollS;}
-function cockpitMetrics(){if(camera==='hood'&&mode!=='lobby')return {eyeZ:VEHICLE.playerRear+VEHICLE.playerLength*(isBike()?.62:.90),eyeHeight:(isBike()?150:96)+rocketAltitude*UNITS_PER_METRE,eyeX:cameraX,focal:Math.min(W*.90,H*1.8),horizon:H*.30};return {eyeZ:VEHICLE.playerRear+VEHICLE.playerLength*.60,eyeHeight:(isBike()?168+Math.sin(bikePitch)*180:132)+rocketAltitude*UNITS_PER_METRE,eyeX:cameraX+(isBike()?0:(driveSide==='left'?-1:1)*VEHICLE.playerWidth*.24),focal:Math.min(W*.90,H*1.8),horizon:H*.30};}
+/* computed once per frame: it used to be rebuilt on every projection in first person */
+let ckmFrame=-1,ckmCache=null,frameNo=0;
+function cockpitMetrics(){if(ckmFrame===frameNo&&ckmCache)return ckmCache;ckmFrame=frameNo;return ckmCache=cockpitMetricsRaw();}
+function cockpitMetricsRaw(){if(camera==='hood'&&mode!=='lobby')return {eyeZ:VEHICLE.playerRear+VEHICLE.playerLength*(isBike()?.62:.90),eyeHeight:(isBike()?150:96)+rocketAltitude*UNITS_PER_METRE,eyeX:cameraX,focal:Math.min(W*.90,H*1.8),horizon:H*.30};return {eyeZ:VEHICLE.playerRear+VEHICLE.playerLength*.60,eyeHeight:(isBike()?168+Math.sin(bikePitch)*180:132)+rocketAltitude*UNITS_PER_METRE,eyeX:cameraX+(isBike()?0:(driveSide==='left'?-1:1)*VEHICLE.playerWidth*.24),focal:Math.min(W*.90,H*1.8),horizon:H*.30};}
 function activeLoopCamera(){
  if(loopCameraCacheWorld===world&&loopCameraCacheExit===exitTransition)return loopCameraCache;
  loopCameraCacheWorld=world;loopCameraCacheExit=exitTransition;loopCameraCache=null;
@@ -2604,7 +2610,7 @@ function pushCrashObjects(objects){const cs=crashScene;
 function crashOverlay(){const cs=crashScene;if(cs.age<.32){ctx.fillStyle=`rgba(255,218,184,${.14*(1-cs.age/.32)})`;ctx.fillRect(0,0,W,H);}
  const bar=Math.min(H*.045,25);ctx.fillStyle='#061119';ctx.fillRect(0,0,W,bar);ctx.fillRect(0,H-bar,W,bar);
  ctx.fillStyle='#f3e8d8';ctx.font=`600 ${Math.max(10,Math.min(14,W*.012))}px Arial`;ctx.textAlign='left';ctx.fillText('IMPACT  /  REPLAY',W*.035,H*.12);ctx.fillStyle='#c9bfb0';ctx.font=`${Math.max(9,Math.min(11,W*.01))}px Arial`;ctx.fillText(cs.rate.toFixed(2)+'× SLOW MOTION  ·  '+Math.round(cs.o.speed)+' KM/H AT IMPACT',W*.035,H*.12+20);}
-function draw(){RENDER_FAR=mode==='playing'&&camera==='far'?112000:130000;
+function draw(){frameNo++;RENDER_FAR=mode==='playing'&&camera==='far'?112000:130000;
  // Crash replay in the game world: the normal renderer follows the wreck, driven by the crash physics.
  if(crashScene&&['crashing','crashed'].includes(mode)){const cs=crashScene,saved={world,cameraX,camera,playerX,rocketAltitude};
   world=cs.o.world+cs.focus.z*120;const lat=(cs.focus.x-cs.road(cs.focus.z,0))*120/800;crashView=crashView||{x:lat};crashView.x=lerp(crashView.x,lat,.08);cameraX=crashView.x;playerX=crashView.x;camera=camera==='bird'?'bird':'normal';rocketAltitude=0;
