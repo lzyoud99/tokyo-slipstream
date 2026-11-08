@@ -145,8 +145,10 @@ function applyGraphics(){if(gfxSetting!=='auto')gfxQ=+gfxSetting;if(window.Vehic
 function sceneAt(at){
  if(onSpeedway())return 'speedway';const land=routeSettings().landscape;if(routeSettings().scene)return routeSettings().scene;if(routeSettings().street)return 'city';if(routeSettings().city&&((at%300000)+300000)%300000<200000)return 'city';
  if(land==='tokyo'){const s=((at%JAPAN_LOOP)+JAPAN_LOOP)%JAPAN_LOOP;return s<250000?'canal':s<480000?'fuji':'bay';}
- if(land==='miami'){const s=((at%MIAMI_LOOP)+MIAMI_LOOP)%MIAMI_LOOP;return s<260000?'beach':s<380000?'causeway':'downtown';}
- if(land==='west-palm'){const s=((at%MIAMI_LOOP)+MIAMI_LOOP)%MIAMI_LOOP;return s<300000?'beach':'palms';}
+ // I-95 Miami is urban (towers, sound walls, a causeway); I-95 West Palm is open and suburban
+ // (retention lakes, golf course, royal-palm suburb). Neither runs along the beach.
+ if(land==='miami'){const s=((at%MIAMI_LOOP)+MIAMI_LOOP)%MIAMI_LOOP;return s<200000?'downtown':s<340000?'soundwall':s<430000?'causeway':'downtown';}
+ if(land==='west-palm'){const s=((at%MIAMI_LOOP)+MIAMI_LOOP)%MIAMI_LOOP;return s<170000?'lakes':s<320000?'golf':'palms';}
  return 'glades';
 }
 const sceneNow=()=>sceneAt(world+(mode==='lobby'?1600:900));
@@ -568,6 +570,18 @@ function drawSceneGround(near){
    roadStrip(z1,z2,1.2,1.5,dune);roadStrip(z1,z2,1.5,1.95,sand);roadStrip(z1,z2,1.95,2.12,wet);
    const foam=Math.sin(simTime*1.3)*.03;roadStrip(z1,z2,2.1+foam,2.19+foam,a.day||a.sunset?'#ffffffdd':'#c8d0e6aa');
    for(const [lat,al] of [[2.7,'88'],[3.6,'55'],[5.4,'33']]){const wob=Math.sin(simTime*.9+lat)*.12;roadStrip(z1,z2,lat+wob,lat+wob+.05,(a.day||a.sunset?'#ffffff':'#c8d0e6')+al);}
+  }else if(scene==='lakes'){
+   // Retention lake with a grassy bank on the left, open lawn on the right.
+   const grass=a.sunset?'#6f8a5a':a.day?'#7aa65a':'#24382c',bank=a.sunset?'#8a9a6a':a.day?'#9bbd72':'#2c4434';
+   roadStrip(z1,z2,-1.9,-1.2,grass);roadStrip(z1,z2,-2.15,-1.9,bank);paintWaterStrip(z1,z2,-14,-2.15);roadStrip(z1,z2,1.2,6,grass);
+  }else if(scene==='golf'){
+   // Golf course on the right: striped fairway, rough and sand bunkers; lawn on the left.
+   const g1=a.sunset?'#7a9a5a':a.day?'#8fc062':'#2a4430',g2=a.sunset?'#6c8a50':a.day?'#7aad55':'#23392a',rough=a.sunset?'#5e7a4c':a.day?'#62904a':'#1e3224',sand=a.sunset?'#e8c9a0':a.day?'#efe2c0':'#6a6478';
+   roadStrip(z1,z2,1.2,1.8,rough);for(let i=0;i<30;i++){const z=i*1800-(world%1800);if(z+1800<z1||z>z2)continue;roadStrip(Math.max(z,z1),Math.min(z+1800,z2),1.8,6,(Math.floor((z+world)/1800)&1)?g1:g2);}
+   for(let i=0;i<6;i++){const z=i*9000-(world%9000)+2500;if(z<z1||z>z2)continue;roadStrip(z,z+900,2.3,2.9,sand);roadStrip(z+4200,z+4900,3.4,3.9,sand);}
+   roadStrip(z1,z2,-6,-1.2,rough);
+  }else if(scene==='soundwall'){
+   const grass=a.sunset?'#6f8a5a':a.day?'#7aa65a':'#24382c';for(const s of [-1,1])roadStrip(z1,z2,s<0?-1.5:1.2,s<0?-1.2:1.5,grass);
   }else if(scene==='causeway'){
    paintWaterStrip(z1,z2,1.3,80);paintWaterStrip(z1,z2,-80,-1.3);
    for(const s of [-1,1])roadStrip(z1,z2,s<0?-1.3:1.2,s<0?-1.2:1.3,a.day?'#c9c4b8':'#4a4a5e');
@@ -661,7 +675,7 @@ function drawLifeguard(z,seed){
 // ---------- City blocks: real-scale buildings beside the road (120 units = 1 m, 3.3 m storeys) ----------
 const BLOCK=1320;// ~11 m lots: narrow street-front buildings
 function pushBuildings(objects,near){
- for(let i=0;i<64;i++){const z=i*BLOCK-(world%BLOCK);if(z<near-BLOCK||z>RENDER_FAR*.8)continue;const n=i+Math.floor(world/BLOCK);const sc=sceneAt(world+z);if(inTunnel(z)||(sc!=='city'&&sc!=='bayshore'))continue;
+ for(let i=0;i<64;i++){const z=i*BLOCK-(world%BLOCK);if(z<near-BLOCK||z>RENDER_FAR*.8)continue;const n=i+Math.floor(world/BLOCK);const sc=sceneAt(world+z);if(inTunnel(z)||(sc!=='city'&&sc!=='bayshore'&&!(sc==='downtown'&&n%2===0)))continue;
   if(sc==='bayshore'){for(const side of [-1]){const hs=(Math.imul(n,40503)^(side>0?77:5))>>>0;if(hs%5!==0&&!exitOpenAt(z,side))objects.push({z:Math.max(z,near+1),draw:()=>drawHedge(Math.max(z,near+1),z+BLOCK-120,side*1.36,85,hs)});}
    // Condo towers set back behind the trees on the inland side, every few lots.
    if(n%2===0&&!exitOpenAt(z,-1)){const seed=(Math.imul(n,2654435761)^0x51ed)>>>0;if(seed%6!==0){const len=BLOCK*1.7;objects.push({z:Math.max(z+len,near+1),draw:()=>drawBuilding(z,len,-1,seed,true)});}}continue;}
@@ -868,6 +882,21 @@ function drawHedge(z0,z1,lat,hU,seed){
  poly([...front,...top.slice().reverse()],pal.hedge[0]);poly([...top,...back.slice().reverse()],pal.hedge[1]);const base=front.map(([x,y],i)=>[x,lerp(y,top[i][1],.18)]);poly([...front,...base.slice().reverse()],pal.shade);
  if(gfxQ>1&&atmosphere().day){const pr=projection(lerp(z0,z1,.5),lat);if(pr.s>.03){ctx.fillStyle='#ffffff14';for(let i=0;i<n;i++){const A=top[i];ctx.fillRect(A[0],A[1],Math.max(1,(front[i+1][0]-A[0])*.6),Math.max(1,(front[i][1]-A[1])*.25));}}}
 }
+// ---------- I-95 scenery ----------
+// Concrete sound wall (about 4.5 m) with panel joints and a lighter cap; palms show above it.
+function drawSoundWall(z0,z1,side){const lat=side*1.5,hU=540,a=atmosphere(),c=a.sunset?'#b49a9a':a.day?'#cfcac0':'#4c4a5c',c2=a.sunset?'#9c8288':a.day?'#b8b2a6':'#3c3a4c';
+ const P=(z,h)=>roadPoint(z,lat,h);if(projection(Math.max(z0,1),lat).s<=0)return;poly([P(z0,0),P(z1,0),P(z1,hU),P(z0,hU)],c);poly([P(z0,hU),P(z1,hU),P(z1,hU+24),P(z0,hU+24)],c2);
+ for(const f of [.25,.5,.75]){const z=lerp(z0,z1,f),A=P(z,0),B=P(z,hU);line(A[0],A[1],B[0],B[1],c2,Math.max(1,projection(Math.max(z,1),lat).s*6));}}
+// Royal palm: tall smooth grey trunk with a green crownshaft and a tidy crown.
+function drawRoyalPalm(z,side,seed,lat){const p=projection(z,lat),s=p.s;if(s<=.004)return;const a=atmosphere(),x=p.x,y=p.y,h=(980+(seed%5)*90)*s,w=Math.max(1.2,24*s),trunk=a.sunset?'#a89a9a':a.day?'#c9c6bc':'#4a4a52',shaft=a.sunset?'#5a7a4a':a.day?'#6aa04a':'#22402a',leaf=a.sunset?['#3a3a30','#5a5a3a']:a.day?['#2f7a36','#4f9d45']:['#16301f','#22402a'];
+ poly([[x-w,y],[x+w,y],[x+w*.7,y-h*.82],[x-w*.7,y-h*.82]],trunk);poly([[x-w*.8,y-h*.82],[x+w*.8,y-h*.82],[x+w*.6,y-h],[x-w*.6,y-h]],shaft);
+ ctx.lineCap='round';for(let f=0;f<11;f++){const an=-Math.PI+f/10*Math.PI,len=400*s,ex=x+Math.cos(an)*len,ey=y-h+Math.abs(Math.sin(an))*-len*.25+len*.42;ctx.strokeStyle=leaf[f%2];ctx.lineWidth=Math.max(1,24*s);ctx.beginPath();ctx.moveTo(x,y-h);ctx.quadraticCurveTo(x+Math.cos(an)*len*.5,y-h-len*.25,ex,ey);ctx.stroke();}ctx.lineCap='butt';}
+// Lake fountain: a white spray plume and ripple ring.
+function drawFountain(z,lat,seed){const p=projection(z,lat),s=p.s;if(s<=.004)return;const a=atmosphere(),x=p.x,y=p.y,hh=(260+Math.sin(simTime*3+seed)*20)*s,col=a.day||a.sunset?'rgba(255,255,255,.85)':'rgba(200,210,230,.6)';
+ ctx.fillStyle=a.day?'rgba(255,255,255,.35)':'rgba(200,210,230,.25)';ctx.beginPath();ctx.ellipse(x,y,90*s,14*s,0,0,Math.PI*2);ctx.fill();ctx.fillStyle=col;ctx.beginPath();ctx.moveTo(x-30*s,y);ctx.quadraticCurveTo(x-8*s,y-hh*.6,x,y-hh);ctx.quadraticCurveTo(x+8*s,y-hh*.6,x+30*s,y);ctx.closePath();ctx.fill();}
+// Low Mediterranean-revival house behind a garden wall: white stucco, terracotta roof.
+function drawStuccoHouse(z,lat,seed){const p=projection(z,lat),s=p.s;if(s<=.004)return;const a=atmosphere(),x=p.x,y=p.y,w=(560+(seed%3)*80)*s,h=(300+(seed%2)*160)*s,wall=a.sunset?'#f0d8c8':a.day?'#f6f1e6':'#8a8498',roof=a.sunset?'#c0603e':a.day?'#c8643a':'#5a3a40',win=a.day?'#3a4a58':'#ffd98e';
+ roundRect(x-w/2,y-h,w,h,2*s,wall);poly([[x-w*.58,y-h],[x,y-h-130*s],[x+w*.58,y-h]],roof);for(const f of [-.28,0,.28])roundRect(x+f*w-28*s,y-h*.62,56*s,60*s,3*s,win);roundRect(x-w*.62,y-60*s,w*1.24,60*s,2*s,wall);}
 function drawToro(z,side,lateral){
  const p=projection(z,lateral),s=p.s;if(s<=.01)return;const x=p.x,y=p.y,st=atmosphere().sunset?['#8a7686','#5e4c5c']:atmosphere().day?['#a7a69c','#76766c']:['#4a4e4c','#2e3230'];
  roundRect(x-40*s,y-30*s,80*s,30*s,3*s,st[1]);roundRect(x-14*s,y-150*s,28*s,122*s,3*s,st[0]);roundRect(x-48*s,y-175*s,96*s,28*s,4*s,st[1]);
@@ -2603,6 +2632,9 @@ function drawScene(crashing){
    if(row.back&&scene==='fuji'&&n%9===0)objects.push({z,draw:()=>drawTorii(z,1,n)});
    for(const side of [-1,1]){if(exitOpenAt(z,side))continue;const seed=(Math.imul(n,2654435761)^(side>0?0x9e37:0)^(row.back?0x5bd1:0))>>>0;
     if(scene==='causeway')continue;
+    if(scene==='soundwall'){if(row.back){if(n%2===0)objects.push({z:z+2,draw:()=>drawPalm(z,side,seed,side*(1.95+(seed%3)*.12))});continue;}objects.push({z,draw:()=>drawSoundWall(z,z+row.spacing,side)});continue;}
+    if(scene==='lakes'){if(side<0){if(!row.back&&seed%3===0)objects.push({z,draw:()=>drawRoyalPalm(z,-1,seed,-1.72)});if(row.back&&n%5===0)objects.push({z,draw:()=>drawFountain(z,-4.2-(n%3),n)});continue;}if(!row.back&&seed%2===0)objects.push({z,draw:()=>drawRoyalPalm(z,1,seed,1.5)});continue;}
+    if(scene==='golf'){if(side>0){if(row.back&&seed%3===0)objects.push({z,draw:()=>drawPalm(z,1,seed,2.6+(seed%5)*.4)});continue;}if(row.back){objects.push({z,draw:()=>drawStuccoHouse(z,-2.25-(seed%3)*.1,seed)});continue;}if(seed%2===0)objects.push({z,draw:()=>drawRoyalPalm(z,-1,seed,-1.55)});continue;}
     if(scene==='bayshore'){
      // Bay side keeps its palms and sailboats. Inland: mostly broadleaf shade trees with
      // coconut palms and bushy date palms mixed in, plus a second row in front of the condos.
