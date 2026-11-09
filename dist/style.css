@@ -184,7 +184,7 @@ input[type=range]::-moz-range-thumb{width:8px;height:8px;background:var(--lime);
 .menu-bar .best{margin-left:auto}
 .menu-panel{padding:6px 0 10px;border-bottom:1px solid #1e2240;animation:menuDrop .18s ease-out}
 .menu-panel[hidden]{display:none!important}
-#povPanel{display:flex;padding:14px 0}#povPanel .pov-settings{margin-left:0}
+#settingsPanel,#graphicsPanel{flex-wrap:wrap;row-gap:16px;padding:14px 0}#graphicsPanel{gap:20px 44px}#graphicsPanel .range-setting{max-width:380px}.camera-setting .segmented button{padding:7px 9px;font-size:7px}
 #tuningPanel,#settingsPanel{display:flex;flex-wrap:wrap;gap:18px 28px;align-items:center;padding:16px 0}
 #garagePanel .garage-top-row{border-bottom:0;padding-bottom:4px}
 .menu-hints{display:flex;gap:18px;align-items:center;padding:8px 0 0}

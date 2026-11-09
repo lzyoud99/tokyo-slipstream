@@ -702,7 +702,7 @@ function drawBuilding(z0,len,side,seed,bay=false){
  const storeys=bay?14+seed%13:tokyo?{glass:12+seed%10,tile:7+seed%6,shop:4+seed%3,pencil:6+seed%5,dept:6+seed%3}[kind]:{condo:16+seed%22,deco:3+seed%3,office:8+seed%8}[kind];
  const hU=storeys*3.3*UNITS_PER_METRE,inner=bay?side*(2.35+((seed>>7)%3)*.2):side*((street?1.42:1.62)+((seed>>7)%3)*.035),depthW=side*(1.6+((seed>>9)%3)*.3),outer=inner+depthW;
  const A=projection(zA,inner),B=projection(zB,inner),C=projection(zA,outer);if(A.w<=0||B.w<=0)return;
- const h=p=>hU*p.w/800,px=Math.abs(A.x-B.x)+Math.abs(A.y-B.y),detail=px>18&&(gfxQ>0||bay||(!tokyo&&(kind==='condo'||kind==='office'))),tint=night?.40:a.sunset?.80:1;
+ const h=p=>hU*p.w/800,px=Math.abs(A.x-B.x)+Math.abs(A.y-B.y),detail=px>[14,11,8][gfxQ]&&(/* full 3D from further out (was 18 px on every level) so towers don't pop into detail */gfxQ>0||bay||(!tokyo&&(kind==='condo'||kind==='office'))),tint=night?.40:a.sunset?.80:1;
  const shade=(c,k=1)=>{const n=parseInt(c.slice(1),16),f=v=>Math.round(Math.min(255,v*tint*k)).toString(16).padStart(2,'0');return '#'+f(n>>16&255)+f(n>>8&255)+f(n&255);};
  const pal=tokyo?{glass:['#7f97a8','#61798a'],tile:[['#d8d0c2','#c9c3bb','#b8b2aa'][seed%3],'#9c968e'],shop:[['#d9cfc0','#8e8a90','#c7b9a6'][seed%3],'#7d7872'],pencil:[['#cfc6bb','#a9a39e','#e0d8cc','#8a8f96'][seed%4],'#77736f'],dept:['#e9e5dd','#b7b2aa']}[kind]
   :{condo:bay?[['#f4f2ec','#eef1f2','#f1ece2'][seed%3],'#c9cfd2']:['#eef1f2','#c9d2d6'],deco:[['#f4d9df','#d9eee8','#f6ecd0','#e2dcf2'][seed%4],'#bfb4b0'],office:['#9fb6c4','#7b909c']}[kind];
@@ -2692,7 +2692,6 @@ function drawScene(crashing){
  {const r=viewRoll();ctx.save();if(r){ctx.translate(W*.5,H*.62);ctx.rotate(r);ctx.scale(1.12,1.12);ctx.translate(-W*.5,-H*.62);}}// world rolls with the vehicle
  const view=activeView();if(view==='bird'){drawBirdScene();drawWeather(false);if(impact>0){ctx.fillStyle=`rgba(233,85,52,${impact*.13})`;ctx.fillRect(0,0,W,H);}ctx.restore();return;}
  ctx.save();if(onSpeedway()&&view!=='bird'){const bank=speedwayBank();ctx.fillStyle='#07131c';ctx.fillRect(0,0,W,H);ctx.translate(W*.5,H*.62);ctx.rotate(bank);ctx.scale(1.06,1.06);ctx.translate(-W*.5,-H*.62);}if(view==='cockpit'&&isRoadster()&&Math.abs(roadsterRoll)>.01){ctx.translate(W*.5,H*.45);ctx.rotate(-roadsterRoll);ctx.translate(-W*.5,-H*.45);ctx.fillStyle='#142631';ctx.fillRect(-W,-H,W*3,H*3);}
- if(view==='cockpit'&&isBike()){ctx.translate(W*.5,H*.5);ctx.rotate(-steering*.10);ctx.translate(-W*.5,-H*.5);}
  const skyPan=onSpeedway()?(((speedwayHeading(world+playerFront()-trackStartWorld)*W*.8)%W)+W)%W-W-cameraX*W*.025:-roadAt(world+playerFront()).slope*W*.55-cameraX*W*.025;const lookPan=activeView()==='cockpit'?-viewYaw()*W*.9:0;const skyDrop=activeView()==='normal'&&!activeLoopCamera()?(chaseCam().horizon-.30)*H:0;if(skyDrop>0)for(const shift of [-2*W,-W,0,W,2*W])ctx.drawImage(skyCanvas,0,0,skyCanvas.width,2,skyPan+lookPan+shift,0,W,skyDrop+1);for(const shift of [-2*W,-W,0,W,2*W])ctx.drawImage(skyCanvas,skyPan+lookPan+shift,skyDrop,W,H);if(prevSky&&skyFade<1){ctx.globalAlpha=1-skyFade;for(const shift of [-2*W,-W,0,W,2*W])ctx.drawImage(prevSky,skyPan+lookPan+shift,skyDrop,W,H);ctx.globalAlpha=1;skyFade=Math.min(1,skyFade+.012);}
  drawRoad();if(onSpeedway())drawSpeedwayScenery();else{drawExitRamps();drawSurfaceEffects();drawTunnelFloors();if(routeSettings().street)drawCrosswalks();}
  const near=view==='cockpit'?cockpitMetrics().eyeZ+100:Math.min(80,roadNear()+260)// follows the chase camera: the high cam sits ~12 m back;
@@ -2993,7 +2992,7 @@ function update(dt){scrapeClock-=dt;
  treadDist+=Math.min(speed/3.6,3.5)*dt;
  /* The drawn body points along its actual velocity (sideways vs forward speed), lightly smoothed. */
  if(!exitTransition)visYaw=lerp(visYaw,Math.atan2(lateralVelocity,Math.max(3,speed/3.6)),1-Math.exp(-dt*9));else visYaw=0;
- {const k=1-Math.exp(-dt*4);viewYawS=lerp(viewYawS,carHeading*.3,k);viewRollS=lerp(viewRollS,isBike()?-bikeLean()*.35:-bodyRoll*.6,k);}
+ {const k=1-Math.exp(-dt*4);viewYawS=lerp(viewYawS,carHeading*.3,k);viewRollS=lerp(viewRollS,isBike()?-bikeLean()*.6:-bodyRoll*.6,k);/* bike first person tilts only with the (spring-smoothed) lean; the old extra tilt from raw steering snapped */}
  /* Front-wheel angle from the actual motion: the turn rate of the velocity direction (including
     the road's own curve) gives delta = atan(wheelbase * turn rate / speed), the angle a real car
     needs for that path. At walking pace, where that is ill-defined, fall back to the steering input. */
@@ -3265,7 +3264,7 @@ document.querySelectorAll('[data-camera]').forEach(b=>b.onclick=()=>setCamera(b.
 document.querySelectorAll('[data-drive-side]').forEach(b=>b.onclick=()=>{driveSide=b.dataset.driveSide;syncTuning();saveTuning();if(mode==='playing')shell.focus({preventScroll:true});});
 if($('musicBtn')){$('musicBtn').onclick=toggleMusic;$('musicBtn').classList.toggle('muted',!musicOn);}
 document.querySelectorAll('[data-units]').forEach(b=>b.onclick=()=>setUnits(b.dataset.units));
-$('easySetup').onclick=()=>{speedPct=100;syncTuning();saveTuning();setTrafficDensity(25);if(mode==='playing')shell.focus({preventScroll:true});};
+$('easySetup').onclick=()=>{/* back to stock: everything in Tuning */speedPct=100;steeringSensitivity=10;steerRamp=-3;brakeForce=1;syncTuning();saveTuning();if(mode==='playing')shell.focus({preventScroll:true});};
 document.querySelectorAll('.swatch').forEach(b=>b.onclick=()=>{if(['playing','paused','crashing'].includes(mode))return;
  // "Special" swatch selects the vehicle's special edition; any colour swatch returns to standard paint.
  if(b.dataset.color==='special'){if(!VehicleModels.editions[model])return;vehicleEditions[model]='special';}
@@ -3293,7 +3292,7 @@ window.addEventListener('keydown',e=>{
  if(e.code==='KeyT'&&isRoadster()){e.preventDefault();aeroMode=['road','grip','drag'][(['road','grip','drag'].indexOf(aeroMode)+1)%3];syncTuning();}
  if(e.code==='KeyP'||e.code==='Escape'){e.preventDefault();if(!$('helpModal').hidden)closeHelp();else pause();}
  if(e.code==='KeyN'){e.preventDefault();toggleMusic();}
- if(e.code==='KeyF'){e.preventDefault();fpsOn=!fpsOn;try{localStorage.setItem('tokyo-slipstream-fps',fpsOn?'1':'0')}catch{}fpsBox.hidden=!fpsOn;}
+ if(e.code==='KeyF'){e.preventDefault();setFps(!fpsOn);}
  if(e.code==='KeyU'){e.preventDefault();setUnits(units==='mph'?'kmh':'mph');announce(units==='mph'?'MILES PER HOUR':'KILOMETRES PER HOUR','PRESS U TO SWITCH',1.2);}
  if(e.code==='KeyC'){e.preventDefault();setCamera(CAMERA_VIEWS[(CAMERA_VIEWS.indexOf(camera)+1)%CAMERA_VIEWS.length]);}
  if(e.code==='Enter'&&!['BUTTON','A'].includes(e.target.tagName)){if(mode==='lobby'||mode==='crashed')start();else if(mode==='paused'&&$('helpModal').hidden)resume();}
@@ -3301,10 +3300,12 @@ window.addEventListener('keydown',e=>{
 // Keep keyboard focus inside dialogs and let every action work with Enter.
 document.addEventListener('keydown',e=>{if(e.key!=='Tab')return;const modal=[...document.querySelectorAll('.modal-shade')].find(x=>!x.hidden);if(!modal)return;const items=[...modal.querySelectorAll('button:not(:disabled)')];if(e.shiftKey&&document.activeElement===items[0]){e.preventDefault();items.at(-1).focus();}else if(!e.shiftKey&&document.activeElement===items.at(-1)){e.preventDefault();items[0].focus();}});
 function updateClock(){try{$('tokyoTime').textContent=new Intl.DateTimeFormat('en-GB',{timeZone:routeSettings().timeZone,hour:'2-digit',minute:'2-digit'}).format(new Date());}catch{}}
-new ResizeObserver(resize).observe(canvas);document.addEventListener('fullscreenchange',()=>requestAnimationFrame(resize));applyGraphics();window.__slipWarp=(d,x)=>{world=d;if(x!=null){playerX=x;cameraX=x;carHeading=0;}};window.__slipExit=()=>({ev:exitEvents.map(e=>({world:e.world,side:e.side,dest:e.destination,idx:e.index,loop:!!e.loop,turn:!!e.turn,lead:exitLead(e),span:exitSpan(e)})),et:exitTransition?(()=>{const e=exitTransition,sp=exitSpan(e),t=clamp((world+playerFront()-(e.world-exitLead(e)))/sp,0,1),tc=clamp(t-VEHICLE.playerLength*.5/sp,0,1),lw=exitLaneWidths(e,tc);return {side:e.side,loop:!!e.loop,turn:!!e.turn,t,tgt:exitRampLateral(e,tc)+e.side*(lw.outer-lw.inner)*.5};})():null,playerX,world,route:activeRoute,intent:exitSteeringIntent});window.__slipDebug=()=>({bikePitch,lean:bikeLeanAngle,boost,boosting,carHeading,yawRate,steerAngle,tunnelLayer,attachment,rocketAltitude,world,gfxQ,DPR,playerX,speed,steeringSensitivity,mode,lod:window.VehicleModels&&VehicleModels.lodScale});resetRoad();syncTuning();seedTraffic(true);updateClock();setInterval(updateClock,60000);
+new ResizeObserver(resize).observe(canvas);document.addEventListener('fullscreenchange',()=>requestAnimationFrame(resize));applyGraphics();window.__slipWarp=(d,x)=>{world=d;if(x!=null){playerX=x;cameraX=x;carHeading=0;}};window.__slipExit=()=>({ev:exitEvents.map(e=>({world:e.world,side:e.side,dest:e.destination,idx:e.index,loop:!!e.loop,turn:!!e.turn,lead:exitLead(e),span:exitSpan(e)})),et:exitTransition?(()=>{const e=exitTransition,sp=exitSpan(e),t=clamp((world+playerFront()-(e.world-exitLead(e)))/sp,0,1),tc=clamp(t-VEHICLE.playerLength*.5/sp,0,1),lw=exitLaneWidths(e,tc);return {side:e.side,loop:!!e.loop,turn:!!e.turn,t,tgt:exitRampLateral(e,tc)+e.side*(lw.outer-lw.inner)*.5};})():null,playerX,world,route:activeRoute,intent:exitSteeringIntent});window.__slipDebug=()=>({bikePitch,lean:bikeLeanAngle,roll:viewRollS,steering,boost,boosting,carHeading,yawRate,steerAngle,tunnelLayer,attachment,rocketAltitude,world,gfxQ,DPR,playerX,speed,steeringSensitivity,mode,lod:window.VehicleModels&&VehicleModels.lodScale});resetRoad();syncTuning();seedTraffic(true);updateClock();setInterval(updateClock,60000);
 /* Frame-rate readout (F key): fps, average and worst frame time, graphics level. */
 let fpsOn=false;try{fpsOn=localStorage.getItem('tokyo-slipstream-fps')==='1'}catch{}
 const fpsBox=document.createElement('div');fpsBox.id='fpsBox';fpsBox.hidden=!fpsOn;fpsBox.style.cssText='position:fixed;top:8px;right:8px;z-index:9999;font:12px/1.35 ui-monospace,monospace;color:#d8ffe0;background:#000a;padding:4px 8px;border-radius:4px;pointer-events:none;white-space:pre';document.body.appendChild(fpsBox);
+function setFps(on){fpsOn=on;try{localStorage.setItem('tokyo-slipstream-fps',on?'1':'0')}catch{}fpsBox.hidden=!on;document.querySelectorAll('[data-fps]').forEach(b=>{const sel=(b.dataset.fps==='1')===on;b.classList.toggle('selected',sel);b.setAttribute('aria-pressed',String(sel));});}
+document.querySelectorAll('[data-fps]').forEach(b=>b.addEventListener('click',()=>setFps(b.dataset.fps==='1')));setFps(fpsOn);
 let fpsN=0,fpsSum=0,fpsMax=0,fpsT=performance.now();
 function fpsTick(now,fdt){if(!fpsOn)return;fpsN++;fpsSum+=fdt;fpsMax=Math.max(fpsMax,fdt);if(now-fpsT>=500){fpsBox.textContent=`${Math.round(fpsN*1000/(now-fpsT))} fps\n${(fpsSum/fpsN).toFixed(1)} ms avg · ${fpsMax.toFixed(0)} ms worst\ngfx ${['LOW','MED','HIGH'][gfxQ]}${gfxSetting==='auto'?' (auto)':''}`;fpsN=0;fpsSum=0;fpsMax=0;fpsT=now;}}
 let last=performance.now(),simulationLag=0,frameEma=16,slowFrames=0,fastFrames=0;function frame(now){const fdt=now-last;frameEma=lerp(frameEma,Math.min(100,fdt),.05);if(mode==='playing'&&gfxSetting==='auto'){if(frameEma>24){if(++slowFrames>120&&gfxQ>0){gfxQ--;slowFrames=0;applyGraphics();}}else slowFrames=0;if(frameEma<14){if(++fastFrames>600&&gfxQ<2){gfxQ++;fastFrames=0;applyGraphics();}}else fastFrames=0;}/* Each displayed frame advances physics by exactly the time that passed, in equal steps of at most 1/120 s. Fixed 1/60 s steps left some frames with no step and others with two on high-refresh screens, so fast steering looked like it skipped frames. */const sdt=clamp(fdt/1000,0,.1),steps=Math.max(1,Math.ceil(sdt*120-1e-6));last=now;if(sdt>0)for(let i=0;i<steps;i++)update(sdt/steps);draw();fpsTick(now,fdt);requestAnimationFrame(frame);}requestAnimationFrame(frame);
@@ -3312,9 +3313,10 @@ let last=performance.now(),simulationLag=0,frameEma=16,slowFrames=0,fastFrames=0
 const CAMERA_NAMES={normal:'Normal',far:'High chase',low:'Low chase',hood:'Hood',cockpit:'First person',bird:"Bird's-eye"};
 function updateMenuSummaries(){
  const set=(id,v)=>{const el=$(id);if(el)el.textContent=v;};
- try{set('garageSummary',currentCar().name);set('povSummary',CAMERA_NAMES[camera]||camera);
- set('tuningSummary',`${speedPct}% speed · ${trafficDensity}% traffic · ${units==='mph'?'MPH':'KM/H'}`);
- const opt=$('routeSelect').selectedOptions[0];set('settingsSummary',`${opt?opt.textContent:''} · ${atmosphere().label}`);}catch{}
+ try{set('garageSummary',currentCar().name);
+  set('tuningSummary',`${speedPct}% speed · ${Math.round(brakeForce*100)}% brakes`);
+  const opt=$('routeSelect').selectedOptions[0];set('settingsSummary',`${opt?opt.textContent:''} · ${atmosphere().label}`);
+  set('graphicsSummary',`${CAMERA_NAMES[camera]||camera} · ${gfxSetting==='auto'?'Auto · '+['Low','Med','High'][gfxQ]:['Low','Med','High'][+gfxSetting]} · ${Math.round(renderDist*100)}% distance`);}catch{}
 }
 document.querySelectorAll('.menu-tab').forEach(tab=>tab.addEventListener('click',()=>{
  const open=tab.getAttribute('aria-expanded')!=='true';
