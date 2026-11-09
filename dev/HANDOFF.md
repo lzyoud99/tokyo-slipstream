@@ -12,6 +12,7 @@ Branch: `vehicle-rebuild-2026-11` (PR #1). The owner publishes releases; don't m
   - `preview.html` + `shot.py`: render any model from any angle, e.g. `python3 shot.py out.png "id=ninja&views=bfq,brq,bside&rider=1"`.
   - `*_test.py`: in-game checks (crash, wall, tunnel, lean, handling, traffic, bike, first person). Run them with the path to `dist`.
   - `cpuprof.py`: per-function frame profile.
+  - `build_label.py`: run before each commit; the footer then shows the test build, e.g. `v109.41 (test)`. Run it with `--release` for plain `v109` at release.
   - `exit_test.py <dist> <out> <route>`: takes the first exit; prints how far the car sits from the lane centre and the hand-over position.
   - `sync_audio.py`: the game plays an **embedded copy** of `dist/engine-audio.js` (`ENGINE_WORKLET_SRC` in `game.js`). Run this after editing the audio file or the change won't be heard.
 - `dev/refs/ninja-h2/` holds the Ninja H2 reference photos (stock side view `h2_side_left_stock.png` is the one measured; scale 2.347 mm/px, axles at px 182/802, ground at py 612).
