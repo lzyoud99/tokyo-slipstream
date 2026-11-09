@@ -1,6 +1,6 @@
 # Handoff: continuing this work in Claude Code
 
-Branch: `vehicle-rebuild-2026-11` (PR #1). The owner publishes releases; don't merge to `main` or touch the live site without approval. Commits after v108 are held for v109.
+Branch: `vehicle-rebuild-2026-11` (PR #1). Test site: https://tokyoslipstream.netlify.app/ (Netlify deploys `dist/` from this branch on every push; the footer shows the build number). The owner publishes releases; don't merge to `main` or touch the live site without approval. Commits after v108 are held for v109.
 
 ## Layout
 - `dist/` is the playable game (open `dist/index.html`). `dist/vehicle-models.js` is **generated**: don't hand-edit the FLEET block.
