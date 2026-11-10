@@ -26,12 +26,16 @@ class SlipstreamEngine extends AudioWorkletProcessor {
     const resonance=pipe[d1]*.32+pipe[d2]*.15;pipe[this.cursor]=Math.tanh(raw+resonance)*.88;
     this.last[bank]+=(cf?cf.lp:.23)*((raw+resonance)-this.last[bank]);
     const scream=v12?(Math.sin(this.crank*6.283*12+bank*.16)*.035+Math.sin(this.crank*6.283*18)*.016)*load*Math.min(1,rpm/8500):0;
-    let fi=0;if(cf){// supercharger: lobe whine locked to rpm; turbo: whistle that spools, blow-off on lift
-     if(cf.sc)fi+=Math.sin(this.scPh*6.283)*cf.sc*(.25+load*.75)*Math.min(1,rpm/(cf.red||7000));
-     if(cf.turbo)fi+=Math.sin(this.tPh*6.283)*cf.turbo*.03*this.tSpool*this.tSpool+noise*this.bo*.05;}
-    const exhaust=this.last[bank]*(cf?cf.tone:v12?1.02:kind===3?.85:kind===4?.80:v8?1.12:.96)+(cf?0:whine)+noise*load*(cf?.004+.02*(cf.rasp||0):.007)+(cf?0:scream)+fi;
+    /* Forced induction is mixed in after the exhaust saturation (below) so it stays clearly audible.
+       Supercharger: whine locked to rpm (fundamental + 2nd harmonic + a little airy whirr), louder under load.
+       Turbo: whistle rising with spool, breathy spool air, blow-off hiss on lift, optional flutter chatter. */
+    let fi=0;if(cf){
+     if(cf.sc){const rev=Math.min(1,rpm/(cf.red||7000)),lv=cf.sc*(.3+load*.9)*(.35+.65*rev)*2.6;this.scAir=(this.scAir||0)+.25*(noise-(this.scAir||0));fi+=(Math.sin(this.scPh*6.283)+.42*Math.sin(this.scPh*12.566+.6)+.6*((noise-this.scAir)*.5))*lv;}
+     if(cf.turbo){const sp=this.tSpool*this.tSpool;this.tAir=(this.tAir||0)+.35*(noise-(this.tAir||0));fi+=Math.sin(this.tPh*6.283)*cf.turbo*.085*sp+(noise-this.tAir)*cf.turbo*.035*sp*load+noise*this.bo*.17*cf.turbo;
+      if(cf.flutter&&this.bo>.05){this.flPh=((this.flPh||0)+(17+this.bo*10)/sr)%1;fi+=(this.flPh<.35?noise:0)*this.bo*.22*cf.flutter;}}}
+    const exhaust=this.last[bank]*(cf?cf.tone:v12?1.02:kind===3?.85:kind===4?.80:v8?1.12:.96)+(cf?0:whine)+noise*load*(cf?.004+.02*(cf.rasp||0):.007)+(cf?0:scream);
     const electric=(Math.sin(this.motorPhase*6.283+bank*.2)*.035+Math.sin(this.motorPhase*12.77)*.012)*load*Math.min(1,rpm/1800);
-    out[ch][i]=(kind===5?electric:Math.tanh(exhaust*1.7)*.62)+wind*(bank?.94:1)+thrust;
+    out[ch][i]=(kind===5?electric:Math.tanh(exhaust*1.7)*.62)+Math.tanh(fi*1.4)*.75+wind*(bank?.94:1)+thrust;
     // 'deep': a big-displacement sub-bass layer, two one-pole low-passes (~90 Hz) of the exhaust.
     const dp=p.deep?.[0]||0;if(dp>0){const k=.0085;this.sub[ch]+=k*(exhaust-this.sub[ch]);this.sub2[ch]+=k*(this.sub[ch]-this.sub2[ch]);out[ch][i]=out[ch][i]*(1-.35*dp)+Math.tanh(this.sub2[ch]*4.5)*.85*dp;}
    }

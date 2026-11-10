@@ -2770,7 +2770,7 @@ function drawPlayer(){if(mode==='lobby')scheduleWarm();
  let rampYaw=0;if(!lp&&exitTransition&&mode!=='lobby'){const e=exitTransition,sp=exitSpan(e),t=clamp((world+playerFront()-(e.world-exitLead(e)))/sp,0,1),a=exitRampPoint(e,Math.max(0,t-.003)),b=exitRampPoint(e,Math.min(1,t+.003));rampYaw=Math.atan2((b.x-a.x)*VEHICLE.roadHalf,(b.z-a.z)||1);}
  /* Tracked vehicles: pick the belt phase from distance travelled (shown at most 3.5 m/s so it never strobes). */
  const shown=mode==='lobby'?mesh:playerPlayMesh(mesh),drawn=shown&&shown.treads?VehicleModels.trackVariant(shown,Math.floor(treadDist/.01)):shown;
- drawUnifiedVehicle(drawn,{z,x:lp?lp.x+Math.sin(lp.yaw)*hl/VEHICLE.roadHalf:playerX,scale,fullDetail:true,yaw:mode==="lobby"?0:lp?lp.yaw:exitTransition?rampYaw:isBike()?carHeading:visYaw,steer:mode==='lobby'||lp||isBike()?0:frontWheelAngle,roll:isBike()?-bikeLean(steering):isRoadster()&&rocketAltitude>.1?-roadsterRoll/* drawn roll positive = left, while a positive roadsterRoll is a roll (and strafe) to the right */:mode==='lobby'?0:bodyRoll,pitch:isBike()?bikePitch:mode==='lobby'?0:bodyPitch,lift:rocketAltitude*120,brake:brakePressed(),jets:mode==='lobby'?null:isRoadster()?roadsterJets(mesh):isBike()?null:exhaustFlames(mesh)});
+ drawUnifiedVehicle(drawn,{z,x:lp?lp.x+Math.sin(lp.yaw)*hl/VEHICLE.roadHalf:playerX,scale,fullDetail:true,yaw:mode==="lobby"?0:lp?lp.yaw:exitTransition?rampYaw:isBike()?carHeading:visYaw,steer:mode==='lobby'||lp||isBike()?0:frontWheelAngle,roll:isBike()?-bikeLean(steering):isRoadster()&&rocketAltitude>.1?-roadsterRoll/* drawn roll positive = left, while a positive roadsterRoll is a roll (and strafe) to the right */:mode==='lobby'?0:bodyRoll,pitch:isBike()?bikePitch:mode==='lobby'?0:bodyPitch+wheelieAngle,lift:rocketAltitude*120,brake:brakePressed(),jets:mode==='lobby'?null:isRoadster()?roadsterJets(mesh):isBike()?null:exhaustFlames(mesh)});
  if(mode==='lobby'){const p=playerPose();$('carCaption').style.left=(p.x+p.w*.5+12)+'px';$('carCaption').style.top=(p.y-p.w*.25)+'px';}
 }
 
@@ -2937,7 +2937,7 @@ function drawWindshield(){
 }
 
 let roadAnglePrev=null,visYaw=0,treadDist=0,frontWheelAngle=0,wheelHeadPrev=null;
-function resetDriveEffects(){viewYawS=0;viewRollS=0;roadAnglePrev=null;visYaw=0;frontWheelAngle=0;wheelHeadPrev=null;bikeLeanAngle=0;bikeLeanVel=0;bikeLeanTarget=0;easyLatVel=0;carHeading=0;steerAngle=0;yawRate=0;bodyRoll=0;bodyPitch=0;lastSpeed=0;throttleHeld=false;kickdownArmed=false;kickdownPull=false;bikePitch=0;}
+function resetDriveEffects(){viewYawS=0;viewRollS=0;roadAnglePrev=null;visYaw=0;frontWheelAngle=0;wheelHeadPrev=null;bikeLeanAngle=0;bikeLeanVel=0;bikeLeanTarget=0;easyLatVel=0;wheelieAngle=0;wheelieVel=0;carHeading=0;steerAngle=0;yawRate=0;bodyRoll=0;bodyPitch=0;lastSpeed=0;throttleHeld=false;kickdownArmed=false;kickdownPull=false;bikePitch=0;}
 function gearTops(){const c=currentCar(),stretch=Math.pow(Math.max(1,topSpeed/c.stockTop),.45);return c.gears.map(v=>v*stretch);}
 const SHIFT_UP=.80, KICKDOWN_LIMIT=.985;
 function drivePhysics(dt){
@@ -3100,7 +3100,7 @@ function collisionFraction(oldZ,nextZ,oldX,nextX,oldPlayerX,nextPlayerX,length,w
 // ---------- Handling: heading-based (bicycle model) with a tyre grip limit ----------
 // Steering turns the front wheels; the car yaws from its speed and wheelbase, and its
 // sideways motion comes from where it points, so lane changes are arcs with momentum.
-let easyLatVel=0,carHeading=0,steerAngle=0,yawRate=0,bodyRoll=0,bodyPitch=0,lastSpeed=0;
+let wheelieAngle=0,wheelieVel=0,easyLatVel=0,carHeading=0,steerAngle=0,yawRate=0,bodyRoll=0,bodyPitch=0,lastSpeed=0;
 function handling(dt,cmd,steerPower){
  const v=Math.max(0,speed/3.6),c=currentCar(),bike=isBike(),wb=bike?1.45:2.6;
  const flying=isRoadster()&&rocketAltitude>.1&&!turnJets&&attachment!=='roof';
@@ -3144,7 +3144,10 @@ function handling(dt,cmd,steerPower){
   const tgt=clamp((raw-.03*Math.tanh(raw/.03))*.5,-.42,.42);bikeLeanTarget=lerp(bikeLeanTarget,tgt,1-Math.exp(-dt*6));
   const w=5.5,n=Math.max(1,Math.ceil(dt/.01)),h=dt/n;for(let i=0;i<n;i++){bikeLeanVel+=(w*w*(bikeLeanTarget-bikeLeanAngle)-2*w*bikeLeanVel)*h;bikeLeanAngle+=bikeLeanVel*h;}}
  else{bikeLeanAngle=0;bikeLeanVel=0;bikeLeanTarget=0;}}// gentler, capped near 24 degrees// body rolls away from the turn
- bodyPitch=lerp(bodyPitch,bike?0:clamp(lonAcc*.0028,-.05,.05),1-Math.exp(-dt*5));// +pitch = nose up: squat on throttle, dive on brakes
+ bodyPitch=lerp(bodyPitch,bike?0:clamp(lonAcc*.0028,-.05,.05),1-Math.exp(-dt*5));
+ /* Toretto Charger: hard launches lift the front wheels (up to ~11 degrees about the rear axle), fading out with speed. */
+ {const tor=model==='hellcat'&&specialEdition()&&!bike,tgt=tor&&throttlePressed()&&lonAcc>2.5&&v<42?clamp((lonAcc-2.5)*.05,0,.2)*(1-v/42):0;
+  wheelieVel+=(28*(tgt-wheelieAngle)-2*Math.sqrt(28)*wheelieVel)*dt;wheelieAngle=clamp(wheelieAngle+wheelieVel*dt,0,.2);if(!tor){wheelieAngle=0;wheelieVel=0;}}// +pitch = nose up: squat on throttle, dive on brakes
 }
 // Brushing a wall scrapes off speed; only a hard sideways slam ends the run.
 const WALL_CRASH_LATERAL=20;/* m/s sideways: only a real slam ends the run (was 14) */let scrapeClock=0;
@@ -3194,12 +3197,16 @@ class SlipstreamEngine extends AudioWorkletProcessor {
     const resonance=pipe[d1]*.32+pipe[d2]*.15;pipe[this.cursor]=Math.tanh(raw+resonance)*.88;
     this.last[bank]+=(cf?cf.lp:.23)*((raw+resonance)-this.last[bank]);
     const scream=v12?(Math.sin(this.crank*6.283*12+bank*.16)*.035+Math.sin(this.crank*6.283*18)*.016)*load*Math.min(1,rpm/8500):0;
-    let fi=0;if(cf){// supercharger: lobe whine locked to rpm; turbo: whistle that spools, blow-off on lift
-     if(cf.sc)fi+=Math.sin(this.scPh*6.283)*cf.sc*(.25+load*.75)*Math.min(1,rpm/(cf.red||7000));
-     if(cf.turbo)fi+=Math.sin(this.tPh*6.283)*cf.turbo*.03*this.tSpool*this.tSpool+noise*this.bo*.05;}
-    const exhaust=this.last[bank]*(cf?cf.tone:v12?1.02:kind===3?.85:kind===4?.80:v8?1.12:.96)+(cf?0:whine)+noise*load*(cf?.004+.02*(cf.rasp||0):.007)+(cf?0:scream)+fi;
+    /* Forced induction is mixed in after the exhaust saturation (below) so it stays clearly audible.
+       Supercharger: whine locked to rpm (fundamental + 2nd harmonic + a little airy whirr), louder under load.
+       Turbo: whistle rising with spool, breathy spool air, blow-off hiss on lift, optional flutter chatter. */
+    let fi=0;if(cf){
+     if(cf.sc){const rev=Math.min(1,rpm/(cf.red||7000)),lv=cf.sc*(.3+load*.9)*(.35+.65*rev)*2.6;this.scAir=(this.scAir||0)+.25*(noise-(this.scAir||0));fi+=(Math.sin(this.scPh*6.283)+.42*Math.sin(this.scPh*12.566+.6)+.6*((noise-this.scAir)*.5))*lv;}
+     if(cf.turbo){const sp=this.tSpool*this.tSpool;this.tAir=(this.tAir||0)+.35*(noise-(this.tAir||0));fi+=Math.sin(this.tPh*6.283)*cf.turbo*.085*sp+(noise-this.tAir)*cf.turbo*.035*sp*load+noise*this.bo*.17*cf.turbo;
+      if(cf.flutter&&this.bo>.05){this.flPh=((this.flPh||0)+(17+this.bo*10)/sr)%1;fi+=(this.flPh<.35?noise:0)*this.bo*.22*cf.flutter;}}}
+    const exhaust=this.last[bank]*(cf?cf.tone:v12?1.02:kind===3?.85:kind===4?.80:v8?1.12:.96)+(cf?0:whine)+noise*load*(cf?.004+.02*(cf.rasp||0):.007)+(cf?0:scream);
     const electric=(Math.sin(this.motorPhase*6.283+bank*.2)*.035+Math.sin(this.motorPhase*12.77)*.012)*load*Math.min(1,rpm/1800);
-    out[ch][i]=(kind===5?electric:Math.tanh(exhaust*1.7)*.62)+wind*(bank?.94:1)+thrust;
+    out[ch][i]=(kind===5?electric:Math.tanh(exhaust*1.7)*.62)+Math.tanh(fi*1.4)*.75+wind*(bank?.94:1)+thrust;
     // 'deep': a big-displacement sub-bass layer, two one-pole low-passes (~90 Hz) of the exhaust.
     const dp=p.deep?.[0]||0;if(dp>0){const k=.0085;this.sub[ch]+=k*(exhaust-this.sub[ch]);this.sub2[ch]+=k*(this.sub[ch]-this.sub2[ch]);out[ch][i]=out[ch][i]*(1-.35*dp)+Math.tanh(this.sub2[ch]*4.5)*.85*dp;}
    }
@@ -3237,24 +3244,26 @@ function fallbackEngine(){
    (scRatio lobes x pulley), turbo = whistle + blow-off, pitch scales the firing rate. */
 const EV=n=>Array.from({length:n},(_,i)=>i/n),ALT=n=>Array.from({length:n},(_,i)=>i%2),CROSS=[0,1,1,0,1,0,0,1];
 const ENGINES={
- porsche:{n:6,offs:EV(6),banks:ALT(6),pipes:[190,330],lp:.30,tone:.95,rasp:.15,turbo:.55,red:7200},              // 992 Turbo S: flat-six, twin turbo
+ porsche:{n:6,offs:EV(6),banks:ALT(6),pipes:[190,330],lp:.30,tone:.95,rasp:.15,turbo:.85,red:7200},              // 992 Turbo S: flat-six, twin turbo
  rennsport:{n:6,offs:EV(6),banks:ALT(6),pipes:[150,262],lp:.46,tone:1.05,rasp:.4,red:9000},                    // 911 RSR-style NA flat-six howl
- mustang:{n:8,offs:EV(8),banks:CROSS,pipes:[263,421],lp:.20,tone:1.12,rasp:.25,sc:.022,scRatio:9,red:7500,lope:1}, // GT500: supercharged cross-plane V8
+ mustang:{n:8,offs:EV(8),banks:CROSS,pipes:[263,421],lp:.20,tone:1.12,rasp:.25,sc:.036,scRatio:9,red:7500,lope:1}, // GT500: supercharged cross-plane V8
  corvette:{n:8,offs:EV(8),banks:CROSS,pipes:[245,400],lp:.23,tone:1.08,rasp:.2,red:6600,lope:1},                // LT2 NA cross-plane V8
  c8r:{n:8,offs:EV(8),banks:ALT(8),pipes:[170,290],lp:.42,tone:1.02,rasp:.35,red:8500},                          // C8.R flat-plane race V8
- amg:{n:8,offs:EV(8),banks:CROSS,pipes:[285,455],lp:.19,tone:.95,rasp:.2,turbo:.45,red:7000,lope:.6},          // 4.0 twin-turbo V8 (hot vee)
+ amg:{n:8,offs:EV(8),banks:CROSS,pipes:[285,455],lp:.19,tone:.95,rasp:.2,turbo:.85,red:7000,lope:.6},          // 4.0 twin-turbo V8 (hot vee)
  revuelto:{n:12,offs:EV(12),banks:ALT(12),pipes:[137,229],lp:.50,tone:1.0,rasp:.25,red:9500},                    // 6.5 NA V12
- gtr:{n:6,offs:EV(6),banks:ALT(6),pipes:[210,352],lp:.32,tone:.92,rasp:.15,turbo:.75,red:7100},                 // VR38DETT twin-turbo V6
- supra:{n:6,offs:EV(6),banks:[0,0,0,1,1,1],pipes:[230,236],lp:.35,tone:.92,rasp:.12,turbo:.55,red:7000},       // B58 turbo inline-six
+ gtr:{n:6,offs:EV(6),banks:ALT(6),pipes:[210,352],lp:.32,tone:.92,rasp:.15,turbo:.95,red:7100},                 // VR38DETT twin-turbo V6
+ supra:{n:6,offs:EV(6),banks:[0,0,0,1,1,1],pipes:[230,236],lp:.35,tone:.92,rasp:.12,turbo:.8,red:7000},       // B58 turbo inline-six
  civic:{n:4,offs:EV(4),banks:ALT(4),pipes:[191,337],lp:.36,tone:.80,rasp:.15,turbo:.6,red:7000},                // K20C1 turbo inline-four
- rsq8:{n:8,offs:EV(8),banks:CROSS,pipes:[300,480],lp:.17,tone:.86,rasp:.12,turbo:.5,red:6800,lope:.5},
- g63:{n:8,offs:EV(8),banks:CROSS,pipes:[250,410],lp:.22,tone:1.15,rasp:.4,turbo:.4,red:6500,lope:.7},            // side-pipe crackle
- raptor:{n:8,offs:EV(8),banks:CROSS,pipes:[310,490],lp:.19,tone:1.1,rasp:.25,sc:.02,scRatio:9,red:7000,lope:1},  // Raptor R: supercharged 5.2 V8
- chiron:{n:16,offs:EV(16),banks:ALT(16),pipes:[160,282],lp:.26,tone:.9,rasp:.15,turbo:1,red:6700},              // W16 quad turbo
- jesko:{n:8,offs:EV(8),banks:ALT(8),pipes:[180,300],lp:.40,tone:1.0,rasp:.3,turbo:.8,red:8500},                  // flat-plane twin-turbo V8
+ rsq8:{n:8,offs:EV(8),banks:CROSS,pipes:[300,480],lp:.17,tone:.86,rasp:.12,turbo:.8,red:6800,lope:.5},
+ g63:{n:8,offs:EV(8),banks:CROSS,pipes:[250,410],lp:.22,tone:1.15,rasp:.4,turbo:.7,red:6500,lope:.7},            // side-pipe crackle
+ raptor:{n:8,offs:EV(8),banks:CROSS,pipes:[310,490],lp:.19,tone:1.1,rasp:.25,sc:.034,scRatio:9,red:7000,lope:1},  // Raptor R: supercharged 5.2 V8
+ chiron:{n:16,offs:EV(16),banks:ALT(16),pipes:[160,282],lp:.26,tone:.9,rasp:.15,turbo:1.25,red:6700},              // W16 quad turbo
+ jesko:{n:8,offs:EV(8),banks:ALT(8),pipes:[180,300],lp:.40,tone:1.0,rasp:.3,turbo:1.05,red:8500},                  // flat-plane twin-turbo V8
  zonda:{n:12,offs:EV(12),banks:ALT(12),pipes:[120,210],lp:.55,tone:1.1,rasp:.35,red:8000},                     // AMG 7.3 NA V12 scream
  miata:{n:4,offs:EV(4),banks:ALT(4),pipes:[200,352],lp:.33,tone:.78,rasp:.12,red:7500},                         // Skyactiv-G NA inline-four
- hellcat:{n:8,offs:EV(8),banks:CROSS,pipes:[280,460],lp:.19,tone:1.15,rasp:.3,sc:.04,scRatio:9,red:6500,lope:1}, // 2.4 L supercharger scream
+ hellcat:{n:8,offs:EV(8),banks:CROSS,pipes:[280,460],lp:.19,tone:1.15,rasp:.3,sc:.05,scRatio:9,red:6500,lope:1}, // 2.4 L supercharger scream
+ toretto:{n:8,offs:EV(8),banks:CROSS,pipes:[300,490],lp:.17,tone:1.2,rasp:.35,sc:.07,scRatio:4.2,red:6500,lope:1.8,pitch:.9}, // '70 Charger: 426 Hemi under a Roots blower (lower whine, big lope)
+ miataLS:{n:8,offs:EV(8),banks:CROSS,pipes:[255,420],lp:.21,tone:1.05,rasp:.25,turbo:1.1,flutter:1,red:6800,lope:.6}, // LS V8 swap with big twin turbos
  batmobile:{n:8,offs:EV(8),banks:CROSS,pipes:[330,520],lp:.13,tone:1.25,rasp:.3,red:6500,lope:1.3,pitch:.68},   // The Batman: giant V8
  bat89:{n:8,offs:EV(8),banks:CROSS,pipes:[300,480],lp:.2,tone:.55,red:6000},                                    // engine under the turbine
  ninja:{n:4,offs:EV(4),banks:ALT(4),pipes:[110,182],lp:.50,tone:.9,rasp:.3,sc:.03,scRatio:9.5,red:14000},       // H2: supercharged inline-four
@@ -3262,7 +3271,7 @@ const ENGINES={
  fatboy:{n:2,offs:[0,315/720],banks:[0,1],pipes:[360,560],lp:.16,tone:1.3,rasp:.25,red:5500,amp:[1.15,1]},     // 45-degree V-twin potato-potato
  vespa:{n:1,offs:[0],banks:[0],pipes:[180,300],lp:.38,tone:.8,rasp:.3,red:8500}                                // 310 cc single
 };
-function engineProfile(){const se=specialEdition();if(model==='porsche'&&se)return ENGINES.rennsport;if(model==='corvette'&&se)return ENGINES.c8r;if(model==='batmobile'&&se)return ENGINES.bat89;return ENGINES[model]||null;}
+function engineProfile(){const se=specialEdition();if(model==='porsche'&&se)return ENGINES.rennsport;if(model==='hellcat'&&se)return ENGINES.toretto;if(model==='miata'&&se)return ENGINES.miataLS;if(model==='corvette'&&se)return ENGINES.c8r;if(model==='batmobile'&&se)return ENGINES.bat89;return ENGINES[model]||null;}
 let engineProfileSent=null;
 let audioLoading=null;
 function initAudio(){
@@ -3389,7 +3398,7 @@ window.addEventListener('keydown',e=>{
 // Keep keyboard focus inside dialogs and let every action work with Enter.
 document.addEventListener('keydown',e=>{if(e.key!=='Tab')return;const modal=[...document.querySelectorAll('.modal-shade')].find(x=>!x.hidden);if(!modal)return;const items=[...modal.querySelectorAll('button:not(:disabled)')];if(e.shiftKey&&document.activeElement===items[0]){e.preventDefault();items.at(-1).focus();}else if(!e.shiftKey&&document.activeElement===items.at(-1)){e.preventDefault();items[0].focus();}});
 function updateClock(){try{$('tokyoTime').textContent=new Intl.DateTimeFormat('en-GB',{timeZone:routeSettings().timeZone,hour:'2-digit',minute:'2-digit'}).format(new Date());}catch{}}
-new ResizeObserver(resize).observe(canvas);document.addEventListener('fullscreenchange',()=>requestAnimationFrame(resize));applyGraphics();window.__slipWarp=(d,x,v)=>{world=d;if(x!=null){playerX=x;cameraX=x;carHeading=0;}if(v!=null)speed=v;};window.__slipSpawn=(z,x,v)=>{const t=makeTraffic(z,1);t.x=t.targetX=x;t.speed=t.cruiseSpeed=v;t.changeIn=99;traffic.push(t);return traffic.length;};window.__slipTrafficN=()=>traffic.length;window.__slipTraffic=()=>traffic.map(t=>({z:t.z,x:t.x,len:t.length||440,w:trafficBodyWidth(t),police:!!t.police}));window.__slipCrash=()=>crash(null,1,8);window.__slipExit=()=>({ev:exitEvents.map(e=>({world:e.world,side:e.side,dest:e.destination,idx:e.index,loop:!!e.loop,turn:!!e.turn,lead:exitLead(e),span:exitSpan(e)})),et:exitTransition?(()=>{const e=exitTransition,sp=exitSpan(e),t=clamp((world+playerFront()-(e.world-exitLead(e)))/sp,0,1),tc=clamp(t-VEHICLE.playerLength*.5/sp,0,1),lw=exitLaneWidths(e,tc);return {side:e.side,loop:!!e.loop,turn:!!e.turn,t,tgt:exitRampLateral(e,tc)+e.side*(lw.outer-lw.inner)*.5};})():null,playerX,world,route:activeRoute,intent:exitSteeringIntent});window.__slipDebug=()=>({work:frameWorkMs,slope:roadAt(world+playerFront()).slope,bikePitch,lean:bikeLeanAngle,roll:viewRollS,steering,boost,boosting,carHeading,yawRate,steerAngle,tunnelLayer,attachment,rocketAltitude,world,gfxQ,DPR,playerX,speed,steeringSensitivity,mode,lod:window.VehicleModels&&VehicleModels.lodScale});resetRoad();syncTuning();seedTraffic(true);updateClock();setInterval(updateClock,60000);
+new ResizeObserver(resize).observe(canvas);document.addEventListener('fullscreenchange',()=>requestAnimationFrame(resize));applyGraphics();window.__slipWarp=(d,x,v)=>{world=d;if(x!=null){playerX=x;cameraX=x;carHeading=0;}if(v!=null)speed=v;};window.__slipSpawn=(z,x,v)=>{const t=makeTraffic(z,1);t.x=t.targetX=x;t.speed=t.cruiseSpeed=v;t.changeIn=99;traffic.push(t);return traffic.length;};window.__slipTrafficN=()=>traffic.length;window.__slipTraffic=()=>traffic.map(t=>({z:t.z,x:t.x,len:t.length||440,w:trafficBodyWidth(t),police:!!t.police}));window.__slipCrash=()=>crash(null,1,8);window.__slipExit=()=>({ev:exitEvents.map(e=>({world:e.world,side:e.side,dest:e.destination,idx:e.index,loop:!!e.loop,turn:!!e.turn,lead:exitLead(e),span:exitSpan(e)})),et:exitTransition?(()=>{const e=exitTransition,sp=exitSpan(e),t=clamp((world+playerFront()-(e.world-exitLead(e)))/sp,0,1),tc=clamp(t-VEHICLE.playerLength*.5/sp,0,1),lw=exitLaneWidths(e,tc);return {side:e.side,loop:!!e.loop,turn:!!e.turn,t,tgt:exitRampLateral(e,tc)+e.side*(lw.outer-lw.inner)*.5};})():null,playerX,world,route:activeRoute,intent:exitSteeringIntent});window.__slipDebug=()=>({wheelie:wheelieAngle,work:frameWorkMs,slope:roadAt(world+playerFront()).slope,bikePitch,lean:bikeLeanAngle,roll:viewRollS,steering,boost,boosting,carHeading,yawRate,steerAngle,tunnelLayer,attachment,rocketAltitude,world,gfxQ,DPR,playerX,speed,steeringSensitivity,mode,lod:window.VehicleModels&&VehicleModels.lodScale});resetRoad();syncTuning();seedTraffic(true);updateClock();setInterval(updateClock,60000);
 /* Frame-rate readout (F key): fps, average and worst frame time, graphics level. */
 let fpsOn=false;try{fpsOn=localStorage.getItem('tokyo-slipstream-fps')==='1'}catch{}
 const fpsBox=document.createElement('div');fpsBox.id='fpsBox';fpsBox.hidden=!fpsOn;fpsBox.style.cssText='position:fixed;top:8px;right:8px;z-index:9999;font:12px/1.35 ui-monospace,monospace;color:#d8ffe0;background:#000a;padding:4px 8px;border-radius:4px;pointer-events:none;white-space:pre';document.body.appendChild(fpsBox);

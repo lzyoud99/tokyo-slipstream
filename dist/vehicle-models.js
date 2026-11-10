@@ -329,6 +329,7 @@ function mountSurfaces(m,skins=m.parts.slice(0,2)){
 
 
 
+
 /* ===== FLEET (generated bodies) ===== */
 
 /* ---------------------------------------------------------------------------
@@ -1318,12 +1319,24 @@ var lsDetail=function(m,detail){const half=m.l/2,sec=m.section,zc=half-.82,yb=.4
    for(const s of [-1,1]){decal.rear(m,[[s*.06,.66],[s*.86,.66],[s*.86,.76],[s*.06,.76]],'tail',undefined,.0026);decal.rear(m,[[s*.20,.70],[s*.72,.70],[s*.72,.72],[s*.20,.72]],'tail','#ff8a8a',.0032);}
    box(m,0,.50,-half-.03,1.90,.10,.09,'metal',chrome);decal.rear(m,[[-.20,.36],[.20,.36],[.20,.46],[-.20,.46]],'plate','#e2e3dc',.0024);
    for(const s of [-1,1])exhaustTip(m,s*.55,.30,-half-.02,.045,.08,detail,chrome);
-   // Hood: chrome supercharger with pulleys, belt and a twin-carb scoop poking through.
-   const zb=Z(215),yh=topY(sec,zb,0);decal.top(m,roundRect(0,zb,.42,.62,.04),'trim','#08090b',.003);
-   box(m,0,yh+.08,zb,.34,.16,.58,'metal',chrome);for(let j=0;j<7;j++)box(m,0,yh+.17,zb+.24-j*.08,.36,.02,.03,'metal','#9aa3a8');
-   box(m,0,yh+.26,zb-.02,.30,.14,.30,'metal','#b8c0c6');box(m,0,yh+.30,zb+.13,.28,.07,.03,'grille','#08090b');
-   for(const [y,r]of [[yh+.10,.08],[yh+.03,.06]]){revolve(m,0,0,0,[[0,r],[-.03,r],[-.03,.0001],[0,.0001]],detail===0?8:16,'metal','#9aa3a8');const p=m.parts[m.parts.length-1];for(const v of p.v){const X=v[0];v[0]=v[2]*.0+v[0]*0+v[2];v[2]=zb+.33+X*-1;v[1]=y+v[1];}orientSolid(p);}
-   box(m,0,yh+.065,zb+.33,.025,.10,.04,'trim','#15181b');
+   // Hood: Roots blower through the hood. Dark intake manifold with bolts, chrome case with rotor-housing
+   // bulges and cooling ribs, twin bug-catcher injector hats with throttle linkage, belt drive with
+   // blower, idler and crank pulleys at the front, braided fuel lines down the sides.
+   const zb=Z(215),yh=topY(sec,zb,0),hd=detail>0;decal.top(m,roundRect(0,zb,.46,.66,.04),'trim','#08090b',.003);
+   box(m,0,yh+.02,zb,.44,.06,.62,'trim','#2a2e33');                                                    // intake manifold
+   if(hd)for(const s of [-1,1])for(let j=0;j<6;j++)box(m,s*.20,yh+.055,zb-.26+j*.104,.025,.012,.025,'metal','#c9cfd3'); // manifold bolts
+   box(m,0,yh+.13,zb,.30,.17,.56,'metal',chrome);                                                      // blower case
+   for(const s of [-1,1])tubeN(m,[s*.135,yh+.14,zb-.28],[s*.135,yh+.14,zb+.28],.075,hd?14:8,'metal',chrome); // rotor housings
+   for(let j=0;j<7;j++)box(m,0,yh+.225,zb+.24-j*.08,.33,.022,.028,'metal','#9aa3a8');                 // cooling ribs
+   box(m,0,yh+.24,zb-.02,.26,.025,.40,'metal','#b8c0c6');                                              // top plate
+   for(const s of [-1,1]){const x=s*.075;box(m,x,yh+.32,zb-.03,.13,.13,.20,'metal','#c8ced2');        // injector hats
+    panel(m,[[x-.062,yh+.385,zb+.075],[x+.062,yh+.385,zb+.075],[x+.062,yh+.27,zb+.075],[x-.062,yh+.27,zb+.075]],.01,'grille'); // dark mouths
+    box(m,x,yh+.39,zb-.03,.135,.012,.205,'metal',chrome);}
+   if(hd)beam(m,[-.14,yh+.36,zb-.07],[.14,yh+.36,zb-.07],.008,'metal','#7f878c');                     // throttle linkage
+   const pz=zb+.33;
+   for(const [y,r] of [[yh+.13,.085],[yh+.02,.05],[yh-.10,.07]]){revolve(m,0,0,0,[[0,r],[-.03,r],[-.03,.0001],[0,.0001]],detail===0?8:16,'metal','#9aa3a8');const p=m.parts[m.parts.length-1];for(const v of p.v){const X=v[0];v[0]=v[2];v[2]=pz+X*-1;v[1]=y+v[1];}orientSolid(p);} // blower, idler, crank pulleys
+   box(m,0,yh+.015,pz+.012,.05,.25,.018,'trim','#15181b');                                            // drive belt
+   if(hd)for(const s of [-1,1])path(m,[[s*.10,yh+.30,zb-.12],[s*.21,yh+.20,zb-.16],[s*.23,yh+.06,zb-.22],[s*.23,yh-.02,zb-.30]],.012,6,'metal','#5a6066'); // fuel lines
   }},paint,ed,detail);
 }
 /* ------------------------------ Pagani Zonda Roadster (special) ------------------
