@@ -1606,8 +1606,10 @@ function drawUnifiedVehicle(mesh,o){
  const project=p=>{const [x,z,y]=local(p),d=trafficCameraDepth(z,x);if(d<trafficNearDepth())return null;const pr=projection(z,x);return [pr.x,pr.y-y*pr.w/800];};
  {const gf=projection(o.z+length*.98,o.x),gr=projection(o.z+length*.02,o.x),cx=(gf.x+gr.x)/2,cyy=(gf.y+gr.y)/2,ry=Math.max(1.5,Math.abs(gr.y-gf.y)*.46),rx=mesh.w*60*(gf.w+gr.w)/1600*scale*.92;ctx.fillStyle='#050a1255';ctx.beginPath();ctx.ellipse(cx,cyy,rx,ry,0,0,Math.PI*2);ctx.fill();}
  const normalTransform=n=>{let [x,y,z]=n;const py=y*cp+z*sp,pz=z*cp-y*sp,rx=x*cr-py*sr,ry=x*sr+py*cr;return [rx*cy+pz*sy,ry,pz*cy-rx*sy];};
+ /* jets under the car (lift jets pointing down) are drawn first so the body hides them; only the flame tips below it show */
+ const under=o.jets?o.jets.filter(j=>j.dir[1]<0):[],over=o.jets?o.jets.filter(j=>!(j.dir[1]<0)):[];if(under.length)drawJets(under,project);
  VehicleModels.draw(ctx,mesh,project,p=>{const [x,z]=local(p);return trafficCameraDepth(z,x);},{width:W,height:H,brake:o.brake,normalTransform,fullDetail:o.fullDetail,steer:o.steer||0,ratio:mode==='lobby'?1.25:[.85,1,1.25][gfxQ]});
- if(o.jets&&o.jets.length)drawJets(o.jets,project);
+ if(over.length)drawJets(over,project);
 }
 // Rocket exhaust: additive tapered flames from nozzle points in vehicle space (metres).
 function drawJets(jets,project){
@@ -1890,8 +1892,15 @@ function updateCop(t,dt,travel){
  const target=behind?Math.min(copTop,speed+45):ahead?Math.max(0,speed-40):Math.min(copTop,speed+8);
  let goal=target;const tail=180-(t.z+t.length);if(tail>-40&&tail<320&&Math.abs(t.x-playerX)<.35)goal=Math.min(goal,speed+(tail-60)*.4);
  t.speed=lerp(t.speed,Math.max(0,goal),Math.min(1,dt*2.2));(t.speed>goal+5?(t.braking=true,t.brakeTimer=.7):((t.brakeTimer=(t.brakeTimer||0)-dt)<=0&&t.speed<goal+1&&(t.braking=false)));
- const dz=180-(t.z+t.length);if(dz<5000){const aim=playerX+Math.sin(simTime*1.3+(t.swerve||0))*(dz>600?.18:0),dir=Math.sign(aim-t.x);t.x+=dir*Math.min(Math.abs(aim-t.x),dt*(.45+heat*.06));t.targetX=playerX;}
+ /* Cops treat traffic as solid: they queue behind a car in their path, only move sideways into a free gap,
+    and ease apart if something cuts into them. Before, they slid straight through other cars. */
+ const others=traffic.filter(o=>o!==t&&!o.police),W2=.30,olen=o=>o.length||440,lapZ=(o,pad)=>o.z<t.z+t.length+pad&&o.z+olen(o)+pad>t.z;
+ for(const o of others){const gap=o.z-(t.z+t.length);if(Math.abs(o.x-t.x)<W2&&gap>-40&&gap<900){t.speed=Math.min(t.speed,Math.max(0,o.speed+(gap-120)*.05));if(gap<160)t.braking=true;}}
+ const dz=180-(t.z+t.length);if(dz<5000){const aim=playerX+Math.sin(simTime*1.3+(t.swerve||0))*(dz>600?.18:0),dir=Math.sign(aim-t.x),nx=t.x+dir*Math.min(Math.abs(aim-t.x),dt*(.45+heat*.06));
+  if(!others.some(o=>lapZ(o,90)&&Math.abs(o.x-nx)<W2&&Math.abs(o.x-nx)<=Math.abs(o.x-t.x)))t.x=nx;t.targetX=playerX;}
+ for(const o of others){if(lapZ(o,0)&&Math.abs(o.x-t.x)<W2){const away=Math.sign(t.x-o.x)||1;t.x+=away*Math.min(W2-Math.abs(o.x-t.x),dt*.9);}}
  t.x=clamp(t.x,-.9,.9);t.nextZ=t.z+t.speed*DRIVING.motionScale*dt-travel;
+ for(const o of others){const oz=o.nextZ??o.z;if(Math.abs(o.x-t.x)<W2&&t.nextZ+t.length>oz-20&&t.z+t.length<=o.z+10)t.nextZ=Math.min(t.nextZ,oz-t.length-20);}/* never drive into the back of a car */
 }
 function finishTrack(){
  trackDone=true;const best=ghost?ghost.time:Infinity,improved=trackTime<best;
@@ -2590,7 +2599,7 @@ function drawCustomCockpit(IN){
 function drawSideDoors(){
  const IN=INTERIORS[cockpitIdentity()]||INTERIORS[model]||{door:'#0a151d',trim:'#7d8d9266',accent:'#71808799',seat:'#182935',seatTrim:'#3a4a52',pillar:'#1d2b32'};
  for(const s of [-1,1]){if(s*lookYaw<=0)continue;
-  const x0=s<0?-W*1.1:W,x1=s<0?0:W*2.1,edge=s<0?0:W;
+  const x0=s<0?-W*1.1:W*2.1,edge=s<0?0:W;/* the right door used to span W..W (zero width), so you could see straight out of the car */
   poly([[x0,H*.58],[edge,H*.56],[edge+(s<0?-W*.06:W*.06),H],[x0,H]],IN.door);
   line(x0,H*.62,edge,H*.60,IN.trim,3);ctx.shadowColor=IN.accent;ctx.shadowBlur=10;line(x0,H*.66,edge-(s<0?W*.02:-W*.02),H*.645,IN.accent,1.6);ctx.shadowBlur=0;
   roundRect(Math.min(edge,edge+s*W*.16)+(s<0?-W*.16:0)+(s<0?0:W*.0),H*.70,W*.12,H*.05,6,IN.seat);
@@ -2758,7 +2767,7 @@ function drawPlayer(){if(mode==='lobby')scheduleWarm();
  let rampYaw=0;if(!lp&&exitTransition&&mode!=='lobby'){const e=exitTransition,sp=exitSpan(e),t=clamp((world+playerFront()-(e.world-exitLead(e)))/sp,0,1),a=exitRampPoint(e,Math.max(0,t-.003)),b=exitRampPoint(e,Math.min(1,t+.003));rampYaw=Math.atan2((b.x-a.x)*VEHICLE.roadHalf,(b.z-a.z)||1);}
  /* Tracked vehicles: pick the belt phase from distance travelled (shown at most 3.5 m/s so it never strobes). */
  const shown=mode==='lobby'?mesh:playerPlayMesh(mesh),drawn=shown&&shown.treads?VehicleModels.trackVariant(shown,Math.floor(treadDist/.01)):shown;
- drawUnifiedVehicle(drawn,{z,x:lp?lp.x+Math.sin(lp.yaw)*hl/VEHICLE.roadHalf:playerX,scale,fullDetail:true,yaw:mode==="lobby"?0:lp?lp.yaw:exitTransition?rampYaw:isBike()?carHeading:visYaw,steer:mode==='lobby'||lp||isBike()?0:frontWheelAngle,roll:isBike()?-bikeLean(steering):isRoadster()&&rocketAltitude>.1?roadsterRoll:mode==='lobby'?0:bodyRoll,pitch:isBike()?bikePitch:mode==='lobby'?0:bodyPitch,lift:rocketAltitude*120,brake:brakePressed(),jets:mode==='lobby'?null:isRoadster()?roadsterJets(mesh):isBike()?null:exhaustFlames(mesh)});
+ drawUnifiedVehicle(drawn,{z,x:lp?lp.x+Math.sin(lp.yaw)*hl/VEHICLE.roadHalf:playerX,scale,fullDetail:true,yaw:mode==="lobby"?0:lp?lp.yaw:exitTransition?rampYaw:isBike()?carHeading:visYaw,steer:mode==='lobby'||lp||isBike()?0:frontWheelAngle,roll:isBike()?-bikeLean(steering):isRoadster()&&rocketAltitude>.1?-roadsterRoll/* drawn roll positive = left, while a positive roadsterRoll is a roll (and strafe) to the right */:mode==='lobby'?0:bodyRoll,pitch:isBike()?bikePitch:mode==='lobby'?0:bodyPitch,lift:rocketAltitude*120,brake:brakePressed(),jets:mode==='lobby'?null:isRoadster()?roadsterJets(mesh):isBike()?null:exhaustFlames(mesh)});
  if(mode==='lobby'){const p=playerPose();$('carCaption').style.left=(p.x+p.w*.5+12)+'px';$('carCaption').style.top=(p.y-p.w*.25)+'px';}
 }
 
@@ -3376,7 +3385,7 @@ window.addEventListener('keydown',e=>{
 // Keep keyboard focus inside dialogs and let every action work with Enter.
 document.addEventListener('keydown',e=>{if(e.key!=='Tab')return;const modal=[...document.querySelectorAll('.modal-shade')].find(x=>!x.hidden);if(!modal)return;const items=[...modal.querySelectorAll('button:not(:disabled)')];if(e.shiftKey&&document.activeElement===items[0]){e.preventDefault();items.at(-1).focus();}else if(!e.shiftKey&&document.activeElement===items.at(-1)){e.preventDefault();items[0].focus();}});
 function updateClock(){try{$('tokyoTime').textContent=new Intl.DateTimeFormat('en-GB',{timeZone:routeSettings().timeZone,hour:'2-digit',minute:'2-digit'}).format(new Date());}catch{}}
-new ResizeObserver(resize).observe(canvas);document.addEventListener('fullscreenchange',()=>requestAnimationFrame(resize));applyGraphics();window.__slipWarp=(d,x,v)=>{world=d;if(x!=null){playerX=x;cameraX=x;carHeading=0;}if(v!=null)speed=v;};window.__slipSpawn=(z,x,v)=>{const t=makeTraffic(z,1);t.x=t.targetX=x;t.speed=t.cruiseSpeed=v;t.changeIn=99;traffic.push(t);return traffic.length;};window.__slipTrafficN=()=>traffic.length;window.__slipCrash=()=>crash(null,1,8);window.__slipExit=()=>({ev:exitEvents.map(e=>({world:e.world,side:e.side,dest:e.destination,idx:e.index,loop:!!e.loop,turn:!!e.turn,lead:exitLead(e),span:exitSpan(e)})),et:exitTransition?(()=>{const e=exitTransition,sp=exitSpan(e),t=clamp((world+playerFront()-(e.world-exitLead(e)))/sp,0,1),tc=clamp(t-VEHICLE.playerLength*.5/sp,0,1),lw=exitLaneWidths(e,tc);return {side:e.side,loop:!!e.loop,turn:!!e.turn,t,tgt:exitRampLateral(e,tc)+e.side*(lw.outer-lw.inner)*.5};})():null,playerX,world,route:activeRoute,intent:exitSteeringIntent});window.__slipDebug=()=>({bikePitch,lean:bikeLeanAngle,roll:viewRollS,steering,boost,boosting,carHeading,yawRate,steerAngle,tunnelLayer,attachment,rocketAltitude,world,gfxQ,DPR,playerX,speed,steeringSensitivity,mode,lod:window.VehicleModels&&VehicleModels.lodScale});resetRoad();syncTuning();seedTraffic(true);updateClock();setInterval(updateClock,60000);
+new ResizeObserver(resize).observe(canvas);document.addEventListener('fullscreenchange',()=>requestAnimationFrame(resize));applyGraphics();window.__slipWarp=(d,x,v)=>{world=d;if(x!=null){playerX=x;cameraX=x;carHeading=0;}if(v!=null)speed=v;};window.__slipSpawn=(z,x,v)=>{const t=makeTraffic(z,1);t.x=t.targetX=x;t.speed=t.cruiseSpeed=v;t.changeIn=99;traffic.push(t);return traffic.length;};window.__slipTrafficN=()=>traffic.length;window.__slipTraffic=()=>traffic.map(t=>({z:t.z,x:t.x,len:t.length||440,w:trafficBodyWidth(t),police:!!t.police}));window.__slipCrash=()=>crash(null,1,8);window.__slipExit=()=>({ev:exitEvents.map(e=>({world:e.world,side:e.side,dest:e.destination,idx:e.index,loop:!!e.loop,turn:!!e.turn,lead:exitLead(e),span:exitSpan(e)})),et:exitTransition?(()=>{const e=exitTransition,sp=exitSpan(e),t=clamp((world+playerFront()-(e.world-exitLead(e)))/sp,0,1),tc=clamp(t-VEHICLE.playerLength*.5/sp,0,1),lw=exitLaneWidths(e,tc);return {side:e.side,loop:!!e.loop,turn:!!e.turn,t,tgt:exitRampLateral(e,tc)+e.side*(lw.outer-lw.inner)*.5};})():null,playerX,world,route:activeRoute,intent:exitSteeringIntent});window.__slipDebug=()=>({work:frameWorkMs,slope:roadAt(world+playerFront()).slope,bikePitch,lean:bikeLeanAngle,roll:viewRollS,steering,boost,boosting,carHeading,yawRate,steerAngle,tunnelLayer,attachment,rocketAltitude,world,gfxQ,DPR,playerX,speed,steeringSensitivity,mode,lod:window.VehicleModels&&VehicleModels.lodScale});resetRoad();syncTuning();seedTraffic(true);updateClock();setInterval(updateClock,60000);
 /* Frame-rate readout (F key): fps, average and worst frame time, graphics level. */
 let fpsOn=false;try{fpsOn=localStorage.getItem('tokyo-slipstream-fps')==='1'}catch{}
 const fpsBox=document.createElement('div');fpsBox.id='fpsBox';fpsBox.hidden=!fpsOn;fpsBox.style.cssText='position:fixed;top:8px;right:8px;z-index:9999;font:12px/1.35 ui-monospace,monospace;color:#d8ffe0;background:#000a;padding:4px 8px;border-radius:4px;pointer-events:none;white-space:pre';document.body.appendChild(fpsBox);
@@ -3386,10 +3395,10 @@ let fpsN=0,fpsSum=0,fpsMax=0,fpsT=performance.now();
 function fpsTick(now,fdt){if(!fpsOn)return;fpsN++;fpsSum+=fdt;fpsMax=Math.max(fpsMax,fdt);if(now-fpsT>=500){fpsBox.textContent=`${Math.round(fpsN*1000/(now-fpsT))} fps\n${(fpsSum/fpsN).toFixed(1)} ms avg · ${fpsMax.toFixed(0)} ms worst\ngfx ${['LOW','MED','HIGH'][gfxQ]}${gfxSetting==='auto'?' (auto)':''}`;fpsN=0;fpsSum=0;fpsMax=0;fpsT=now;}}
 let last=performance.now(),simulationLag=0,frameEma=16,slowFrames=0,fastFrames=0;function frame(now){const fdt=now-last;frameEma=lerp(frameEma,Math.min(100,fdt),.05);if(mode==='playing'&&gfxSetting==='auto'){if(frameEma>24){if(++slowFrames>120&&gfxQ>0){gfxQ--;slowFrames=0;applyGraphics();}}else slowFrames=0;if(frameEma<14){if(++fastFrames>600&&gfxQ<2){gfxQ++;fastFrames=0;applyGraphics();}}else fastFrames=0;}/* Each displayed frame advances physics by exactly the time that passed, in equal steps of at most 1/120 s. Fixed 1/60 s steps left some frames with no step and others with two on high-refresh screens, so fast steering looked like it skipped frames. *//* The next frame is requested first, and a frame that throws is caught: before, any error in
    update() or draw() stopped the loop for good and the game froze until a reload. */requestAnimationFrame(frame);const sdt=clamp(fdt/1000,0,.1),steps=Math.max(1,Math.ceil(sdt*120-1e-6));last=now;
- try{if(sdt>0)for(let i=0;i<steps;i++)update(sdt/steps);}catch(err){logGameError('update',err);}
+ const workT0=performance.now(); try{if(sdt>0)for(let i=0;i<steps;i++)update(sdt/steps);}catch(err){logGameError('update',err);}
  physicsWatchdog();
  try{draw();}catch(err){logGameError('draw',err);/* drop any unbalanced save()s and transforms the failed draw left behind */try{if(ctx.reset)ctx.reset();else canvas.width=canvas.width;}catch{}}
- try{fpsTick(now,fdt);}catch{}}requestAnimationFrame(frame);
+ frameWorkMs=performance.now()-workT0;try{fpsTick(now,fdt);}catch{}}let frameWorkMs=0;requestAnimationFrame(frame);
 /* Physics watchdog: a NaN or infinite value (e.g. a divide by zero) would otherwise stick forever and
    leave the car frozen in place. Restore the last good state and log it. */
 let goodState=null;

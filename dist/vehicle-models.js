@@ -3173,7 +3173,7 @@ function drawGPUStatic(ctx,m,project,depth,options,g){
  const o=[cx,cy,cz],c0=clip(o);if(!c0)return false;const cols=[];for(let i=0;i<3;i++){const p=o.slice();p[i]+=1;const c=clip(p);if(!c)return false;cols.push(c.map((v,k)=>v-c0[k]));}
  const M=new Float32Array(16);for(let r=0;r<4;r++){M[r]=cols[0][r];M[4+r]=cols[1][r];M[8+r]=cols[2][r];M[12+r]=c0[r]-cols[0][r]*cx-cols[1][r]*cy-cols[2][r]*cz;}
  // verify at every bounds corner: predicted screen position within 1 px of the real projection
- for(let k=0;k<8;k++){const p=corners[k];const X=M[0]*p[0]+M[4]*p[1]+M[8]*p[2]+M[12],Y=M[1]*p[0]+M[5]*p[1]+M[9]*p[2]+M[13],Wc=M[3]*p[0]+M[7]*p[1]+M[11]*p[2]+M[15];if(!(Wc>0))return false;const px=((X/Wc)+1)/sx+left,py=(1-Y/Wc)/sy+top;if(Math.abs(px-sp[k][0])>1||Math.abs(py-sp[k][1])>1)return false;}
+ for(let k=0;k<8;k++){const p=corners[k];const X=M[0]*p[0]+M[4]*p[1]+M[8]*p[2]+M[12],Y=M[1]*p[0]+M[5]*p[1]+M[9]*p[2]+M[13],Wc=M[3]*p[0]+M[7]*p[1]+M[11]*p[2]+M[15];if(!(Wc>0))return false;const px=((X/Wc)+1)/sx+left,py=(1-Y/Wc)/sy+top;if(Math.abs(px-sp[k][0])>1||Math.abs(py-sp[k][1])>1){if(typeof window!=='undefined')window.__gpuMiss=(window.__gpuMiss||0)+1;return false;}}if(typeof window!=='undefined')window.__gpuHit=(window.__gpuHit||0)+1;
  const nt=options.normalTransform,NM=new Float32Array(9);for(let i=0;i<3;i++){const e=[0,0,0];e[i]=1;const r=nt?nt(e):e;NM[i*3]=r[0];NM[i*3+1]=r[1];NM[i*3+2]=r[2];}
  const {canvas,gl}=g,vbo=staticBuffer(g,m);
  const ratio=Math.min(options.ratio||1.25,1400/w,1000/h),cw=Math.max(1,Math.round(w*ratio)),ch=Math.max(1,Math.round(h*ratio));
