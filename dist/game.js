@@ -202,7 +202,9 @@ function paintTower(c,pal,x,w,h,base,seed,style){
    The soft painted sky is built at up to 1.5x, and a blank result is retried at 1x. */
 const skyPool=[];let skyRes=1.5;
 function skyBuffer(){let c=skyPool.find(k=>k!==skyCanvas&&k!==prevSky);if(!c){c=document.createElement('canvas');skyPool.push(c);}return c;}
-function buildSky(){for(let attempt=0;attempt<2;attempt++){buildSkyInto(skyBuffer());try{const px=skyCanvas.getContext('2d').getImageData(1,1,1,1).data;if(px[3]>0)return;}catch{return;}skyCanvas.width=skyCanvas.height=0;skyRes=1;}}
+function buildSky(){const pt0=performance.now();try{buildSkyChecked();}finally{const ms=performance.now()-pt0;if(ms>4){const L=globalThis.__slipPerf||(globalThis.__slipPerf=[]);L.push([Math.round(performance.now()),'sky '+skyScene,Math.round(ms)]);}}}
+let skyChecked=false;
+function buildSkyChecked(){if(skyChecked){buildSkyInto(skyBuffer());return;}/* the blank check reads a pixel back (a GPU stall), so only on the first build */for(let attempt=0;attempt<2;attempt++){skyChecked=true;buildSkyInto(skyBuffer());try{const px=skyCanvas.getContext('2d').getImageData(1,1,1,1).data;if(px[3]>0)return;}catch{return;}skyCanvas.width=skyCanvas.height=0;skyRes=1;}}
 function buildSkyInto(target){const SD=Math.min(DPR,skyRes);
  skyCanvas=target;skyCanvas.width=Math.ceil(W*SD);skyCanvas.height=Math.ceil(H*SD);const c=skyCanvas.getContext('2d');c.setTransform(SD,0,0,SD,0,0);
  if(onSpeedway()){buildSpeedwaySky(c);skyScene='speedway';return;}
@@ -1406,7 +1408,7 @@ function drawTrafficRearMesh(t,centerX=t.x){
 // culled, parts are layered back-to-front, and anything behind the camera is clipped away.
 const TRAFFIC_COLORS={pearl:'#e6e4dc',graphite:'#3d4248',gunmetal:'#5d666e',navy:'#2c3e5e',sky:'#8fb6d6',teal:'#3f8a8a',forest:'#2f5a44',olive:'#7a7a52',maroon:'#6e2b33',crimson:'#b8323c',orange:'#d9773a',mustard:'#c9a23c',sand:'#cdbb98',brown:'#6b5040',plum:'#5d4561',mint:'#9cc9b4',black:'#121417',green:'#47604f',beige:'#b9ab90',white:'#b6c5bf',dark:'#4e6c77',red:'#a74e55',taxi:'#c4b264',silver:'#c8d2c7',blue:'#7fa5b7',torch:'#ee2f28',velocity:'#ffc61a',rapid:'#1e8be6',amplify:'#ff7414',arctic:'#f4f7f9',verde:'#86e01e',arancio:'#ff8a00',giallo:'#ffd400',viola:'#a043ea',bugblue:'#1f4fd6',bugred:'#d0142e',bugblack:'#202329',gtsblue:'#3aa0ff',gtsgreen:'#3fd18a'};
 // Rare supercars in traffic: the pricier the car, the rarer it is (chance per spawned vehicle).
-const EXOTIC_TRAFFIC=[{type:'bugatti',chance:.003,colors:['bugblue','bugblack'],length:560,speed:[150,190]},{type:'lambo',chance:.008,colors:['verde','arancio'],length:580,speed:[140,180]},{type:'gt911',chance:.015,colors:['gtsblue','arctic'],length:540,speed:[130,170]},{type:'vette',chance:.022,colors:['torch','velocity'],length:560,speed:[125,165]}];
+const EXOTIC_TRAFFIC=[{type:'bugatti',chance:.003,colors:['bugblue'],length:560,speed:[150,190]},{type:'lambo',chance:.008,colors:['verde'],length:580,speed:[140,180]},{type:'gt911',chance:.015,colors:['gtsblue'],length:540,speed:[130,170]},{type:'vette',chance:.022,colors:['torch'],length:560,speed:[125,165]}];
 /* Exotic traffic uses the current player models (low detail), 92% of the player car's size; built ahead of time in the garage. */
 const EXOTIC_MODEL={bugatti:'chiron',lambo:'revuelto',gt911:'porsche',vette:'corvette'},EXOTIC_SCALE=.92;
 function exoticMesh(t){const id=t&&EXOTIC_MODEL[t.type];if(!id||!window.VehicleModels)return null;const m=VehicleModels.get(id,TRAFFIC_COLORS[t.color]||'#c8d2c7',false,1);if(m)m.proxyBelow=20;return m;}/* medium detail from far out, so nothing pops in up close */
@@ -2845,9 +2847,10 @@ function drawAnyRear(id,x,y,w,paintKey,steer=0,brake=false,isPlayer=false){
 // run never starts with a 1-2 s build + upload stall.
 let warmKey='',warmQueue=[];
 function scheduleWarm(){const base=unifiedPlayerMesh(),L=base&&base.__lod;if(!L)return;const key=L.id+':'+L.paint+':'+L.special;if(key===warmKey)return;warmKey=key;
- warmQueue=[1,0].map(d=>()=>{const m=VehicleModels.get(L.id,L.paint,L.special,d);VehicleModels.warm(m);if(m&&m.treads)for(let k=1;k<8;k++)warmQueue.push(()=>VehicleModels.warm(VehicleModels.trackVariant(m,k)));});
- if(!exoticWarmed){exoticWarmed=true;for(const e of EXOTIC_TRAFFIC)for(const c of e.colors)warmQueue.push(()=>VehicleModels.warm(exoticMesh({type:e.type,color:c})));}pumpWarm();}
-function pumpWarm(){if(!warmQueue.length)return;const run=()=>{const job=warmQueue.shift();if(job)job();if(warmQueue.length)pumpWarm();};(window.requestIdleCallback?requestIdleCallback(run,{timeout:600}):setTimeout(run,60));}
+/* player builds go first, but never drop jobs already queued (the traffic exotics) */
+ warmQueue=[1,0].map(d=>()=>{const m=VehicleModels.get(L.id,L.paint,L.special,d);VehicleModels.warm(m);if(m&&m.treads)for(let k=1;k<8;k++)warmQueue.push(()=>VehicleModels.warm(VehicleModels.trackVariant(m,k)));}).concat(warmQueue);
+ if(!exoticWarmed){exoticWarmed=true;for(const e of EXOTIC_TRAFFIC)for(const c of e.colors)warmQueue.push(()=>{const m=exoticMesh({type:e.type,color:c});VehicleModels.warm(m);if(m&&VehicleModels.warmProxy)VehicleModels.warmProxy(m);});}pumpWarm();}
+function pumpWarm(){if(!warmQueue.length)return;const run=()=>{const job=warmQueue.shift();if(job)job();if(warmQueue.length)pumpWarm();};(mode==='lobby'?setTimeout(run,0):window.requestIdleCallback?requestIdleCallback(run,{timeout:600}):setTimeout(run,60));}/* back to back in the garage, idle-time only while driving */
 function drawPlayer(){if(mode==='lobby')scheduleWarm();
  const lp=mode==='lobby'?null:activeLoopCamera(),mesh=unifiedPlayerMesh(),scale=1,hl=lp?mesh.l*60:0;
  /* On a turning ramp the car is drawn around its centre, so put that centre half a length ahead along its heading. */
@@ -3534,12 +3537,14 @@ const mbPrev=document.createElement('canvas'),mbMask=document.createElement('can
 function motionBlur(){
  const on=motionBlurOn&&gfxQ>0&&mode==='playing'&&activeView()!=='bird'&&!crashScene,k=on?clamp((speed-100)/260,0,1):0,cw=canvas.width,ch=canvas.height;
  if(k<=0){mbValid=false;return;}
- if(mbPrev.width!==cw||mbPrev.height!==ch){mbPrev.width=mbMask.width=cw;mbPrev.height=mbMask.height=ch;mbValid=false;}
+ /* worked at half resolution: it is a smear anyway, and costs about a quarter as much */
+ const w=Math.max(1,cw>>1),h=Math.max(1,ch>>1);
+ if(mbPrev.width!==w||mbPrev.height!==h){mbPrev.width=mbMask.width=w;mbPrev.height=mbMask.height=h;mbValid=false;}
  ctx.save();ctx.setTransform(1,0,0,1,0,0);
- if(mbValid){const m=mbMask.getContext('2d'),cx=cw*.5,cy=ch*.42,z=1+.035*k;m.globalCompositeOperation='copy';m.setTransform(z,0,0,z,cx*(1-z),cy*(1-z));m.drawImage(mbPrev,0,0);m.setTransform(1,0,0,1,0,0);
-  m.globalCompositeOperation='destination-in';const g=m.createRadialGradient(cx,cy*1.25,Math.min(cw,ch)*.22,cx,cy*1.25,Math.max(cw,ch)*.62);g.addColorStop(0,'rgba(0,0,0,0)');g.addColorStop(1,'rgba(0,0,0,1)');m.fillStyle=g;m.fillRect(0,0,cw,ch);m.globalCompositeOperation='source-over';
-  ctx.globalAlpha=.48*k;ctx.drawImage(mbMask,0,0);ctx.globalAlpha=1;}
- const pc=mbPrev.getContext('2d');pc.globalCompositeOperation='copy';pc.drawImage(canvas,0,0);mbValid=true;ctx.restore();}
+ if(mbValid){const m=mbMask.getContext('2d'),cx=w*.5,cy=h*.42,z=1+.035*k;m.globalCompositeOperation='copy';m.setTransform(z,0,0,z,cx*(1-z),cy*(1-z));m.drawImage(mbPrev,0,0);m.setTransform(1,0,0,1,0,0);
+  m.globalCompositeOperation='destination-in';const g=m.createRadialGradient(cx,cy*1.25,Math.min(w,h)*.22,cx,cy*1.25,Math.max(w,h)*.62);g.addColorStop(0,'rgba(0,0,0,0)');g.addColorStop(1,'rgba(0,0,0,1)');m.fillStyle=g;m.fillRect(0,0,w,h);m.globalCompositeOperation='source-over';
+  ctx.globalAlpha=.48*k;ctx.drawImage(mbMask,0,0,cw,ch);ctx.globalAlpha=1;}
+ const pc=mbPrev.getContext('2d');pc.globalCompositeOperation='copy';pc.drawImage(canvas,0,0,w,h);mbValid=true;ctx.restore();}
 function setMotionBlur(on){motionBlurOn=on;try{localStorage.setItem('tokyo-slipstream-blur',on?'on':'off');}catch{}document.querySelectorAll('[data-blur]').forEach(b=>{const sel=(b.dataset.blur==='1')===on;b.classList.toggle('selected',sel);b.setAttribute('aria-pressed',String(sel));});}
 document.querySelectorAll('[data-blur]').forEach(b=>b.addEventListener('click',()=>setMotionBlur(b.dataset.blur==='1')));setMotionBlur(motionBlurOn);
 /* Caught errors are kept (last 20, with stacks) for diagnosis: window.__slipErrors() or the developer panel. */

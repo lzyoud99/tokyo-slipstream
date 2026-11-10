@@ -224,6 +224,7 @@ function treadBeams(m,t,phase){const {x,z,width,path}=t,n=path.length,len=[];let
   beam(m,[x-width*.55,Y,Z],[x+width*.55,Y,Z],.018,'rubber','#2a3033');for(const p of m.parts.slice(st)){p.tread=true;p.component='wheel';}}}
 // Shifted copies of a tracked vehicle for animating its belts (cached per phase step).
 // Pre-upload a mesh to the GPU (normals, buffer) so the first in-game frame doesn't stall.
+function warmProxy(m){try{const p=farProxy(m),g=gpuRenderer();if(p&&g&&g.static)staticBuffer(g,p);}catch(e){}}
 function warm(m){if(!m)return;try{const g=gpuRenderer();if(g&&g.static)staticBuffer(g,m);else smoothNormals(m);}catch(e){}}
 function trackVariant(m,k,steps=8){if(!m||!m.treads||!m.treads.length)return m;k=((k%steps)+steps)%steps;if(!k)return m;const cache=m._treadVariants||(m._treadVariants=[]);if(cache[k])return cache[k];
  const v={...m,parts:m.parts.filter(p=>!p.tread),_faces:null,_triangles:null,_gpuData:null,_vbo:null,_treadVariants:null,_glow:null};for(const t of m.treads)treadBeams(v,t,k/steps);return cache[k]=v;}
@@ -3022,7 +3023,8 @@ function buildClassicBatmobile(ed,detail){
  for(let j=0;j<10;j++)box(m,0,.805,L*.08+j*.080,.22,.014,.022,'trim');
  m.bounds={min:[-hw-.06,0,-L*.52],max:[hw+.06,1.49,L*.52]};return m;
 }
-function get(id,paint,special=false,detail=2){const key=[id,special?'edition':paint,special,detail].join(':');if(!cache.has(key)){if(cache.size>400)cache.clear();const m=build(id,paint,special,detail);if(m){m.__lod={id,paint,special,detail};addExhausts(m,detail);addRearGlass(m);if(detail<2)prune(m,detail);}cache.set(key,m);}return cache.get(key);}
+function perfNote(name,t0){const ms=performance.now()-t0;if(ms>4){const L=globalThis.__slipPerf||(globalThis.__slipPerf=[]);L.push([Math.round(performance.now()),name,Math.round(ms)]);if(L.length>200)L.shift();}}
+function get(id,paint,special=false,detail=2){const key=[id,special?'edition':paint,special,detail].join(':');if(!cache.has(key)){const pt0=performance.now();if(cache.size>400)cache.clear();const m=build(id,paint,special,detail);if(m){m.__lod={id,paint,special,detail};addExhausts(m,detail);addRearGlass(m);if(detail<2)prune(m,detail);}cache.set(key,m);perfNote('build '+key,pt0);}return cache.get(key);}
 // Low-detail builds drop the details nobody can see at that size: shut lines, and small
 // decals/solids below an area threshold. Lights and openings above it stay.
 function prune(m,detail){const lim=detail===0?.012:.003;
@@ -3060,7 +3062,7 @@ function lodFor(m,project){const L=m.__lod;if(!L||!m.bounds||m.blocky||m.bike)re
  const b=m.bounds;let x0=Infinity,x1=-Infinity,y0=Infinity,y1=-Infinity,n=0;
  for(const x of [b.min[0],b.max[0]])for(const y of [b.min[1],b.max[1]])for(const z of [b.min[2],b.max[2]]){const p=project([x,y,z]);if(!p||!Number.isFinite(p[0]+p[1]))continue;n++;x0=Math.min(x0,p[0]);x1=Math.max(x1,p[0]);y0=Math.min(y0,p[1]);y1=Math.max(y1,p[1]);}
  if(!n)return m;const size=Math.max(x1-x0,y1-y0)*((globalThis.VehicleModels&&globalThis.VehicleModels.lodScale)||1),want=size<170?0:size<650?1:2;
- const base=want>=L.detail?m:get(L.id,L.paint,L.special,want)||m;
+ const base=want>=L.detail||m.proxyBelow!=null?m:get(L.id,L.paint,L.special,want)||m;/* traffic meshes never build another detail level mid-drive */
  /* proxyBelow: meshes used as traffic only fall back to the coarse proxy when really small */
  return (m.proxyBelow!=null?size<m.proxyBelow:size<190||L.detail<2&&size<380)?farProxy(base):base;}
 // Distant cars: body shell, glass/lights and plain tyres only (about a third of detail 0).
@@ -3084,7 +3086,8 @@ function simpleTire(t){const {center:[x,y,z],radius:R,width:w}=t,n=12,v=[],faces
  for(const f of p.faces){const A=v[f.i[0]],B=v[f.i[1]],C=v[f.i[2]];f.normal=norm(cross(sub(B,A),sub(C,A)));}
  // hub face disc on the outer side
  return p;}
-function farProxy(m){if(m.__far)return m.__far;const p={...m,parts:[],__far:null};
+function farProxy(m){if(m.__far)return m.__far;const t0=performance.now(),r=farProxyRaw(m);perfNote('proxy '+(m.__lod?m.__lod.id+':'+m.__lod.detail:m.id),t0);return r;}
+function farProxyRaw(m){if(m.__far)return m.__far;const p={...m,parts:[],__far:null};
  const area=q=>{let a=0;for(const f of q.faces)for(const t of triangulate(f.i,q.v)){const [A,B,C]=t.map(i=>q.v[i]);a+=Math.hypot(...cross(sub(B,A),sub(C,A)))/2;}return a;};
  for(const q of m.parts){if(q.component==='body'){p.parts.push(coarseBody(m,q));continue;}if(q.component==='shell'){p.parts.push(q);continue;}if(q.component==='wheel'){if(q.tire)p.parts.push(simpleTire(q.tire));continue;}
   if(q.closed)continue;if(['glass','head','tail'].includes(q.material)&&area(q)>.04)p.parts.push(q);}
@@ -3182,7 +3185,8 @@ const hexRGB=h=>{const n=parseInt(h.slice(1,7),16);return [(n>>16&255)/255,(n>>8
 // so they can be drawn turned by the steering angle about their own vertical axis.
 function frontWheelGroups(m){if(m.bike)return [];const tires=m.parts.filter(p=>p.tire&&p.tire.center[2]>0).map(p=>p.tire);if(!tires.length)return [];
  return tires.map(t=>{const parts=new Set();m.parts.forEach((p,i)=>{if(p.component!=='wheel'&&!p.tire)return;let c=[0,0,0];for(const v of p.v){c[0]+=v[0];c[1]+=v[1];c[2]+=v[2];}c=c.map(x=>x/p.v.length);if(Math.hypot(c[0]-t.center[0],c[1]-t.center[1],c[2]-t.center[2])<t.radius*1.05)parts.add(i);});return {center:t.center,parts};});}
-function staticBuffer(g,m){const gl=g.gl;if(m._vbo&&m._vbo.gl===gl)return m._vbo;const all=smoothNormals(m),groups=frontWheelGroups(m),gOf=new Map();groups.forEach((gr,k)=>gr.parts.forEach(pi=>gOf.set(pi,k)));
+function staticBuffer(g,m){if(m._vbo&&m._vbo.gl===g.gl)return m._vbo;const t0=performance.now(),r=staticBufferRaw(g,m);perfNote('upload '+(m.__lod?m.__lod.id+':'+m.__lod.detail:m.id||'?')+(m.__far===undefined&&!m.__lod?' (proxy)':''),t0);return r;}
+function staticBufferRaw(g,m){const gl=g.gl;if(m._vbo&&m._vbo.gl===gl)return m._vbo;const all=smoothNormals(m),groups=frontWheelGroups(m),gOf=new Map();groups.forEach((gr,k)=>gr.parts.forEach(pi=>gOf.set(pi,k)));
  const order=[all.filter(v=>!gOf.has(v.pi))],ranges=[];groups.forEach((gr,k)=>order.push(all.filter(v=>gOf.get(v.pi)===k)));
  let start=order[0].length;groups.forEach((gr,k)=>{ranges.push({first:start,count:order[k+1].length,center:gr.center});start+=order[k+1].length;});
  const tris=order.flat(),n=tris.length,d=new Float32Array(n*13),cc=new Map();
@@ -3291,6 +3295,6 @@ function draw(ctx,m,project,depth,options={}){
   ctx.fillStyle=col;ctx.beginPath();ctx.moveTo(pts[0][0],pts[0][1]);for(let a=1;a<pts.length;a++)ctx.lineTo(pts[a][0],pts[a][1]);ctx.closePath();ctx.fill();if(big){ctx.strokeStyle=col;ctx.stroke();}}
  drawGlow(ctx,m,project,options);
 }
-Object.assign(V,{warm,trackVariant,gpuStats,lodFor,configs:C,editions,get,cargo,faces,draw,material,shade,build,triangulate,rendererStatus:()=>gpu?.gl?'WebGL depth rendering':'Canvas fallback',vector:{dot,cross,norm,sub}});
+Object.assign(V,{warm,warmProxy,trackVariant,gpuStats,lodFor,configs:C,editions,get,cargo,faces,draw,material,shade,build,triangulate,rendererStatus:()=>gpu?.gl?'WebGL depth rendering':'Canvas fallback',vector:{dot,cross,norm,sub}});
 root.VehicleModels=V;if(typeof module!=='undefined')module.exports=V;
 })(typeof window==='undefined'?globalThis:window);
