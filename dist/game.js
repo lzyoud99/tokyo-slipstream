@@ -2019,8 +2019,8 @@ function spawnRacers(tr){
 }
 // ---------- Soundtrack: a playlist of synthesized tracks, picked to suit the highway ----------
 const MUSIC_BPM=148;
-let musicOn=true,musicGain=null,musicDelay=null,musicNoise=null,musicVerb=null,musicNext=0,musicStep=0,musicBar=0,musicTrack=0,musicFade=1,musicQueue=[],musicRegion='';
-try{musicOn=localStorage.getItem('tokyo-slipstream-music')!=='off';}catch{}
+let musicStyle='calm',musicHeavy=null,musicOn=true,musicGain=null,musicDelay=null,musicNoise=null,musicVerb=null,musicNext=0,musicStep=0,musicBar=0,musicTrack=0,musicFade=1,musicQueue=[],musicRegion='';
+try{musicOn=localStorage.getItem('tokyo-slipstream-music')!=='off';musicStyle=localStorage.getItem('tokyo-slipstream-music-style')==='heavy'?'heavy':'calm';}catch{}
 const NOTE=n=>440*Math.pow(2,(n-69)/12);
 // Chords are MIDI note lists, one per bar; bass gives the root. Patterns are 16 steps per bar.
 const SONGS=[
@@ -2044,7 +2044,17 @@ const SONGS=[
   chords:[[50,53,57,60,64],[55,59,62,65],[48,52,55,59,62],[57,60,64,67]],
   kick:'x.......x.x.....',snare:'....x.......x...',hat:'x.xxx.x.x.xxx.x.',bass:'x.......x.....x.',keys:'x.......x.......',
   lead:null,pad:.03,keysType:'ep',crackle:true},
- {name:'Slipstream',artist:'Tokyo Slipstream',style:'techno',region:'any',bpm:148,swing:0,
+ /* Heavy set (original compositions): fast drums, big distorted bass. */
+ {name:'Black Ice Stomp',artist:'Ronin Sound System',style:'stomp',heavy:true,region:'any',bpm:132,swing:0,
+  chords:[[45,48,52],[45,48,52],[43,46,50],[41,44,48]],
+  kick:'x.x.x.x.x.x.x.x.',snare:'....x.......x...',clap:true,hat:'..x...x...x...x.',tom:'x..x..x...x..x.x',sub:'x.......x...x...',subLen:6,stab:'x.........x.....',lead:null,pad:0},
+ {name:'Pressure Point',artist:'Kaneda Kid',style:'trap',heavy:true,region:'any',bpm:140,swing:0,
+  chords:[[50,53,57],[50,53,57],[46,50,53],[48,51,55]],
+  kick:'x.....x...x.....',snare:'........x.......',clap:true,hat:'xxxxxxxxxxxxxxxx',roll:true,sub:'x.....x...x...x.',subLen:5,glide:true,bell:[74,77,74,72,69,72,74,65],lead:null,pad:0},
+ {name:'Redline Riot',artist:'Iron Lotus',style:'riot',heavy:true,region:'any',bpm:150,swing:0,
+  chords:[[52,55,59],[52,55,59],[48,52,55],[50,53,57]],
+  kick:'x..x..x...x..x..',snare:'....x.......x..x',hat:'x.x.x.x.x.x.x.x.',tom:'..............xx',reese:'x.xx.x.xx.x.x.xx',stab:'x.......x.......',lead:null,pad:0},
+ {name:'Slipstream',artist:'Tokyo Slipstream',style:'techno',heavy:true,region:'any',bpm:148,swing:0,
   chords:[[57,60,64,69],[57,60,64,69],[53,57,60,65],[55,59,62,67]],
   kick:'x...x...x...x...',snare:'....x.......x...',hat:'..x...x...x...x.',bass:'.xxx.xxx.xxx.xxx',keys:'',
   arp:[0,1,2,3,2,1,3,2],lead:null,pad:0,acid:true}
@@ -2058,13 +2068,25 @@ function musicInit(){
  const len=audio.sampleRate;musicNoise=audio.createBuffer(1,len,audio.sampleRate);const d=musicNoise.getChannelData(0);for(let i=0;i<len;i++)d[i]=Math.random()*2-1;
  const ir=audio.createBuffer(2,audio.sampleRate*2.2,audio.sampleRate);for(let c=0;c<2;c++){const x=ir.getChannelData(c);for(let i=0;i<x.length;i++)x[i]=(Math.random()*2-1)*Math.pow(1-i/x.length,2.6);}
  musicVerb=audio.createConvolver();musicVerb.buffer=ir;const vg=audio.createGain();vg.gain.value=.32;musicVerb.connect(vg);vg.connect(musicGain);
+ /* heavy bus: soft-clip distortion that gives the heavy set its weight */
+ musicHeavy=audio.createGain();musicHeavy.gain.value=.7;const ws=audio.createWaveShaper(),curve=new Float32Array(2048);for(let i=0;i<2048;i++){const x=i/1023.5-1;curve[i]=Math.tanh(x*3.2)/Math.tanh(3.2);}ws.curve=curve;ws.oversample='2x';const hl=audio.createBiquadFilter();hl.type='lowpass';hl.frequency.value=6500;musicHeavy.connect(ws);ws.connect(hl);hl.connect(musicGain);
  musicNext=audio.currentTime+.1;musicStep=0;musicBar=0;pickMusicTrack(true);
 }
+function mHeavyOut(node){node.connect(musicHeavy||musicGain);}
+function m808(t,freq,dur,peak=.5,glideTo=0){const o=audio.createOscillator(),g=audio.createGain();o.type='sine';o.frequency.setValueAtTime(freq*2.2,t);o.frequency.exponentialRampToValueAtTime(freq,t+.035);if(glideTo)o.frequency.exponentialRampToValueAtTime(glideTo,t+dur*.9);
+ g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(peak,t+.006);g.gain.setValueAtTime(peak,t+dur*.6);g.gain.exponentialRampToValueAtTime(.0001,t+dur);o.connect(g);mHeavyOut(g);o.start(t);o.stop(t+dur+.05);}
+function mTom(t,freq,peak=.5){const o=audio.createOscillator(),g=audio.createGain();o.type='sine';o.frequency.setValueAtTime(freq*1.9,t);o.frequency.exponentialRampToValueAtTime(freq,t+.14);mEnv(g,t,peak,.32);o.connect(g);mHeavyOut(g);if(musicVerb)g.connect(musicVerb);o.start(t);o.stop(t+.4);mNoise(t,'bandpass',freq*3,.06,.08,1.5);}
+function mHeavyKick(t,lvl=.95){const o=audio.createOscillator(),g=audio.createGain();o.type='sine';o.frequency.setValueAtTime(190,t);o.frequency.exponentialRampToValueAtTime(42,t+.10);mEnv(g,t,lvl,.26,.002);o.connect(g);mHeavyOut(g);o.start(t);o.stop(t+.32);mNoise(t,'highpass',3000,.08,.012);}
+function mReese(t,freq,dur,cut){const f=audio.createBiquadFilter(),g=audio.createGain();f.type='lowpass';f.frequency.value=cut;f.Q.value=3;for(const d of [-14,14]){const o=audio.createOscillator();o.type='sawtooth';o.frequency.value=freq;o.detune.value=d;o.connect(f);o.start(t);o.stop(t+dur+.03);}mEnv(g,t,.22,dur,.004);f.connect(g);mHeavyOut(g);}
 function musicRegionNow(){const l=routeSettings().landscape;return l==='tokyo'?'japan':'florida';}
 function pickMusicTrack(first){
- const region=musicRegionNow();if(!musicQueue.length||region!==musicRegion){musicRegion=region;musicQueue=SONGS.map((t,i)=>i).filter(i=>SONGS[i].region===region||SONGS[i].region==='any');for(let i=musicQueue.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[musicQueue[i],musicQueue[j]]=[musicQueue[j],musicQueue[i]];}const pref=musicQueue.findIndex(i=>SONGS[i].region===region);if(pref>0)[musicQueue[0],musicQueue[pref]]=[musicQueue[pref],musicQueue[0]];}
+ const region=musicRegionNow();if(!musicQueue.length||region!==musicRegion){musicRegion=region;musicQueue=SONGS.map((t,i)=>i).filter(i=>(SONGS[i].region===region||SONGS[i].region==='any')&&!!SONGS[i].heavy===(musicStyle==='heavy'));for(let i=musicQueue.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[musicQueue[i],musicQueue[j]]=[musicQueue[j],musicQueue[i]];}const pref=musicStyle==='heavy'?-1:musicQueue.findIndex(i=>SONGS[i].region===region);if(pref>0)[musicQueue[0],musicQueue[pref]]=[musicQueue[pref],musicQueue[0]];}
  musicTrack=musicQueue.shift();musicStep=0;musicBar=0;musicFade=1;if(musicDelay)musicDelay.delayTime.setValueAtTime(60/SONGS[musicTrack].bpm*.75,audio.currentTime);showNowPlaying();
 }
+function setMusicStyle(v){musicStyle=v==='heavy'?'heavy':'calm';try{localStorage.setItem('tokyo-slipstream-music-style',musicStyle);}catch{}
+ document.querySelectorAll('[data-music-style]').forEach(b=>{const on=b.dataset.musicStyle===musicStyle;b.classList.toggle('selected',on);b.setAttribute('aria-pressed',String(on));});
+ if(audio&&musicGain){musicQueue=[];musicFade=0;pickMusicTrack();}try{updateMenuSummaries();}catch{}}
+document.querySelectorAll('[data-music-style]').forEach(b=>b.addEventListener('click',()=>setMusicStyle(b.dataset.musicStyle)));setTimeout(()=>setMusicStyle(musicStyle));
 function skipMusicTrack(){if(!audio){return;}musicFade=0;pickMusicTrack();}
 function showNowPlaying(){const t=SONGS[musicTrack];const el=$('nowPlaying');if(el){el.innerHTML=`<i>♪</i><span><b>${t.name}</b><small>${t.artist}</small></span>`;el.classList.add('show');clearTimeout(showNowPlaying.timer);showNowPlaying.timer=setTimeout(()=>el.classList.remove('show'),4200);}}
 function mEnv(g,t,peak,decay,attack=.003){g.gain.setValueAtTime(0.0001,t);g.gain.exponentialRampToValueAtTime(Math.max(.0002,peak),t+attack);g.gain.exponentialRampToValueAtTime(0.0001,t+attack+decay);}
@@ -2088,9 +2110,15 @@ function updateMusic(){
  if(musicNext<audio.currentTime-.2)musicNext=audio.currentTime+.05;
  while(musicNext<audio.currentTime+.12){
   const s=musicStep%16,bar=musicBar,chord=tr.chords[bar%tr.chords.length],root=chord[0],intro=bar<1,t=musicNext+(s%2?sixteenth*tr.swing:0),hit=p=>p&&p[s]==='x';
-  if(hit(tr.kick)&&!intro)mKick(t,tr.style==='lofi'?.55:.85);
+  if(hit(tr.kick)&&!intro){if(tr.heavy&&tr.style!=='techno')mHeavyKick(t,.9+intensity*.1);else mKick(t,tr.style==='lofi'?.55:.85);}
   if(hit(tr.snare)&&!intro){if(tr.clap)mNoise(t,'bandpass',1400,.3,.12,.9,.6);else mSnare(t,tr);}
-  if(hit(tr.hat))mNoise(t,'highpass',tr.style==='lofi'?6000:8500,tr.style==='house'&&s%4===2?.14:.06,tr.style==='house'&&s%4===2?.12:.035);
+  if(hit(tr.hat)){mNoise(t,'highpass',tr.style==='lofi'?6000:8500,tr.style==='house'&&s%4===2?.14:tr.roll?(s%4===0?.07:.04):.06,tr.style==='house'&&s%4===2?.12:.03);
+   if(tr.roll&&bar%2===1&&s>=12){for(let r=1;r<3;r++)mNoise(t+sixteenth*r/3,'highpass',9000,.035,.02);}}
+  if(tr.tom&&hit(tr.tom)&&!intro)mTom(t,NOTE(root-12+[0,7,3,10][s%4]),.45);
+  if(tr.sub&&hit(tr.sub)&&!intro){const nx=tr.chords[(bar+1)%tr.chords.length][0];m808(t,NOTE(root-24),sixteenth*tr.subLen,.55,tr.glide&&s>=12?NOTE(nx-24):0);}
+  if(tr.reese&&hit(tr.reese)&&!intro)mReese(t,NOTE(root-24),sixteenth*.9,260+intensity*900);
+  if(tr.stab&&hit(tr.stab)&&!intro&&bar%2===0)for(const n of chord)mTone(t,NOTE(n+12),{type:'square',peak:.035,decay:.16,cut:1800,delay:1,verb:1});
+  if(tr.bell&&s%4===0&&bar%4>=2&&!intro){const n=tr.bell[((bar%2)*4+s/4)%tr.bell.length];mEP(t,NOTE(n),.04,.5);}
   if(hit(tr.bass)&&!intro){const n=root-12+(tr.style==='citypop'&&s%4===3?12:0);mTone(t,NOTE(n),{type:tr.style==='house'||tr.style==='lofi'?'triangle':'sawtooth',peak:tr.style==='lofi'?.22:.18,decay:tr.style==='synthwave'?.12:.2,cut:tr.acid?300+intensity*1600:420,q:tr.acid?12:4,sweep:tr.acid||tr.style==='citypop'});}
   if(tr.keys&&hit(tr.keys)){for(const n of chord.slice(1))tr.keysType==='piano'?mTone(t,NOTE(n+12),{type:'triangle',peak:.05,decay:.25,cut:3200,verb:1}):mEP(t,NOTE(n+12),.035,tr.style==='lofi'?1.2:.45);}
   if(tr.pad&&s===0)for(const n of chord)mTone(t,NOTE(n+12),{type:'sawtooth',peak:tr.pad,attack:tr.washed?.6:.3,decay:60/tr.bpm*4,cut:tr.washed?1200:1700,detune:9,verb:1});
@@ -3439,7 +3467,7 @@ function updateMenuSummaries(){
  const set=(id,v)=>{const el=$(id);if(el)el.textContent=v;};
  try{set('garageSummary',currentCar().name);
   set('tuningSummary',`${Math.round(speedPct)}% speed · ${Math.round(brakeForce*100)}% brakes${easySteer?' · easy steering':''}`);
-  const opt=$('routeSelect').selectedOptions[0];set('settingsSummary',`${opt?opt.textContent:''} · ${atmosphere().label}`);
+  const opt=$('routeSelect').selectedOptions[0];set('settingsSummary',`${opt?opt.textContent:''} · ${atmosphere().label} · ${musicStyle==='heavy'?'Heavy':'Calm'} music`);
   set('graphicsSummary',`${CAMERA_NAMES[camera]||camera} · ${gfxSetting==='auto'?'Auto · '+['Low','Med','High'][gfxQ]:['Low','Med','High'][+gfxSetting]} · ${Math.round(renderDist*100)}% distance`);}catch{}
 }
 document.querySelectorAll('.menu-tab').forEach(tab=>tab.addEventListener('click',()=>{
