@@ -1409,7 +1409,7 @@ const TRAFFIC_COLORS={pearl:'#e6e4dc',graphite:'#3d4248',gunmetal:'#5d666e',navy
 const EXOTIC_TRAFFIC=[{type:'bugatti',chance:.003,colors:['bugblue','bugblack'],length:560,speed:[150,190]},{type:'lambo',chance:.008,colors:['verde','arancio'],length:580,speed:[140,180]},{type:'gt911',chance:.015,colors:['gtsblue','arctic'],length:540,speed:[130,170]},{type:'vette',chance:.022,colors:['torch','velocity'],length:560,speed:[125,165]}];
 /* Exotic traffic uses the current player models (low detail), 92% of the player car's size; built ahead of time in the garage. */
 const EXOTIC_MODEL={bugatti:'chiron',lambo:'revuelto',gt911:'porsche',vette:'corvette'},EXOTIC_SCALE=.92;
-function exoticMesh(t){const id=t&&EXOTIC_MODEL[t.type];if(!id||!window.VehicleModels)return null;const m=VehicleModels.get(id,TRAFFIC_COLORS[t.color]||'#c8d2c7',false,1);if(m)m.proxyBelow=55;return m;}/* medium detail from far out, so nothing pops in up close */
+function exoticMesh(t){const id=t&&EXOTIC_MODEL[t.type];if(!id||!window.VehicleModels)return null;const m=VehicleModels.get(id,TRAFFIC_COLORS[t.color]||'#c8d2c7',false,1);if(m)m.proxyBelow=20;return m;}/* medium detail from far out, so nothing pops in up close */
 let exoticWarmed=false;
 function pickExotic(){const coast=routeSettings().landscape==='miami'||routeSettings().landscape==='west-palm',boost=coast?1.5:1;let roll=Math.random();for(const e of EXOTIC_TRAFFIC){const c=e.chance*boost;if(roll<c)return e;roll-=c;}return null;}
 const TRAFFIC_LIGHT=(()=>{const v=[-.35,1,-.55],m=Math.hypot(...v);return v.map(n=>n/m);})();
@@ -3283,7 +3283,7 @@ class SlipstreamEngine extends AudioWorkletProcessor {
    }else this.phase+=kind===5?0:rev/120*cyl/sr;
    if(!cf&&this.phase>=1){this.phase-=1;const index=this.event++%cyl,bank=v8?[0,1,1,0,1,0,0,1][index]:index%2,strength=(cut?.14:1)*(.58+load*.58)*(v8?([1,.72,.94,.82,.68,1,.86,.76][index]+lope*1.5):1);this.pulse[bank]+=strength;this.body[bank]+=strength*.35;}
    const noise=this.random();this.air+=.09*(noise-this.air);
-   if(this.cfg){const cf0=this.cfg;if(cf0.sc)this.scPh=(this.scPh+rpm/60*(cf0.scRatio||9)/sr)%1;if(cf0.turbo){const tgt=load*Math.min(1,rpm/((cf0.red||7000)*.6));this.tSpool+=(tgt-this.tSpool)*(tgt>this.tSpool?1.6:.9)/sr;this.tPh=(this.tPh+(1500+this.tSpool*3000)/sr)%1;/* whistle tops out at 4.5 kHz (was 6 kHz): piercing above that */if(this.lastLoad>.6&&load<.2&&this.tSpool>.4)this.bo=Math.max(this.bo,this.tSpool);this.bo*=1-2.8/sr;}this.lastLoad=load;}const wind=this.air*(Math.min(.20,Math.pow(speed/300,1.7)*.035)+(p.rain?.[0]||0)*.045);const thrust=this.air*(p.thrust?.[0]||0)*.17;
+   if(this.cfg){const cf0=this.cfg;if(cf0.sc)this.scPh=(this.scPh+rpm/60*(cf0.scRatio||9)/sr)%1;if(cf0.turbo){const tgt=load*Math.min(1,rpm/((cf0.red||7000)*.6));this.tSpool+=(tgt-this.tSpool)*(tgt>this.tSpool?1.6:.9)/sr;this.tPh=(this.tPh+(1500+this.tSpool*3000)*(cf0.whistle||1)/sr)%1;/* whistle: per-car pitch scale (lower = more of a whir) *//* whistle tops out at 4.5 kHz (was 6 kHz): piercing above that */if(this.lastLoad>.6&&load<.2&&this.tSpool>.4)this.bo=Math.max(this.bo,this.tSpool);this.bo*=1-2.8/sr;}this.lastLoad=load;}const wind=this.air*(Math.min(.20,Math.pow(speed/300,1.7)*.035)+(p.rain?.[0]||0)*.045);const thrust=this.air*(p.thrust?.[0]||0)*.17;
    const whine=Math.sin(this.crank*6.283*(kind===4?12:v8?9:14))*load*(kind===4?.030:kind===1?.018:kind===3?.012:.007)*Math.min(1,rpm/3000);
    for(let ch=0;ch<out.length;ch++){
     const bank=ch%2;this.pulse[bank]*=pulseDecay;this.body[bank]*=bodyDecay;
@@ -3351,10 +3351,10 @@ const ENGINES={
  civic:{n:4,offs:EV(4),banks:ALT(4),pipes:[191,337],lp:.36,tone:.80,rasp:.15,turbo:.6,red:7000},                // K20C1 turbo inline-four
  rsq8:{n:8,offs:EV(8),banks:CROSS,pipes:[300,480],lp:.17,tone:.86,rasp:.12,turbo:.8,red:6800,lope:.5},
  g63:{n:8,offs:EV(8),banks:CROSS,pipes:[250,410],lp:.22,tone:1.15,rasp:.4,turbo:.7,red:6500,lope:.7},            // side-pipe crackle
-  raptorTrax:{n:8,offs:EV(8),banks:CROSS,pipes:[370,580],lp:.14,tone:1.05,rasp:.38,sc:.04,scRatio:8,red:6000,lope:1.4,pitch:.82}, // RaptorTrax: big supercharged V8, low and lumpy
+  raptorTrax:{n:8,offs:EV(8),banks:CROSS,pipes:[370,580],lp:.14,tone:1.05,rasp:.38,sc:.014,scRatio:8,red:6000,lope:1.4,pitch:.82}, // RaptorTrax: big supercharged V8, low and lumpy
  raptor:{n:8,offs:EV(8),banks:CROSS,pipes:[310,490],lp:.19,tone:1.1,rasp:.25,sc:.034,scRatio:9,red:7000,lope:1},  // Raptor R: supercharged 5.2 V8
  chiron:{n:16,offs:EV(16),banks:ALT(16),pipes:[160,282],lp:.26,tone:.9,rasp:.15,turbo:1.25,red:6700},              // W16 quad turbo
- jesko:{n:8,offs:EV(8),banks:ALT(8),pipes:[180,300],lp:.40,tone:1.0,rasp:.3,turbo:.6,red:8500},                  // flat-plane twin-turbo V8
+ jesko:{n:8,offs:EV(8),banks:ALT(8),pipes:[180,300],lp:.40,tone:1.0,rasp:.3,turbo:.38,whistle:.45,red:8500},                  // flat-plane twin-turbo V8
  zonda:{n:12,offs:EV(12),banks:ALT(12),pipes:[120,210],lp:.55,tone:1.1,rasp:.35,red:8000},                     // AMG 7.3 NA V12 scream
  miata:{n:4,offs:EV(4),banks:ALT(4),pipes:[200,352],lp:.33,tone:.78,rasp:.12,red:7500},                         // Skyactiv-G NA inline-four
  hellcat:{n:8,offs:EV(8),banks:CROSS,pipes:[280,460],lp:.19,tone:1.15,rasp:.3,sc:.05,scRatio:9,red:6500,lope:1}, // 2.4 L supercharger scream
@@ -3506,7 +3506,7 @@ let last=performance.now(),simulationLag=0,frameEma=16,slowFrames=0,fastFrames=0
    update() or draw() stopped the loop for good and the game froze until a reload. */requestAnimationFrame(frame);const sdt=clamp(fdt/1000,0,.1),steps=Math.max(1,Math.ceil(sdt*120-1e-6));last=now;
  const workT0=performance.now(); try{if(sdt>0)for(let i=0;i<steps;i++)update(sdt/steps);}catch(err){logGameError('update',err);}
  physicsWatchdog();
- try{draw();}catch(err){logGameError('draw',err);/* drop any unbalanced save()s and transforms the failed draw left behind */try{if(ctx.reset)ctx.reset();else canvas.width=canvas.width;}catch{}}
+ try{draw();motionBlur();}catch(err){logGameError('draw',err);/* drop any unbalanced save()s and transforms the failed draw left behind */try{if(ctx.reset)ctx.reset();else canvas.width=canvas.width;}catch{}}
  frameWorkMs=performance.now()-workT0;try{fpsTick(now,fdt);}catch{}}let frameWorkMs=0;requestAnimationFrame(frame);
 /* Physics watchdog: a NaN or infinite value (e.g. a divide by zero) would otherwise stick forever and
    leave the car frozen in place. Restore the last good state and log it. */
@@ -3517,6 +3517,21 @@ function physicsWatchdog(){const vals=[world,speed,playerX,cameraX,carHeading,ya
  if(goodState){[world,speed,playerX,cameraX,carHeading,yawRate,steerAngle,bodyRoll,bodyPitch,bikeLeanAngle,easyLatVel,score,boost,distance]=goodState;}
  else{if(!Number.isFinite(world))world=0;if(!Number.isFinite(speed))speed=0;if(!Number.isFinite(playerX))playerX=0;cameraX=playerX;carHeading=yawRate=steerAngle=bodyRoll=bodyPitch=bikeLeanAngle=easyLatVel=0;}
  bikeLeanVel=0;bikeLeanTarget=bikeLeanAngle;roadAnglePrev=null;}
+/* Motion blur: above ~100 km/h the previous frame, zoomed slightly toward the horizon, is blended back in
+   through a radial mask, so the screen edges streak while the centre (your car) stays sharp. Skipped on Low. */
+let motionBlurOn=true;try{motionBlurOn=localStorage.getItem('tokyo-slipstream-blur')!=='off';}catch{}
+const mbPrev=document.createElement('canvas'),mbMask=document.createElement('canvas');let mbValid=false;
+function motionBlur(){
+ const on=motionBlurOn&&gfxQ>0&&mode==='playing'&&activeView()!=='bird'&&!crashScene,k=on?clamp((speed-100)/260,0,1):0,cw=canvas.width,ch=canvas.height;
+ if(k<=0){mbValid=false;return;}
+ if(mbPrev.width!==cw||mbPrev.height!==ch){mbPrev.width=mbMask.width=cw;mbPrev.height=mbMask.height=ch;mbValid=false;}
+ ctx.save();ctx.setTransform(1,0,0,1,0,0);
+ if(mbValid){const m=mbMask.getContext('2d'),cx=cw*.5,cy=ch*.42,z=1+.035*k;m.globalCompositeOperation='copy';m.setTransform(z,0,0,z,cx*(1-z),cy*(1-z));m.drawImage(mbPrev,0,0);m.setTransform(1,0,0,1,0,0);
+  m.globalCompositeOperation='destination-in';const g=m.createRadialGradient(cx,cy*1.25,Math.min(cw,ch)*.22,cx,cy*1.25,Math.max(cw,ch)*.62);g.addColorStop(0,'rgba(0,0,0,0)');g.addColorStop(1,'rgba(0,0,0,1)');m.fillStyle=g;m.fillRect(0,0,cw,ch);m.globalCompositeOperation='source-over';
+  ctx.globalAlpha=.48*k;ctx.drawImage(mbMask,0,0);ctx.globalAlpha=1;}
+ const pc=mbPrev.getContext('2d');pc.globalCompositeOperation='copy';pc.drawImage(canvas,0,0);mbValid=true;ctx.restore();}
+function setMotionBlur(on){motionBlurOn=on;try{localStorage.setItem('tokyo-slipstream-blur',on?'on':'off');}catch{}document.querySelectorAll('[data-blur]').forEach(b=>{const sel=(b.dataset.blur==='1')===on;b.classList.toggle('selected',sel);b.setAttribute('aria-pressed',String(sel));});}
+document.querySelectorAll('[data-blur]').forEach(b=>b.addEventListener('click',()=>setMotionBlur(b.dataset.blur==='1')));setMotionBlur(motionBlurOn);
 /* Caught errors are kept (last 20, with stacks) for diagnosis: window.__slipErrors() or the developer panel. */
 const gameErrors=[];try{const old=JSON.parse(localStorage.getItem('tokyo-slipstream-errors')||'[]');if(Array.isArray(old))gameErrors.push(...old.slice(-20));}catch{}
 function logGameError(where,err){const msg=String(err&&err.message||err),last=gameErrors[gameErrors.length-1];if(last&&last.msg===msg&&last.where===where){last.n=(last.n||1)+1;last.t=Date.now();}else{gameErrors.push({where,msg,stack:String(err&&err.stack||'').slice(0,900),t:Date.now(),n:1,build:document.querySelector('.version-label')?.textContent||'',model,route:activeRoute,camera,mode});if(gameErrors.length>20)gameErrors.shift();console.error('[slipstream]',where,err);}
