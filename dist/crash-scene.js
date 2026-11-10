@@ -21,7 +21,7 @@ class CrashScene {
   const length=(t.length||560)/120,w=(t.player?this.o.car.width:(this.o.widthFor?.(t)||.29))*800/120,z=(t.z+(t.length||560)*.5-this.origin+this.o.world)/120;
   const mass=t.mass||(t.type==='truck'?8500:t.type==='van'?2400:1550),bike=t.type==='bike',mesh=this.o.meshFor?.(t),height=mesh?mesh.h*length/mesh.l:bike?1.1:t.type==='truck'?2.25:t.type==='van'?1.84:1.25;
   const trafficColors={white:['#b6c5bf','#6f8988','#263b42'],dark:['#4e6c77','#263e4e','#142830'],red:['#a74e55','#5e2d3e','#281d27'],taxi:['#b9ad68','#6f6e49','#343729'],silver:['#c8d2c7','#82938c','#31444a'],blue:['#7fa5b7','#42667b','#1b303b']};
-  return {mesh,source:t,x:this.road(z,t.x*800/120),z,y:t.player?this.o.altitude:0,/* a car crashing in mid-air falls fast enough to land well inside the slow-motion replay (0.6 s of crash time, about 3 s of slow-motion replay, from any height) */fallBoost:t.player&&this.o.altitude>.3?Math.max(1,2*this.o.altitude/9.81/.6/.6):1,vx:t.player?this.o.lateral:0,vz:t.speed/3.6,vy:0,yaw:0,spin:0,roll:0,pitch:0,w,l:length,h:height,mass,inertia:mass*(w*w+length*length)/12,player:!!t.player,model:t.model||'',bike,helmet:t.player?this.o.helmet:['#455962','#2c414b','#172d38'],color:Array.isArray(t.color)?t.color:(trafficColors[t.color]||trafficColors.white),damage:0,hit:false};
+  return {mesh,source:t,x:this.road(z,t.x*800/120),z,y:t.player?this.o.altitude:0,/* a car crashing in mid-air falls fast enough to land well inside the slow-motion replay (0.6 s of crash time, about 3 s of slow-motion replay, from any height) */fallBoost:t.player&&this.o.altitude>.3?Math.max(1,2*this.o.altitude/9.81/.6/.6):1,vx:t.player?this.o.lateral:0,vz:t.speed/3.6,vy:0,yaw:0,spin:0,roll:0,pitch:0,rollV:0,pitchV:0,rest:0,w,l:length,h:height,mass,inertia:mass*(w*w+length*length)/12,player:!!t.player,model:t.model||'',bike,helmet:t.player?this.o.helmet:['#455962','#2c414b','#172d38'],color:Array.isArray(t.color)?t.color:(trafficColors[t.color]||trafficColors.white),damage:0,hit:false};
  }
  axes(b){return [[Math.cos(b.yaw),-Math.sin(b.yaw)],[Math.sin(b.yaw),Math.cos(b.yaw)]];}
  contact(a,b){
@@ -35,14 +35,18 @@ class CrashScene {
   const av=[a.vx+a.spin*ar[1],a.vz-a.spin*ar[0]],bv=[b.vx+b.spin*br[1],b.vz-b.spin*br[0]],closing=(bv[0]-av[0])*nx+(bv[1]-av[1])*nz;
   if(closing<0){const at=ar[1]*nx-ar[0]*nz,bt=br[1]*nx-br[0]*nz,j=-(1.06)*closing/(1/a.mass+1/b.mass+at*at/a.inertia+bt*bt/b.inertia);
    a.vx-=j*nx/a.mass;a.vz-=j*nz/a.mass;b.vx+=j*nx/b.mass;b.vz+=j*nz/b.mass;a.spin-=j*at/a.inertia;b.spin+=j*bt/b.inertia;
-   for(const v of [a,b]){v.hit=true;v.damage=Math.max(v.damage,clamp(-closing/110,.12,.65));v.vy=Math.min(3,-closing*.035);v.pitch=clamp(-closing*.002,-.22,.22);}
+   /* the impulse in each body's own frame: its sideways part trips the car into a roll (a hard one rolls it over),
+      its fore-aft part pitches it; harder hits lift it off the ground */
+   for(const [v,sg] of [[a,-1],[b,1]]){v.hit=true;v.damage=Math.max(v.damage,clamp(-closing/110,.12,.65));v.vy=Math.max(v.vy,Math.min(3.5,-closing*.035));
+    if(!v.bike){const cy=Math.cos(v.yaw),sy=Math.sin(v.yaw),dv=sg*j/v.mass,lat=dv*(nx*cy-nz*sy),lon=dv*(nx*sy+nz*cy),r=.85+Math.random()*.3;
+     v.rollV=clamp(v.rollV-lat*1.5*r-(Math.random()-.5)*Math.abs(lon)*.12,-11,11);v.pitchV=clamp(v.pitchV+lon*.04*r,-1.8,1.8);}else v.pitch=clamp(-closing*.002,-.22,.22);}
    if(!initial&&closing<-7)this.burst(px,pz,-closing*.5);
   }
   if(c&&c.penetration>.005){const push=(c.penetration-.005)*.75,inv=1/a.mass+1/b.mass;a.x-=nx*push/a.mass/inv;a.z-=nz*push/a.mass/inv;b.x+=nx*push/b.mass/inv;b.z+=nz*push/b.mass/inv;}
  }
  wall(b,side,initial=false){
   const half=(Math.abs(Math.cos(b.yaw))*b.w+Math.abs(Math.sin(b.yaw))*b.l)*.5,limit=this.road(b.z,side*(this.o.barrierProfile?.inner??7.4666667))-side*half;
-  if(initial||side*(b.x-limit)>0){b.x=limit;const closing=b.vx*side;if(closing>0){b.vx=-b.vx*.22;b.vz*=.91;b.spin+=side*clamp(closing*.25,.3,2.5);b.roll=-side*.15;b.hit=true;b.damage=Math.max(b.damage,.2);if(closing>1.5)this.burst(b.x+side*half,b.z,closing*2);}}
+  if(initial||side*(b.x-limit)>0){b.x=limit;const closing=b.vx*side;if(closing>0){b.vx=-b.vx*.22;b.vz*=.91;b.spin+=side*clamp(closing*.25,.3,2.5);if(!b.bike){b.rollV=clamp(b.rollV-side*clamp(closing*.9,.4,10),-11,11);if(closing>8)b.vy=Math.max(b.vy,Math.min(4,closing*.22));}else b.roll=-side*.15;b.hit=true;b.damage=Math.max(b.damage,.2);if(closing>1.5)this.burst(b.x+side*half,b.z,closing*2);}}
  }
  burst(x,z,energy){
   const a=this.bodies[0],amount=Math.round(clamp(energy,12,48));this.shocks++;
@@ -54,9 +58,17 @@ class CrashScene {
   if(this.age<12)for(let step=0;step<steps;step++){
    this.time+=h;
    for(const b of this.bodies){
-    const grip=this.o.grip;if(b.hit){const v=Math.hypot(b.vx,b.vz),drag=(4.8*grip+.014*v*v)*h,k=Math.max(0,1-drag/Math.max(v,.01));b.vx*=k;b.vz*=k;b.spin*=Math.exp(-h*1.3*grip);b.roll*=Math.exp(-h*3);b.pitch*=Math.exp(-h*2);
+    const grip=this.o.grip;if(b.hit){const v=Math.hypot(b.vx,b.vz),drag=(4.8*grip+.014*v*v)*h,k=Math.max(0,1-drag/Math.max(v,.01));b.vx*=k;b.vz*=k;b.spin*=Math.exp(-h*1.3*grip);if(b.bike){b.roll*=Math.exp(-h*3);b.pitch*=Math.exp(-h*2);}
      if(v>2&&this.marks.length<1200&&this.time-(b.lastMark||-1)>.045){this.marks.push({x:b.x,z:b.z,yaw:b.yaw,w:b.w});b.lastMark=this.time;}
     }
+    if(!b.bike){/* roll and pitch: free in the air; on the ground the car keeps rolling while it has the energy,
+      then settles on its wheels, side or roof (and on its wheels or roof in pitch) */
+     b.roll+=b.rollV*h;b.pitch+=b.pitchV*h;
+     if(b.y<=0){const PI=Math.PI,near=(x,step)=>Math.round(x/step)*step;
+      if(Math.abs(b.rollV)>3.2){b.rollV*=Math.exp(-h*2.8);}else{const side=Math.abs(Math.abs(((b.roll%PI)+PI)%PI)-PI/2)<.32,tgt=side?near(b.roll-PI/2,PI)+PI/2:near(b.roll,PI);b.rollV+=((tgt-b.roll)*28-b.rollV*7)*h;}
+      {const tgt=Math.abs(b.pitch)>2.2?near(b.pitch,PI):0;b.pitchV+=((tgt-b.pitch)*30-b.pitchV*8)*h;}}
+     const sr=Math.abs(Math.sin(b.roll)),cr=Math.cos(b.roll),sp=Math.abs(Math.sin(b.pitch)),cp=Math.cos(b.pitch);
+     b.rest=Math.max(b.w*.5*sr-Math.min(0,b.h*cr),b.l*.36*sp-Math.min(0,b.h*cp),0);}
     b.x+=b.vx*h;b.z+=b.vz*h;b.yaw+=b.spin*h;b.vy-=9.81*(b.fallBoost||1)*h;b.y+=b.vy*h;
     if(b.y<0){b.y=0;b.vy=Math.abs(b.vy)>.7?-b.vy*.22:0;b.fallBoost=1;}
     this.wall(b,-1);this.wall(b,1);
