@@ -197,8 +197,14 @@ function paintTower(c,pal,x,w,h,base,seed,style){
  c.globalAlpha=1;
  if(style==='deco'&&r()<.6){c.fillStyle=a.day?'#7fc6d8':'#ff86c8';c.fillRect(x,y+h*.18,litW,2);}
 }
-function buildSky(){
- skyCanvas=document.createElement('canvas');skyCanvas.width=Math.ceil(W*DPR);skyCanvas.height=Math.ceil(H*DPR);const c=skyCanvas.getContext('2d');c.scale(DPR,DPR);
+/* Sky canvases come from a small reused pool (a new full-resolution canvas per rebuild could exceed
+   Safari's canvas-memory cap, after which new canvases silently stay blank: the grey home-screen sky).
+   The soft painted sky is built at up to 1.5x, and a blank result is retried at 1x. */
+const skyPool=[];let skyRes=1.5;
+function skyBuffer(){let c=skyPool.find(k=>k!==skyCanvas&&k!==prevSky);if(!c){c=document.createElement('canvas');skyPool.push(c);}return c;}
+function buildSky(){for(let attempt=0;attempt<2;attempt++){buildSkyInto(skyBuffer());try{const px=skyCanvas.getContext('2d').getImageData(1,1,1,1).data;if(px[3]>0)return;}catch{return;}skyCanvas.width=skyCanvas.height=0;skyRes=1;}}
+function buildSkyInto(target){const SD=Math.min(DPR,skyRes);
+ skyCanvas=target;skyCanvas.width=Math.ceil(W*SD);skyCanvas.height=Math.ceil(H*SD);const c=skyCanvas.getContext('2d');c.setTransform(SD,0,0,SD,0,0);
  if(onSpeedway()){buildSpeedwaySky(c);skyScene='speedway';return;}
  const a=atmosphere(),pal=skyPalette(),land=routeSettings().landscape,scene=sceneNow(),japan=land==='tokyo',horizon=H*.395;skyScene=scene;
  let g=c.createLinearGradient(0,0,0,horizon+H*.02);pal.stops.forEach((col,i)=>g.addColorStop(i/(pal.stops.length-1),col));c.fillStyle=g;c.fillRect(0,0,W,H);
@@ -3109,6 +3115,10 @@ function update(dt){scrapeClock-=dt;
  for(let t of traffic){
   const oldZ=t.z,oldX=t.x;t.frameZ=oldZ;t.frameX=oldX;t.changeIn-=dt;
   if(t.police){updateCop(t,dt,travel);continue;}
+  if(t.knocked){/* shoved aside by the RaptorTrax: slides out, tips over, slows to a stop; no further contact */
+   t.x+=t.knockVx*dt;t.knockVx*=Math.exp(-dt*1.6);if(Math.abs(t.x)>.95){t.x=Math.sign(t.x)*.95;t.knockVx=0;}
+   t.roll=(t.roll||0)+t.knockSpin*dt;t.knockSpin*=Math.exp(-dt*1.2);if(Math.abs(t.knockSpin)<.4)t.roll=lerp(t.roll,Math.round(t.roll/Math.PI)*Math.PI,1-Math.exp(-dt*3));
+   t.speed=Math.max(0,t.speed-60*dt);t.braking=true;t.nextZ=t.z+t.speed*DRIVING.motionScale*dt-travel;continue;}
   const closing=Math.max(600,Math.abs(speed-t.speed)*DRIVING.motionScale),changeDistance=playerFront()+closing*3.1;const approachingBehind=t.z+(t.length||560)<180-closing*2.9&&t.z> -closing*8&&t.speed>speed+10;
   if(t.changeIn<0&&!t.signal&&((t.z>changeDistance&&t.z<Math.min(TRAFFIC_FAR-1500,changeDistance+closing*5))||approachingBehind)){
    const targets=[t.lane-1,t.lane+1].filter(n=>n>=0&&n<4).sort(()=>Math.random()-.5);let changed=false;
@@ -3156,6 +3166,11 @@ function finish(crashed){
    outer edges overlap, closing under ~20 m/s) or a side swipe at a gentle sideways speed (under ~7 m/s).
    The cars are separated every frame they touch and the player loses speed. */
 function softTrafficHit(c,dt){const t=c.t,f=c.fraction,len=c.bodyLength,hw=c.hitWidth,PL=VEHICLE.playerLength;
+ /* RaptorTrax plows through traffic: whatever it hits is shoved aside and tipped over, at a small cost in speed */
+ if(model==='raptor'&&specialEdition()&&!t.police){const xr=t.x-playerX,sd=Math.abs(xr)>.02?Math.sign(xr):(Math.random()<.5?-1:1),hard=Math.min(1,Math.abs(speed-t.speed)/120);
+  t.knocked=true;t.knockVx=sd*(1.4+hard*1.6);t.knockSpin=sd*(2.5+hard*7);t.signal=false;t.changeIn=999;if(t.z>180)t.z=t.nextZ=Math.max(t.nextZ,180+PL*.6);t.speed=Math.max(t.speed,speed*.7);
+  speed*=.94;shake=Math.max(shake,5+hard*5);impact=Math.max(impact,.5);combo=0;try{tone(90,.22,.09,'sawtooth');tone(140,.12,.05,'square');}catch{}
+  const p=projection(180+PL);for(let i=0;i<14;i++)particles.push({x:p.x+(t.x-playerX)*p.w*.5,y:p.y-30,vx:rand(-160,160),vy:rand(-40,180),life:.6,size:rand(1.5,4),color:Math.random()<.5?'#c8ced2':'#ffd27a'});return true;}
  const zAt=lerp(c.oldZ,t.nextZ,f),xRel=lerp(c.oldX,t.x,f)-lerp(frameXForSoft,playerX,f);
  const sideBySide=c.oldZ<180+PL&&c.oldZ+len>180;/* already alongside at the start of the step: the contact came sideways */
  const closing=Math.abs(speed-t.speed)/3.6;/* m/s, from the two speeds */
@@ -3268,7 +3283,7 @@ class SlipstreamEngine extends AudioWorkletProcessor {
    }else this.phase+=kind===5?0:rev/120*cyl/sr;
    if(!cf&&this.phase>=1){this.phase-=1;const index=this.event++%cyl,bank=v8?[0,1,1,0,1,0,0,1][index]:index%2,strength=(cut?.14:1)*(.58+load*.58)*(v8?([1,.72,.94,.82,.68,1,.86,.76][index]+lope*1.5):1);this.pulse[bank]+=strength;this.body[bank]+=strength*.35;}
    const noise=this.random();this.air+=.09*(noise-this.air);
-   if(this.cfg){const cf0=this.cfg;if(cf0.sc)this.scPh=(this.scPh+rpm/60*(cf0.scRatio||9)/sr)%1;if(cf0.turbo){const tgt=load*Math.min(1,rpm/((cf0.red||7000)*.6));this.tSpool+=(tgt-this.tSpool)*(tgt>this.tSpool?1.6:.9)/sr;this.tPh=(this.tPh+(1800+this.tSpool*4200)/sr)%1;if(this.lastLoad>.6&&load<.2&&this.tSpool>.4)this.bo=Math.max(this.bo,this.tSpool);this.bo*=1-2.8/sr;}this.lastLoad=load;}const wind=this.air*(Math.min(.20,Math.pow(speed/300,1.7)*.035)+(p.rain?.[0]||0)*.045);const thrust=this.air*(p.thrust?.[0]||0)*.17;
+   if(this.cfg){const cf0=this.cfg;if(cf0.sc)this.scPh=(this.scPh+rpm/60*(cf0.scRatio||9)/sr)%1;if(cf0.turbo){const tgt=load*Math.min(1,rpm/((cf0.red||7000)*.6));this.tSpool+=(tgt-this.tSpool)*(tgt>this.tSpool?1.6:.9)/sr;this.tPh=(this.tPh+(1500+this.tSpool*3000)/sr)%1;/* whistle tops out at 4.5 kHz (was 6 kHz): piercing above that */if(this.lastLoad>.6&&load<.2&&this.tSpool>.4)this.bo=Math.max(this.bo,this.tSpool);this.bo*=1-2.8/sr;}this.lastLoad=load;}const wind=this.air*(Math.min(.20,Math.pow(speed/300,1.7)*.035)+(p.rain?.[0]||0)*.045);const thrust=this.air*(p.thrust?.[0]||0)*.17;
    const whine=Math.sin(this.crank*6.283*(kind===4?12:v8?9:14))*load*(kind===4?.030:kind===1?.018:kind===3?.012:.007)*Math.min(1,rpm/3000);
    for(let ch=0;ch<out.length;ch++){
     const bank=ch%2;this.pulse[bank]*=pulseDecay;this.body[bank]*=bodyDecay;
@@ -3282,7 +3297,7 @@ class SlipstreamEngine extends AudioWorkletProcessor {
        Turbo: whistle rising with spool, breathy spool air, blow-off hiss on lift, optional flutter chatter. */
     let fi=0;if(cf){
      if(cf.sc){const rev=Math.min(1,rpm/(cf.red||7000)),lv=cf.sc*(.3+load*.9)*(.35+.65*rev)*2.6;this.scAir=(this.scAir||0)+.25*(noise-(this.scAir||0));fi+=(Math.sin(this.scPh*6.283)+.42*Math.sin(this.scPh*12.566+.6)+.6*((noise-this.scAir)*.5))*lv;}
-     if(cf.turbo){const sp=this.tSpool*this.tSpool;this.tAir=(this.tAir||0)+.35*(noise-(this.tAir||0));fi+=Math.sin(this.tPh*6.283)*cf.turbo*.085*sp+(noise-this.tAir)*cf.turbo*.035*sp*load+noise*this.bo*.17*cf.turbo;
+     if(cf.turbo){const sp=this.tSpool*this.tSpool;this.tAir=(this.tAir||0)+.35*(noise-(this.tAir||0));fi+=Math.sin(this.tPh*6.283)*cf.turbo*.072*sp+(noise-this.tAir)*cf.turbo*.035*sp*load+noise*this.bo*.17*cf.turbo;
       if(cf.flutter&&this.bo>.05){this.flPh=((this.flPh||0)+(17+this.bo*10)/sr)%1;fi+=(this.flPh<.35?noise:0)*this.bo*.22*cf.flutter;}}}
     const exhaust=this.last[bank]*(cf?cf.tone:v12?1.02:kind===3?.85:kind===4?.80:v8?1.12:.96)+(cf?0:whine)+noise*load*(cf?.004+.02*(cf.rasp||0):.007)+(cf?0:scream);
     const electric=(Math.sin(this.motorPhase*6.283+bank*.2)*.035+Math.sin(this.motorPhase*12.77)*.012)*load*Math.min(1,rpm/1800);
@@ -3336,9 +3351,10 @@ const ENGINES={
  civic:{n:4,offs:EV(4),banks:ALT(4),pipes:[191,337],lp:.36,tone:.80,rasp:.15,turbo:.6,red:7000},                // K20C1 turbo inline-four
  rsq8:{n:8,offs:EV(8),banks:CROSS,pipes:[300,480],lp:.17,tone:.86,rasp:.12,turbo:.8,red:6800,lope:.5},
  g63:{n:8,offs:EV(8),banks:CROSS,pipes:[250,410],lp:.22,tone:1.15,rasp:.4,turbo:.7,red:6500,lope:.7},            // side-pipe crackle
+  raptorTrax:{n:8,offs:EV(8),banks:CROSS,pipes:[370,580],lp:.14,tone:1.05,rasp:.38,sc:.04,scRatio:8,red:6000,lope:1.4,pitch:.82}, // RaptorTrax: big supercharged V8, low and lumpy
  raptor:{n:8,offs:EV(8),banks:CROSS,pipes:[310,490],lp:.19,tone:1.1,rasp:.25,sc:.034,scRatio:9,red:7000,lope:1},  // Raptor R: supercharged 5.2 V8
  chiron:{n:16,offs:EV(16),banks:ALT(16),pipes:[160,282],lp:.26,tone:.9,rasp:.15,turbo:1.25,red:6700},              // W16 quad turbo
- jesko:{n:8,offs:EV(8),banks:ALT(8),pipes:[180,300],lp:.40,tone:1.0,rasp:.3,turbo:1.05,red:8500},                  // flat-plane twin-turbo V8
+ jesko:{n:8,offs:EV(8),banks:ALT(8),pipes:[180,300],lp:.40,tone:1.0,rasp:.3,turbo:.6,red:8500},                  // flat-plane twin-turbo V8
  zonda:{n:12,offs:EV(12),banks:ALT(12),pipes:[120,210],lp:.55,tone:1.1,rasp:.35,red:8000},                     // AMG 7.3 NA V12 scream
  miata:{n:4,offs:EV(4),banks:ALT(4),pipes:[200,352],lp:.33,tone:.78,rasp:.12,red:7500},                         // Skyactiv-G NA inline-four
  hellcat:{n:8,offs:EV(8),banks:CROSS,pipes:[280,460],lp:.19,tone:1.15,rasp:.3,sc:.05,scRatio:9,red:6500,lope:1}, // 2.4 L supercharger scream
@@ -3351,7 +3367,7 @@ const ENGINES={
  fatboy:{n:2,offs:[0,315/720],banks:[0,1],pipes:[360,560],lp:.16,tone:1.3,rasp:.25,red:5500,amp:[1.15,1]},     // 45-degree V-twin potato-potato
  vespa:{n:1,offs:[0],banks:[0],pipes:[180,300],lp:.38,tone:.8,rasp:.3,red:8500}                                // 310 cc single
 };
-function engineProfile(){const se=specialEdition();if(model==='porsche'&&se)return ENGINES.rennsport;if(model==='hellcat'&&se)return ENGINES.toretto;if(model==='miata'&&se)return ENGINES.miataLS;if(model==='corvette'&&se)return ENGINES.c8r;if(model==='batmobile'&&se)return ENGINES.bat89;return ENGINES[model]||null;}
+function engineProfile(){const se=specialEdition();if(model==='porsche'&&se)return ENGINES.rennsport;if(model==='hellcat'&&se)return ENGINES.toretto;if(model==='raptor'&&se)return ENGINES.raptorTrax;if(model==='miata'&&se)return ENGINES.miataLS;if(model==='corvette'&&se)return ENGINES.c8r;if(model==='batmobile'&&se)return ENGINES.bat89;return ENGINES[model]||null;}
 let engineProfileSent=null;
 let audioLoading=null;
 function initAudio(){
@@ -3371,7 +3387,7 @@ function initAudio(){
 function updateAudio(){updateMusic();
  if(!volumeOn||!audio||!engine)return;const t=audio.currentTime;
  {const pf=engineProfile();if(pf!==engineProfileSent){engineProfileSent=pf;engine.port.postMessage(pf);}}engine.parameters.get('rpm').setTargetAtTime(engineRPM,t,.035);/* the 2022 Batmobile's giant V8 fires slower and deeper */engine.parameters.get('load').setTargetAtTime(throttle,t,.045);engine.parameters.get('speed').setTargetAtTime(speed,t,.06);engine.parameters.get('model').setValueAtTime(currentCar().sound,t);engine.parameters.get('shift').setValueAtTime(shiftTime>0?1:0,t);
- engine.parameters.get('rain').setValueAtTime(atmosphere().wet,t);{const tp=engine.parameters.get('turbine'),bp=engine.parameters.get('boost');if(tp)tp.setValueAtTime(model==='batmobile'?(specialEdition()?1:1.8):0,t);const dpp=engine.parameters.get('deep');if(dpp)dpp.setValueAtTime(model==='batmobile'&&!specialEdition()?1:0,t);if(bp)bp.setValueAtTime(boosting?1:0,t);}engine.parameters.get('thrust').setValueAtTime(isRoadster()&&(boosting||liftJets||turnJets)?1:0,t);filter.frequency.setTargetAtTime(isBike()?4200+throttle*5000:1100+throttle*3000+engineRPM*.12,t,.08);engineGain.gain.setTargetAtTime(mode==='playing'?.65:mode==='lobby'?.45:0,t,.06);
+ engine.parameters.get('rain').setValueAtTime(atmosphere().wet,t);{const tp=engine.parameters.get('turbine'),bp=engine.parameters.get('boost');if(tp)tp.setValueAtTime(model==='batmobile'?(specialEdition()?1:1.8):0,t);const dpp=engine.parameters.get('deep');if(dpp)dpp.setValueAtTime((model==='batmobile'&&!specialEdition())||(model==='raptor'&&specialEdition())?1:0,t);if(bp)bp.setValueAtTime(boosting?1:0,t);}engine.parameters.get('thrust').setValueAtTime(isRoadster()&&(boosting||liftJets||turnJets)?1:0,t);filter.frequency.setTargetAtTime(isBike()?4200+throttle*5000:1100+throttle*3000+engineRPM*.12,t,.08);engineGain.gain.setTargetAtTime(mode==='playing'?.65:mode==='lobby'?.45:0,t,.06);
 }
 function silenceEngine(){if(audio&&engineGain)engineGain.gain.setTargetAtTime(0,audio.currentTime,.06);}
 function tone(freq,duration,gain=.04,type='sine'){if(!volumeOn||!audio)return;const o=audio.createOscillator(),g=audio.createGain();o.type=type;o.frequency.setValueAtTime(freq,audio.currentTime);o.frequency.exponentialRampToValueAtTime(Math.max(30,freq*.6),audio.currentTime+duration);g.gain.setValueAtTime(gain,audio.currentTime);g.gain.exponentialRampToValueAtTime(.001,audio.currentTime+duration);o.connect(g);g.connect(masterGain||audio.destination);o.start();o.stop(audio.currentTime+duration);}
@@ -3478,7 +3494,7 @@ window.addEventListener('keydown',e=>{
 // Keep keyboard focus inside dialogs and let every action work with Enter.
 document.addEventListener('keydown',e=>{if(e.key!=='Tab')return;const modal=[...document.querySelectorAll('.modal-shade')].find(x=>!x.hidden);if(!modal)return;const items=[...modal.querySelectorAll('button:not(:disabled)')];if(e.shiftKey&&document.activeElement===items[0]){e.preventDefault();items.at(-1).focus();}else if(!e.shiftKey&&document.activeElement===items.at(-1)){e.preventDefault();items[0].focus();}});
 function updateClock(){try{$('tokyoTime').textContent=new Intl.DateTimeFormat('en-GB',{timeZone:routeSettings().timeZone,hour:'2-digit',minute:'2-digit'}).format(new Date());}catch{}}
-new ResizeObserver(resize).observe(canvas);document.addEventListener('fullscreenchange',()=>requestAnimationFrame(resize));applyGraphics();window.__slipWarp=(d,x,v)=>{world=d;if(x!=null){playerX=x;cameraX=x;carHeading=0;}if(v!=null)speed=v;};window.__slipSpawn=(z,x,v,type)=>{const t=makeTraffic(z,1);t.x=t.targetX=x;t.speed=t.cruiseSpeed=v;t.changeIn=99;if(type){const e=EXOTIC_TRAFFIC.find(e=>e.type===type);t.type=type;t.exotic=true;t.color=e.colors[0];t.length=Math.round((CARS[EXOTIC_MODEL[type]]?.length||e.length)*EXOTIC_SCALE);}traffic.push(t);return traffic.length;};window.__slipTrafficN=()=>traffic.length;window.__slipTraffic=()=>traffic.map(t=>({z:t.z,x:t.x,len:t.length||440,w:trafficBodyWidth(t),police:!!t.police}));window.__slipCrash=()=>crash(null,1,8);window.__slipExit=()=>({ev:exitEvents.map(e=>({world:e.world,side:e.side,dest:e.destination,idx:e.index,loop:!!e.loop,turn:!!e.turn,lead:exitLead(e),span:exitSpan(e)})),et:exitTransition?(()=>{const e=exitTransition,sp=exitSpan(e),t=clamp((world+playerFront()-(e.world-exitLead(e)))/sp,0,1),tc=clamp(t-VEHICLE.playerLength*.5/sp,0,1),lw=exitLaneWidths(e,tc);return {side:e.side,loop:!!e.loop,turn:!!e.turn,t,tgt:exitRampLateral(e,tc)+e.side*(lw.outer-lw.inner)*.5};})():null,playerX,world,route:activeRoute,intent:exitSteeringIntent});window.__slipDebug=()=>({crashBodies:crashScene?crashScene.bodies.map(b=>[+b.roll.toFixed(2),+b.pitch.toFixed(2),+(b.rest||0).toFixed(2),+b.y.toFixed(2)]):null,wheelie:wheelieAngle,work:frameWorkMs,slope:roadAt(world+playerFront()).slope,bikePitch,lean:bikeLeanAngle,roll:viewRollS,steering,boost,boosting,carHeading,yawRate,steerAngle,tunnelLayer,attachment,rocketAltitude,world,gfxQ,DPR,playerX,speed,steeringSensitivity,mode,lod:window.VehicleModels&&VehicleModels.lodScale});resetRoad();syncTuning();seedTraffic(true);updateClock();setInterval(updateClock,60000);
+new ResizeObserver(resize).observe(canvas);document.addEventListener('fullscreenchange',()=>requestAnimationFrame(resize));applyGraphics();window.__slipWarp=(d,x,v)=>{world=d;if(x!=null){playerX=x;cameraX=x;carHeading=0;}if(v!=null)speed=v;};window.__slipSpawn=(z,x,v,type)=>{const t=makeTraffic(z,1);t.x=t.targetX=x;t.speed=t.cruiseSpeed=v;t.changeIn=99;if(type){const e=EXOTIC_TRAFFIC.find(e=>e.type===type);t.type=type;t.exotic=true;t.color=e.colors[0];t.length=Math.round((CARS[EXOTIC_MODEL[type]]?.length||e.length)*EXOTIC_SCALE);}traffic.push(t);return traffic.length;};window.__slipTrafficN=()=>traffic.length;window.__slipTraffic=()=>traffic.map(t=>({z:t.z,x:t.x,len:t.length||440,w:trafficBodyWidth(t),police:!!t.police,knocked:!!t.knocked,roll:t.roll||0}));window.__slipCrash=()=>crash(null,1,8);window.__slipExit=()=>({ev:exitEvents.map(e=>({world:e.world,side:e.side,dest:e.destination,idx:e.index,loop:!!e.loop,turn:!!e.turn,lead:exitLead(e),span:exitSpan(e)})),et:exitTransition?(()=>{const e=exitTransition,sp=exitSpan(e),t=clamp((world+playerFront()-(e.world-exitLead(e)))/sp,0,1),tc=clamp(t-VEHICLE.playerLength*.5/sp,0,1),lw=exitLaneWidths(e,tc);return {side:e.side,loop:!!e.loop,turn:!!e.turn,t,tgt:exitRampLateral(e,tc)+e.side*(lw.outer-lw.inner)*.5};})():null,playerX,world,route:activeRoute,intent:exitSteeringIntent});window.__slipDebug=()=>({crashBodies:crashScene?crashScene.bodies.map(b=>[+b.roll.toFixed(2),+b.pitch.toFixed(2),+(b.rest||0).toFixed(2),+b.y.toFixed(2)]):null,wheelie:wheelieAngle,work:frameWorkMs,slope:roadAt(world+playerFront()).slope,bikePitch,lean:bikeLeanAngle,roll:viewRollS,steering,boost,boosting,carHeading,yawRate,steerAngle,tunnelLayer,attachment,rocketAltitude,world,gfxQ,DPR,playerX,speed,steeringSensitivity,mode,lod:window.VehicleModels&&VehicleModels.lodScale});resetRoad();syncTuning();seedTraffic(true);updateClock();setInterval(updateClock,60000);
 /* Frame-rate readout (F key): fps, average and worst frame time, graphics level. */
 let fpsOn=false;try{fpsOn=localStorage.getItem('tokyo-slipstream-fps')==='1'}catch{}
 const fpsBox=document.createElement('div');fpsBox.id='fpsBox';fpsBox.hidden=!fpsOn;fpsBox.style.cssText='position:fixed;top:8px;right:8px;z-index:9999;font:12px/1.35 ui-monospace,monospace;color:#d8ffe0;background:#000a;padding:4px 8px;border-radius:4px;pointer-events:none;white-space:pre';document.body.appendChild(fpsBox);
