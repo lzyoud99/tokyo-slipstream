@@ -718,7 +718,7 @@ function drawBuilding(z0,len,side,seed,bay=false){
  // glass stripe running up the facade, and a lighter crown. All fills are batched per colour.
  if(detail&&!tokyo&&!bay&&kind==='office'){
   const RP=(z,l,y)=>roadPoint(z,l,y),FH=3.3*UNITS_PER_METRE,pf=3+seed%3,step=side*.16,iP=inner-step,endVis=zA<=z0+1,wallC=shade(['#efe9df','#e9ecea','#f2ece6'][seed%3]),wallS=shade(['#d6cfc4','#cfd4d2','#dad2ca'][seed%3]),rev=shade('#a9a49c'),teal=shade('#2f8c95');
-  const gl=new Path2D(),rv=new Path2D(),add=(path,pts)=>{path.moveTo(pts[0][0],pts[0][1]);for(let i=1;i<pts.length;i++)path.lineTo(pts[i][0],pts[i][1]);path.closePath();};
+  const gl=new Path2D(),rv=new Path2D(),gb=[Infinity,Infinity,-Infinity,-Infinity],add=(path,pts)=>{path.moveTo(pts[0][0],pts[0][1]);for(let i=1;i<pts.length;i++)path.lineTo(pts[i][0],pts[i][1]);path.closePath();if(path===gl)for(const q of pts){if(q[0]<gb[0])gb[0]=q[0];if(q[1]<gb[1])gb[1]=q[1];if(q[0]>gb[2])gb[2]=q[0];if(q[1]>gb[3])gb[3]=q[1];}};
   const litP=new Path2D();let anyLit=false;
   // Podium (stepped out toward the street) and its roof terrace.
   if(endVis)poly([RP(zA,iP,0),RP(zA,outer,0),RP(zA,outer,pf*FH),RP(zA,iP,pf*FH)],wallS);
@@ -738,8 +738,8 @@ function drawBuilding(z0,len,side,seed,bay=false){
   add(gl,[RP(lerp(zA,zB,stripe[0]),inner,pf*FH),RP(lerp(zA,zB,stripe[1]),inner,pf*FH),RP(lerp(zA,zB,stripe[1]),inner,hU),RP(lerp(zA,zB,stripe[0]),inner,hU)]);
   ctx.fillStyle=rev;ctx.fill(rv);
   const sp=skyPalette(),st=sp.stops;ctx.save();ctx.fillStyle=night?'#1c2636':teal;ctx.fill(gl);ctx.clip(gl);
-  const gr=ctx.createLinearGradient(0,0,0,H*.8);gr.addColorStop(0,st[Math.min(1,st.length-1)]);gr.addColorStop(.4,st[Math.min(2,st.length-1)]);gr.addColorStop(.7,sp.hor);gr.addColorStop(1,shade('#5c6a74'));ctx.globalAlpha=night?.18:a.sunset?.5:.44;ctx.fillStyle=gr;ctx.fillRect(0,0,W,H);
-  if(gfxQ>0&&!a.wet&&!a.fog&&!night){ctx.globalCompositeOperation='lighter';ctx.globalAlpha=a.sunset?.26:.18;const c=((RP(zA,inner,0)[0]/W)*.9+seed*.618)%1.4-.2,Z=u=>lerp(zA,zB,u);poly([RP(Z(c),inner,0),RP(Z(c+.1),inner,0),RP(Z(c+.4),inner,hU),RP(Z(c+.3),inner,hU)],a.sunset?(sp.sun||'#ffd2a0'):'#fff8ec');}
+  const gr=ctx.createLinearGradient(0,0,0,H*.8);gr.addColorStop(0,st[Math.min(1,st.length-1)]);gr.addColorStop(.4,st[Math.min(2,st.length-1)]);gr.addColorStop(.7,sp.hor);gr.addColorStop(1,shade('#5c6a74'));ctx.globalAlpha=night?.18:a.sunset?.5:.44;ctx.fillStyle=gr;if(px>25)ctx.fillRect(gb[0]-2,gb[1]-2,gb[2]-gb[0]+4,gb[3]-gb[1]+4);/* only the panes' own area (was the whole screen per tower) */
+  if(gfxQ>0&&px>25&&!a.wet&&!a.fog&&!night){ctx.globalCompositeOperation='lighter';ctx.globalAlpha=a.sunset?.26:.18;const c=((RP(zA,inner,0)[0]/W)*.9+seed*.618)%1.4-.2,Z=u=>lerp(zA,zB,u);poly([RP(Z(c),inner,0),RP(Z(c+.1),inner,0),RP(Z(c+.4),inner,hU),RP(Z(c+.3),inner,hU)],a.sunset?(sp.sun||'#ffd2a0'):'#fff8ec');}
   ctx.restore();if(anyLit){ctx.fillStyle='#ffd98e';ctx.fill(litP);}
   // Crown: a lighter band and parapet.
   poly([RP(zA,inner,hU-FH*.5),RP(zB,inner,hU-FH*.5),RP(zB,inner,hU+FH*.3),RP(zA,inner,hU+FH*.3)],shade('#f7f5f0'));
@@ -764,10 +764,10 @@ function drawBuilding(z0,len,side,seed,bay=false){
    if(endVis){const q=[RP(zA,inner+side*.04,y0),RP(zA,outer-side*.06,y0),RP(zA,outer-side*.06,y1),RP(zA,inner+side*.04,y1)];(night&&r()<.45?lit:glassP).push(q);}}
   const sp=skyPalette(),st=sp.stops;
   if(glassP.length){ctx.save();ctx.beginPath();for(const q of glassP){ctx.moveTo(q[0][0],q[0][1]);for(let i=1;i<4;i++)ctx.lineTo(q[i][0],q[i][1]);ctx.closePath();}ctx.fillStyle=night?'#1c2636':shade(glassTower?'#4f8f99':'#45606c');ctx.fill();ctx.clip();
-   const gr=ctx.createLinearGradient(0,0,0,H*.8);gr.addColorStop(0,st[Math.min(1,st.length-1)]);gr.addColorStop(.4,st[Math.min(2,st.length-1)]);gr.addColorStop(.7,sp.hor);gr.addColorStop(1,shade('#6a7682'));ctx.globalAlpha=night?.18:a.sunset?.5:.46;ctx.fillStyle=gr;ctx.fillRect(0,0,W,H);
-   if(gfxQ>0&&!a.wet&&!a.fog&&!night){ctx.globalCompositeOperation='lighter';ctx.globalAlpha=a.sunset?.28:.2;const c=((RP(zA,inner,0)[0]/W)*.9+seed*.618)%1.4-.2,w=.1,sl=.3,Z=u=>lerp(zA,zB,u);poly([RP(Z(c),inner,0),RP(Z(c+w),inner,0),RP(Z(c+w+sl),inner,hU),RP(Z(c+sl),inner,hU)],a.sunset?(sp.sun||'#ffd2a0'):'#fff8ec');}
+   const gr=ctx.createLinearGradient(0,0,0,H*.8);gr.addColorStop(0,st[Math.min(1,st.length-1)]);gr.addColorStop(.4,st[Math.min(2,st.length-1)]);gr.addColorStop(.7,sp.hor);gr.addColorStop(1,shade('#6a7682'));ctx.globalAlpha=night?.18:a.sunset?.5:.46;ctx.fillStyle=gr;if(px>25){let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity;for(const q of glassP)for(const v of q){if(v[0]<x0)x0=v[0];if(v[1]<y0)y0=v[1];if(v[0]>x1)x1=v[0];if(v[1]>y1)y1=v[1];}ctx.fillRect(x0-2,y0-2,x1-x0+4,y1-y0+4);}/* only the panes' own area (was the whole screen per tower) */
+   if(gfxQ>0&&px>25&&!a.wet&&!a.fog&&!night){ctx.globalCompositeOperation='lighter';ctx.globalAlpha=a.sunset?.28:.2;const c=((RP(zA,inner,0)[0]/W)*.9+seed*.618)%1.4-.2,w=.1,sl=.3,Z=u=>lerp(zA,zB,u);poly([RP(Z(c),inner,0),RP(Z(c+w),inner,0),RP(Z(c+w+sl),inner,hU),RP(Z(c+sl),inner,hU)],a.sunset?(sp.sun||'#ffd2a0'):'#fff8ec');}
    ctx.restore();}
-  for(const q of lit)poly(q,'#ffd98e');
+  if(lit.length){ctx.fillStyle='#ffd98e';ctx.beginPath();for(const q of lit){ctx.moveTo(q[0][0],q[0][1]);for(let i=1;i<4;i++)ctx.lineTo(q[i][0],q[i][1]);ctx.closePath();}ctx.fill();}/* batched */
   // Mullions.
   if(gfxQ>0){const nM=Math.max(2,Math.round((zB-zA)/200)),mp=new Path2D();for(let j=1;j<nM;j++){const z=lerp(zA,zB,j/nM),P1=RP(z,inner,(bay?0:podium)*FH),P2=RP(z,inner,hU);mp.moveTo(P1[0],P1[1]);mp.lineTo(P2[0],P2[1]);}ctx.strokeStyle=wall;ctx.lineWidth=Math.max(.6,projection(zA,inner).w*.004);ctx.stroke(mp);}
   // Balcony slabs (top floor = roof parapet) and their glass railings.
