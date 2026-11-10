@@ -332,6 +332,7 @@ function mountSurfaces(m,skins=m.parts.slice(0,2)){
 
 
 
+
 /* ===== FLEET (generated bodies) ===== */
 
 /* ---------------------------------------------------------------------------
@@ -1399,6 +1400,7 @@ var lsDetail=function(m,detail){const half=m.l/2,sec=m.section,zc=half-.82,yb=.4
   const tires=m.parts.filter(p=>p.component==='wheel');const zc=tires.map(p=>p.v.reduce((a,v)=>a+v[2],0)/p.v.length);const zFw=Math.max(...zc),zRw=Math.min(...zc);
   m.parts=m.parts.filter(p=>p.component!=='wheel');
   for(const p of m.parts){for(const v of p.v)v[1]+=LIFT;}
+  for(const e of m.exhausts||[])e[1]+=LIFT;/* boost flames follow the lifted tailpipes */
   const half=m.l/2,zs=[zFw,zRw];
   // Livery: graphite rear half, green front, angled slash graphic on the doors.
   const body=m.parts.find(p=>p.component==='body');
