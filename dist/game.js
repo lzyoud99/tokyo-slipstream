@@ -224,7 +224,9 @@ function buildSky(){
  }else{
   paintHills(c,pal,horizon+H*.006,H*.008,21,pal.far[2]);
   const rr=rng(scene==='downtown'?61:62);
-  if(scene==='downtown'||scene==='palms'||scene==='city'||scene==='bayshore'){const big=scene!=='palms';let x=W*(big?.12:.35);while(x<W*(big?.9:.7)){const w=W*(.025+rr()*.03),h=H*(big?.08+rr()*.24:.04+rr()*.08);paintTower(c,pal,x,w,h,horizon+H*.01,x|0,'');x+=w+W*.004;}}
+  /* West Palm routes: the Palm Beach Gardens mid-rise cluster sits in the distance on the left */
+  if(land==='west-palm'){const rg=rng(71);let x=W*.06;while(x<W*.24){const w=W*(.012+rg()*.018),h=H*(.025+rg()*.05)*(1-Math.abs(x-W*.15)/(W*.12)*.5);paintTower(c,pal,x,w,h,horizon+H*.008,x|0,'');x+=w+W*.003;}}
+  if(scene==='downtown'||scene==='palms'||scene==='city'||scene==='bayshore'){const big=true;let x=W*(big?.12:.35);while(x<W*(big?.9:.7)){const w=W*(.025+rr()*.03),h=H*(big?.08+rr()*.24:.04+rr()*.08);paintTower(c,pal,x,w,h,horizon+H*.01,x|0,'');x+=w+W*.004;}}
   if(scene==='beach'){let x=W*.42;while(x<W*1.02){const w=W*(.03+rr()*.035),h=H*(.05+rr()*.12)*(1-(x-W*.42)/W*.9);paintTower(c,pal,x,w,h,horizon+H*.008,x|0,'deco');x+=w+W*.003;}}
   if(scene==='causeway'){let x=W*.15;while(x<W*.45){const w=W*(.012+rr()*.015),h=H*(.02+rr()*.06);paintTower(c,pal,x,w,h,horizon+H*.004,x|0,'');x+=w+W*.002;}}
   // Palm silhouettes on the far shore (none behind Brickell, which has no trees).
@@ -690,7 +692,7 @@ function drawLifeguard(z,seed){
 // ---------- City blocks: real-scale buildings beside the road (120 units = 1 m, 3.3 m storeys) ----------
 const BLOCK=1320;// ~11 m lots: narrow street-front buildings
 function pushBuildings(objects,near){
- for(let i=0;i<64;i++){const z=i*BLOCK-(world%BLOCK);if(z<near-BLOCK||z>RENDER_FAR*.8)continue;const n=i+Math.floor(world/BLOCK);const sc=sceneAt(world+z);if(inTunnel(z)||(sc!=='city'&&sc!=='bayshore'&&!(sc==='downtown'&&n%2===0)))continue;
+ for(let i=0;i<64;i++){const z=i*BLOCK-(world%BLOCK);if(z<near-BLOCK||z>RENDER_FAR*.8)continue;const n=i+Math.floor(world/BLOCK);const sc=sceneAt(world+z);if(inTunnel(z)||(sc!=='city'&&sc!=='bayshore'&&!(sc==='downtown'&&n%2===0)&&!(sc==='palms'&&n%3===0)))continue;/* palms = downtown West Palm: sparser towers */
   if(sc==='bayshore'){for(const side of [-1]){const hs=(Math.imul(n,40503)^(side>0?77:5))>>>0;if(hs%5!==0&&!exitOpenAt(z,side))objects.push({z:Math.max(z,near+1),draw:()=>drawHedge(Math.max(z,near+1),z+BLOCK-120,side*1.36,85,hs)});}
    // Condo towers set back behind the trees on the inland side, every few lots.
    if(n%2===0&&!exitOpenAt(z,-1)){const seed=(Math.imul(n,2654435761)^0x51ed)>>>0;if(seed%6!==0){const len=BLOCK*1.7;objects.push({z:Math.max(z+len,near+1),draw:()=>drawBuilding(z,len,-1,seed,true)});}}continue;}
@@ -909,6 +911,17 @@ function drawRoyalPalm(z,side,seed,lat){const p=projection(z,lat),s=p.s;if(s<=.0
 // Lake fountain: a white spray plume and ripple ring.
 function drawFountain(z,lat,seed){const p=projection(z,lat),s=p.s;if(s<=.004)return;const a=atmosphere(),x=p.x,y=p.y,hh=(260+Math.sin(simTime*3+seed)*20)*s,col=a.day||a.sunset?'rgba(255,255,255,.85)':'rgba(200,210,230,.6)';
  ctx.fillStyle=a.day?'rgba(255,255,255,.35)':'rgba(200,210,230,.25)';ctx.beginPath();ctx.ellipse(x,y,90*s,14*s,0,0,Math.PI*2);ctx.fill();ctx.fillStyle=col;ctx.beginPath();ctx.moveTo(x-30*s,y);ctx.quadraticCurveTo(x-8*s,y-hh*.6,x,y-hh);ctx.quadraticCurveTo(x+8*s,y-hh*.6,x+30*s,y);ctx.closePath();ctx.fill();}
+// Big-box warehouse (West Palm industrial strip): concrete tilt-up walls with panel joints, roll-up doors
+// on a loading dock, a parapet, a coloured sign band and dock lamps that glow at night.
+function drawWarehouse(z,lat,seed){const p=projection(z,lat),s=p.s;if(s<=.0025)return;const a=atmosphere(),x=p.x,y=p.y,w=(1700+(seed%3)*450)*s,h=(430+(seed%2)*140)*s,
+ wall=a.sunset?'#e2cdbf':a.day?['#dcd8cc','#cfd3d4','#e3dccb'][seed%3]:'#6d6a78',shade=a.sunset?'#b8a093':a.day?'#aeb0ac':'#4e4c5a',door=a.day?'#7b8389':'#3c3f4a',band=['#1f5f9a','#c2452f','#2f7a55'][seed%3];
+ roundRect(x-w/2,y-h,w,h,1,wall);ctx.fillStyle=shade;ctx.fillRect(x-w/2,y-h,w,Math.max(1,h*.06));
+ if(w>40){ctx.fillStyle=shade;const n=Math.min(14,Math.floor(w/14));for(let i=1;i<n;i++)ctx.fillRect(x-w/2+i*w/n-.5,y-h*.94,Math.max(.7,w*.002),h*.94);
+  ctx.fillStyle=band;ctx.fillRect(x-w*.30,y-h*.86,w*.22,h*.10);
+  const nd=3+seed%3;for(let i=0;i<nd;i++){const dx=x-w*.42+(i+.5)*w*.84/nd;ctx.fillStyle=door;ctx.fillRect(dx-w*.06,y-h*.50,w*.12,h*.42);
+   if(w>90){ctx.fillStyle=shade;for(let k=1;k<6;k++)ctx.fillRect(dx-w*.06,y-h*.50+k*h*.07,w*.12,Math.max(.6,h*.006));}
+   if(!a.day){ctx.fillStyle='#ffcf7a';ctx.fillRect(dx-w*.008,y-h*.58,w*.016,h*.03);}}}
+ ctx.fillStyle=a.day?'#9a9a94':'#3a3a44';ctx.fillRect(x-w*.5,y-h*.08,w,h*.08);}
 // Low Mediterranean-revival house behind a garden wall: white stucco, terracotta roof.
 function drawStuccoHouse(z,lat,seed){const p=projection(z,lat),s=p.s;if(s<=.004)return;const a=atmosphere(),x=p.x,y=p.y,w=(560+(seed%3)*80)*s,h=(300+(seed%2)*160)*s,wall=a.sunset?'#f0d8c8':a.day?'#f6f1e6':'#8a8498',roof=a.sunset?'#c0603e':a.day?'#c8643a':'#5a3a40',win=a.day?'#3a4a58':'#ffd98e';
  roundRect(x-w/2,y-h,w,h,2*s,wall);poly([[x-w*.58,y-h],[x,y-h-130*s],[x+w*.58,y-h]],roof);for(const f of [-.28,0,.28])roundRect(x+f*w-28*s,y-h*.62,56*s,60*s,3*s,win);roundRect(x-w*.62,y-60*s,w*1.24,60*s,2*s,wall);}
@@ -957,6 +970,11 @@ function drawMachiya(z,lat,seed){const p=projection(z,lat),s=p.s;if(s<=.003)retu
  if(w>30){ctx.fillStyle=lit?P.glow:P.dark;ctx.fillRect(x-w*.3,yu-u*.75,w*.6,u*.5);ctx.fillStyle=P.plaster;const n=Math.min(16,Math.floor(w/6));for(let i=0;i<=n;i++)ctx.fillRect(x-w*.3+i*w*.6/n-.5,yu-u*.75,Math.max(1,w*.012),u*.5);}
  jpRoof(x,yu-u+14*s,w*1.14,w*1.02,90*s,12*s,P.tile,P.tileHi);
  if(P.glow&&seed%2===0&&w>30){ctx.fillStyle='#ff5a3a';ctx.beginPath();ctx.ellipse(x+w*.46,y-g*.95,9*s,13*s,0,0,Math.PI*2);ctx.fill();}}
+// West Palm warehouses (industrial strip): their own pass so every graphics level shows them.
+function pushWarehouses(objects,near){if(routeSettings().landscape!=='west-palm')return;const step=2600,far=Math.min(RENDER_FAR,gfxQ<1?60000:90000);
+ for(let w0=Math.floor((world+near)/step)*step;w0<world+far;w0+=step){const z=w0-world+900;if(z<=near||z>far||inTunnel(z))continue;const n=Math.round(w0/step),sc=sceneAt(w0),seed=(Math.imul(n,2246822519)>>>0);
+  if(sc==='golf'&&n%2===0&&!exitOpenAt(z,-1))objects.push({z,draw:()=>drawWarehouse(z,-2.7-(seed%3)*.12,seed)});
+  else if(sc==='lakes'&&n%3===0&&!exitOpenAt(z,1))objects.push({z,draw:()=>drawWarehouse(z,2.9+(seed%2)*.2,seed)});}}
 // Roadside Japanese buildings on the Tokyo routes. Own pass (not tied to the tree rows) so Low graphics shows them too.
 function pushJapanArch(objects,near){if(routeSettings().landscape!=='tokyo'||routeSettings().street)return;const step=2100,far=Math.min(RENDER_FAR,gfxQ<1?60000:90000);
  for(let w0=Math.floor((world+near)/step)*step;w0<world+far;w0+=step){const z=w0-world+700;if(z<=near||z>far||inTunnel(z))continue;const n=Math.round(w0/step),sc=sceneAt(w0),seed=(Math.imul(n,2654435761)>>>0);
@@ -2755,7 +2773,7 @@ function drawScene(crashing){
     if(scene==='causeway')continue;
     if(scene==='soundwall'){if(row.back){if(n%2===0)objects.push({z:z+2,draw:()=>drawPalm(z,side,seed,side*(1.95+(seed%3)*.12))});continue;}objects.push({z,draw:()=>drawSoundWall(z,z+row.spacing,side)});continue;}
     if(scene==='lakes'){if(side<0){if(!row.back&&seed%3===0)objects.push({z,draw:()=>drawRoyalPalm(z,-1,seed,-1.72)});if(row.back&&n%5===0)objects.push({z,draw:()=>drawFountain(z,-4.2-(n%3),n)});continue;}if(!row.back&&seed%2===0)objects.push({z,draw:()=>drawRoyalPalm(z,1,seed,1.5)});continue;}
-    if(scene==='golf'){if(side>0){if(row.back&&seed%3===0)objects.push({z,draw:()=>drawPalm(z,1,seed,2.6+(seed%5)*.4)});continue;}if(row.back){objects.push({z,draw:()=>drawStuccoHouse(z,-2.25-(seed%3)*.1,seed)});continue;}if(seed%2===0)objects.push({z,draw:()=>drawRoyalPalm(z,-1,seed,-1.55)});continue;}
+    if(scene==='golf'){if(side>0){if(row.back&&seed%3===0)objects.push({z,draw:()=>drawPalm(z,1,seed,2.6+(seed%5)*.4)});continue;}if(row.back)continue;if(seed%2===0)objects.push({z,draw:()=>drawRoyalPalm(z,-1,seed,-1.55)});continue;}
     if(scene==='bayshore'){
      // Bay side keeps its palms and sailboats. Inland: mostly broadleaf shade trees with
      // coconut palms and bushy date palms mixed in, plus a second row in front of the condos.
@@ -2769,7 +2787,7 @@ function drawScene(crashing){
     if(scene==='beach'&&side>0){if(row.back)continue;objects.push({z,draw:()=>{const k=seed%7;if(k===1)drawLifeguard(z,seed);else if(k===3)drawBeachHut(z,seed);else if(k===5){drawUmbrella(z,seed,1.68);drawUmbrella(z+600,seed+1,1.85);}else{drawSeaGrape(z,seed,1.32);if(seed%2)drawPalm(z,1,seed,1.42);}}});continue;}
     const lat=scene==='canal'&&side<0?(row.back?-3.6-(seed%5)*.15:-3.1):side*(row.back?2.0+(seed%9)*.11:1.42+(seed%5)*.06);
     objects.push({z,draw:()=>{if(florida){if(!row.back&&seed%4===0)drawSeaGrape(z,seed,lat*1.05);drawPalm(z,side,seed,lat);return;}const k=seed%17;if(!row.back&&k===3&&scene==='bay'){drawTorii(z,side,seed);return;}if(!row.back&&k===9){drawToro(z,side,lat);return;}drawSakura(z,side,seed,lat);}});}}}
-  if(!speedway){pushBuildings(objects,near);pushJapanArch(objects,near);}
+  if(!speedway){pushBuildings(objects,near);pushJapanArch(objects,near);pushWarehouses(objects,near);}
   let signZ=18000-(world%24000);if(!speedway&&routeSettings().scene!=='bayshore'&&signZ>near+60&&!exitOpenAt(signZ,-1)&&!exitOpenAt(signZ,1))objects.push({z:signZ,draw:()=>drawSign(signZ)});
 if(crashing)pushCrashObjects(objects);else traffic.forEach(t=>{if((mode==='lobby'?t.z>60:t.z+(t.length||560)>TRAFFIC_KEEP_BEHIND&&!cameraInside(t,view))&&t.z<RENDER_FAR)objects.push({z:t.z,draw:()=>drawTrafficCar(t)});});pushModeObjects(objects,near);if(!speedway&&view!=='bird')objects.push({z:42000,draw:drawHaze});
  const playerZ=mode==='lobby'?LOBBY_Z:180;objects.sort((a,b)=>b.z-a.z);let playerDrawn=view==='cockpit'||crashing;for(const ob of objects){if(ob.z<playerZ&&!playerDrawn){drawPlayer();playerDrawn=true;}ob.draw();}if(!playerDrawn)drawPlayer();
