@@ -33,6 +33,11 @@ Branch: `vehicle-rebuild-2026-11` (PR #1). Test site: https://tokyoslipstream.ne
   - Open item: the nose could still be rebuilt from discrete flat panels to match the real bike's sharpness.
 - Next: Ducati Panigale V4 R, Harley Fat Boy, Vespa GTS 310 (waiting on reference photos; see the numbered photo checklist in the chat), then motorcycle customization (ask the owner what to customize beyond helmet colour).
 
+## v109 test builds (2026-11-10, v109.44–v109.54)
+- Done: freeze fixes (crash-proof loop, traffic brake-hold bug, WebGL context recovery, loop guards, physics watchdog, error log via `__slipErrors()`), softer walls and light contact, Roadster falls on crash, Q/E look, bikes hidden until v110, police respect traffic, Roadster roll direction and lift-jet occlusion, first-person right door, pure-2D Easy steering, bird's-eye heading and GPU path, boost sounds (Toretto and LS Miata profiles), detailed Toretto blower and wheelies, crash roll/flip, exotic traffic using the player models, 2022 Batmobile rear, heavy music with a Calm/Heavy choice, I-95 West Palm rework, 3D trees, cheaper tower glass.
+- Bend lag: not reproducible in the sandbox (software rendering). Trees were the suspected real-GPU cost and are now cheaper; ask the owner for F-key FPS readings on a bend if it persists.
+- See `docs/EDIT-LIST-2026-11-10.md` for details.
+
 ## Road plan (set 2026-11-06)
 - **v108**: released by the owner.
 - **v109**: big performance update (no visual quality loss), Bayshore as a one-way 4-lane street without highway signs, shorter and smoother exits that never cut through roads (some as 90° turns into the new road's right lane), realistic bend mechanics (you must steer through bends), sharper bends on Shibuya/Brickell/Bayshore, an FPS readout on the F key, plus the Mustang changes made after v108.
