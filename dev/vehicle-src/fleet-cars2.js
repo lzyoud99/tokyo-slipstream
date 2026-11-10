@@ -274,18 +274,36 @@ withRear('zonda',(p,h)=>rearDecal(p,h)||rearExhaust(p,h)||(p.material==='metal'&
    {const zc=half+.10;box(m,0,.30,zc,1.90,.08,.10,'metal',steel);box(m,0,.62,zc,1.80,.06,.08,'metal',steel);
     for(const s of [-1,1]){beam(m,[s*.90,.30,zc],[s*.90,.66,zc],.035,'metal',steel);beam(m,[s*.88,.30,zc],[s*.30,.64,zc],.025,'metal',st2);beam(m,[s*.30,.30,zc],[s*.88,.64,zc],.025,'metal',st2);beam(m,[s*.90,.32,zc],[s*.95,.32,half-.45],.03,'metal',steel);}
     beam(m,[0,.30,zc],[0,.64,zc],.03,'metal',steel);}
-   // Rear: the V8 sunk into the deck with stacks and blower, then the afterburner.
-   const ze=Z(4.05),ye=y(ze);decal.top(m,roundRect(0,ze,1.0,1.15,.05),'trim','#0a0c0e',.0026);
-   box(m,0,ye-.18,ze,.52,.24,.90,'metal','#4c545c');
-   for(const s of [-1,1]){box(m,s*.20,ye+.02,ze,.14,.10,.78,'metal','#6c747b');for(let j=0;j<4;j++){const zz=ze+.30-j*.20;beam(m,[s*.28,ye-.02,zz],[s*.42,ye+.10,zz],.022,'metal','#8f979d');beam(m,[s*.42,ye+.10,zz],[s*.44,ye+.24,zz-.04],.022,'metal','#8f979d');}}
-   box(m,0,ye+.10,ze+.12,.24,.14,.34,'metal','#2a3036');box(m,0,ye+.20,ze+.12,.30,.04,.38,'metal','#6c747b');
-   {const zt=-half+.02,yc=.56,n=detail===0?10:24;
-    revolve(m,0,0,0,[[.0,.22],[0,.19],[-.24,.17],[-.30,.15],[-.30,.20]],n,'metal','#2c3238');let p=m.parts[m.parts.length-1];for(const v of p.v){const X=v[0];v[0]=v[2];v[2]=zt+X*-1-.0;v[1]=yc+v[1];}orientSolid(p);
-    revolve(m,0,0,0,[[0,.17],[-.02,.17],[-.20,.12],[-.20,.10],[0,.15]],n,'metal','#6d757c');p=m.parts[m.parts.length-1];for(const v of p.v){const X=v[0];v[0]=v[2];v[2]=zt+X*-1;v[1]=yc+v[1];}orientSolid(p);
-    for(let j=0;j<12;j++){const a=j/12*PI*2;beam(m,[Math.cos(a)*.18,yc+Math.sin(a)*.18,zt-.02],[Math.cos(a)*.15,yc+Math.sin(a)*.15,zt-.28],.012,'metal','#4c545c');}
-    revolve(m,0,0,0,[[0,.10],[-.10,.0001],[0,.0001]],n,'metal','#1a1d20');p=m.parts[m.parts.length-1];for(const v of p.v){const X=v[0];v[0]=v[2];v[2]=zt-.05+X*-1;v[1]=yc+v[1];}orientSolid(p);
-    decal.rear(m,ellipse(0,yc,.13,.13,20),'tail','#ff6a2a',.004);}
-   pairR(m,[[.50,.84],[.98,.82],[.98,.86],[.50,.88]],'tail',undefined,.0028);decal.rear(m,[[-1.08,.20],[1.08,.20],[1.05,.40],[-1.05,.40]],'trim',steel,.0014);
+   // Rear: an open bay in a tube frame. The rear deck and tail are open, showing a huge V8 that spans
+   // about three quarters of the width (two cylinder banks, ribbed valve covers, central intake, headers),
+   // with the massive afterburner jet below it at the centre.
+   const hd=detail>0,zA=Z(3.38),zB=Z(5.02),ze=Z(4.18),ye=y(ze)-.2,tube='#2b3137';
+   decal.top(m,roundRect(0,(zA+zB)/2,1.86,zA-zB,.04),'trim','#07080a',.0026);                          // open bay (dark)
+   decal.rear(m,[[-1.02,.30],[1.02,.30],[1.0,.98],[-1.0,.98]],'grille','#07080a',.0016);              // open tail
+   for(const s of [-1,1]){const x=s*.92;
+    beam(m,[x,y(zA)+.03,zA],[x,y(zB)+.04,zB],.04,'metal',tube);                                     // top rails
+    beam(m,[x,y(zB)+.04,zB],[x*.98,.32,zB+.02],.04,'metal',tube);                                    // rear posts
+    beam(m,[x,y(zA)+.03,zA],[x*.98,.34,zB+.25],.03,'metal',tube);                                    // diagonal braces
+    if(hd)for(let k=0;k<3;k++){const zz=mix(zA,zB,.2+k*.3);decal.side(m,s,ellipse(zz,y(zz)-.06,.016,.016,8),'metal','#59626a',.0024);}}
+   for(const zz of [zA,mix(zA,zB,.5),zB])beam(m,[-.92,y(zz)+.04,zz],[.92,y(zz)+.04,zz],.035,'metal',tube); // cross members
+   beam(m,[-.98,.32,zB+.02],[.98,.32,zB+.02],.045,'metal',tube);beam(m,[-.98,.62,zB+.02],[.98,.62,zB+.02],.03,'metal',tube); // tail frame bars
+   // V8: block across ~1.6 m, banks angled out, ribbed covers, central plenum with twin throttle bodies.
+   const eW=1.62,eL=1.15;box(m,0,ye-.30,ze,eW*.55,.34,eL,'metal','#3f464d');                       // block / sump
+   for(const s of [-1,1]){const v=[[s*.16,ye-.04,ze+eL/2],[s*.81,ye+.06,ze+eL/2],[s*.81,ye+.06,ze-eL/2],[s*.16,ye-.04,ze-eL/2],[s*.12,ye+.16,ze+eL/2],[s*.74,ye+.27,ze+eL/2],[s*.74,ye+.27,ze-eL/2],[s*.12,ye+.16,ze-eL/2]];
+    prism8(m,s>0?v:[v[1],v[0],v[3],v[2],v[5],v[4],v[7],v[6]],'metal','#5c646b');                    // cylinder bank heads
+    const n=hd?8:4;for(let k=0;k<n;k++){const zz=ze+eL*.42-k*eL*.84/(n-1);beam(m,[s*.18,ye+.20,zz],[s*.70,ye+.31,zz],.014,'metal','#9aa2a8');} // valve cover ribs
+    for(let k=0;k<4;k++){const zz=ze+eL*.36-k*eL*.24;path(m,[[s*.80,ye+.04,zz],[s*.90,ye-.04,zz-.10],[s*.88,ye-.16,zz-.40],[s*.60,ye-.24,-half+.25]],.03,hd?8:5,'metal','#7a6f62');}} // headers
+   box(m,0,ye+.10,ze,.26,.20,eL*.86,'metal','#2a3036');box(m,0,ye+.30,ze,.30,.04,eL*.80,'metal','#6c747b'); // intake plenum
+   for(const zz of [ze+.18,ze-.18]){box(m,0,ye+.40,zz,.20,.12,.20,'metal','#8f979d');panel(m,[[-.08,ye+.47,zz+.101],[.08,ye+.47,zz+.101],[.08,ye+.36,zz+.101],[-.08,ye+.36,zz+.101]],.006,'grille');} // throttle bodies
+   // Afterburner jet: large shroud, inner cone, 16 petals, glowing core.
+   {const zt=-half+.04,yc=.55,n=detail===0?12:28,R=.31;
+    revolve(m,0,0,0,[[.12,R],[0,R*.9],[-.42,R*.82],[-.56,R*.72],[-.56,R*.88]],n,'metal','#2c3238');let p=m.parts[m.parts.length-1];for(const v of p.v){const X=v[0];v[0]=v[2];v[2]=zt+X*-1;v[1]=yc+v[1];}orientSolid(p);
+    revolve(m,0,0,0,[[0,R*.78],[-.03,R*.78],[-.40,R*.55],[-.40,R*.5],[0,R*.7]],n,'metal','#6d757c');p=m.parts[m.parts.length-1];for(const v of p.v){const X=v[0];v[0]=v[2];v[2]=zt+X*-1;v[1]=yc+v[1];}orientSolid(p);
+    for(let k=0;k<16;k++){const a=k/16*PI*2;beam(m,[Math.cos(a)*R*.86,yc+Math.sin(a)*R*.86,zt-.04],[Math.cos(a)*R*.70,yc+Math.sin(a)*R*.70,zt-.52],.016,'metal','#4c545c');}
+    revolve(m,0,0,0,[[0,R*.48],[-.18,.0001],[0,.0001]],n,'metal','#1a1d20');p=m.parts[m.parts.length-1];for(const v of p.v){const X=v[0];v[0]=v[2];v[2]=zt-.10+X*-1;v[1]=yc+v[1];}orientSolid(p);
+    decal.rear(m,ellipse(0,yc,R*.62,R*.62,24),'tail','#ff6a2a',.004);
+    for(const s of [-1,1])beam(m,[s*.92,.34,zB+.02],[s*R*.9,yc,zt+.02],.03,'metal',tube);}          // jet mounts to the frame
+   pairR(m,[[.62,.88],[.98,.86],[.98,.90],[.62,.92]],'tail',undefined,.0028);                        // slim tail lamps on the frame
   }},paint,ed,detail);
 }
 /* ------------------------------ Miata: pop-up variant + LS detail -----------------
