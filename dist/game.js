@@ -535,26 +535,12 @@ function drawPalm(z,side,seed,lateralOverride){
  const lateral=lateralOverride!=null?lateralOverride:side*(1.48+(seed%4)*.09),p=projection(z,lateral),s=p.s;if(s<=.004)return;const x=p.x,y=p.y,h=(880+(seed%7)*70)*s;
  const a=atmosphere(),sil=a.sunset,night=!a.day;
  if(s<.016){const tx=x+(((seed>>3)%9)-4)*28*s,ty=y-h,c=sil?'#2b1d36':night?'#1f3d30':'#3a8040';line(x,y,tx,ty,sil?'#3a2638':night?'#3a4038':'#8a7458',Math.max(1,12*s));ctx.strokeStyle=c;ctx.lineWidth=Math.max(1,30*s);ctx.beginPath();for(let f=0;f<6;f++){const an=-Math.PI+f/5*Math.PI;ctx.moveTo(tx,ty);ctx.quadraticCurveTo(tx+Math.cos(an)*150*s,ty-60*s,tx+Math.cos(an)*280*s,ty+Math.abs(Math.sin(an))*-40*s+90*s);}ctx.stroke();return;}
- const bark=sil?['#3a2638','#24172a']:night?['#3a4038','#20261f']:['#9c8463','#6b5640'],leaf=sil?['#2b1d36','#3a2846','#1d1426']:night?['#1f3d30','#2c5340','#16291f']:['#2f7a36','#4f9d45','#22592a'];
+ const bark=sil?['#3a2638','#24172a']:night?['#3a4038','#20261f']:['#9c8463','#6b5640'],leaf=sil?['#1d1426','#2b1d36','#3a2846']:night?['#16291f','#1f3d30','#2c5340']:['#22592a','#2f7a36','#4f9d45'];
  if(!night&&s>.01){ctx.fillStyle=sil?'#2a103044':'#1a2a1440';ctx.beginPath();ctx.ellipse(x+side*40*s,y+4*s,190*s,26*s,0,0,Math.PI*2);ctx.fill();}
- const lean=(((seed>>3)%9)-4)*28*s-side*24*s,tx=x+lean,ty=y-h,cx=x+lean*.15+side*20*s,cy=y-h*.55;
- // Tapered trunk sampled along a gentle curve, lit from one side.
- const L=[],R=[],N=s>.04?12:5;for(let i=0;i<=N;i++){const u=i/N,bx=(1-u)*(1-u)*x+2*(1-u)*u*cx+u*u*tx,by=(1-u)*(1-u)*y+2*(1-u)*u*cy+u*u*ty,w=lerp(17,9,u)*s+.6;L.push([bx-w,by]);R.push([bx+w,by]);}
- poly([...L,...R.slice().reverse()],bark[1]);poly([...L.map(([px,py],i)=>[px,py]),...R.map(([px,py],i)=>[lerp(L[i][0],px,.45),py]).reverse()],bark[0]);
- if(s>.05){ctx.strokeStyle=bark[1];ctx.lineWidth=Math.max(.6,1.6*s);for(let i=1;i<N;i++){ctx.beginPath();ctx.moveTo(L[i][0],L[i][1]);ctx.quadraticCurveTo((L[i][0]+R[i][0])/2,L[i][1]+4*s,R[i][0],R[i][1]);ctx.stroke();}}
- // Crown: arching fronds with leaflets up close, simple blades in the distance.
- const F=s>.03?13:7,detail=s>.06;
- for(let f=0;f<F;f++){
-  const ang=-Math.PI+f/(F-1)*Math.PI+(((seed>>f)&3)-1.5)*.06,up=f%3===0&&f>0&&f<F-1,len=(380+((seed+f*7)%5)*34)*s*(up?.7:1),
-   ex=tx+Math.cos(ang)*len,ey=ty+(up?-1:1)*Math.abs(Math.sin(ang))*len*.18+(up?-40:110)*s,mx=tx+Math.cos(ang)*len*.55,my=ty-(up?110:55)*s;
-  const col=leaf[f%3];
-  if(detail){ctx.strokeStyle=col;ctx.lineWidth=Math.max(1,4*s);ctx.beginPath();ctx.moveTo(tx,ty);ctx.quadraticCurveTo(mx,my,ex,ey);ctx.stroke();
-   ctx.lineWidth=Math.max(.8,4.2*s);ctx.beginPath();for(let k=1;k<=15;k++){const u=k/16,qx=(1-u)*(1-u)*tx+2*(1-u)*u*mx+u*u*ex,qy=(1-u)*(1-u)*ty+2*(1-u)*u*my+u*u*ey,dx=2*(1-u)*(mx-tx)+2*u*(ex-mx),dy=2*(1-u)*(my-ty)+2*u*(ey-my),dl=Math.hypot(dx,dy)||1,nx=-dy/dl,ny=dx/dl,ll=(1-u*.65)*95*s;
-    for(const sgn of [-1,1]){ctx.moveTo(qx,qy);ctx.lineTo(qx+nx*ll*sgn+dx/dl*ll*.35,qy+Math.abs(ny*ll)+ll*.55);}}ctx.stroke();}
-  else{const nx=-(ey-ty),ny=ex-tx,nl=Math.hypot(nx,ny)||1,wd=30*s;ctx.fillStyle=col;ctx.beginPath();ctx.moveTo(tx,ty);ctx.quadraticCurveTo(mx+nx/nl*wd,my+ny/nl*wd,ex,ey);ctx.quadraticCurveTo(mx-nx/nl*wd*.3,my-ny/nl*wd*.3,tx,ty);ctx.fill();}
- }
- if(s>.06){ctx.fillStyle=sil?'#1d1224':night?'#1a221c':'#6a4a26';for(let i=0;i<4;i++){ctx.beginPath();ctx.arc(tx+(i-1.5)*11*s,ty+12*s+(i%2)*6*s,8*s,0,Math.PI*2);ctx.fill();}}
+ /* 3D palm: curved trunk and fronds radiating in world space; back fronds darker, front ones lit */
+ palm3D(z,lateral,seed,{H:880+(seed%7)*70,leanX:(((seed>>3)%9)-4)*28-side*24,leanZ:(((seed>>6)%5)-2)*30,w0:17,w1:9,seg:s>.04?6:3,trunk:[bark[0],bark[1]],fronds:s>.03?(gfxQ>1?11:9):6,len:400,up:.28,droop:.48,width:30,leaf,nuts:sil?'#1d1224':night?'#1a221c':'#6a4a26'});
 }
+
 // ---------- Scenery: sunsets, beaches, Mount Fuji, sakura ----------
 const TREE_ROWS=[{spacing:1300,offset:0,back:false,far:RENDER_FAR,thin:70000},{spacing:2100,offset:650,back:true,far:75000,thin:40000}];
 function drawSunsetSky(c,florida){
@@ -830,27 +816,50 @@ function drawBuilding(z0,len,side,seed,bay=false){
  if(!bay&&detail&&seed%4===1&&storeys<12){const b0=1.0,b1=1+F(2.2);Q(.1,b0,.9,b1,glow?['#ff5fa2','#4fe3ff','#ffd24f'][seed%3]:shade(['#f1efe8','#ffd9a8','#cfe8ff'][seed%3]));Q(.18,b0+(b1-b0)*.35,.7,b0+(b1-b0)*.55,'#2a2f38aa');}
 }
 function drawCrosswalks(){for(let i=0;i<10;i++){const z=i*9000-(world%9000)+4000;if(z<200||z>RENDER_FAR*.6)continue;for(let l=-.94;l<.95;l+=.16)roadStrip(z,z+300,l,l+.08,'#e9e4d6cc');roadStrip(z-260,z-200,-1,1,'#e9e4d6aa');}}
+// ---------- 3D trees ----------
+// Trees are built in world space: trunk, limbs, canopy clumps and palm fronds have real 3D offsets
+// (sideways, along the road and up) and each point is projected like the road, so they show depth
+// and parallax as you pass. Canopies are drawn in three batched passes (shade, mid, lit), palms as
+// filled fronds (back ones darker, front ones lit), which is cheaper than the old 2D leaflet detail.
+function P3(z,lat,dx,dz,hy){const pr=projection(z+dz,lat+dx/VEHICLE.roadHalf);return [pr.x,pr.y-hy*pr.s,pr.s];}
+function canopy3D(z,lat,seed,o){
+ const rr=rng(seed*97+5),pts=[];
+ for(let i=0;i<o.count;i++){const th=rr()*Math.PI*2,d=Math.sqrt(rr()),dx=o.cx+Math.cos(th)*d*o.R,dz=o.cz+Math.sin(th)*d*o.R,hy=o.H+(rr()-.35)*o.R*o.flat,size=o.R*(.30+rr()*.18)*(o.grow||1);
+  const [px,py,ps]=P3(z,lat,dx,dz,hy);if(ps<=0)continue;pts.push([px,py,size*ps,dz]);}
+ pts.sort((a,b)=>b[3]-a[3]);
+ const cy=P3(z,lat,o.cx,o.cz,o.H)[1];
+ ctx.fillStyle=o.cols.shade;ctx.beginPath();for(const [px,py,cr] of pts){ctx.moveTo(px+cr,py+cr*.15);ctx.arc(px,py+cr*.15,cr,0,Math.PI*2);}ctx.fill();
+ ctx.fillStyle=o.cols.mid;ctx.beginPath();for(const [px,py,cr] of pts){if(py>cy+cr*1.2)continue;ctx.moveTo(px-cr*.1+cr*.8,py-cr*.08);ctx.arc(px-cr*.1,py-cr*.08,cr*.8,0,Math.PI*2);}ctx.fill();
+ ctx.fillStyle=o.cols.hi;ctx.globalAlpha=.78;ctx.beginPath();for(const [px,py,cr] of pts){if(py>cy)continue;ctx.moveTo(px-cr*.28+cr*.3,py-cr*.32);ctx.arc(px-cr*.28,py-cr*.32,cr*.3,0,Math.PI*2);}ctx.fill();ctx.globalAlpha=1;
+ return pts;}
+function trunk3D(z,lat,dxTop,dzTop,H,w0,w1,col,colLit,seg=5){
+ const L=[],R=[];for(let i=0;i<=seg;i++){const u=i/seg,bend=u*u,[px,py,ps]=P3(z,lat,dxTop*bend,dzTop*bend,H*u);if(ps<=0)return;const w=(w0+(w1-w0)*u)*ps;L.push([px-w,py]);R.push([px+w,py]);}
+ poly([...L,...R.slice().reverse()],col);if(colLit)poly([...L,...R.map((p,i)=>[(p[0]+L[i][0])/2,p[1]]).reverse()],colLit);}
+function palm3D(z,lat,seed,o){
+ const [bx,by,bs]=P3(z,lat,0,0,0);if(bs<=0)return;
+ const lx=o.leanX,lz=o.leanZ;trunk3D(z,lat,lx,lz,o.H,o.w0,o.w1,o.trunk[1],o.trunk[0],o.seg||6);
+ if(o.shaft){const [a1,b1,s1]=P3(z,lat,lx,lz,o.H*.86),[a2,b2]=P3(z,lat,lx,lz,o.H);const w=o.w1*1.1*s1;poly([[a1-w,b1],[a1+w,b1],[a2+w*.8,b2],[a2-w*.8,b2]],o.shaft);}
+ const cr=[lx,lz,o.H],F=o.fronds,fr=[];
+ for(let f=0;f<F;f++){const phi=f/F*Math.PI*2+(((seed>>(f%9))&3)-1.5)*.08,len=o.len*(.85+((seed+f*7)%5)*.07),cdx=Math.cos(phi),cdz=Math.sin(phi);
+  const up=o.up*len,dr=o.droop*len,mid=[cr[0]+cdx*len*.5,cr[1]+cdz*len*.5,cr[2]+up],tip=[cr[0]+cdx*len,cr[1]+cdz*len,cr[2]-dr];
+  const A=P3(z,lat,cr[0],cr[1],cr[2]),M=P3(z,lat,mid[0],mid[1],mid[2]),T=P3(z,lat,tip[0],tip[1],tip[2]);if(A[2]<=0||M[2]<=0||T[2]<=0)continue;fr.push({A,M,T,depth:cdz,w:o.width*M[2]});}
+ fr.sort((a,b)=>b.depth-a.depth);
+ for(const q of fr){const back=q.depth>.25,col=back?o.leaf[0]:q.depth>-.4?o.leaf[1]:o.leaf[2];
+  const dx=q.T[0]-q.A[0],dy=q.T[1]-q.A[1],n=Math.hypot(dx,dy)||1,nx=-dy/n*q.w,ny=dx/n*q.w;
+  ctx.fillStyle=col;ctx.beginPath();ctx.moveTo(q.A[0],q.A[1]);ctx.quadraticCurveTo(q.M[0]+nx,q.M[1]+ny,q.T[0],q.T[1]);ctx.quadraticCurveTo(q.M[0]-nx,q.M[1]-ny,q.A[0],q.A[1]);ctx.fill();
+  if(bs>.05&&!back){ctx.strokeStyle=o.leaf[0];ctx.lineWidth=Math.max(.6,q.w*.12);ctx.beginPath();ctx.moveTo(q.A[0],q.A[1]);ctx.quadraticCurveTo(q.M[0],q.M[1],q.T[0],q.T[1]);ctx.stroke();}}
+ if(o.nuts&&bs>.04){const [cx2,cy2,cs]=P3(z,lat,lx,lz,o.H-14);ctx.fillStyle=o.nuts;for(let i=0;i<3;i++){ctx.beginPath();ctx.arc(cx2+(i-1)*12*cs,cy2+(i%2)*6*cs,8*cs,0,Math.PI*2);ctx.fill();}}}
 function drawSakura(z,side,seed,lateralOverride){
  const lateral=lateralOverride!=null?lateralOverride:side*(1.50+(seed%4)*.11),p=projection(z,lateral),s=p.s;if(s<=.004)return;const x=p.x,y=p.y,a=atmosphere(),night=!a.day,h=(400+(seed%5)*45)*s,R=(310+(seed%4)*35)*s;
  if(s<.014){const cx=x,cy=y-h-R*.25,c=a.sunset?'#e57fa6':night?'#9a4a6e':'#f2a8c4';line(x,y,cx,y-h,a.sunset?'#2e1a24':night?'#1c1216':'#3e2b24',Math.max(1,20*s));ctx.fillStyle=c;ctx.beginPath();ctx.ellipse(cx,cy,R,R*.62,0,0,Math.PI*2);ctx.fill();return;}
  const pal=a.sunset?{shade:'#c4547f',mid:'#f08cb0',hi:'#ffc4d8',spark:'#fff0f4',bark:'#2e1a24',ground:'#ff9ec033'}:night?{shade:'#6e2f4a',mid:'#a9507a',hi:'#d47fa2',spark:'#f0b8cc',bark:'#1c1216',ground:'#a9507a22'}:{shade:'#d77ea0',mid:'#f4abc7',hi:'#ffd8e6',spark:'#ffffff',bark:'#3e2b24',ground:'#f6b7cc44'};
- // Fallen petals and soft shadow beneath the canopy.
  ctx.fillStyle=pal.ground;ctx.beginPath();ctx.ellipse(x,y+6*s,R*1.05,R*.12,0,0,Math.PI*2);ctx.fill();
- const lean=(((seed>>2)%7)-3)*22*s,cx=x+lean,cy=y-h-R*.25;
- // Trunk and limbs.
- ctx.strokeStyle=pal.bark;ctx.lineCap='round';ctx.lineWidth=Math.max(1.4,34*s);ctx.beginPath();ctx.moveTo(x,y);ctx.quadraticCurveTo(x+side*18*s,y-h*.5,cx,y-h);ctx.stroke();
- const limbs=s>.03?[[-1,.95,.35],[1,.9,.42],[-.4,.55,.75],[.5,.6,.7]]:[[-1,.9,.4],[1,.9,.4]];
- for(const [dx,reach,lift] of limbs){ctx.lineWidth=Math.max(1,11*s);ctx.beginPath();ctx.moveTo(cx,y-h);ctx.quadraticCurveTo(cx+dx*R*.35,y-h-R*lift*.6,cx+dx*R*reach*.8,cy-R*lift*.3);ctx.stroke();}
- ctx.lineCap='butt';
- // Canopy built from clumps: dark undersides first, then lit tops and individual blossoms.
- // Fewer, larger clumps keep the same canopy at about half the draw calls (the Wangan's main cost).
- const rr=rng(seed*97+5),C=s>.06?(gfxQ>1?14:10):s>.025?7:5,grow=C>=10?1.22:1.12,clumps=[];
- for(let i=0;i<C;i++){const ang=rr()*Math.PI*2,d=Math.sqrt(rr()),px=cx+Math.cos(ang)*d*R,py=cy+Math.sin(ang)*d*R*.55,cr=R*(.17+rr()*.15)*grow;clumps.push([px,py,cr]);}
- clumps.sort((a,b)=>a[1]-b[1]);
- ctx.fillStyle=pal.shade;ctx.beginPath();for(const [px,py,cr] of clumps){ctx.moveTo(px+cr,py+cr*.18);ctx.arc(px,py+cr*.18,cr,0,Math.PI*2);}ctx.fill();
- ctx.fillStyle=pal.mid;ctx.beginPath();for(const [px,py,cr] of clumps){if(py>cy+R*.38)continue;ctx.moveTo(px-cr*.08+cr*.82,py-cr*.05);ctx.arc(px-cr*.08,py-cr*.05,cr*.82,0,Math.PI*2);}ctx.fill();
- ctx.fillStyle=pal.hi;ctx.globalAlpha=.75;ctx.beginPath();for(const [px,py,cr] of clumps){if(py>cy+R*.12)continue;for(const [ox,oy,k] of [[-.3,-.35,.26],[.15,-.4,.18],[-.05,-.15,.14]]){ctx.moveTo(px+cr*ox+cr*k,py+cr*oy);ctx.arc(px+cr*ox,py+cr*oy,cr*k,0,Math.PI*2);}}ctx.fill();ctx.globalAlpha=1;
- if(s>.06&&gfxQ>1){ctx.fillStyle=pal.spark;for(let i=0;i<18;i++){const ang=rr()*Math.PI*2,d=Math.sqrt(rr()),px=cx+Math.cos(ang)*d*R*1.05,py=cy+Math.sin(ang)*d*R*.6;ctx.fillRect(px,py,Math.max(1,3*s),Math.max(1,3*s));}}
+ /* 3D: trunk, limbs and canopy clumps placed in world space (see canopy3D) */
+ const hU=400+(seed%5)*45,RU=310+(seed%4)*35,lx=(((seed>>2)%7)-3)*22,lz=(((seed>>5)%5)-2)*24,cx=x+lx*s,cy=y-h-R*.25;
+ trunk3D(z,lateral,lx,lz,hU,17,10,pal.bark,null,4);
+ if(s>.03){ctx.strokeStyle=pal.bark;ctx.lineCap='round';ctx.lineWidth=Math.max(1,11*s);ctx.beginPath();const [tx,ty]=P3(z,lateral,lx,lz,hU);for(const [ox,oz,up] of [[-.55,.1,.35],[.5,-.2,.4],[.05,.5,.55]]){const [ex,ey]=P3(z,lateral,lx+ox*RU,lz+oz*RU,hU+up*RU);ctx.moveTo(tx,ty);ctx.lineTo(ex,ey);}ctx.stroke();ctx.lineCap='butt';}
+ canopy3D(z,lateral,seed,{cx:lx,cz:lz,H:hU+RU*.3,R:RU,flat:.7,count:s>.06?(gfxQ>1?11:8):s>.025?6:4,grow:1.12,cols:pal});
+ if(s>.06&&gfxQ>1){const rr=rng(seed*13+1);ctx.fillStyle=pal.spark;for(let i=0;i<10;i++){const ang=rr()*Math.PI*2,d=Math.sqrt(rr()),px=cx+Math.cos(ang)*d*R*1.05,py=cy+Math.sin(ang)*d*R*.6;ctx.fillRect(px,py,Math.max(1,3*s),Math.max(1,3*s));}}
  if(night&&s>.04&&seed%3===0){const lx=cx+side*R*.15,ly=y-h*.72;roundRect(lx-30*s,ly-14*s,60*s,70*s,28*s,'rgba(255,179,71,.25)');roundRect(lx-15*s,ly,30*s,42*s,13*s,'#ff7a3a');line(lx,ly-22*s,lx,ly,'#2a1a14',Math.max(1,2*s));}
 }
 // ---------- South Bayshore Drive: shade-tree canopy, date palms, hedges ----------
@@ -864,34 +873,22 @@ function drawShadeTree(z,side,seed,lat){
  const h=(400+(seed%5)*45)*s,R=(470+(seed%4)*60)*s,cx=x-side*R*.22,cy=y-h-R*.32;
  if(s<.014){line(x,y,cx,y-h,pal.bark[1],Math.max(1,24*s));ctx.fillStyle=pal.mid;ctx.beginPath();ctx.ellipse(cx,cy,R,R*.6,0,0,Math.PI*2);ctx.fill();ctx.fillStyle=pal.shade;ctx.beginPath();ctx.ellipse(cx,cy+R*.22,R*.92,R*.32,0,0,Math.PI*2);ctx.fill();return;}
  if(a.day||a.sunset){ctx.fillStyle=pal.ground;ctx.beginPath();ctx.ellipse(cx,y+6*s,R*1.1,R*.14,0,0,Math.PI*2);ctx.fill();}
- // Trunk forking into two or three limbs that disappear into the canopy.
- ctx.strokeStyle=pal.bark[1];ctx.lineCap='round';ctx.lineWidth=Math.max(1.4,40*s);ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x-side*10*s,y-h*.62);ctx.stroke();
- const fork=[x-side*10*s,y-h*.62],limbs=seed%2?[[-.55,.95],[.45,1.0],[-.05,1.15]]:[[-.45,1.0],[.5,.95]];
- for(const [dx,up] of limbs){ctx.lineWidth=Math.max(1,20*s);ctx.beginPath();ctx.moveTo(fork[0],fork[1]);ctx.quadraticCurveTo(fork[0]+dx*R*.25,fork[1]-h*.3*up,cx+dx*R*.55,cy+R*.15);ctx.stroke();}
- ctx.strokeStyle=pal.bark[0];ctx.lineWidth=Math.max(.8,12*s);ctx.beginPath();ctx.moveTo(x+side*8*s,y);ctx.lineTo(fork[0]+side*6*s,fork[1]);ctx.stroke();ctx.lineCap='butt';
- const rr=rng(seed*131+7),C=s>.06?(gfxQ>1?60:34):s>.025?18:9,cl=[];
- for(let i=0;i<C;i++){const ang=rr()*Math.PI*2,d=Math.sqrt(rr()),px=cx+Math.cos(ang)*d*R*1.05,py=cy+Math.sin(ang)*d*R*.5,cr=R*(.09+rr()*.10)*(C<12?1.5:1);cl.push([px,py,cr]);}
- cl.sort((A,B)=>A[1]-B[1]);
- ctx.fillStyle=pal.shade;ctx.beginPath();for(const [px,py,cr] of cl){ctx.moveTo(px+cr,py+cr*.2);ctx.arc(px,py+cr*.2,cr,0,Math.PI*2);}ctx.fill();
- ctx.fillStyle=pal.mid;ctx.beginPath();for(const [px,py,cr] of cl){if(py>cy+R*.30)continue;ctx.moveTo(px-cr*.1+cr*.8,py-cr*.08);ctx.arc(px-cr*.1,py-cr*.08,cr*.8,0,Math.PI*2);}ctx.fill();
- ctx.fillStyle=pal.hi;ctx.globalAlpha=.8;ctx.beginPath();for(const [px,py,cr] of cl){if(py>cy+R*.05)continue;for(const [ox,oy,k] of [[-.32,-.35,.28],[.18,-.42,.2],[-.02,-.12,.15]]){ctx.moveTo(px+cr*ox+cr*k,py+cr*oy);ctx.arc(px+cr*ox,py+cr*oy,cr*k,0,Math.PI*2);}}ctx.fill();ctx.globalAlpha=1;
- if(s>.05&&gfxQ>1){ctx.fillStyle=pal.spark;for(let i=0;i<46;i++){const ang=rr()*Math.PI*2,d=Math.sqrt(rr()),px=cx+Math.cos(ang)*d*R*1.05,py=cy+Math.sin(ang)*d*R*.5-R*.08;ctx.fillRect(px,py,Math.max(1,4*s),Math.max(1,3*s));}
-  ctx.fillStyle=pal.shade;for(let i=0;i<30;i++){const ang=rr()*Math.PI,px=cx+Math.cos(ang)*R*(.7+rr()*.4),py=cy+R*(.18+rr()*.3);ctx.fillRect(px,py,Math.max(1,3*s),Math.max(1,6*s));}}
+ /* 3D: forked trunk and a wide, flat canopy of clumps in world space */
+ const hU=400+(seed%5)*45,RU=470+(seed%4)*60,lx=-side*RU*.22,lz=(((seed>>4)%5)-2)*30;
+ trunk3D(z,lat,lx*.4,lz*.4,hU*.62,20,15,pal.bark[1],pal.bark[0],3);
+ if(s>.02){ctx.strokeStyle=pal.bark[1];ctx.lineCap='round';ctx.lineWidth=Math.max(1,18*s);ctx.beginPath();const [fx,fy]=P3(z,lat,lx*.4,lz*.4,hU*.62);for(const [ox,oz] of [[-.5,.15],[.45,-.1],[0,.5]]){const [ex,ey]=P3(z,lat,lx+ox*RU*.6,lz+oz*RU*.6,hU+RU*.1);ctx.moveTo(fx,fy);ctx.lineTo(ex,ey);}ctx.stroke();ctx.lineCap='butt';}
+ canopy3D(z,lat,seed*3+1,{cx:lx,cz:lz,H:hU+RU*.3,R:RU*1.05,flat:.5,count:s>.06?(gfxQ>1?18:13):s>.025?9:6,grow:1.25,cols:pal});
 }
+
 // Canary Island date palm: thick straight trunk with a diamond leaf-base pattern and a dense round crown.
 function drawDatePalm(z,side,seed,lat){
  const p=projection(z,lat),s=p.s;if(s<=.004)return;const x=p.x,y=p.y,pal=bayPalette(),a=atmosphere(),h=(520+(seed%5)*60)*s,tx=x,ty=y-h;
  const leaf=a.sunset?['#2c2a36','#45453a','#6c6648']:!a.day?['#13241a','#1e3424','#2b4630']:['#3f6e2c','#6a9a3e','#9cbf5a'],w=Math.max(1.4,30*s);
  if(a.day||a.sunset){ctx.fillStyle=pal.ground;ctx.beginPath();ctx.ellipse(x,y+5*s,240*s,30*s,0,0,Math.PI*2);ctx.fill();}
- poly([[x-w,y],[x+w,y],[tx+w*.85,ty],[tx-w*.85,ty]],pal.bark[1]);poly([[x-w,y],[x,y],[tx,ty],[tx-w*.85,ty]],pal.bark[0]);
- if(s>.04){ctx.strokeStyle=pal.bark[1];ctx.lineWidth=Math.max(.6,2*s);for(let k=1;k<12;k++){const yy=y-h*k/12;ctx.beginPath();ctx.moveTo(x-w,yy);ctx.lineTo(x,yy-8*s);ctx.lineTo(x+w,yy);ctx.stroke();}}
- const F=s>.03?(gfxQ>1?26:18):10,L=330*s;
- for(let f=0;f<F;f++){const ang=f/F*Math.PI*2+((seed>>(f%8))&1)*.12,down=Math.sin(ang)>0,len=L*(.85+bHash(seed+f)*.3),ex=tx+Math.cos(ang)*len,ey=ty+Math.sin(ang)*len*.55+(down?len*.35:-len*.05),mx=tx+Math.cos(ang)*len*.5,my=ty+Math.sin(ang)*len*.3-len*.22;
-  ctx.strokeStyle=leaf[(f+(down?0:1))%3];ctx.lineWidth=Math.max(1,(down?20:24)*s);ctx.lineCap='round';ctx.beginPath();ctx.moveTo(tx,ty);ctx.quadraticCurveTo(mx,my,ex,ey);ctx.stroke();
-  if(s>.05){ctx.lineWidth=Math.max(.6,3*s);for(let k=1;k<6;k++){const u=k/6,bx=(1-u)*(1-u)*tx+2*(1-u)*u*mx+u*u*ex,by=(1-u)*(1-u)*ty+2*(1-u)*u*my+u*u*ey;ctx.beginPath();ctx.moveTo(bx,by);ctx.lineTo(bx+Math.cos(ang+1.2)*30*s,by+22*s);ctx.moveTo(bx,by);ctx.lineTo(bx+Math.cos(ang-1.2)*30*s,by+22*s);ctx.stroke();}}}
- ctx.lineCap='butt';ctx.fillStyle=leaf[0];ctx.beginPath();ctx.ellipse(tx,ty+8*s,70*s,48*s,0,0,Math.PI*2);ctx.fill();
- if(a.day&&s>.03){ctx.fillStyle='#d98a2e';for(const dx of [-40,35,-5])ctx.fillRect(tx+dx*s,ty+30*s,Math.max(1,16*s),Math.max(1,26*s));}
+ palm3D(z,lat,seed,{H:520+(seed%5)*60,leanX:0,leanZ:0,w0:30,w1:27,seg:2,trunk:[pal.bark[0],pal.bark[1]],fronds:s>.03?(gfxQ>1?16:12):9,len:330,up:.12,droop:.55,width:22,leaf:[leaf[0],leaf[1],leaf[2]]});
+ if(a.day&&s>.03){const [tx2,ty2]=P3(z,lat,0,0,520+(seed%5)*60);ctx.fillStyle='#d98a2e';for(const dx of [-40,35,-5])ctx.fillRect(tx2+dx*s,ty2+30*s,Math.max(1,16*s),Math.max(1,26*s));}
 }
+
 // Trimmed hedge along the sidewalk: road-facing side plus the lit top, sampled along the road's curve.
 function drawHedge(z0,z1,lat,hU,seed){
  const pal=bayPalette(),side=Math.sign(lat),n=Math.max(1,Math.ceil((z1-z0)/700)),front=[],top=[],back=[];
@@ -906,8 +903,8 @@ function drawSoundWall(z0,z1,side){const lat=side*1.5,hU=540,a=atmosphere(),c=a.
  for(const f of [.25,.5,.75]){const z=lerp(z0,z1,f),A=P(z,0),B=P(z,hU);line(A[0],A[1],B[0],B[1],c2,Math.max(1,projection(Math.max(z,1),lat).s*6));}}
 // Royal palm: tall smooth grey trunk with a green crownshaft and a tidy crown.
 function drawRoyalPalm(z,side,seed,lat){const p=projection(z,lat),s=p.s;if(s<=.004)return;const a=atmosphere(),x=p.x,y=p.y,h=(980+(seed%5)*90)*s,w=Math.max(1.2,24*s),trunk=a.sunset?'#a89a9a':a.day?'#c9c6bc':'#4a4a52',shaft=a.sunset?'#5a7a4a':a.day?'#6aa04a':'#22402a',leaf=a.sunset?['#3a3a30','#5a5a3a']:a.day?['#2f7a36','#4f9d45']:['#16301f','#22402a'];
- poly([[x-w,y],[x+w,y],[x+w*.7,y-h*.82],[x-w*.7,y-h*.82]],trunk);poly([[x-w*.8,y-h*.82],[x+w*.8,y-h*.82],[x+w*.6,y-h],[x-w*.6,y-h]],shaft);
- ctx.lineCap='round';for(let f=0;f<11;f++){const an=-Math.PI+f/10*Math.PI,len=400*s,ex=x+Math.cos(an)*len,ey=y-h+Math.abs(Math.sin(an))*-len*.25+len*.42;ctx.strokeStyle=leaf[f%2];ctx.lineWidth=Math.max(1,24*s);ctx.beginPath();ctx.moveTo(x,y-h);ctx.quadraticCurveTo(x+Math.cos(an)*len*.5,y-h-len*.25,ex,ey);ctx.stroke();}ctx.lineCap='butt';}
+ palm3D(z,lat,seed,{H:980+(seed%5)*90,leanX:(((seed>>3)%5)-2)*10,leanZ:(((seed>>5)%5)-2)*10,w0:24,w1:16,seg:3,trunk:[trunk,a.sunset?'#8a7e80':a.day?'#a9a69c':'#3a3a42'],shaft,fronds:10,len:400,up:.32,droop:.38,width:26,leaf:[leaf[0],leaf[1],leaf[1]]});}
+
 // Lake fountain: a white spray plume and ripple ring.
 function drawFountain(z,lat,seed){const p=projection(z,lat),s=p.s;if(s<=.004)return;const a=atmosphere(),x=p.x,y=p.y,hh=(260+Math.sin(simTime*3+seed)*20)*s,col=a.day||a.sunset?'rgba(255,255,255,.85)':'rgba(200,210,230,.6)';
  ctx.fillStyle=a.day?'rgba(255,255,255,.35)':'rgba(200,210,230,.25)';ctx.beginPath();ctx.ellipse(x,y,90*s,14*s,0,0,Math.PI*2);ctx.fill();ctx.fillStyle=col;ctx.beginPath();ctx.moveTo(x-30*s,y);ctx.quadraticCurveTo(x-8*s,y-hh*.6,x,y-hh);ctx.quadraticCurveTo(x+8*s,y-hh*.6,x+30*s,y);ctx.closePath();ctx.fill();}
