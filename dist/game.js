@@ -827,10 +827,12 @@ function canopy3D(z,lat,seed,o){
  for(let i=0;i<o.count;i++){const th=rr()*Math.PI*2,d=Math.sqrt(rr()),dx=o.cx+Math.cos(th)*d*o.R,dz=o.cz+Math.sin(th)*d*o.R,hy=o.H+(rr()-.35)*o.R*o.flat,size=o.R*(.30+rr()*.18)*(o.grow||1);
   const [px,py,ps]=P3(z,lat,dx,dz,hy);if(ps<=0)continue;pts.push([px,py,size*ps,dz]);}
  pts.sort((a,b)=>b[3]-a[3]);
- const cy=P3(z,lat,o.cx,o.cz,o.H)[1];
- ctx.fillStyle=o.cols.shade;ctx.beginPath();for(const [px,py,cr] of pts){ctx.moveTo(px+cr,py+cr*.15);ctx.arc(px,py+cr*.15,cr,0,Math.PI*2);}ctx.fill();
- ctx.fillStyle=o.cols.mid;ctx.beginPath();for(const [px,py,cr] of pts){if(py>cy+cr*1.2)continue;ctx.moveTo(px-cr*.1+cr*.8,py-cr*.08);ctx.arc(px-cr*.1,py-cr*.08,cr*.8,0,Math.PI*2);}ctx.fill();
- ctx.fillStyle=o.cols.hi;ctx.globalAlpha=.78;ctx.beginPath();for(const [px,py,cr] of pts){if(py>cy)continue;ctx.moveTo(px-cr*.28+cr*.3,py-cr*.32);ctx.arc(px-cr*.28,py-cr*.32,cr*.3,0,Math.PI*2);}ctx.fill();ctx.globalAlpha=1;
+ /* Two depth layers so the canopy reads as a volume: the far half is drawn first in shadow tones, then the
+    near half overlaps it with a dark underside, a lit body and highlights. */
+ const half=Math.ceil(pts.length/2),back=pts.slice(0,half),front=pts.slice(half),circ=(list,ox,oy,k)=>{ctx.beginPath();for(const [px,py,cr] of list){const X=px+cr*ox,Y=py+cr*oy,R=cr*k;ctx.moveTo(X+R,Y);ctx.arc(X,Y,R,0,Math.PI*2);}ctx.fill();};
+ ctx.fillStyle=o.cols.shade;circ(back,0,.1,1);ctx.globalAlpha=.45;ctx.fillStyle=o.cols.mid;circ(back,-.1,-.12,.72);ctx.globalAlpha=1;
+ ctx.fillStyle=o.cols.shade;circ(front,.04,.2,1);ctx.fillStyle=o.cols.mid;circ(front,-.08,-.06,.86);
+ ctx.fillStyle=o.cols.hi;ctx.globalAlpha=.8;circ(front,-.28,-.34,.34);ctx.globalAlpha=1;
  return pts;}
 function trunk3D(z,lat,dxTop,dzTop,H,w0,w1,col,colLit,seg=5){
  const L=[],R=[];for(let i=0;i<=seg;i++){const u=i/seg,bend=u*u,[px,py,ps]=P3(z,lat,dxTop*bend,dzTop*bend,H*u);if(ps<=0)return;const w=(w0+(w1-w0)*u)*ps;L.push([px-w,py]);R.push([px+w,py]);}
@@ -858,7 +860,7 @@ function drawSakura(z,side,seed,lateralOverride){
  const hU=400+(seed%5)*45,RU=310+(seed%4)*35,lx=(((seed>>2)%7)-3)*22,lz=(((seed>>5)%5)-2)*24,cx=x+lx*s,cy=y-h-R*.25;
  trunk3D(z,lateral,lx,lz,hU,17,10,pal.bark,null,4);
  if(s>.03){ctx.strokeStyle=pal.bark;ctx.lineCap='round';ctx.lineWidth=Math.max(1,11*s);ctx.beginPath();const [tx,ty]=P3(z,lateral,lx,lz,hU);for(const [ox,oz,up] of [[-.55,.1,.35],[.5,-.2,.4],[.05,.5,.55]]){const [ex,ey]=P3(z,lateral,lx+ox*RU,lz+oz*RU,hU+up*RU);ctx.moveTo(tx,ty);ctx.lineTo(ex,ey);}ctx.stroke();ctx.lineCap='butt';}
- canopy3D(z,lateral,seed,{cx:lx,cz:lz,H:hU+RU*.3,R:RU,flat:.7,count:s>.06?(gfxQ>1?11:8):s>.025?6:4,grow:1.12,cols:pal});
+ canopy3D(z,lateral,seed,{cx:lx,cz:lz,H:hU+RU*.3,R:RU*.92,flat:.7,count:s>.06?(gfxQ>1?11:8):s>.025?6:4,grow:1.0,cols:pal});
  if(s>.06&&gfxQ>1){const rr=rng(seed*13+1);ctx.fillStyle=pal.spark;for(let i=0;i<10;i++){const ang=rr()*Math.PI*2,d=Math.sqrt(rr()),px=cx+Math.cos(ang)*d*R*1.05,py=cy+Math.sin(ang)*d*R*.6;ctx.fillRect(px,py,Math.max(1,3*s),Math.max(1,3*s));}}
  if(night&&s>.04&&seed%3===0){const lx=cx+side*R*.15,ly=y-h*.72;roundRect(lx-30*s,ly-14*s,60*s,70*s,28*s,'rgba(255,179,71,.25)');roundRect(lx-15*s,ly,30*s,42*s,13*s,'#ff7a3a');line(lx,ly-22*s,lx,ly,'#2a1a14',Math.max(1,2*s));}
 }
@@ -877,7 +879,7 @@ function drawShadeTree(z,side,seed,lat){
  const hU=400+(seed%5)*45,RU=470+(seed%4)*60,lx=-side*RU*.22,lz=(((seed>>4)%5)-2)*30;
  trunk3D(z,lat,lx*.4,lz*.4,hU*.62,20,15,pal.bark[1],pal.bark[0],3);
  if(s>.02){ctx.strokeStyle=pal.bark[1];ctx.lineCap='round';ctx.lineWidth=Math.max(1,18*s);ctx.beginPath();const [fx,fy]=P3(z,lat,lx*.4,lz*.4,hU*.62);for(const [ox,oz] of [[-.5,.15],[.45,-.1],[0,.5]]){const [ex,ey]=P3(z,lat,lx+ox*RU*.6,lz+oz*RU*.6,hU+RU*.1);ctx.moveTo(fx,fy);ctx.lineTo(ex,ey);}ctx.stroke();ctx.lineCap='butt';}
- canopy3D(z,lat,seed*3+1,{cx:lx,cz:lz,H:hU+RU*.3,R:RU*1.05,flat:.5,count:s>.06?(gfxQ>1?18:13):s>.025?9:6,grow:1.25,cols:pal});
+ canopy3D(z,lat,seed*3+1,{cx:lx,cz:lz,H:hU+RU*.3,R:RU*.9,flat:.55,count:s>.06?(gfxQ>1?18:13):s>.025?9:6,grow:1.08,cols:pal});
 }
 
 // Canary Island date palm: thick straight trunk with a diamond leaf-base pattern and a dense round crown.
