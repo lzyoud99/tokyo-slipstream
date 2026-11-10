@@ -1096,7 +1096,7 @@ function drawFleetRear(x,y,w,color,steer=0,brake=false,isPlayer=false){
  ctx.restore();
 }
 function drawFleetTop(x,y,w){
- const c=paints[paint],b=birdMetrics(),length=VEHICLE.playerLength*b.scale;ctx.save();ctx.translate(x,y);ctx.rotate(isBike()?steering*.16:0);
+ const c=paints[paint],b=birdMetrics(),length=VEHICLE.playerLength*b.scale;ctx.save();ctx.translate(x,y);ctx.rotate(mode==='lobby'?0:(isBike()?carHeading:visYaw));
  if(isRoadster()&&rocketAltitude){ctx.fillStyle='#0007';ctx.beginPath();ctx.ellipse(rocketAltitude*2,rocketAltitude*4,w*.6,length*.48,0,0,Math.PI*2);ctx.fill();const lift=1+rocketAltitude*.035;ctx.scale(lift,lift);ctx.rotate(roadsterRoll);}
  if(isBike()){if(bikePitch>.01){ctx.fillStyle='#0006';ctx.beginPath();ctx.ellipse(0,0,w*.58,length*.48,0,0,Math.PI*2);ctx.fill();ctx.translate(0,length*.35);ctx.scale(1,Math.cos(bikePitch));ctx.translate(0,-length*.35);}roundRect(-w*.16,-length*.48,w*.32,length*.96,w*.14,'#030c12');poly([[-w*.38,-length*.31],[0,-length*.48],[w*.38,-length*.31],[w*.48,length*.1],[0,length*.38],[-w*.48,length*.1]],c[1]);line(-w*.33,-length*.16,-w*.31,length*.15,'#9ad970',2);line(w*.33,-length*.16,w*.31,length*.15,'#9ad970',2);roundRect(-w*.34,-length*.04,w*.68,length*.35,w*.2,'#10222d');ctx.fillStyle='#4c6874';ctx.beginPath();ctx.arc(0,-length*.06,w*.31,0,Math.PI*2);ctx.fill();line(-w*.2,length*.35,w*.2,length*.35,'#f77969',2);ctx.restore();return;}
  if(!isBike()&&window.SupercarArt&&SupercarArt.drawTop(ctx,model,c,w,length)){ctx.restore();return;}
@@ -2650,7 +2650,10 @@ function drawCockpit(){
 }
 function topCar(t,x,y,w,isPlayer=false){
  const mesh=isPlayer?unifiedPlayerMesh():unifiedTrafficMesh(t),length=isPlayer?currentCar().length:t.length||560,center=(isPlayer?180:t.z)+length*.5,scale=length/mesh.l;
- VehicleModels.draw(ctx,mesh,p=>{const pr=projection(center+p[2]*scale,t.x??playerX);return [pr.x+p[0]*scale*pr.w/800,pr.y-p[1]*scale*pr.w/800*.25];},p=>1000-p[1]*scale,{width:W,height:H,brake:isPlayer?brakePressed():t.braking});return;
+ /* The player's body turns with its real heading (none in Easy steering). Depth is nearly flat so the fast
+    GPU path can fit this overhead view (a full height range made every overhead draw fall back to the CPU). */
+ const yaw=isPlayer&&mode!=='lobby'?(isBike()?carHeading:visYaw):0,cy=Math.cos(yaw),sy=Math.sin(yaw);
+ VehicleModels.draw(ctx,mesh,p=>{const X=p[0]*cy+p[2]*sy,Z=p[2]*cy-p[0]*sy,pr=projection(center+Z*scale,t.x??playerX);return [pr.x+X*scale*pr.w/800,pr.y-p[1]*scale*pr.w/800*.25];},p=>1000-p[1]*scale*.01,{width:W,height:H,brake:isPlayer?brakePressed():t.braking});return;
 }
 function drawBirdScene(){
  const b=birdMetrics(),florida=routeSettings().landscape!=='tokyo';ctx.fillStyle=florida?'#10201e':'#09171e';ctx.fillRect(0,0,W,H);
@@ -3003,13 +3006,13 @@ function update(dt){scrapeClock-=dt;
  const lateralVelocity=(playerX-frameX)*VEHICLE.roadHalf/UNITS_PER_METRE/dt;
  treadDist+=Math.min(speed/3.6,3.5)*dt;
  /* The drawn body points along its actual velocity (sideways vs forward speed), lightly smoothed. */
- if(!exitTransition)visYaw=lerp(visYaw,Math.atan2(lateralVelocity,Math.max(3,speed/3.6)),1-Math.exp(-dt*9));else visYaw=0;
+ if(!exitTransition&&!easySteer)visYaw=lerp(visYaw,Math.atan2(lateralVelocity,Math.max(3,speed/3.6)),1-Math.exp(-dt*9));else visYaw=0;
  {const k=1-Math.exp(-dt*4);viewYawS=lerp(viewYawS,carHeading*.3,k);viewRollS=lerp(viewRollS,isBike()?-bikeLean()*.6:-bodyRoll*.6,k);/* bike first person tilts only with the (spring-smoothed) lean; the old extra tilt from raw steering snapped */}
  /* Front-wheel angle from the actual motion: the turn rate of the velocity direction (including
     the road's own curve) gives delta = atan(wheelbase * turn rate / speed), the angle a real car
     needs for that path. At walking pace, where that is ill-defined, fall back to the steering input. */
  {const vv=speed/3.6,hv=visYaw+Math.atan(roadAt(world+playerFront()).slope),rate=wheelHeadPrev==null||Math.abs(hv-wheelHeadPrev)>.3?0:(hv-wheelHeadPrev)/dt;wheelHeadPrev=hv;
-  const kin=Math.atan(2.6*rate/Math.max(vv,1)),target=vv<2?steerAngle:lerp(steerAngle,kin,clamp((vv-2)/4,0,1));frontWheelAngle=lerp(frontWheelAngle,clamp(target,-.6,.6),1-Math.exp(-dt*14));}
+  const kin=Math.atan(2.6*rate/Math.max(vv,1)),target=easySteer?0:vv<2?steerAngle:lerp(steerAngle,kin,clamp((vv-2)/4,0,1));frontWheelAngle=lerp(frontWheelAngle,clamp(target,-.6,.6),1-Math.exp(-dt*14));}
   const exitApproachOpen=!!nearExit&&exitSplitProgress<EXIT_SPLIT_RAMP&&playerX*exitSide>.48;let exitWallHit=null;if(!exitTransition&&nearExit&&rocketAltitude<1.3){const before=frameX*exitSide,after=playerX*exitSide;if(exitSplitProgress<EXIT_SPLIT_RAMP&&before<=exitOuter&&after>exitOuter)exitWallHit={edge:exitOuter};else if(exitSplitProgress>=EXIT_SPLIT_RAMP&&before<exitInner&&after>=exitInner&&!canTakeExit)exitWallHit={edge:exitInner};else if(exitSplitProgress>=EXIT_SPLIT_RAMP&&before<=exitOuter&&after>exitOuter&&!canTakeExit)exitWallHit={edge:exitOuter};if(exitWallHit&&!collision){if(Math.abs(lateralVelocity)>WALL_CRASH_LATERAL)collision={fraction:clamp((exitWallHit.edge-before)/(after-before),0,1),barrier:exitSide};else{playerX=(exitWallHit.edge+(after>exitWallHit.edge?-.01:.01))*exitSide;wallScrape(lateralVelocity,exitSide);}}}
   const rampSideOpen=!!exitTransition||exitApproachOpen,barrierLimit=rampSideOpen?(nearExit?.loop||exitTransition?.loop||nearExit?.turn||exitTransition?.turn?42:7.2):ROAD_BARRIER.inner-VEHICLE.playerWidth*.5;
   if(!canTakeExit&&rocketAltitude<=1.3&&Math.abs(playerX)>barrierLimit&&Math.abs(lateralVelocity)>WALL_CRASH_LATERAL&&speed>110){const limit=Math.sign(playerX)*barrierLimit;const f=clamp((limit-frameX)/(playerX-frameX),0,1);collision={fraction:f,barrier:Math.sign(playerX)};}
@@ -3111,11 +3114,12 @@ function handling(dt,cmd,steerPower){
  if(easySteer&&!flying){
   /* Easy steering (arcade): left/right slides the car sideways at a steady rate and bends steer
      themselves, like the original 2D handling. Heading is only used to point the body. */
+  /* Pure 2D: the car moves straight sideways at a fixed rate while a key is held and stops dead on release.
+     No momentum, no body rotation, no roll or lean, wheels stay straight. */
   const latMax=(3.4+2.0*clamp(v/60,0,1))*Math.pow(steeringSensitivity/10,.35);
-  easyLatVel=lerp(easyLatVel,cmd*latMax*clamp(v/4,0,1),1-Math.exp(-dt*8));
+  easyLatVel=cmd*latMax*clamp(v/4,0,1);
   playerX+=easyLatVel*dt*UNITS_PER_METRE/VEHICLE.roadHalf;
-  carHeading=Math.atan2(easyLatVel,Math.max(v,3));roadAnglePrev=null;
-  yawRate=lerp(yawRate,easyLatVel*1.6/Math.max(v,4),1-Math.exp(-dt*8));/* drives body roll and bike lean */
+  carHeading=0;yawRate=0;steerAngle=0;steering=0;roadAnglePrev=null;
  }else{
  easyLatVel=0;
  let r=flying?0:v/wb*Math.tan(steerAngle);r=clamp(r,-aMax/Math.max(v,4),aMax/Math.max(v,4));
@@ -3134,9 +3138,9 @@ function handling(dt,cmd,steerPower){
  }
  // body motion: roll from cornering load, pitch from braking/acceleration
  const latAcc=v*yawRate,lonAcc=(v-lastSpeed)/Math.max(dt,1e-3);lastSpeed=v;
- bodyRoll=lerp(bodyRoll,bike?0:clamp(latAcc*.0065,-.075,.075),1-Math.exp(-dt*6));
+ bodyRoll=lerp(bodyRoll,bike||easySteer?0:clamp(latAcc*.0065,-.075,.075),1-Math.exp(-dt*6));
  {const raw=Math.atan2(latAcc,9.81),dz=Math.sign(raw)*Math.max(0,Math.abs(raw)-.03);// small corrections stay upright
- if(bike){/* the target is low-passed, then the lean follows it on a critically damped spring (no snaps, no overshoot) */
+ if(bike&&!easySteer){/* the target is low-passed, then the lean follows it on a critically damped spring (no snaps, no overshoot) */
   const tgt=clamp((raw-.03*Math.tanh(raw/.03))*.5,-.42,.42);bikeLeanTarget=lerp(bikeLeanTarget,tgt,1-Math.exp(-dt*6));
   const w=5.5,n=Math.max(1,Math.ceil(dt/.01)),h=dt/n;for(let i=0;i<n;i++){bikeLeanVel+=(w*w*(bikeLeanTarget-bikeLeanAngle)-2*w*bikeLeanVel)*h;bikeLeanAngle+=bikeLeanVel*h;}}
  else{bikeLeanAngle=0;bikeLeanVel=0;bikeLeanTarget=0;}}// gentler, capped near 24 degrees// body rolls away from the turn
