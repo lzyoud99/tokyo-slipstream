@@ -822,17 +822,36 @@ function drawCrosswalks(){for(let i=0;i<10;i++){const z=i*9000-(world%9000)+4000
 // and parallax as you pass. Canopies are drawn in three batched passes (shade, mid, lit), palms as
 // filled fronds (back ones darker, front ones lit), which is cheaper than the old 2D leaflet detail.
 function P3(z,lat,dx,dz,hy){const pr=projection(z+dz,lat+dx/VEHICLE.roadHalf);return [pr.x,pr.y-hy*pr.s,pr.s];}
+/* Low-poly ball (icosahedron) used for every canopy clump: real 3D faces. Each clump is turned to the angle
+   it is seen from, only the faces towards the camera are drawn, and each face is lit by the fixed sun direction,
+   so the lit and shadowed sides change as you drive past. */
+const ICO=(()=>{const t=(1+Math.sqrt(5))/2,V=[[-1,t,0],[1,t,0],[-1,-t,0],[1,-t,0],[0,-1,t],[0,1,t],[0,-1,-t],[0,1,-t],[t,0,-1],[t,0,1],[-t,0,-1],[-t,0,1]].map(v=>{const n=Math.hypot(...v);return v.map(x=>x/n);});
+ const F=[[0,11,5],[0,5,1],[0,1,7],[0,7,10],[0,10,11],[1,5,9],[5,11,4],[11,10,2],[10,7,6],[7,1,8],[3,9,4],[3,4,2],[3,2,6],[3,6,8],[3,8,9],[4,9,5],[2,4,11],[6,2,10],[8,6,7],[9,8,1]];
+ return {V,F,N:F.map(f=>{const c=[0,1,2].map(k=>(V[f[0]][k]+V[f[1]][k]+V[f[2]][k])/3),n=Math.hypot(...c);return c.map(x=>x/n);})};})();
+const TREE_SUN=(()=>{const v=[-.5,.78,-.38],n=Math.hypot(...v);return v.map(x=>x/n);})();
 function canopy3D(z,lat,seed,o){
- const rr=rng(seed*97+5),pts=[];
- for(let i=0;i<o.count;i++){const th=rr()*Math.PI*2,d=Math.sqrt(rr()),dx=o.cx+Math.cos(th)*d*o.R,dz=o.cz+Math.sin(th)*d*o.R,hy=o.H+(rr()-.35)*o.R*o.flat,size=o.R*(.30+rr()*.18)*(o.grow||1);
-  const [px,py,ps]=P3(z,lat,dx,dz,hy);if(ps<=0)continue;pts.push([px,py,size*ps,dz]);}
+ const rr=rng(seed*97+5),pts=[],sideSign=Math.sign(lat)||1,RH=VEHICLE.roadHalf,camH=activeView()==='cockpit'?110:330;
+ for(let i=0;i<o.count;i++){const th=rr()*Math.PI*2,d=Math.sqrt(rr()),size=o.R*(.30+rr()*.18)*(o.grow||1),rot=rr()*6.283;let dx=o.cx+Math.cos(th)*d*o.R;const dz=o.cz+Math.sin(th)*d*o.R,hy=o.H+(rr()-.35)*o.R*o.flat;
+  /* never over the carriageway: the clump's road-side edge stays outside the kerb */
+  {const L=(lat+dx/RH)*sideSign,min=1.10+size/RH;if(L<min)dx=(min*sideSign-lat)*RH;}
+  const [px,py,ps]=P3(z,lat,dx,dz,hy);if(ps<=0)continue;pts.push([px,py,size*ps,dz,dx,hy,rot]);}
  pts.sort((a,b)=>b[3]-a[3]);
- /* Two depth layers so the canopy reads as a volume: the far half is drawn first in shadow tones, then the
-    near half overlaps it with a dark underside, a lit body and highlights. */
- const half=Math.ceil(pts.length/2),back=pts.slice(0,half),front=pts.slice(half),circ=(list,ox,oy,k)=>{ctx.beginPath();for(const [px,py,cr] of list){const X=px+cr*ox,Y=py+cr*oy,R=cr*k;ctx.moveTo(X+R,Y);ctx.arc(X,Y,R,0,Math.PI*2);}ctx.fill();};
- ctx.fillStyle=o.cols.shade;circ(back,0,.1,1);ctx.globalAlpha=.45;ctx.fillStyle=o.cols.mid;circ(back,-.1,-.12,.72);ctx.globalAlpha=1;
- ctx.fillStyle=o.cols.shade;circ(front,.04,.2,1);ctx.fillStyle=o.cols.mid;circ(front,-.08,-.06,.86);
- ctx.fillStyle=o.cols.hi;ctx.globalAlpha=.8;circ(front,-.28,-.34,.34);ctx.globalAlpha=1;
+ const half=Math.ceil(pts.length/2);
+ if(!pts.length)return pts;
+ if(pts[0][2]<5){/* tiny on screen: plain discs in two depth layers */
+  const back=pts.slice(0,half),front=pts.slice(half),circ=(list,ox,oy,k)=>{ctx.beginPath();for(const [px,py,cr] of list){const X=px+cr*ox,Y=py+cr*oy,R=cr*k;ctx.moveTo(X+R,Y);ctx.arc(X,Y,R,0,Math.PI*2);}ctx.fill();};
+  ctx.fillStyle=o.cols.shade;circ(back,0,.1,1);ctx.fillStyle=o.cols.shade;circ(front,.04,.2,1);ctx.fillStyle=o.cols.mid;circ(front,-.08,-.06,.86);return pts;}
+ const {V,F,N}=ICO,S=TREE_SUN,sq=.82;
+ for(let layer=0;layer<2;layer++){const list=layer?pts.slice(half):pts.slice(0,half),pS=new Path2D(),pM=new Path2D(),pH=new Path2D();
+  for(const [px,py,cr,dz,dx,hy,rot] of list){
+   const zd=Math.max(200,z+dz+400),psi=Math.atan2((lat-cameraX)*RH+dx,zd),eps=Math.atan2(hy-camH,zd);
+   const cr0=Math.cos(rot),sr0=Math.sin(rot),cp=Math.cos(psi),sp=Math.sin(psi),ce=Math.cos(eps),se=Math.sin(eps),P=[];
+   for(let k=0;k<12;k++){const v=V[k],wx=v[0]*cr0+v[2]*sr0,wz=v[2]*cr0-v[0]*sr0,wy=v[1]*sq,vx=wx*cp-wz*sp,vz=wx*sp+wz*cp,vy=wy*ce-vz*se;P.push([px+vx*cr,py-vy*cr]);}
+   for(let f=0;f<20;f++){const n=N[f],wx=n[0]*cr0+n[2]*sr0,wz=n[2]*cr0-n[0]*sr0,wy=n[1],vz=wx*sp+wz*cp,vzz=wy*se+vz*ce;if(vzz>.05)continue;/* faces away from the camera */
+    const l=wx*S[0]+wy*S[1]+wz*S[2],path=l>.42?pH:l>-.05?pM:pS,a=P[F[f][0]],b=P[F[f][1]],c=P[F[f][2]];path.moveTo(a[0],a[1]);path.lineTo(b[0],b[1]);path.lineTo(c[0],c[1]);path.closePath();}}
+  /* far layer in shadow tones, near layer fully lit */
+  if(!layer){ctx.fillStyle=o.cols.shade;ctx.fill(pS);ctx.fill(pM);ctx.globalAlpha=.4;ctx.fillStyle=o.cols.mid;ctx.fill(pH);ctx.globalAlpha=1;}
+  else{ctx.fillStyle=o.cols.shade;ctx.fill(pS);ctx.fillStyle=o.cols.mid;ctx.fill(pM);ctx.fillStyle=o.cols.hi;ctx.fill(pH);}}
  return pts;}
 function trunk3D(z,lat,dxTop,dzTop,H,w0,w1,col,colLit,seg=5){
  const L=[],R=[];for(let i=0;i<=seg;i++){const u=i/seg,bend=u*u,[px,py,ps]=P3(z,lat,dxTop*bend,dzTop*bend,H*u);if(ps<=0)return;const w=(w0+(w1-w0)*u)*ps;L.push([px-w,py]);R.push([px+w,py]);}
@@ -876,7 +895,7 @@ function drawShadeTree(z,side,seed,lat){
  if(s<.014){line(x,y,cx,y-h,pal.bark[1],Math.max(1,24*s));ctx.fillStyle=pal.mid;ctx.beginPath();ctx.ellipse(cx,cy,R,R*.6,0,0,Math.PI*2);ctx.fill();ctx.fillStyle=pal.shade;ctx.beginPath();ctx.ellipse(cx,cy+R*.22,R*.92,R*.32,0,0,Math.PI*2);ctx.fill();return;}
  if(a.day||a.sunset){ctx.fillStyle=pal.ground;ctx.beginPath();ctx.ellipse(cx,y+6*s,R*1.1,R*.14,0,0,Math.PI*2);ctx.fill();}
  /* 3D: forked trunk and a wide, flat canopy of clumps in world space */
- const hU=400+(seed%5)*45,RU=470+(seed%4)*60,lx=-side*RU*.22,lz=(((seed>>4)%5)-2)*30;
+ const hU=400+(seed%5)*45,RU=470+(seed%4)*60,lx=side*RU*.12,lz=(((seed>>4)%5)-2)*30;/* leans away from the road */
  trunk3D(z,lat,lx*.4,lz*.4,hU*.62,20,15,pal.bark[1],pal.bark[0],3);
  if(s>.02){ctx.strokeStyle=pal.bark[1];ctx.lineCap='round';ctx.lineWidth=Math.max(1,18*s);ctx.beginPath();const [fx,fy]=P3(z,lat,lx*.4,lz*.4,hU*.62);for(const [ox,oz] of [[-.5,.15],[.45,-.1],[0,.5]]){const [ex,ey]=P3(z,lat,lx+ox*RU*.6,lz+oz*RU*.6,hU+RU*.1);ctx.moveTo(fx,fy);ctx.lineTo(ex,ey);}ctx.stroke();ctx.lineCap='butt';}
  canopy3D(z,lat,seed*3+1,{cx:lx,cz:lz,H:hU+RU*.3,R:RU*.9,flat:.55,count:s>.06?(gfxQ>1?18:13):s>.025?9:6,grow:1.08,cols:pal});
@@ -1381,10 +1400,10 @@ function drawTrafficRearMesh(t,centerX=t.x){
 // culled, parts are layered back-to-front, and anything behind the camera is clipped away.
 const TRAFFIC_COLORS={pearl:'#e6e4dc',graphite:'#3d4248',gunmetal:'#5d666e',navy:'#2c3e5e',sky:'#8fb6d6',teal:'#3f8a8a',forest:'#2f5a44',olive:'#7a7a52',maroon:'#6e2b33',crimson:'#b8323c',orange:'#d9773a',mustard:'#c9a23c',sand:'#cdbb98',brown:'#6b5040',plum:'#5d4561',mint:'#9cc9b4',black:'#121417',green:'#47604f',beige:'#b9ab90',white:'#b6c5bf',dark:'#4e6c77',red:'#a74e55',taxi:'#c4b264',silver:'#c8d2c7',blue:'#7fa5b7',torch:'#ee2f28',velocity:'#ffc61a',rapid:'#1e8be6',amplify:'#ff7414',arctic:'#f4f7f9',verde:'#86e01e',arancio:'#ff8a00',giallo:'#ffd400',viola:'#a043ea',bugblue:'#1f4fd6',bugred:'#d0142e',bugblack:'#202329',gtsblue:'#3aa0ff',gtsgreen:'#3fd18a'};
 // Rare supercars in traffic: the pricier the car, the rarer it is (chance per spawned vehicle).
-const EXOTIC_TRAFFIC=[{type:'bugatti',chance:.006,colors:['bugblue','bugblack'],length:560,speed:[150,190]},{type:'lambo',chance:.016,colors:['verde','arancio'],length:580,speed:[140,180]},{type:'gt911',chance:.03,colors:['gtsblue','arctic'],length:540,speed:[130,170]},{type:'vette',chance:.045,colors:['torch','velocity'],length:560,speed:[125,165]}];
+const EXOTIC_TRAFFIC=[{type:'bugatti',chance:.003,colors:['bugblue','bugblack'],length:560,speed:[150,190]},{type:'lambo',chance:.008,colors:['verde','arancio'],length:580,speed:[140,180]},{type:'gt911',chance:.015,colors:['gtsblue','arctic'],length:540,speed:[130,170]},{type:'vette',chance:.022,colors:['torch','velocity'],length:560,speed:[125,165]}];
 /* Exotic traffic uses the current player models (low detail), 92% of the player car's size; built ahead of time in the garage. */
 const EXOTIC_MODEL={bugatti:'chiron',lambo:'revuelto',gt911:'porsche',vette:'corvette'},EXOTIC_SCALE=.92;
-function exoticMesh(t){const id=t&&EXOTIC_MODEL[t.type];if(!id||!window.VehicleModels)return null;const m=VehicleModels.get(id,TRAFFIC_COLORS[t.color]||'#c8d2c7',false,0);if(m)m.proxyBelow=110;return m;}
+function exoticMesh(t){const id=t&&EXOTIC_MODEL[t.type];if(!id||!window.VehicleModels)return null;const m=VehicleModels.get(id,TRAFFIC_COLORS[t.color]||'#c8d2c7',false,1);if(m)m.proxyBelow=55;return m;}/* medium detail from far out, so nothing pops in up close */
 let exoticWarmed=false;
 function pickExotic(){const coast=routeSettings().landscape==='miami'||routeSettings().landscape==='west-palm',boost=coast?1.5:1;let roll=Math.random();for(const e of EXOTIC_TRAFFIC){const c=e.chance*boost;if(roll<c)return e;roll-=c;}return null;}
 const TRAFFIC_LIGHT=(()=>{const v=[-.35,1,-.55],m=Math.hypot(...v);return v.map(n=>n/m);})();
@@ -1924,6 +1943,15 @@ function updateCop(t,dt,travel){
  for(const o of others){if(lapZ(o,0)&&Math.abs(o.x-t.x)<W2){const away=Math.sign(t.x-o.x)||1;t.x+=away*Math.min(W2-Math.abs(o.x-t.x),dt*.9);}}
  t.x=clamp(t.x,-.9,.9);t.nextZ=t.z+t.speed*DRIVING.motionScale*dt-travel;
  for(const o of others){const oz=o.nextZ??o.z;if(Math.abs(o.x-t.x)<W2&&t.nextZ+t.length>oz-20&&t.z+t.length<=o.z+10)t.nextZ=Math.min(t.nextZ,oz-t.length-20);}/* never drive into the back of a car */
+ /* Cops are solid against the player too (they used to pass straight through): one behind stops on the bumper,
+    one ahead blocks and slows the player, one alongside is kept a body-width apart. */
+ {const hw=(VEHICLE.playerWidth+trafficBodyWidth(t))*.48,PL=VEHICLE.playerLength,len=t.length,lap=Math.abs(t.x-playerX)<hw;
+  if(lap&&rocketAltitude<1){
+   if(t.z+len<=180+40&&t.nextZ+len>180-8)t.nextZ=180-len-8;                                   // on the rear bumper
+   else if(t.z>=180+PL-40&&t.nextZ<180+PL+8){t.nextZ=180+PL+8;speed=Math.min(speed,Math.max(t.speed,15));} // blocking ahead
+   else if(t.nextZ<180+PL&&t.nextZ+len>180){const sg=Math.sign(t.x-playerX)||1,nx=playerX+sg*(hw+.005);     // alongside
+    if(Math.abs(nx)<=.9)t.x=nx;else{t.x=clamp(nx,-.9,.9);playerX=t.x-sg*(hw+.005);}
+    if(scrapeClock<=0){shake=Math.max(shake,2.5);try{tone(170,.1,.05,'sawtooth');}catch{}scrapeClock=.25;}}}}
 }
 function finishTrack(){
  trackDone=true;const best=ghost?ghost.time:Infinity,improved=trackTime<best;
