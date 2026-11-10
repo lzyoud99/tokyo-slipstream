@@ -3119,6 +3119,8 @@ const FS_SRC=[
 function gpuRenderer(){
  if(typeof document==='undefined')return null;if(gpu!==undefined)return gpu;
  const canvas=document.createElement('canvas'),gl=canvas.getContext('webgl',{alpha:true,antialias:true,premultipliedAlpha:false,preserveDrawingBuffer:false});if(!gl)return gpu=null;
+ /* If the GPU resets (common on phones and under memory pressure) this context is dead: drop it and every cached buffer; the next frame makes a fresh context and re-uploads meshes. */
+ canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();if(gpu&&gpu.canvas===canvas){gpu=undefined;for(const m of VBO_LRU)m._vbo=null;VBO_LRU.length=0;VBO_BYTES=0;}},{once:true});
  const compile=(type,src)=>{const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));return s;};
  const program=gl.createProgram();gl.attachShader(program,compile(gl.VERTEX_SHADER,'attribute vec4 position;attribute vec3 normal;attribute vec4 color;varying vec3 N;varying vec4 C;void main(){gl_Position=position;N=normal;C=color;}'));
  gl.attachShader(program,compile(gl.FRAGMENT_SHADER,FS_SRC));

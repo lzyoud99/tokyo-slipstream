@@ -21,7 +21,7 @@ class CrashScene {
   const length=(t.length||560)/120,w=(t.player?this.o.car.width:(this.o.widthFor?.(t)||.29))*800/120,z=(t.z+(t.length||560)*.5-this.origin+this.o.world)/120;
   const mass=t.mass||(t.type==='truck'?8500:t.type==='van'?2400:1550),bike=t.type==='bike',mesh=this.o.meshFor?.(t),height=mesh?mesh.h*length/mesh.l:bike?1.1:t.type==='truck'?2.25:t.type==='van'?1.84:1.25;
   const trafficColors={white:['#b6c5bf','#6f8988','#263b42'],dark:['#4e6c77','#263e4e','#142830'],red:['#a74e55','#5e2d3e','#281d27'],taxi:['#b9ad68','#6f6e49','#343729'],silver:['#c8d2c7','#82938c','#31444a'],blue:['#7fa5b7','#42667b','#1b303b']};
-  return {mesh,source:t,x:this.road(z,t.x*800/120),z,y:t.player?this.o.altitude:0,vx:t.player?this.o.lateral:0,vz:t.speed/3.6,vy:0,yaw:0,spin:0,roll:0,pitch:0,w,l:length,h:height,mass,inertia:mass*(w*w+length*length)/12,player:!!t.player,model:t.model||'',bike,helmet:t.player?this.o.helmet:['#455962','#2c414b','#172d38'],color:Array.isArray(t.color)?t.color:(trafficColors[t.color]||trafficColors.white),damage:0,hit:false};
+  return {mesh,source:t,x:this.road(z,t.x*800/120),z,y:t.player?this.o.altitude:0,/* a car crashing in mid-air falls fast enough to land well inside the slow-motion replay (0.6 s of crash time, about 3 s of slow-motion replay, from any height) */fallBoost:t.player&&this.o.altitude>.3?Math.max(1,2*this.o.altitude/9.81/.6/.6):1,vx:t.player?this.o.lateral:0,vz:t.speed/3.6,vy:0,yaw:0,spin:0,roll:0,pitch:0,w,l:length,h:height,mass,inertia:mass*(w*w+length*length)/12,player:!!t.player,model:t.model||'',bike,helmet:t.player?this.o.helmet:['#455962','#2c414b','#172d38'],color:Array.isArray(t.color)?t.color:(trafficColors[t.color]||trafficColors.white),damage:0,hit:false};
  }
  axes(b){return [[Math.cos(b.yaw),-Math.sin(b.yaw)],[Math.sin(b.yaw),Math.cos(b.yaw)]];}
  contact(a,b){
@@ -57,8 +57,8 @@ class CrashScene {
     const grip=this.o.grip;if(b.hit){const v=Math.hypot(b.vx,b.vz),drag=(4.8*grip+.014*v*v)*h,k=Math.max(0,1-drag/Math.max(v,.01));b.vx*=k;b.vz*=k;b.spin*=Math.exp(-h*1.3*grip);b.roll*=Math.exp(-h*3);b.pitch*=Math.exp(-h*2);
      if(v>2&&this.marks.length<1200&&this.time-(b.lastMark||-1)>.045){this.marks.push({x:b.x,z:b.z,yaw:b.yaw,w:b.w});b.lastMark=this.time;}
     }
-    b.x+=b.vx*h;b.z+=b.vz*h;b.yaw+=b.spin*h;b.vy-=9.81*h;b.y+=b.vy*h;
-    if(b.y<0){b.y=0;b.vy=Math.abs(b.vy)>.7?-b.vy*.22:0;}
+    b.x+=b.vx*h;b.z+=b.vz*h;b.yaw+=b.spin*h;b.vy-=9.81*(b.fallBoost||1)*h;b.y+=b.vy*h;
+    if(b.y<0){b.y=0;b.vy=Math.abs(b.vy)>.7?-b.vy*.22:0;b.fallBoost=1;}
     this.wall(b,-1);this.wall(b,1);
    }
    for(let i=0;i<this.bodies.length;i++)for(let j=i+1;j<this.bodies.length;j++)if((this.bodies[i].hit||this.bodies[j].hit)&&Math.hypot(this.bodies[i].x-this.bodies[j].x,this.bodies[i].z-this.bodies[j].z)<12)this.impact(this.bodies[i],this.bodies[j]);

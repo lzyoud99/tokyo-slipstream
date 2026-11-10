@@ -16,6 +16,6 @@ with sync_playwright() as p:
     pg.keyboard.press('KeyC');time.sleep(.6)
     while pg.evaluate("__slipDebug().mode")=='playing' and 'cockpit' not in pg.evaluate("document.body.className+document.querySelector('.game').className"):
         break
-    pg.keyboard.down('KeyJ');time.sleep(.8);pg.screenshot(path=f'{out}-bike-lookleft.png');pg.keyboard.up('KeyJ')
+    pg.keyboard.down('KeyQ');time.sleep(.8);pg.screenshot(path=f'{out}-bike-lookleft.png');pg.keyboard.up('KeyQ')
     pg.keyboard.down('Shift');time.sleep(1.2);pg.screenshot(path=f'{out}-bike-wheelie.png');pg.keyboard.up('Shift')
     print('errors',errs[:5]);b.close()
