@@ -3169,7 +3169,7 @@ function softTrafficHit(c,dt){const t=c.t,f=c.fraction,len=c.bodyLength,hw=c.hit
  /* RaptorTrax plows through traffic: whatever it hits is shoved aside and tipped over, at a small cost in speed */
  if(model==='raptor'&&specialEdition()&&!t.police){const xr=t.x-playerX,sd=Math.abs(xr)>.02?Math.sign(xr):(Math.random()<.5?-1:1),hard=Math.min(1,Math.abs(speed-t.speed)/120);
   t.knocked=true;t.knockVx=sd*(1.4+hard*1.6);t.knockSpin=sd*(2.5+hard*7);t.signal=false;t.changeIn=999;if(t.z>180)t.z=t.nextZ=Math.max(t.nextZ,180+PL*.6);t.speed=Math.max(t.speed,speed*.7);
-  speed*=.94;shake=Math.max(shake,5+hard*5);impact=Math.max(impact,.5);combo=0;try{tone(90,.22,.09,'sawtooth');tone(140,.12,.05,'square');}catch{}
+  speed*=.94;shake=Math.max(shake,5+hard*5);impact=Math.max(impact,.5);combo=0;plowSound(hard);
   const p=projection(180+PL);for(let i=0;i<14;i++)particles.push({x:p.x+(t.x-playerX)*p.w*.5,y:p.y-30,vx:rand(-160,160),vy:rand(-40,180),life:.6,size:rand(1.5,4),color:Math.random()<.5?'#c8ced2':'#ffd27a'});return true;}
  const zAt=lerp(c.oldZ,t.nextZ,f),xRel=lerp(c.oldX,t.x,f)-lerp(frameXForSoft,playerX,f);
  const sideBySide=c.oldZ<180+PL&&c.oldZ+len>180;/* already alongside at the start of the step: the contact came sideways */
@@ -3351,7 +3351,7 @@ const ENGINES={
  civic:{n:4,offs:EV(4),banks:ALT(4),pipes:[191,337],lp:.36,tone:.80,rasp:.15,turbo:.6,red:7000},                // K20C1 turbo inline-four
  rsq8:{n:8,offs:EV(8),banks:CROSS,pipes:[300,480],lp:.17,tone:.86,rasp:.12,turbo:.8,red:6800,lope:.5},
  g63:{n:8,offs:EV(8),banks:CROSS,pipes:[250,410],lp:.22,tone:1.15,rasp:.4,turbo:.7,red:6500,lope:.7},            // side-pipe crackle
-  raptorTrax:{n:8,offs:EV(8),banks:CROSS,pipes:[370,580],lp:.14,tone:1.05,rasp:.38,sc:.014,scRatio:8,red:6000,lope:1.4,pitch:.82}, // RaptorTrax: big supercharged V8, low and lumpy
+  raptorTrax:{n:8,offs:EV(8),banks:CROSS,pipes:[370,580],lp:.14,tone:1.05,rasp:.38,red:6000,lope:1.4,pitch:.82}, // RaptorTrax: big supercharged V8, low and lumpy
  raptor:{n:8,offs:EV(8),banks:CROSS,pipes:[310,490],lp:.19,tone:1.1,rasp:.25,sc:.034,scRatio:9,red:7000,lope:1},  // Raptor R: supercharged 5.2 V8
  chiron:{n:16,offs:EV(16),banks:ALT(16),pipes:[160,282],lp:.26,tone:.9,rasp:.15,turbo:1.25,red:6700},              // W16 quad turbo
  jesko:{n:8,offs:EV(8),banks:ALT(8),pipes:[180,300],lp:.40,tone:1.0,rasp:.3,turbo:.38,whistle:.45,red:8500},                  // flat-plane twin-turbo V8
@@ -3390,6 +3390,16 @@ function updateAudio(){updateMusic();
  engine.parameters.get('rain').setValueAtTime(atmosphere().wet,t);{const tp=engine.parameters.get('turbine'),bp=engine.parameters.get('boost');if(tp)tp.setValueAtTime(model==='batmobile'?(specialEdition()?1:1.8):0,t);const dpp=engine.parameters.get('deep');if(dpp)dpp.setValueAtTime((model==='batmobile'&&!specialEdition())||(model==='raptor'&&specialEdition())?1:0,t);if(bp)bp.setValueAtTime(boosting?1:0,t);}engine.parameters.get('thrust').setValueAtTime(isRoadster()&&(boosting||liftJets||turnJets)?1:0,t);filter.frequency.setTargetAtTime(isBike()?4200+throttle*5000:1100+throttle*3000+engineRPM*.12,t,.08);engineGain.gain.setTargetAtTime(mode==='playing'?.65:mode==='lobby'?.45:0,t,.06);
 }
 function silenceEngine(){if(audio&&engineGain)engineGain.gain.setTargetAtTime(0,audio.currentTime,.06);}
+/* Plow impact: a deep body thud, a burst of crunching metal (filtered noise) and a short metallic clang;
+   louder and longer the harder the hit. */
+let crunchNoise=null;
+function plowSound(hard=.5){if(!volumeOn||!audio)return;try{const t=audio.currentTime,out=audio.createGain();out.gain.value=.55+.45*hard;out.connect(masterGain||audio.destination);
+ if(!crunchNoise){crunchNoise=audio.createBuffer(1,audio.sampleRate,audio.sampleRate);const d=crunchNoise.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=(Math.random()*2-1)*(Math.random()<.08?1:.45);}
+ const env=(g,peak,dec,att=.004)=>{g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(peak,t+att);g.gain.exponentialRampToValueAtTime(.0001,t+att+dec);};
+ {const o=audio.createOscillator(),g=audio.createGain();o.type='sine';o.frequency.setValueAtTime(110,t);o.frequency.exponentialRampToValueAtTime(38,t+.25);env(g,.9,.32);o.connect(g);g.connect(out);o.start(t);o.stop(t+.4);}
+ for(const [f,q,pk,dec] of [[700,.8,.7,.28+.25*hard],[2600,1.2,.35,.18+.2*hard]]){const n=audio.createBufferSource(),bp=audio.createBiquadFilter(),g=audio.createGain();n.buffer=crunchNoise;bp.type='bandpass';bp.frequency.value=f;bp.Q.value=q;env(g,pk,dec,.002);n.connect(bp);bp.connect(g);g.connect(out);n.start(t,Math.random()*.5);n.stop(t+dec+.05);}
+ for(const f of [430,617,893]){const o=audio.createOscillator(),g=audio.createGain();o.type='square';o.frequency.value=f*(1+Math.random()*.03);env(g,.05,.12+.1*hard,.001);const lp=audio.createBiquadFilter();lp.type='lowpass';lp.frequency.value=2400;o.connect(lp);lp.connect(g);g.connect(out);o.start(t);o.stop(t+.3);}
+}catch{}}
 function tone(freq,duration,gain=.04,type='sine'){if(!volumeOn||!audio)return;const o=audio.createOscillator(),g=audio.createGain();o.type=type;o.frequency.setValueAtTime(freq,audio.currentTime);o.frequency.exponentialRampToValueAtTime(Math.max(30,freq*.6),audio.currentTime+duration);g.gain.setValueAtTime(gain,audio.currentTime);g.gain.exponentialRampToValueAtTime(.001,audio.currentTime+duration);o.connect(g);g.connect(masterGain||audio.destination);o.start();o.stop(audio.currentTime+duration);}
 function syncSoundButtons(){
  const label=volumeOn?'Turn sound off':'Turn sound on',icon=volumeOn?'<path d="M11 5 6 9H3v6h3l5 4zM15 8c2 2 2 6 0 8m3-11c4 4 4 10 0 14"/>':'<path d="M11 5 6 9H3v6h3l5 4zM16 9l5 6m0-6-5 6"/>';
