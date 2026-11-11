@@ -145,13 +145,19 @@ const sensFromS=s=>10*Math.pow(10,s),sFromSens=v=>clamp(Math.log10(v/10),-1,1);
 const rampFromS=s=>s>=0?-3+4*s:-3+6*s,sFromRamp=r=>clamp(r>=-3?(r+3)/4:(r+3)/6,-1,1);
 function applyGraphics(){if(gfxSetting!=='auto')gfxQ=+gfxSetting;if(window.VehicleModels)VehicleModels.lodScale=[.6,.8,1][gfxQ];resize();}
 function sceneAt(at){
- if(onSpeedway())return 'speedway';const land=routeSettings().landscape;if(routeSettings().scene)return routeSettings().scene;if(routeSettings().street)return 'city';if(routeSettings().city&&((at%300000)+300000)%300000<200000)return 'city';
+ if(onSpeedway())return 'speedway';const land=routeSettings().landscape,md=(v,L)=>((v%L)+L)%L;
+ /* Every route changes scenery as you go. Bayshore runs Coconut Grove village, then the condo stretch,
+    then open bayfront park. Shibuya: towers, a sakura park, a low-rise shopping street. Brickell: towers,
+    the Miami River crossing, low-rise Brickell Village. */
+ if(routeSettings().scene==='bayshore'){const s=md(at,380000);return s<100000?'grove':s<260000?'bayshore':'bayfront';}
+ if(routeSettings().scene)return routeSettings().scene;
+ if(routeSettings().street){const s=md(at,330000);if(land==='tokyo')return s<150000?'city':s<215000?'jpark':'jshop';return s<160000?'city':s<200000?'river':'village';}if(routeSettings().city&&((at%300000)+300000)%300000<200000)return 'city';
  if(land==='tokyo'){const s=((at%JAPAN_LOOP)+JAPAN_LOOP)%JAPAN_LOOP;return s<250000?'canal':s<480000?'fuji':'bay';}
  // I-95 Miami is urban (towers, sound walls, a causeway); I-95 West Palm is open and suburban
  // (retention lakes, golf course, royal-palm suburb). Neither runs along the beach.
  if(land==='miami'){const s=((at%MIAMI_LOOP)+MIAMI_LOOP)%MIAMI_LOOP;return s<200000?'downtown':s<340000?'soundwall':s<430000?'causeway':'downtown';}
  if(land==='west-palm'){const s=((at%MIAMI_LOOP)+MIAMI_LOOP)%MIAMI_LOOP;return s<170000?'lakes':s<320000?'golf':'palms';}
- return 'glades';
+ {const s=md(at,520000);return s<200000?'glades':s<320000?'gcanal':s<410000?'glades':'hammock';}
 }
 const sceneNow=()=>sceneAt(world+(mode==='lobby'?1600:900));
 let skyScene='',prevSky=null,skyFade=1;
@@ -236,7 +242,7 @@ function buildSkyInto(target){const SD=Math.min(DPR,skyRes);
   const rr=rng(scene==='downtown'?61:62);
   /* West Palm routes: the Palm Beach Gardens mid-rise cluster sits in the distance on the left */
   if(land==='west-palm'){const rg=rng(71);let x=W*.06;while(x<W*.24){const w=W*(.012+rg()*.018),h=H*(.025+rg()*.05)*(1-Math.abs(x-W*.15)/(W*.12)*.5);paintTower(c,pal,x,w,h,horizon+H*.008,x|0,'');x+=w+W*.003;}}
-  if(scene==='downtown'||scene==='palms'||scene==='city'||scene==='bayshore'){const big=true;let x=W*(big?.12:.35);while(x<W*(big?.9:.7)){const w=W*(.025+rr()*.03),h=H*(big?.08+rr()*.24:.04+rr()*.08);paintTower(c,pal,x,w,h,horizon+H*.01,x|0,'');x+=w+W*.004;}}
+  if(['downtown','palms','city','bayshore','grove','bayfront','river','village'].includes(scene)){const big=true;let x=W*(big?.12:.35);while(x<W*(big?.9:.7)){const w=W*(.025+rr()*.03),h=H*(big?.08+rr()*.24:.04+rr()*.08);paintTower(c,pal,x,w,h,horizon+H*.01,x|0,'');x+=w+W*.004;}}
   if(scene==='beach'){let x=W*.42;while(x<W*1.02){const w=W*(.03+rr()*.035),h=H*(.05+rr()*.12)*(1-(x-W*.42)/W*.9);paintTower(c,pal,x,w,h,horizon+H*.008,x|0,'deco');x+=w+W*.003;}}
   if(scene==='causeway'){let x=W*.15;while(x<W*.45){const w=W*(.012+rr()*.015),h=H*(.02+rr()*.06);paintTower(c,pal,x,w,h,horizon+H*.004,x|0,'');x+=w+W*.002;}}
   // Palm silhouettes on the far shore (none behind Brickell, which has no trees).
@@ -606,18 +612,31 @@ function drawSceneGround(near){
    if(!a.day||a.sunset){ctx.save();ctx.globalAlpha=.55;for(let i=0;i<40;i++){const zz=lerp(z1,z2,((i*.37)%1)),p=projection(zz,-2.2+Math.sin(i)*.4);if(p.s<=0)continue;const w=p.w*.03,h=p.w*.25;const g=ctx.createLinearGradient(0,p.y,0,p.y+h);g.addColorStop(0,'#ffb35acc');g.addColorStop(1,'#ffb35a00');ctx.fillStyle=g;ctx.fillRect(p.x-w/2,p.y,w,h);}ctx.restore();}
   }else if(scene==='fuji'){
    paintWaterStrip(z1,z2,1.9,80);roadStrip(z1,z2,1.75,1.92,a.day?'#7d8a5a':'#2a3a30');
-  }else if(scene==='bayshore'){
+  }else if(scene==='bayshore'||scene==='grove'||scene==='bayfront'){
    // Inland (left): tree-lined sidewalk and lawns in front of the condos. Bay side (right): unchanged.
    const grass=a.sunset?'#5e7a52':a.day?'#6fa34f':'#1f3426',path=a.sunset?'#c9a99a':a.day?'#d9d6cc':'#45445a',curb=a.day?'#bdb8ac':'#3c3b4e',plaza=a.sunset?'#b99c92':a.day?'#c9c2b2':'#3a3a4e';
    {const bg=a.sunset?'#6f8a5a':a.day?'#7fa45e':'#24382c',bp=a.sunset?'#d9b49a':a.day?'#e2d9c4':'#4c4a5e',wall=a.day?'#d8d2c2':'#55546a';roadStrip(z1,z2,1.18,1.32,bp);roadStrip(z1,z2,1.32,1.72,bg);roadStrip(z1,z2,1.72,1.80,wall);paintWaterStrip(z1,z2,1.80,80);
     for(let i=0;i<8;i++){const z=i*11000-(world%11000)+3000;if(z<z1||z>z2)continue;roadStrip(z,z+260,1.80,2.9,a.day?'#a08a6c':'#4a4050');for(const k of [0,1,2])roadStrip(z+700+k*520,z+760+k*520,1.80,2.5,a.day?'#a08a6c':'#4a4050');}}
-   roadStrip(z1,z2,-1.18,-1.12,curb);roadStrip(z1,z2,-1.34,-1.18,path);roadStrip(z1,z2,-2.25,-1.34,grass);roadStrip(z1,z2,-6,-2.25,plaza);
-   for(let i=0;i<6;i++){const z=i*14000-(world%14000)+5000;if(z<z1||z>z2)continue;roadStrip(z,z+420,-2.25,-1.34,path);}
+   roadStrip(z1,z2,-1.18,-1.12,curb);roadStrip(z1,z2,-1.34,-1.18,path);if(scene==='grove'){roadStrip(z1,z2,-1.44,-1.34,path);}else{roadStrip(z1,z2,-2.25,-1.34,grass);roadStrip(z1,z2,-6,-2.25,scene==='bayfront'?grass:plaza);}/* grove: shopfronts on the sidewalk; bayfront: open park lawn */
+   if(scene!=='grove')for(let i=0;i<6;i++){const z=i*14000-(world%14000)+5000;if(z<z1||z>z2)continue;roadStrip(z,z+420,-2.25,scene==='bayfront'?-6:-1.34,path);}
    // Dappled shade from the canopy, scattered across the outer lanes.
    if(a.day||a.sunset){ctx.save();ctx.fillStyle=a.sunset?'rgba(30,8,40,.16)':'rgba(16,26,14,.15)';ctx.beginPath();
     for(let i=0;i<40;i++){const z=i*700-(world%700),k=i+Math.floor(world/700);if(z<z1||z>z2||z<200)continue;const sd=-1;
      for(let j=0;j<3;j++){const lat=sd*(.62+bHash(k*3+j)*.5),pr=projection(z+bHash(k*7+j)*500,lat);if(pr.s<=0)continue;const rw=pr.w*(.04+bHash(k*5+j)*.07),rh=rw*Math.min(.28,.08+pr.s*.5);ctx.moveTo(pr.x+rw,pr.y);ctx.ellipse(pr.x,pr.y,rw,rh,0,0,Math.PI*2);}}
     ctx.fill();ctx.restore();}
+  }else if(scene==='jpark'){
+   // Park stretch on the Shibuya streets: lawns behind the sidewalks with a gravel path.
+   const grass=a.sunset?'#6f8a5a':a.day?'#79a85c':'#22382c',gravel=a.sunset?'#c9a99a':a.day?'#d8cfbe':'#46445a';
+   for(const sd of [-1,1]){roadStrip(z1,z2,sd<0?-7:1.44,sd<0?-1.44:7,grass);roadStrip(z1,z2,sd<0?-2.6:2.3,sd<0?-2.3:2.6,gravel);}
+  }else if(scene==='river'){
+   // Brickell Avenue bridge over the Miami River: low parapets, water both sides.
+   const par=a.day?'#c9c4b8':'#4a4a5e';for(const sd of [-1,1]){roadStrip(z1,z2,sd<0?-1.5:1.38,sd<0?-1.38:1.5,par);}
+   paintWaterStrip(z1,z2,1.5,80);paintWaterStrip(z1,z2,-80,-1.5);
+  }else if(scene==='gcanal'){
+   // Everglades canal alongside the highway on the left, sawgrass banks.
+   const bank=a.sunset?'#8a8a5a':a.day?'#9aa86a':'#2a3a2c';roadStrip(z1,z2,-1.75,-1.3,bank);paintWaterStrip(z1,z2,-3.6,-1.75);roadStrip(z1,z2,-3.9,-3.6,bank);
+  }else if(scene==='hammock'){
+   const g=a.sunset?'#4e6a44':a.day?'#557f43':'#18291e';for(const sd of [-1,1])roadStrip(z1,z2,sd<0?-8:1.3,sd<0?-1.3:8,g);
   }else if(scene==='bay'){
    paintWaterStrip(z1,z2,3.2,80);roadStrip(z1,z2,3.0,3.2,a.day?'#b9b6aa':'#3e3e54');
   }
@@ -688,21 +707,24 @@ function drawLifeguard(z,seed){
 // ---------- City blocks: real-scale buildings beside the road (120 units = 1 m, 3.3 m storeys) ----------
 const BLOCK=1320;// ~11 m lots: narrow street-front buildings
 function pushBuildings(objects,near){
- for(let i=0;i<64;i++){const z=i*BLOCK-(world%BLOCK);if(z<near-BLOCK||z>RENDER_FAR*.8)continue;const n=i+Math.floor(world/BLOCK);const sc=sceneAt(world+z);if(inTunnel(z)||(sc!=='city'&&sc!=='bayshore'&&!(sc==='downtown'&&n%2===0)&&!(sc==='palms'&&n%3===0)))continue;/* palms = downtown West Palm: sparser towers */
+ for(let i=0;i<64;i++){const z=i*BLOCK-(world%BLOCK);if(z<near-BLOCK||z>RENDER_FAR*.8)continue;const n=i+Math.floor(world/BLOCK);const sc=sceneAt(world+z);if(inTunnel(z)||(!['city','bayshore','grove','village','jshop'].includes(sc)&&!(sc==='downtown'&&n%2===0)&&!(sc==='palms'&&n%3===0)))continue;/* palms = downtown West Palm: sparser towers */
+  /* low-rise sections: Coconut Grove shopfronts (inland side only), Brickell Village and the Shibuya shopping street */
+  if(sc==='grove'||sc==='village'||sc==='jshop'){for(const side of sc==='grove'?[-1]:[-1,1]){if(exitOpenAt(z,side)||exitOpenAt(z+BLOCK,side))continue;const seed=(Math.imul(n,2654435761)^(side>0?0x51ed:0)^0x3c1)>>>0;if(seed%9===0)continue;
+    const len=BLOCK-40-((seed>>5)%3)*40,kind=sc==='jshop'?'shop':'deco',st=sc==='jshop'?2+seed%2:0;objects.push({z:Math.max(z,near+1),draw:()=>drawBuilding(z,len,side,seed,false,kind,st)});}continue;}
   if(sc==='bayshore'){for(const side of [-1]){const hs=(Math.imul(n,40503)^(side>0?77:5))>>>0;if(hs%5!==0&&!exitOpenAt(z,side))objects.push({z:Math.max(z,near+1),draw:()=>drawHedge(Math.max(z,near+1),z+BLOCK-120,side*1.36,85,hs)});}
    // Condo towers set back behind the trees on the inland side, every few lots.
    if(n%2===0&&!exitOpenAt(z,-1)){const seed=(Math.imul(n,2654435761)^0x51ed)>>>0;if(seed%6!==0){const len=BLOCK*1.7;objects.push({z:Math.max(z+len,near+1),draw:()=>drawBuilding(z,len,-1,seed,true)});}}continue;}
   for(const side of [-1,1]){if(exitOpenAt(z,side)||exitOpenAt(z+BLOCK,side))continue;const seed=(Math.imul(n,2654435761)^(side>0?0x51ed:0))>>>0;if(seed%11===0)continue;
    const len=BLOCK-40-((seed>>5)%3)*40;objects.push({z:Math.max(z,near+1),draw:()=>drawBuilding(z,len,side,seed)});}}
 }
-function drawBuilding(z0,len,side,seed,bay=false){
+function drawBuilding(z0,len,side,seed,bay=false,kindOv=null,storeysOv=0){
  const tokyo=routeSettings().landscape==='tokyo',a=atmosphere(),night=!a.day,glow=night||a.sunset,street=routeSettings().street,r=rng(seed);
  const near=activeView()==='cockpit'?cockpitMetrics().eyeZ+60:Math.min(60,roadNear()+240);if(z0+len<near)return;const zA=Math.max(z0,near),zB=z0+len;
- const kind=bay?(seed%4===1?'office':'condo'):tokyo?['glass','tile','shop','pencil','dept'][seed%5]:['condo','office','condo','office','condo'][seed%5];// Miami streets: balcony condos and stepped office towers
- const storeys=bay?14+seed%13:tokyo?{glass:12+seed%10,tile:7+seed%6,shop:4+seed%3,pencil:6+seed%5,dept:6+seed%3}[kind]:{condo:16+seed%22,deco:3+seed%3,office:8+seed%8}[kind];
+ const kind=kindOv||(bay?(seed%4===1?'office':'condo'):tokyo?['glass','tile','shop','pencil','dept'][seed%5]:['condo','office','condo','office','condo'][seed%5]);// Miami streets: balcony condos and stepped office towers
+ const storeys=storeysOv||(bay?14+seed%13:tokyo?{glass:12+seed%10,tile:7+seed%6,shop:4+seed%3,pencil:6+seed%5,dept:6+seed%3}[kind]:{condo:16+seed%22,deco:3+seed%3,office:8+seed%8}[kind]);
  const hU=storeys*3.3*UNITS_PER_METRE,inner=bay?side*(2.35+((seed>>7)%3)*.2):side*((street?1.42:1.62)+((seed>>7)%3)*.035),depthW=side*(1.6+((seed>>9)%3)*.3),outer=inner+depthW;
  const A=projection(zA,inner),B=projection(zB,inner),C=projection(zA,outer);if(A.w<=0||B.w<=0)return;
- const h=p=>hU*p.w/800,px=Math.abs(A.x-B.x)+Math.abs(A.y-B.y),detail=px>[14,11,8][gfxQ]&&(/* full 3D from further out (was 18 px on every level) so towers don't pop into detail */gfxQ>0||bay||(!tokyo&&(kind==='condo'||kind==='office'))),tint=night?.40:a.sunset?.80:1;
+ const h=p=>hU*p.w/800,px=Math.abs(A.x-B.x)+Math.abs(A.y-B.y),detail=px>[14,11,8][gfxQ]&&(/* full 3D from further out (was 18 px on every level) so towers don't pop into detail */gfxQ>0||bay||!!kindOv||(!tokyo&&(kind==='condo'||kind==='office'))),tint=night?.40:a.sunset?.80:1;
  const shade=(c,k=1)=>{const n=parseInt(c.slice(1),16),f=v=>Math.round(Math.min(255,v*tint*k)).toString(16).padStart(2,'0');return '#'+f(n>>16&255)+f(n>>8&255)+f(n&255);};
  const pal=tokyo?{glass:['#7f97a8','#61798a'],tile:[['#d8d0c2','#c9c3bb','#b8b2aa'][seed%3],'#9c968e'],shop:[['#d9cfc0','#8e8a90','#c7b9a6'][seed%3],'#7d7872'],pencil:[['#cfc6bb','#a9a39e','#e0d8cc','#8a8f96'][seed%4],'#77736f'],dept:['#e9e5dd','#b7b2aa']}[kind]
   :{condo:bay?[['#f4f2ec','#eef1f2','#f1ece2'][seed%3],'#c9cfd2']:['#eef1f2','#c9d2d6'],deco:[['#f4d9df','#d9eee8','#f6ecd0','#e2dcf2'][seed%4],'#bfb4b0'],office:['#9fb6c4','#7b909c']}[kind];
@@ -2791,6 +2813,20 @@ function drawScene(crashing){
      if(row.back){if(side>0){if(n%7===0)objects.push({z,draw:()=>drawSailboat(z,2.8+(n%9)*1.1,n)});else if(n%13===4)objects.push({z,draw:()=>drawSailboat(z,6+(n%5)*1.6,n+17)});}else if(seed%3!==0)objects.push({z,draw:()=>drawShadeTree(z,-1,seed,-1.95-(seed%4)*.08)});continue;}
      if(side>0){objects.push({z,draw:()=>drawPalm(z,side,seed,1.55)});continue;}
      const k=seed%6,lat=side*(1.48+(seed%4)*.05);objects.push({z,draw:()=>k<3?drawShadeTree(z,side,seed,lat):k<5?drawPalm(z,side,seed,lat):drawDatePalm(z,side,seed,lat+side*.1)});continue;}
+    if(scene==='grove'){/* Coconut Grove: banyan-style shade trees along the shopfronts, marina boats on the bay */
+     if(side>0){if(row.back){if(n%3===0)objects.push({z,draw:()=>drawSailboat(z,2.6+(n%7)*.9,n)});continue;}objects.push({z,draw:()=>drawPalm(z,side,seed,1.55)});continue;}
+     if(!row.back&&seed%3!==0)objects.push({z,draw:()=>drawShadeTree(z,-1,seed,-1.30)});continue;}
+    if(scene==='bayfront'){/* open park: palms and shade trees scattered over the lawn, a fountain now and then */
+     if(side>0){if(row.back){if(n%7===0)objects.push({z,draw:()=>drawSailboat(z,2.8+(n%9)*1.1,n)});continue;}objects.push({z,draw:()=>drawPalm(z,side,seed,1.55)});continue;}
+     if(row.back){if(n%11===5)objects.push({z,draw:()=>drawFountain(z,-3.6,n)});else if(seed%2===0)objects.push({z,draw:()=>(seed%3?drawShadeTree:drawPalm)(z,-1,seed,-2.4-(seed%7)*.35)});continue;}
+     if(seed%2===0)objects.push({z,draw:()=>drawPalm(z,-1,seed,-1.5)});continue;}
+    if(scene==='jpark'){/* sakura both sides, stone lanterns, the odd torii */
+     if(!row.back&&seed%11===3){objects.push({z,draw:()=>drawToro(z,side,side*1.5)});continue;}if(!row.back&&n%17===8&&side<0){objects.push({z,draw:()=>drawTorii(z,side,seed)});continue;}
+     objects.push({z,draw:()=>drawSakura(z,side,seed,side*(row.back?2.4+(seed%5)*.25:1.62))});continue;}
+    if(scene==='river'){if(row.back&&n%4===(side>0?1:3))objects.push({z,draw:()=>drawSailboat(z,side*(2.4+(n%5)*.8),n+(side>0?0:9))});continue;}
+    if(scene==='village'||scene==='jshop')continue;
+    if(scene==='gcanal'&&side<0)continue;
+    if(scene==='hammock'){objects.push({z,draw:()=>seed%3===0?drawPalm(z,side,seed,side*(row.back?2.0+(seed%9)*.11:1.42)):drawShadeTree(z,side,seed,side*(row.back?2.1+(seed%7)*.15:1.5))});continue;}
     if(scene==='city'){if(activeRoute!=='brickell'&&!row.back&&florida&&seed%2===0)objects.push({z,draw:()=>drawPalm(z,side,seed,side*1.30)});continue;}
     if(scene==='glades'&&seed%3===0)continue;
     if(scene==='fuji'&&(side>0||seed%3!==0))continue;
