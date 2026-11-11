@@ -188,8 +188,8 @@ input[type=range]::-moz-range-thumb{width:8px;height:8px;background:var(--lime);
 .menu-bar .best{margin-left:auto}
 .menu-panel{padding:6px 0 10px;border-bottom:1px solid #1e2240;animation:menuDrop .18s ease-out}
 .menu-panel[hidden]{display:none!important}
-#settingsPanel,#graphicsPanel{flex-wrap:wrap;row-gap:16px;padding:14px 0}#graphicsPanel{gap:20px 30px}#graphicsPanel .range-setting{max-width:380px}.camera-setting .segmented button{padding:7px 9px;font-size:7px}
-#tuningPanel,#settingsPanel{display:flex;flex-wrap:wrap;gap:18px 28px;align-items:center;padding:16px 0}
+#settingsPanel,#graphicsPanel,#trafficPanel{flex-wrap:wrap;row-gap:16px;padding:14px 0}#graphicsPanel{gap:20px 30px}#graphicsPanel .range-setting{max-width:380px}.camera-setting .segmented button{padding:7px 9px;font-size:7px}
+#tuningPanel,#settingsPanel,#trafficPanel{display:flex;flex-wrap:wrap;gap:18px 28px;align-items:center;padding:16px 0}
 #garagePanel .garage-top-row{border-bottom:0;padding-bottom:4px}
 .menu-hints{display:flex;gap:18px;align-items:center;padding:8px 0 0}
 .game{height:calc(100svh - 250px)}
@@ -221,3 +221,9 @@ input[type=range]::-moz-range-thumb{width:8px;height:8px;background:var(--lime);
 .row-break{flex-basis:100%;height:0;margin:0;padding:0}
 .range-setting{position:relative}.range-warn{position:absolute;left:0;top:100%;margin-top:2px;white-space:nowrap;font-size:7px;letter-spacing:1.2px;color:#ffb36b;visibility:hidden}
 .range-warn.show{visibility:visible}
+
+/* Garage sub-tabs */
+.fleet-row{flex-wrap:wrap}
+.garage-cats{flex:0 0 100%;display:flex;width:max-content;max-width:100%}
+.garage-cats button{padding:8px 16px;font-size:8px;letter-spacing:1.4px}
+.car-picker [data-model].cat-hidden{display:none}

@@ -3207,14 +3207,18 @@ function autoSteerCmd(dt){
  if(autoLane==null||Math.abs(lanes[autoLane]-playerX)>.62)autoLane=cur;
  /* abort a cut if a car moved alongside in the target lane before we got there */
  if(autoLane!==cur&&Math.abs(lanes[autoLane]-playerX)>.22&&beside(autoLane))autoLane=cur;
- const here=ttc(autoLane);
- if(here<6){let pick=autoLane,pv=here;for(const d of [-1,1,-2,2]){const j=autoLane+d,mid=autoLane+Math.sign(d);if(j<0||j>3||beside(j,Math.abs(d)>1?1.4:.8)||(Math.abs(d)>1&&beside(mid,.9)))continue;const v=ttc(j)-(Math.abs(d)>1?.35:0);if(v>pv+.2){pick=j;pv=v;}}autoLane=pick;}
- /* throttle and brakes from stopping distance: brake when a car ahead in the lane is closer than the
-    distance needed to slow to its speed (plus a reaction margin); stay on the gas only with room to spare */
+ /* Lanes are scored by room: metres to spare beyond what it takes to slow to the car ahead. A lane change
+    is always tried before braking: any free lane with more room wins, and while committed to a cut into
+    a lane with room, it keeps the throttle and only brakes if the car in the lane it is leaving is about to be hit. */
  const dec=clamp(currentCar().brake*brakeForce*atmosphere().grip*.75,4,14),vm=speed/3.6;
  const room=i=>{let m=1e9;for(const t of traffic){if(!inLane(t,i))continue;const gap=(t.z-PF)/UNITS_PER_METRE;if(gap<-1)continue;const rel=(speed-t.speed)/3.6;m=Math.min(m,rel<=0?gap-4:gap-(rel*rel/(2*dec)+rel*.35+3));}return m;};
- const slack=Math.min(room(autoLane),room(cur)),ahead=Math.min(ttc(autoLane),ttc(cur));
- autoBrake=slack<0||ahead<.6;autoGas=!autoBrake&&slack>vm*.3+4;autoBoost=ahead>4&&boost>15&&Math.abs(lanes[autoLane]-playerX)<.15;
+ const score=i=>Math.min(room(i),260);
+ const here=score(autoLane);
+ if(here<240){let pick=autoLane,pv=here;for(const d of [-1,1,-2,2]){const j=autoLane+d,mid=autoLane+Math.sign(d);if(j<0||j>3||beside(j,Math.abs(d)>1?1.4:.8)||(Math.abs(d)>1&&beside(mid,.9)))continue;const v=score(j)-(Math.abs(d)>1?12:0);if(v>pv+(pv<0?0:6)){pick=j;pv=v;}}autoLane=pick;}
+ const committed=autoLane!==cur&&room(autoLane)>0,leaving=ttc(cur);
+ if(committed){autoBrake=leaving<.4&&Math.abs(lanes[cur]-playerX)<.22;autoGas=!autoBrake&&leaving>.9;}
+ else{const slack=Math.min(room(autoLane),room(cur));autoBrake=slack<0||Math.min(ttc(autoLane),leaving)<.6;autoGas=!autoBrake&&slack>vm*.3+4;}
+ autoBoost=ttc(autoLane)>4&&boost>15&&Math.abs(lanes[autoLane]-playerX)<.15;
  const v=Math.max(3,speed/3.6),errM=(lanes[autoLane]-playerX)*VEHICLE.roadHalf/UNITS_PER_METRE;
  let vLat=clamp(errM*2.4,-7.5,7.5);
  if(Math.abs(playerX)>.84)vLat=Math.sign(playerX)*Math.min(Math.sign(playerX)*vLat,-2.5);// wall guard
@@ -3308,7 +3312,15 @@ class SlipstreamEngine extends AudioWorkletProcessor {
    }else this.phase+=kind===5?0:rev/120*cyl/sr;
    if(!cf&&this.phase>=1){this.phase-=1;const index=this.event++%cyl,bank=v8?[0,1,1,0,1,0,0,1][index]:index%2,strength=(cut?.14:1)*(.58+load*.58)*(v8?([1,.72,.94,.82,.68,1,.86,.76][index]+lope*1.5):1);this.pulse[bank]+=strength;this.body[bank]+=strength*.35;}
    const noise=this.random();this.air+=.09*(noise-this.air);
-   if(this.cfg){const cf0=this.cfg;if(cf0.sc)this.scPh=(this.scPh+rpm/60*(cf0.scRatio||9)/sr)%1;if(cf0.turbo){const tgt=load*Math.min(1,rpm/((cf0.red||7000)*.6));this.tSpool+=(tgt-this.tSpool)*(tgt>this.tSpool?1.6:.9)/sr;this.tPh=(this.tPh+(1500+this.tSpool*3000)*(cf0.whistle||1)/sr)%1;/* whistle: per-car pitch scale (lower = more of a whir) *//* whistle tops out at 4.5 kHz (was 6 kHz): piercing above that */if(this.lastLoad>.6&&load<.2&&this.tSpool>.4)this.bo=Math.max(this.bo,this.tSpool);this.bo*=1-2.8/sr;}this.lastLoad=load;}const wind=this.air*(Math.min(.20,Math.pow(speed/300,1.7)*.035)+(p.rain?.[0]||0)*.045);const thrust=this.air*(p.thrust?.[0]||0)*.17;
+   if(this.cfg){const cf0=this.cfg;if(cf0.sc)this.scPh=(this.scPh+rpm/60*(cf0.scRatio||9)/sr)%1;if(cf0.turbo){/* Turbo shaft speed follows exhaust flow (load x revs above the boost threshold), not the revs:
+      no boost below ~28% of redline, light cruising keeps it slow even at high rpm, it spools faster the
+      more exhaust there is (lag), coasts down on its own inertia when you lift, and the wastegate holds it
+      at full speed so the whistle stops rising with the revs once on boost. A slow random drift keeps the
+      pitch from tracking the tach exactly. */
+      const red=cf0.red||7000,thr=red*.28,flow=Math.max(0,load-.08)*Math.min(1,Math.max(0,(rpm-thr)/(red*.42))),tgt=Math.min(1,flow*1.15);
+      this.tSpool+=(tgt-this.tSpool)*(tgt>this.tSpool?.35+2.6*flow:.75)/sr;
+      this.tDrift=(this.tDrift||0)+((this.random()-.5)*.6-(this.tDrift||0))*.6/sr;
+      this.tPh=(this.tPh+(1400+this.tSpool*2600*(1+this.tDrift*.05))*(cf0.whistle||1)/sr)%1;/* whistle: per-car pitch scale (lower = more of a whir) *//* whistle tops out at 4.5 kHz (was 6 kHz): piercing above that */if(this.lastLoad>.6&&load<.2&&this.tSpool>.4)this.bo=Math.max(this.bo,this.tSpool);this.bo*=1-2.8/sr;}this.lastLoad=load;}const wind=this.air*(Math.min(.20,Math.pow(speed/300,1.7)*.035)+(p.rain?.[0]||0)*.045);const thrust=this.air*(p.thrust?.[0]||0)*.17;
    const whine=Math.sin(this.crank*6.283*(kind===4?12:v8?9:14))*load*(kind===4?.030:kind===1?.018:kind===3?.012:.007)*Math.min(1,rpm/3000);
    for(let ch=0;ch<out.length;ch++){
     const bank=ch%2;this.pulse[bank]*=pulseDecay;this.body[bank]*=bodyDecay;
@@ -3321,9 +3333,9 @@ class SlipstreamEngine extends AudioWorkletProcessor {
        Supercharger: whine locked to rpm (fundamental + 2nd harmonic + a little airy whirr), louder under load.
        Turbo: whistle rising with spool, breathy spool air, blow-off hiss on lift, optional flutter chatter. */
     let fi=0;if(cf){
-     if(cf.sc){const rev=Math.min(1,rpm/(cf.red||7000)),lv=cf.sc*(.3+load*.9)*(.35+.65*rev)*2.6;this.scAir=(this.scAir||0)+.25*(noise-(this.scAir||0));fi+=(Math.sin(this.scPh*6.283)+.42*Math.sin(this.scPh*12.566+.6)+.6*((noise-this.scAir)*.5))*lv;}
-     if(cf.turbo){const sp=this.tSpool*this.tSpool;this.tAir=(this.tAir||0)+.35*(noise-(this.tAir||0));fi+=Math.sin(this.tPh*6.283)*cf.turbo*.072*sp+(noise-this.tAir)*cf.turbo*.035*sp*load+noise*this.bo*.17*cf.turbo;
-      if(cf.flutter&&this.bo>.05){this.flPh=((this.flPh||0)+(17+this.bo*10)/sr)%1;fi+=(this.flPh<.35?noise:0)*this.bo*.22*cf.flutter;}}}
+     if(cf.sc){const rev=Math.min(1,rpm/(cf.red||7000)),lv=cf.sc*(.25+load*.75)*(.35+.65*rev)*1.05;/* pulley-locked to rpm (scRatio), kept in the background */this.scAir=(this.scAir||0)+.25*(noise-(this.scAir||0));fi+=(Math.sin(this.scPh*6.283)+.42*Math.sin(this.scPh*12.566+.6)+.6*((noise-this.scAir)*.5))*lv;}
+     if(cf.turbo){const sp=this.tSpool*this.tSpool;this.tAir=(this.tAir||0)+.35*(noise-(this.tAir||0));fi+=Math.sin(this.tPh*6.283)*cf.turbo*.03*sp+(noise-this.tAir)*cf.turbo*.02*sp*load+noise*this.bo*.085*cf.turbo;/* subtle: you have to listen for it */
+      if(cf.flutter&&this.bo>.05){this.flPh=((this.flPh||0)+(17+this.bo*10)/sr)%1;fi+=(this.flPh<.35?noise:0)*this.bo*.11*cf.flutter;}}}
     const exhaust=this.last[bank]*(cf?cf.tone:v12?1.02:kind===3?.85:kind===4?.80:v8?1.12:.96)+(cf?0:whine)+noise*load*(cf?.004+.02*(cf.rasp||0):.007)+(cf?0:scream);
     const electric=(Math.sin(this.motorPhase*6.283+bank*.2)*.035+Math.sin(this.motorPhase*12.77)*.012)*load*Math.min(1,rpm/1800);
     out[ch][i]=(kind===5?electric:Math.tanh(exhaust*1.7)*.62)+Math.tanh(fi*1.4)*.75+wind*(bank?.94:1)+thrust;
@@ -3538,7 +3550,7 @@ window.addEventListener('keydown',e=>{
 // Keep keyboard focus inside dialogs and let every action work with Enter.
 document.addEventListener('keydown',e=>{if(e.key!=='Tab')return;const modal=[...document.querySelectorAll('.modal-shade')].find(x=>!x.hidden);if(!modal)return;const items=[...modal.querySelectorAll('button:not(:disabled)')];if(e.shiftKey&&document.activeElement===items[0]){e.preventDefault();items.at(-1).focus();}else if(!e.shiftKey&&document.activeElement===items.at(-1)){e.preventDefault();items[0].focus();}});
 function updateClock(){try{$('tokyoTime').textContent=new Intl.DateTimeFormat('en-GB',{timeZone:routeSettings().timeZone,hour:'2-digit',minute:'2-digit'}).format(new Date());}catch{}}
-new ResizeObserver(resize).observe(canvas);document.addEventListener('fullscreenchange',()=>requestAnimationFrame(resize));applyGraphics();window.__slipWarp=(d,x,v)=>{world=d;if(x!=null){playerX=x;cameraX=x;carHeading=0;}if(v!=null)speed=v;};window.__slipSpawn=(z,x,v,type)=>{const t=makeTraffic(z,1);t.x=t.targetX=x;t.speed=t.cruiseSpeed=v;t.changeIn=99;if(type){const e=EXOTIC_TRAFFIC.find(e=>e.type===type);t.type=type;t.exotic=true;t.color=e.colors[0];t.length=Math.round((CARS[EXOTIC_MODEL[type]]?.length||e.length)*EXOTIC_SCALE);}traffic.push(t);return traffic.length;};window.__slipTrafficN=()=>traffic.length;window.__slipTraffic=()=>traffic.map(t=>({z:t.z,x:t.x,len:t.length||440,w:trafficBodyWidth(t),police:!!t.police,knocked:!!t.knocked,roll:t.roll||0}));window.__slipCrash=()=>crash(null,1,8);window.__slipExit=()=>({ev:exitEvents.map(e=>({world:e.world,side:e.side,dest:e.destination,idx:e.index,loop:!!e.loop,turn:!!e.turn,lead:exitLead(e),span:exitSpan(e)})),et:exitTransition?(()=>{const e=exitTransition,sp=exitSpan(e),t=clamp((world+playerFront()-(e.world-exitLead(e)))/sp,0,1),tc=clamp(t-VEHICLE.playerLength*.5/sp,0,1),lw=exitLaneWidths(e,tc);return {side:e.side,loop:!!e.loop,turn:!!e.turn,t,tgt:exitRampLateral(e,tc)+e.side*(lw.outer-lw.inner)*.5};})():null,playerX,world,route:activeRoute,intent:exitSteeringIntent});window.__slipDebug=()=>({autoLane,autoGas,autoBrake,roadsterRoll,rocketStrafe,crashBodies:crashScene?crashScene.bodies.map(b=>[+b.roll.toFixed(2),+b.pitch.toFixed(2),+(b.rest||0).toFixed(2),+b.y.toFixed(2)]):null,wheelie:wheelieAngle,work:frameWorkMs,slope:roadAt(world+playerFront()).slope,bikePitch,lean:bikeLeanAngle,roll:viewRollS,steering,boost,boosting,carHeading,yawRate,steerAngle,tunnelLayer,attachment,rocketAltitude,world,gfxQ,DPR,playerX,speed,steeringSensitivity,mode,lod:window.VehicleModels&&VehicleModels.lodScale});resetRoad();syncTuning();seedTraffic(true);updateClock();setInterval(updateClock,60000);
+new ResizeObserver(resize).observe(canvas);document.addEventListener('fullscreenchange',()=>requestAnimationFrame(resize));applyGraphics();window.__slipWarp=(d,x,v)=>{world=d;if(x!=null){playerX=x;cameraX=x;carHeading=0;}if(v!=null)speed=v;};window.__slipSpawn=(z,x,v,type)=>{const t=makeTraffic(z,1);t.x=t.targetX=x;t.speed=t.cruiseSpeed=v;t.changeIn=99;if(type){const e=EXOTIC_TRAFFIC.find(e=>e.type===type);t.type=type;t.exotic=true;t.color=e.colors[0];t.length=Math.round((CARS[EXOTIC_MODEL[type]]?.length||e.length)*EXOTIC_SCALE);}traffic.push(t);return traffic.length;};window.__slipTrafficN=()=>traffic.length;window.__slipTraffic=()=>traffic.map(t=>({z:t.z,x:t.x,len:t.length||440,w:trafficBodyWidth(t),police:!!t.police,knocked:!!t.knocked,roll:t.roll||0}));window.__slipCrash=()=>crash(null,1,8);window.__slipExit=()=>({ev:exitEvents.map(e=>({world:e.world,side:e.side,dest:e.destination,idx:e.index,loop:!!e.loop,turn:!!e.turn,lead:exitLead(e),span:exitSpan(e)})),et:exitTransition?(()=>{const e=exitTransition,sp=exitSpan(e),t=clamp((world+playerFront()-(e.world-exitLead(e)))/sp,0,1),tc=clamp(t-VEHICLE.playerLength*.5/sp,0,1),lw=exitLaneWidths(e,tc);return {side:e.side,loop:!!e.loop,turn:!!e.turn,t,tgt:exitRampLateral(e,tc)+e.side*(lw.outer-lw.inner)*.5};})():null,playerX,world,route:activeRoute,intent:exitSteeringIntent});window.__slipDebug=()=>({mbTurn,autoLane,autoGas,autoBrake,roadsterRoll,rocketStrafe,crashBodies:crashScene?crashScene.bodies.map(b=>[+b.roll.toFixed(2),+b.pitch.toFixed(2),+(b.rest||0).toFixed(2),+b.y.toFixed(2)]):null,wheelie:wheelieAngle,work:frameWorkMs,slope:roadAt(world+playerFront()).slope,bikePitch,lean:bikeLeanAngle,roll:viewRollS,steering,boost,boosting,carHeading,yawRate,steerAngle,tunnelLayer,attachment,rocketAltitude,world,gfxQ,DPR,playerX,speed,steeringSensitivity,mode,lod:window.VehicleModels&&VehicleModels.lodScale});resetRoad();syncTuning();seedTraffic(true);updateClock();setInterval(updateClock,60000);
 /* Frame-rate readout (F key): fps, average and worst frame time, graphics level. */
 let fpsOn=false;try{fpsOn=localStorage.getItem('tokyo-slipstream-fps')==='1'}catch{}
 const fpsBox=document.createElement('div');fpsBox.id='fpsBox';fpsBox.hidden=!fpsOn;fpsBox.style.cssText='position:absolute;top:4px;left:34%;z-index:8;font:10px/1.3 ui-monospace,monospace;color:#d8ffe0;background:#0008;padding:2px 7px;border-radius:3px;pointer-events:none;white-space:nowrap;letter-spacing:.3px';($('gameShell')||document.body).appendChild(fpsBox);/* inside the game so it also shows in fullscreen; a slim line on the top edge */
@@ -3546,7 +3558,12 @@ function setFps(on){fpsOn=on;try{localStorage.setItem('tokyo-slipstream-fps',on?
 document.querySelectorAll('[data-fps]').forEach(b=>b.addEventListener('click',()=>setFps(b.dataset.fps==='1')));setFps(fpsOn);
 let fpsN=0,fpsSum=0,fpsMax=0,fpsT=performance.now();
 function fpsTick(now,fdt){if(!fpsOn)return;fpsN++;fpsSum+=fdt;fpsMax=Math.max(fpsMax,fdt);if(now-fpsT>=500){fpsBox.textContent=`${Math.round(fpsN*1000/(now-fpsT))} fps · ${(fpsSum/fpsN).toFixed(1)} ms avg · ${fpsMax.toFixed(0)} ms worst · ${['LOW','MED','HIGH'][gfxQ]}${gfxSetting==='auto'?' auto':''}`;fpsN=0;fpsSum=0;fpsMax=0;fpsT=now;}}
-let last=performance.now(),simulationLag=0,frameEma=16,slowFrames=0,fastFrames=0;function frame(now){const fdt=now-last;frameEma=lerp(frameEma,Math.min(100,fdt),.05);if(mode==='playing'&&gfxSetting==='auto'){if(frameEma>24){if(++slowFrames>120&&gfxQ>0){gfxQ--;slowFrames=0;applyGraphics();}}else slowFrames=0;if(frameEma<14){if(++fastFrames>600&&gfxQ<2){gfxQ++;fastFrames=0;applyGraphics();}}else fastFrames=0;}/* Each displayed frame advances physics by exactly the time that passed, in equal steps of at most 1/120 s. Fixed 1/60 s steps left some frames with no step and others with two on high-refresh screens, so fast steering looked like it skipped frames. *//* The next frame is requested first, and a frame that throws is caught: before, any error in
+let last=performance.now(),simulationLag=0,frameEma=16,slowFrames=0,fastFrames=0,autoDropped=false;function frame(now){const fdt=now-last;frameEma=lerp(frameEma,Math.min(100,fdt),.05);/* Auto quality only steps DOWN while driving (each switch resizes the canvas and rebuilds the sky, a visible hitch).
+   Raising it back mid-run made it flip-flop on high-refresh screens: down on a busy bend, up on the next straight,
+   down again on the next bend. It now steps up only in the menus/pause, if the last run had plenty of headroom. */
+if(mode==='playing'&&gfxSetting==='auto'){if(frameEma>24){if(++slowFrames>120&&gfxQ>0){gfxQ--;slowFrames=0;autoDropped=true;applyGraphics();}}else slowFrames=0;if(frameEma<14)fastFrames++;else fastFrames=Math.max(0,fastFrames-2);}
+else if(gfxSetting==='auto'&&mode!=='playing'&&!autoDropped&&fastFrames>1800&&gfxQ<2){gfxQ++;fastFrames=0;applyGraphics();}
+if(mode!=='playing'&&mode!=='paused')autoDropped=false;/* Each displayed frame advances physics by exactly the time that passed, in equal steps of at most 1/120 s. Fixed 1/60 s steps left some frames with no step and others with two on high-refresh screens, so fast steering looked like it skipped frames. *//* The next frame is requested first, and a frame that throws is caught: before, any error in
    update() or draw() stopped the loop for good and the game froze until a reload. */requestAnimationFrame(frame);const sdt=clamp(fdt/1000,0,.1),steps=Math.max(1,Math.ceil(sdt*120-1e-6));last=now;
  const workT0=performance.now(); try{if(sdt>0)for(let i=0;i<steps;i++)update(sdt/steps);}catch(err){logGameError('update',err);}
  physicsWatchdog();
@@ -3564,17 +3581,21 @@ function physicsWatchdog(){const vals=[world,speed,playerX,cameraX,carHeading,ya
 /* Motion blur: above ~100 km/h the previous frame, zoomed slightly toward the horizon, is blended back in
    through a radial mask, so the screen edges streak while the centre (your car) stays sharp. Skipped on Low. */
 let motionBlurOn=true;try{motionBlurOn=localStorage.getItem('tokyo-slipstream-blur')!=='off';}catch{}
-const mbPrev=document.createElement('canvas'),mbMask=document.createElement('canvas');let mbValid=false;
+const mbPrev=document.createElement('canvas'),mbMask=document.createElement('canvas');let mbValid=false;let mbTurn=0;
 function motionBlur(){
  const on=motionBlurOn&&gfxQ>0&&mode==='playing'&&activeView()!=='bird'&&!crashScene,k=on?clamp((speed-100)/260,0,1):0,cw=canvas.width,ch=canvas.height;
  if(k<=0){mbValid=false;return;}
+ /* On turns the whole scene slides sideways, and the zoomed old frame trailed behind it like a delayed
+    copy, which read as lag. The blur now fades out on bends (how much the road ahead curves) and while the car is angled off the road. */
+ {const z0=world+playerFront(),bend=Math.abs(roadAt(z0+15000).slope-roadAt(z0).slope);mbTurn=lerp(mbTurn,clamp(bend/.035+Math.abs(carHeading)/.12,0,1),.15);}
+ const kk=k*(1-.85*mbTurn);if(kk<=.02){mbValid=false;return;}
  /* worked at half resolution: it is a smear anyway, and costs about a quarter as much */
  const w=Math.max(1,cw>>1),h=Math.max(1,ch>>1);
  if(mbPrev.width!==w||mbPrev.height!==h){mbPrev.width=mbMask.width=w;mbPrev.height=mbMask.height=h;mbValid=false;}
  ctx.save();ctx.setTransform(1,0,0,1,0,0);
  if(mbValid){const m=mbMask.getContext('2d'),cx=w*.5,cy=h*.42,z=1+.035*k;m.globalCompositeOperation='copy';m.setTransform(z,0,0,z,cx*(1-z),cy*(1-z));m.drawImage(mbPrev,0,0);m.setTransform(1,0,0,1,0,0);
   m.globalCompositeOperation='destination-in';const g=m.createRadialGradient(cx,cy*1.25,Math.min(w,h)*.22,cx,cy*1.25,Math.max(w,h)*.62);g.addColorStop(0,'rgba(0,0,0,0)');g.addColorStop(1,'rgba(0,0,0,1)');m.fillStyle=g;m.fillRect(0,0,w,h);m.globalCompositeOperation='source-over';
-  ctx.globalAlpha=.48*k;ctx.drawImage(mbMask,0,0,cw,ch);ctx.globalAlpha=1;}
+  ctx.globalAlpha=.48*kk;ctx.drawImage(mbMask,0,0,cw,ch);ctx.globalAlpha=1;}
  const pc=mbPrev.getContext('2d');pc.globalCompositeOperation='copy';pc.drawImage(canvas,0,0,w,h);mbValid=true;ctx.restore();}
 function setMotionBlur(on){motionBlurOn=on;try{localStorage.setItem('tokyo-slipstream-blur',on?'on':'off');}catch{}document.querySelectorAll('[data-blur]').forEach(b=>{const sel=(b.dataset.blur==='1')===on;b.classList.toggle('selected',sel);b.setAttribute('aria-pressed',String(sel));});}
 document.querySelectorAll('[data-blur]').forEach(b=>b.addEventListener('click',()=>setMotionBlur(b.dataset.blur==='1')));setMotionBlur(motionBlurOn);
@@ -3589,9 +3610,15 @@ function updateMenuSummaries(){
  const set=(id,v)=>{const el=$(id);if(el)el.textContent=v;};
  try{set('garageSummary',currentCar().name);
   set('tuningSummary',`${Math.round(speedPct)}% speed · ${Math.round(brakeForce*100)}% brakes${easySteer?' · easy steering':''}`);
-  const opt=$('routeSelect').selectedOptions[0];set('settingsSummary',`${opt?opt.textContent:''} · ${atmosphere().label} · ${musicStyle==='heavy'?'Heavy':'Calm'} music`);
-  set('graphicsSummary',`${CAMERA_NAMES[camera]||camera} · ${gfxSetting==='auto'?'Auto · '+['Low','Med','High'][gfxQ]:['Low','Med','High'][+gfxSetting]} · ${Math.round(renderDist*100)}% distance`);}catch{}
+  const opt=$('routeSelect').selectedOptions[0],mo=$('modeSelect').selectedOptions[0];set('settingsSummary',`${opt?opt.textContent:''} · ${atmosphere().label} · ${mo?mo.textContent:''}`);
+  set('trafficSummary',`${trafficDensity}% · ${trafficDensity===0?'Empty':trafficDensity<31?'Light':trafficDensity<71?'Flow':'Heavy'} · drive ${driveSide}`);
+  set('graphicsSummary',`${CAMERA_NAMES[camera]||camera} · ${gfxSetting==='auto'?'Auto · '+['Low','Med','High'][gfxQ]:['Low','Med','High'][+gfxSetting]} · ${musicStyle==='heavy'?'Heavy':'Calm'} music`);}catch{}
 }
+/* Garage sub-tabs: Cars / SUVs / Trucks / Bikes filter the vehicle list; opens on the current vehicle's type. */
+function showGarageCat(cat){document.querySelectorAll('[data-garage-cat]').forEach(b=>{const on=b.dataset.garageCat===cat;b.classList.toggle('selected',on);b.setAttribute('aria-selected',String(on));});
+ document.querySelectorAll('.car-picker [data-model]').forEach(b=>b.classList.toggle('cat-hidden',b.dataset.cat!==cat));}
+document.querySelectorAll('[data-garage-cat]').forEach(b=>b.addEventListener('click',()=>showGarageCat(b.dataset.garageCat)));
+showGarageCat(document.querySelector(`.car-picker [data-model="${model}"]`)?.dataset.cat||'cars');
 document.querySelectorAll('.menu-tab').forEach(tab=>tab.addEventListener('click',()=>{
  const open=tab.getAttribute('aria-expanded')!=='true';
  document.querySelectorAll('.menu-tab').forEach(o=>{o.setAttribute('aria-expanded','false');$(o.dataset.panel).hidden=true;});
