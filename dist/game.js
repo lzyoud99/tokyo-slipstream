@@ -256,12 +256,25 @@ function buildSkyInto(target){const SD=Math.min(DPR,skyRes);
 // horizon (Fresnel), perspective wave lines drifting toward the viewer, and a glittering
 // sun path when the sun is out.
 const wHash=n=>{const x=Math.sin(n*12.9898)*43758.5453;return x-Math.floor(x);};
+/* Ribbon fill that stays on the GPU's fast path. A straight ribbon is one convex shape. On a bend it is a
+   long curved (non-convex) polygon, and Chrome on Macs rasterises those (and clips to them) far more slowly,
+   which is what dropped the frame rate in turns. Curved ribbons are drawn as a run of convex quads instead;
+   runs that are still straight are merged into one quad. Each piece's far edge reaches ~0.6 px into the
+   next piece so no hairline seams show between them. */
+const ribTurn=(a,b,c)=>{const ux=b[0]-a[0],uy=b[1]-a[1],vx=c[0]-b[0],vy=c[1]-b[1],l=Math.hypot(ux,uy)*Math.hypot(vx,vy);return l<1e-9?0:(ux*vy-uy*vx)/l;};
+function ribbonStraight(L,R){for(let k=1;k<L.length-1;k++)if(Math.abs(ribTurn(L[k-1],L[k],L[k+1]))>2e-4||Math.abs(ribTurn(R[k-1],R[k],R[k+1]))>2e-4)return false;return true;}
+function fillRibbon(L,R,fill){if(L.length<2)return;if(L.length<3||ribbonStraight(L,R)){poly([...L,...R.slice().reverse()],fill);return;}
+ ctx.fillStyle=fill;const n=L.length,ext=(a,b)=>{const dx=b[0]-a[0],dy=b[1]-a[1],l=Math.hypot(dx,dy);return l<1e-6?b:[b[0]+dx/l*.6,b[1]+dy/l*.6];};
+ let i=0;while(i<n-1){let j=i+1;while(j<n-1&&Math.abs(ribTurn(L[j-1],L[j],L[j+1]))<=2e-4&&Math.abs(ribTurn(R[j-1],R[j],R[j+1]))<=2e-4)j++;
+  const lj=j<n-1?ext(L[i],L[j]):L[j],rj=j<n-1?ext(R[i],R[j]):R[j];ctx.beginPath();ctx.moveTo(L[i][0],L[i][1]);ctx.lineTo(lj[0],lj[1]);ctx.lineTo(rj[0],rj[1]);ctx.lineTo(R[i][0],R[i][1]);ctx.closePath();ctx.fill();i=j;}}
+function pointInPoly(P,x,y){let c=false;for(let i=0,j=P.length-1;i<P.length;j=i++){const a=P[i],b=P[j];if((a[1]>y)!==(b[1]>y)&&x<(b[0]-a[0])*(y-a[1])/(b[1]-a[1])+a[0])c=!c;}return c;}
 function paintWaterStrip(z1,z2,l1,l2,{reflect=true}={}){
  const pal=skyPalette(),a=atmosphere(),top=projection(RENDER_FAR).y,g=ctx.createLinearGradient(0,top,0,H);g.addColorStop(0,pal.water[0]);g.addColorStop(.08,pal.water[1]);g.addColorStop(1,pal.water[2]);
  const left=[],right=[];for(const z of stripZs(z1,z2)){const a=projection(z,l1),b=projection(z,l2);left.push([a.x,a.y]);right.push([b.x,b.y]);}
- const shape=[...left,...right.reverse()];poly(shape,g);ctx.save();ctx.globalAlpha=.28;poly(shape,pal.water[2]);ctx.restore();
+ const straight=ribbonStraight(left,right);fillRibbon(left,right,g);ctx.save();ctx.globalAlpha=.28;fillRibbon(left,right,pal.water[2]);ctx.restore();const shape=[...left,...right.slice().reverse()];
  if(!(reflect&&skyCanvas&&gfxQ>=1))return;
- const hy=top,span=Math.max(1,H-hy);ctx.save();ctx.beginPath();shape.forEach((p,i)=>i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]));ctx.closePath();ctx.clip();
+ /* clip only while straight (convex); on bends the crests already sit on the water and the glitter is tested against the shape */
+ const hy=top,span=Math.max(1,H-hy);ctx.save();if(straight){ctx.beginPath();shape.forEach((p,i)=>i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]));ctx.closePath();ctx.clip();}
  // Waves anchored to the world (they stay put when you change lanes): rows of short crest
  // lines laid on the water surface, darker troughs under lit crests, bobbing gently.
  const wet=a.wet||a.fog,crest=a.day&&!a.sunset?'255,255,255':'255,232,214',lo=Math.max(l1,Math.min(l2,1.8)),hi=Math.min(l2,lo+14),step=gfxQ>1?420:640;
@@ -273,7 +286,7 @@ function paintWaterStrip(z1,z2,l1,l2,{reflect=true}={}){
  // Sun glitter: flickering sparkles in a column below the sun, wider toward the viewer.
  if(!a.wet&&!a.fog&&(a.day||a.sunset)){const land=routeSettings().landscape,sunX=W*(a.sunset?(land==='tokyo'?.70:.62):.80),n=gfxQ>1?90:50;ctx.globalCompositeOperation='lighter';
   for(let k=0;k<n;k++){const t=Math.pow(wHash(k*3.1),1.5),y=hy+span*t*.9,spread=W*(.02+t*.22),x=sunX+(wHash(k*7.7)-.5)*2*spread*wHash(k*1.9+.3),fl=.5+.5*Math.sin(simTime*(5+wHash(k)*6)+k*1.7);
-   if(fl<.35)continue;const w=(2+t*16)*(.5+wHash(k*5.3)),hgt=Math.max(1,t*2.6);ctx.fillStyle=a.sunset?`rgba(255,196,140,${.30*fl})`:`rgba(255,250,235,${.32*fl})`;ctx.fillRect(x-w/2,y,w,hgt);}
+   if(fl<.35)continue;const w=(2+t*16)*(.5+wHash(k*5.3)),hgt=Math.max(1,t*2.6);if(!straight&&!(pointInPoly(shape,x-w/2,y)&&pointInPoly(shape,x+w/2,y)))continue;ctx.fillStyle=a.sunset?`rgba(255,196,140,${.30*fl})`:`rgba(255,250,235,${.32*fl})`;ctx.fillRect(x-w/2,y,w,hgt);}
   ctx.globalCompositeOperation='source-over';}
  ctx.restore();
 }
@@ -369,7 +382,7 @@ function roadStrip(z1,z2,l1,l2,color){
  // One curved ribbon avoids the antialiasing seams between adjacent road tiles.
  const zs=stripZs(z1,z2),left=[],right=[];
  for(const z of zs){const a=projection(z,l1),b=projection(z,l2);left.push([a.x,a.y]);right.push([b.x,b.y]);}
- poly([...left,...right.reverse()],color);
+ fillRibbon(left,right,color);
 }
 function roadDashes(position=world,far=RENDER_FAR){
  const repeat=2400,length=960,spans=[];
@@ -381,7 +394,7 @@ function roadPoint(z,lateral,height=0){const loop=activeLoopCamera();if(loop){co
 function groundRibbon(near,far,l1,h1,l2,h2,color){
  const a=[],b=[];
  for(const z of stripZs(near,far)){a.push(roadPoint(z,l1,h1));b.push(roadPoint(z,l2,h2));}
- poly([...a,...b.reverse()],color);
+ fillRibbon(a,b,color);
 }
 function drawFooting(z,lateral,width=.09,depth=110){
  const a=z-depth*.5,b=z+depth*.5,lo=lateral-width*.5,hi=lateral+width*.5;
@@ -715,22 +728,24 @@ function drawLifeguard(z,seed){
 // ---------- City blocks: real-scale buildings beside the road (120 units = 1 m, 3.3 m storeys) ----------
 const BLOCK=1320;// ~11 m lots: narrow street-front buildings
 function pushBuildings(objects,near){
- for(let i=0;i<64;i++){const z=i*BLOCK-(world%BLOCK);if(z<near-BLOCK||z>RENDER_FAR*.8)continue;const n=i+Math.floor(world/BLOCK);const sc=sceneAt(world+z);if(inTunnel(z)||(!['city','bayshore','grove','village','jshop'].includes(sc)&&!(sc==='downtown'&&n%2===0)&&!(sc==='palms'&&n%3===0)))continue;/* palms = downtown West Palm: sparser towers */
+ for(let i=0;i<64;i++){const z=i*BLOCK-(world%BLOCK);if(z<near-BLOCK||z>RENDER_FAR*.8)continue;const n=i+Math.floor(world/BLOCK);const sc=sceneAt(world+z);if(inTunnel(z)||(!['city','bayshore','grove','village','jshop','bayfront'].includes(sc)&&!(sc==='downtown'&&n%2===0)&&!(sc==='palms'&&n%3===0)))continue;/* palms = downtown West Palm: sparser towers */
   /* low-rise sections: Coconut Grove shopfronts (inland side only), Brickell Village and the Shibuya shopping street */
   if(sc==='grove'||sc==='village'||sc==='jshop'){for(const side of sc==='grove'?[-1]:[-1,1]){if(exitOpenAt(z,side)||exitOpenAt(z+BLOCK,side))continue;const seed=(Math.imul(n,2654435761)^(side>0?0x51ed:0)^0x3c1)>>>0;if(seed%9===0)continue;
-    const len=BLOCK-40-((seed>>5)%3)*40,kind=sc==='jshop'?'shop':'deco',st=sc==='jshop'?2+seed%2:0;objects.push({z:Math.max(z,near+1),draw:()=>drawBuilding(z,len,side,seed,false,kind,st)});}continue;}
+    const len=BLOCK-40-((seed>>5)%3)*40,kind=sc==='jshop'?'shop':'deco',st=sc==='jshop'?2+seed%2:0;/* sorted by the far end of the lot, so street trees and cars beside it draw in front */objects.push({z:Math.max(z+len,near+1),draw:()=>drawBuilding(z,len,side,seed,false,kind,st)});}continue;}
+  /* bayfront park: condo towers stand well back behind the lawn, so the inland side is never empty */
+  if(sc==='bayfront'){if(n%3===0&&!exitOpenAt(z,-1)){const seed=(Math.imul(n,2654435761)^0x7a3)>>>0,len=BLOCK*1.6;objects.push({z:Math.max(z+len,near+1),draw:()=>drawBuilding(z,len,-1,seed,true,null,0,2.4)});}continue;}
   if(sc==='bayshore'){for(const side of [-1]){const hs=(Math.imul(n,40503)^(side>0?77:5))>>>0;if(hs%5!==0&&!exitOpenAt(z,side))objects.push({z:Math.max(z,near+1),draw:()=>drawHedge(Math.max(z,near+1),z+BLOCK-120,side*1.36,85,hs)});}
    // Condo towers set back behind the trees on the inland side, every few lots.
    if(n%2===0&&!exitOpenAt(z,-1)){const seed=(Math.imul(n,2654435761)^0x51ed)>>>0;if(seed%6!==0){const len=BLOCK*1.7;objects.push({z:Math.max(z+len,near+1),draw:()=>drawBuilding(z,len,-1,seed,true)});}}continue;}
   for(const side of [-1,1]){if(exitOpenAt(z,side)||exitOpenAt(z+BLOCK,side))continue;const seed=(Math.imul(n,2654435761)^(side>0?0x51ed:0))>>>0;if(seed%11===0)continue;
    const len=BLOCK-40-((seed>>5)%3)*40;objects.push({z:Math.max(z,near+1),draw:()=>drawBuilding(z,len,side,seed)});}}
 }
-function drawBuilding(z0,len,side,seed,bay=false,kindOv=null,storeysOv=0){
+function drawBuilding(z0,len,side,seed,bay=false,kindOv=null,storeysOv=0,setback=0){
  const tokyo=routeSettings().landscape==='tokyo',a=atmosphere(),night=!a.day,glow=night||a.sunset,street=routeSettings().street,r=rng(seed);
  const near=activeView()==='cockpit'?cockpitMetrics().eyeZ+60:Math.min(60,roadNear()+240);if(z0+len<near)return;const zA=Math.max(z0,near),zB=z0+len;
  const kind=kindOv||(bay?(seed%4===1?'office':'condo'):tokyo?['glass','tile','shop','pencil','dept'][seed%5]:['condo','office','condo','office','condo'][seed%5]);// Miami streets: balcony condos and stepped office towers
  const storeys=storeysOv||(bay?14+seed%13:tokyo?{glass:12+seed%10,tile:7+seed%6,shop:4+seed%3,pencil:6+seed%5,dept:6+seed%3}[kind]:{condo:16+seed%22,deco:3+seed%3,office:8+seed%8}[kind]);
- const hU=storeys*3.3*UNITS_PER_METRE,inner=bay?side*(2.35+((seed>>7)%3)*.2):side*((street?1.42:1.62)+((seed>>7)%3)*.035),depthW=side*(1.6+((seed>>9)%3)*.3),outer=inner+depthW;
+ const hU=storeys*3.3*UNITS_PER_METRE,inner=bay?side*(2.35+setback+((seed>>7)%3)*.2):side*((street?1.42:1.62)+((seed>>7)%3)*.035),depthW=side*(1.6+((seed>>9)%3)*.3),outer=inner+depthW;
  const A=projection(zA,inner),B=projection(zB,inner),C=projection(zA,outer);if(A.w<=0||B.w<=0)return;
  const h=p=>hU*p.w/800,px=Math.abs(A.x-B.x)+Math.abs(A.y-B.y),detail=px>[14,11,8][gfxQ]&&(/* full 3D from further out (was 18 px on every level) so towers don't pop into detail */gfxQ>0||bay||!!kindOv||(!tokyo&&(kind==='condo'||kind==='office'))),tint=night?.40:a.sunset?.80:1;
  const shade=(c,k=1)=>{const n=parseInt(c.slice(1),16),f=v=>Math.round(Math.min(255,v*tint*k)).toString(16).padStart(2,'0');return '#'+f(n>>16&255)+f(n>>8&255)+f(n&255);};
@@ -2826,8 +2841,8 @@ function drawScene(crashing){
      if(!row.back&&seed%3!==0)objects.push({z,draw:()=>drawShadeTree(z,-1,seed,-1.30)});continue;}
     if(scene==='bayfront'){/* open park: palms and shade trees scattered over the lawn, a fountain now and then */
      if(side>0){if(row.back){if(n%7===0)objects.push({z,draw:()=>drawSailboat(z,2.8+(n%9)*1.1,n)});continue;}objects.push({z,draw:()=>drawPalm(z,side,seed,1.55)});continue;}
-     if(row.back){if(n%11===5)objects.push({z,draw:()=>drawFountain(z,-3.6,n)});else if(seed%2===0)objects.push({z,draw:()=>(seed%3?drawShadeTree:drawPalm)(z,-1,seed,-2.4-(seed%7)*.35)});continue;}
-     if(seed%2===0)objects.push({z,draw:()=>drawPalm(z,-1,seed,-1.5)});continue;}
+     if(row.back){if(n%11===5)objects.push({z,draw:()=>drawFountain(z,-3.6,n)});else{objects.push({z,draw:()=>(seed%3?drawShadeTree:drawPalm)(z,-1,seed,-2.4-(seed%7)*.35)});if(seed%2)objects.push({z:z+300,draw:()=>drawShadeTree(z+300,-1,seed>>>3,-3.9-(seed%5)*.3)});}continue;}
+     objects.push({z,draw:()=>seed%3?drawPalm(z,-1,seed,-1.5):drawDatePalm(z,-1,seed,-1.6)});continue;}
     if(scene==='jpark'){/* sakura both sides, stone lanterns, the odd torii */
      if(!row.back&&seed%11===3){objects.push({z,draw:()=>drawToro(z,side,side*1.5)});continue;}if(!row.back&&n%17===8&&side<0){objects.push({z,draw:()=>drawTorii(z,side,seed)});continue;}
      objects.push({z,draw:()=>drawSakura(z,side,seed,side*(row.back?2.4+(seed%5)*.25:1.62))});continue;}
