@@ -68,6 +68,9 @@
   <div id="driveSideSetting" class="drive-side-setting"><span class="setting-label">DRIVE SIDE</span><div class="segmented" role="group" aria-label="Driving side"><button data-drive-side="left" class="selected" aria-pressed="true">LEFT</button><button data-drive-side="right" aria-pressed="false">RIGHT</button></div></div>
   <div class="drive-side-setting music-style-setting"><span class="setting-label">MUSIC</span><div class="segmented" role="group" aria-label="Music style"><button data-music-style="calm" class="selected" aria-pressed="true">CALM</button><button data-music-style="heavy" aria-pressed="false">HEAVY</button></div></div>
   <div class="drive-side-setting units-setting"><span class="setting-label">UNITS</span><div class="segmented" role="group" aria-label="Speed units"><button data-units="kmh" class="selected" aria-pressed="true">KM/H</button><button data-units="mph" aria-pressed="false">MPH</button></div></div>
+  <label class="range-setting volume-setting"><span class="range-heading"><span>ENGINE VOLUME</span><output id="volEngineValue" for="volEngine">100%</output></span><input id="volEngine" type="range" min="0" max="100" step="1" value="100" aria-label="Engine volume"><span class="range-scale"><span>OFF</span><span></span><span>MAX</span></span></label>
+  <label class="range-setting volume-setting"><span class="range-heading"><span>EFFECTS VOLUME</span><output id="volFxValue" for="volFx">100%</output></span><input id="volFx" type="range" min="0" max="100" step="1" value="100" aria-label="Game sound effects volume"><span class="range-scale"><span>OFF</span><span></span><span>MAX</span></span></label>
+  <label class="range-setting volume-setting"><span class="range-heading"><span>MUSIC VOLUME</span><output id="volMusicValue" for="volMusic">100%</output></span><input id="volMusic" type="range" min="0" max="100" step="1" value="100" aria-label="Music volume"><span class="range-scale"><span>OFF</span><span></span><span>MAX</span></span></label>
  </div>
  <!-- Graphics: point of view, quality and how far ahead is drawn -->
  <div class="menu-panel garage-row tuning-row" id="graphicsPanel" hidden>
@@ -80,7 +83,7 @@
  <div class="menu-hints"><span class="manual-hint">HOLD W / ↑ TO ACCELERATE</span><span class="view-shortcut"><kbd>C</kbd> SWITCH VIEW</span></div>
  </section>
 </main>
-<footer><span>HORIZON <i>•</i> BUILT FOR THE AFTER HOURS</span><span>ARCADE PHYSICS. ENDLESS POSSIBILITIES.</span><span>EST. 2026 <span class="version-label">v109.62 (test)</span> <span class="footer-mark">↗</span></span></footer>
+<footer><span>HORIZON <i>•</i> BUILT FOR THE AFTER HOURS</span><span>ARCADE PHYSICS. ENDLESS POSSIBILITIES.</span><span>EST. 2026 <span class="version-label">v109.63 (test)</span> <span class="footer-mark">↗</span></span></footer>
 <script src="vehicle-models.js"></script>
 <script src="crash-scene.js"></script>
 <script src="ninja-poses.js"></script>

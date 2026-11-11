@@ -122,9 +122,13 @@ input[type=range]::-moz-range-thumb{width:8px;height:8px;background:var(--lime);
 .fullscreen-sound{display:none;position:absolute;right:150px;top:105px;z-index:30;background:#0b0f27e6;width:36px;height:36px}
 .game:fullscreen{width:100vw;height:100dvh;min-height:0;margin:0;border:0;border-radius:0}
 :fullscreen .fullscreen-sound{display:grid}
-.game:fullscreen.has-fullscreen-garage .garage-strip{position:absolute;left:3%;right:3%;bottom:clamp(48px,7vh,110px);z-index:8;margin:0;padding:12px 18px;max-height:38vh;overflow-y:auto;background:#090b1aec;border:1px solid #5b64a577;border-radius:4px;box-shadow:0 10px 40px #0008}
+/* Fullscreen: the menus dock to the bottom edge as part of the game screen, fading up into it (no floating box). */
+.game:fullscreen.has-fullscreen-garage .garage-strip{position:absolute;left:0;right:0;bottom:0;z-index:8;margin:0;padding:34px 3% 10px;max-height:52vh;overflow-y:auto;background:linear-gradient(to top,#070915f5 0%,#070915e8 72%,#07091500 100%);border:0;border-radius:0;box-shadow:none}
+.game:fullscreen.has-fullscreen-garage .garage-strip .menu-bar,.game:fullscreen.has-fullscreen-garage .garage-strip .menu-panel{border-bottom-color:#ffffff14}
+.game:fullscreen.has-fullscreen-garage .garage-strip .menu-hints{display:none}
+.game:fullscreen.has-fullscreen-garage:not([data-mode=playing]) .bottom-hud{opacity:0}
 .game:fullscreen.has-fullscreen-garage .garage-strip[hidden]{display:none!important}
-.game:fullscreen.has-fullscreen-garage[data-mode=paused] .garage-strip{z-index:20;bottom:clamp(28px,3vh,48px);max-height:42vh;pointer-events:auto}
+.game:fullscreen.has-fullscreen-garage[data-mode=paused] .garage-strip{z-index:20;bottom:0;max-height:52vh;pointer-events:auto}
 #garageSettings.pause-menu .swatches,#garageSettings.pause-menu .fleet-row{display:none!important}
 @media(max-width:700px){.fullscreen-sound{top:80px;right:75px}}
 
