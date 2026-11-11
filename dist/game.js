@@ -76,6 +76,8 @@ function SPU(){return units==='mph'?'MPH':'KM/H';}
 function dispDist(km){return units==='mph'?(km*.621371).toFixed(2)+' MI':km.toFixed(2)+' KM';}
 function setUnits(u){units=u==='mph'?'mph':'kmh';try{localStorage.setItem('tokyo-slipstream-units',units);}catch{}syncTuning();updateHud();}
 const WEATHERS={sunset:{label:'Sunset',icon:'☀',temperature:'28°C',grip:1,wet:0,fog:0,day:true,snow:0,sunset:true},night:{label:'Clear night',icon:'☾',temperature:'23°C',grip:1,wet:0,fog:0,day:false,snow:0},day:{label:'Clear day',icon:'☀',temperature:'26°C',grip:1,wet:0,fog:0,day:true,snow:0},rain:{label:'Rain',icon:'☂',temperature:'18°C',grip:.78,wet:.65,fog:.10,day:false,snow:0},storm:{label:'Storm',icon:'ϟ',temperature:'16°C',grip:.64,wet:1,fog:.26,day:false,snow:0},fog:{label:'Dense fog',icon:'≋',temperature:'12°C',grip:.88,wet:.12,fog:.83,day:false,snow:0},snow:{label:'Snow',icon:'❄',temperature:'−2°C',grip:.50,wet:.18,fog:.34,day:false,snow:1}};
+/* Developer-mode switches (session only): acceleration multiplier, no-clip, autosteer. */
+const devOpt={accel:1,noclip:false,autosteer:false};let autoLane=null,autoBrake=false;
 let weather='sunset',aeroMode='grip',rocketAltitude=0,liftJets=false,turnJets=0,roadsterRoll=0,rocketStrafe=0,attachment='',roofBonusClock=0,roofBonusTotal=0,steeringSensitivity=10,brakeForce=1,renderDist=1,easySteer=false,steerRamp=-3,steerHold=0,gfxSetting='auto',weatherClock=0;
 const atmosphere=()=>WEATHERS[weather];
 const isRoadster=()=>model==='roadster';
@@ -1944,7 +1946,7 @@ function updateCop(t,dt,travel){
  /* Cops are solid against the player too (they used to pass straight through): one behind stops on the bumper,
     one ahead blocks and slows the player, one alongside is kept a body-width apart. */
  {const hw=(VEHICLE.playerWidth+trafficBodyWidth(t))*.48,PL=VEHICLE.playerLength,len=t.length,lap=Math.abs(t.x-playerX)<hw;
-  if(lap&&rocketAltitude<1){
+  if(lap&&rocketAltitude<1&&!devOpt.noclip){
    if(t.z+len<=180+40&&t.nextZ+len>180-8)t.nextZ=180-len-8;                                   // on the rear bumper
    else if(t.z>=180+PL-40&&t.nextZ<180+PL+8){t.nextZ=180+PL+8;speed=Math.min(speed,Math.max(t.speed,15));} // blocking ahead
    else if(t.nextZ<180+PL&&t.nextZ+len>180){const sg=Math.sign(t.x-playerX)||1,nx=playerX+sg*(hw+.005);     // alongside
@@ -2875,7 +2877,7 @@ function seedTraffic(lobby=false){
 }
 function flightControlsActive(){return isRoadster()&&(rocketAltitude>0||!!attachment||keys.has('Space'));}
 function throttlePressed(){return keys.has('KeyW')||keys.has('ArrowUp');}
-function brakePressed(){return keys.has('KeyS')||(!isRoadster()&&keys.has('Space'))||keys.has('ArrowDown');}
+function brakePressed(){return (devOpt.autosteer&&autoBrake&&mode==='playing')||keys.has('KeyS')||(!isRoadster()&&keys.has('Space'))||keys.has('ArrowDown');}
 function updateRocket(dt){
  if(!inTunnel())tunnelLayer=rocketAltitude>=5.9?'above':'out';else if(tunnelLayer==='out')tunnelLayer='inside';
  if(!isRoadster()){rocketAltitude=0;roadsterRoll=0;rocketStrafe=0;liftJets=false;turnJets=0;attachment='';return;}
@@ -3042,7 +3044,7 @@ function drivePhysics(dt){
  const before=speed/3.6,tune=Math.max(1,Math.pow(topSpeed/c.stockTop,3)),power=c.power*(c.electric?.95:.89)*tune*powerBand*(boosting&&!c.electric?1.20:1),drag=.5*1.225*c.drag*(isRoadster()?(aeroMode==='drag'?.62:aeroMode==='grip'?1.15:1):1)*before*before,rolling=before>.01?c.mass*9.81*.012:0;
  // Boost adds usable wheel force even when the normal engine is grip-limited.
  const ceiling=topSpeed*(boosting?1.15:1),limiter=clamp((ceiling-speed)/3,0,1),boostForce=boosting?(isRoadster()?35:5.5*Math.max(.5,atmosphere().grip)):0;
- const drive=gas&&!brake&&shiftTime===0?(Math.min(c.traction*(isRoadster()&&aeroMode==='grip'?1.28:1)*Math.max(isRoadster()&&aeroMode==='grip'?.9:0,atmosphere().grip),power/(c.mass*Math.max(c.electric?5:12,before)))+boostForce)*throttle*limiter:0;
+ const drive=gas&&!brake&&shiftTime===0?(Math.min(c.traction*(isRoadster()&&aeroMode==='grip'?1.28:1)*Math.max(isRoadster()&&aeroMode==='grip'?.9:0,atmosphere().grip),power/(c.mass*Math.max(c.electric?5:12,before)))+boostForce)*throttle*limiter*devOpt.accel:0;
  const decel=brake?c.brake*brakeForce*atmosphere().grip:(!gas&&before>0?(c.electric?1.6:.35)+before*.004:0);
  // Let excess speed bleed off through drag after release instead of snapping to the base cap.
  speed=clamp((before+(drive-(drag+rolling)/c.mass-decel)*dt)*3.6,0,Math.max(ceiling,before*3.6));
@@ -3070,17 +3072,18 @@ function update(dt){scrapeClock-=dt;
  elapsed+=dt;shake=Math.max(0,shake-dt*22);impact=Math.max(0,impact-dt*2);
  const frameX=playerX,frameSpeed=speed,frameAltitude=rocketAltitude,frameScore=score,framePasses=passes,frameCombo=combo,frameBestCombo=bestCombo;frameXForSoft=frameX;
   const travel=drivePhysics(dt);updateRocket(dt);let collision=null;
-  const flight=flightControlsActive(),input=(keys.has('KeyD')||(!flight&&keys.has('ArrowRight'))?1:0)-(keys.has('KeyA')||(!flight&&keys.has('ArrowLeft'))?1:0);
-  if(input){steerHold=Math.sign(steerHold)===input?steerHold+input*dt:input*dt;}else steerHold=0;const rampT=Math.max(0,steerRamp)*.9,ramp=rampT<.02?1:.35+.65*Math.min(1,Math.abs(steerHold)/rampT);const steerPower=Math.pow(steeringSensitivity,1.3);handling(dt,input*ramp,steerPower);cameraX=lerp(cameraX,playerX,1-Math.exp(-dt*8));
+  const flight=flightControlsActive(),manual=(keys.has('KeyD')||(!flight&&keys.has('ArrowRight'))?1:0)-(keys.has('KeyA')||(!flight&&keys.has('ArrowLeft'))?1:0),auto=devOpt.autosteer&&!flight&&!manual&&!exitTransition,input=auto?autoSteerCmd(dt):manual;
+  if(input){steerHold=Math.sign(steerHold)===Math.sign(input)?steerHold+Math.sign(input)*dt:Math.sign(input)*dt;}else steerHold=0;const rampT=Math.max(0,steerRamp)*.9,ramp=auto||rampT<.02?1:.35+.65*Math.min(1,Math.abs(steerHold)/rampT);const steerPower=Math.pow(steeringSensitivity,1.3);handling(dt,input*ramp,steerPower);cameraX=lerp(cameraX,playerX,1-Math.exp(-dt*8));
   const roadProgress=world+travel+playerFront(),nearExit=exitWindow(roadProgress),exitSide=nearExit?.side||0,exitSplitProgress=nearExit?clamp((roadProgress-(nearExit.world-exitLead(nearExit)))/exitSpan(nearExit),0,1):1;
   if(nearExit&&input*exitSide>0&&playerX*exitSide>.48)exitSteeringIntent=nearExit.index;
   else if(nearExit&&input*exitSide<0&&playerX*exitSide<1.2)exitSteeringIntent=-1;
+  if(auto)exitSteeringIntent=-1;
   const exitCenter=nearExit?exitRampLateral(nearExit,exitSplitProgress)*exitSide:0,splitEase=clamp(exitSplitProgress/EXIT_SPLIT_RAMP,0,1),exitOuterWidth=lerp(EXIT_LANE_OUTER_START,EXIT_LANE_OUTER_END,splitEase*splitEase*(3-2*splitEase)),exitInner=exitCenter-EXIT_LANE_INNER+VEHICLE.playerWidth*.5,exitOuter=exitCenter+exitOuterWidth-VEHICLE.playerWidth*.5,insideExit=(x)=>x>exitInner-.03&&x<exitOuter+.03,/* tolerant: a car held against the ramp's outer wall still takes the exit */canTakeExit=!exitTransition&&!!nearExit&&exitSteeringIntent===nearExit.index&&exitSplitProgress>=EXIT_SPLIT_RAMP&&rocketAltitude<1.3&&(insideExit(frameX*exitSide)||insideExit(playerX*exitSide));
   if(exitTransition){const span=exitSpan(exitTransition),t=clamp((roadProgress-(exitTransition.world-exitLead(exitTransition)))/span,0,1),mid=exitRampLateral(exitTransition,t),eSide=exitTransition.side,tc=clamp(t-VEHICLE.playerLength*.5/span,0,1),lwC=exitLaneWidths(exitTransition,tc),target=exitRampLateral(exitTransition,tc)+eSide*(lwC.outer-lwC.inner)*.5,rawX=playerX;/* the car's centre, not its nose, sits on the middle of the lane */
    /* steer onto the middle of the ramp lane, easing in over ~0.8 s instead of snapping */exitTransition.ease=Math.min(1,(exitTransition.ease||0)+dt/.8);playerX=exitTransition.ease>=1?target:lerp(rawX,target,Math.min(1,dt*(1.2+8*exitTransition.ease*exitTransition.ease)));/* once eased in, locked to the lane centre so it never drifts off-centre on the curves */carHeading*=Math.exp(-dt*6);cameraX=lerp(cameraX,playerX,1-Math.exp(-dt*12));
    const side=exitTransition.side,center=mid*side,margin=VEHICLE.playerWidth*.5,lwT=exitLaneWidths(exitTransition,t),inner=center-lwT.inner+margin,outer=center+lwT.outer-margin,before=frameX*side,after=rawX*side;
    let wall=null;if(t>=EXIT_SPLIT_RAMP&&before>=inner&&after<inner)wall={edge:inner};else if(before<=outer&&after>outer)wall={edge:outer};
-   if(wall&&!collision){const lv=(rawX-frameX)*VEHICLE.roadHalf/UNITS_PER_METRE/dt;if(Math.abs(lv)>WALL_CRASH_LATERAL)collision={fraction:clamp((wall.edge-before)/(after-before),0,1),barrier:side};else{playerX=(wall.edge+(after>wall.edge?-.01:.01))*side;wallScrape(lv,side);}}
+   if(wall&&!collision){const lv=(rawX-frameX)*VEHICLE.roadHalf/UNITS_PER_METRE/dt;if(Math.abs(lv)>WALL_CRASH_LATERAL&&!devOpt.noclip)collision={fraction:clamp((wall.edge-before)/(after-before),0,1),barrier:side};else{playerX=(wall.edge+(after>wall.edge?-.01:.01))*side;wallScrape(lv,side);}}
   }
  const lateralVelocity=(playerX-frameX)*VEHICLE.roadHalf/UNITS_PER_METRE/dt;
  treadDist+=Math.min(speed/3.6,3.5)*dt;
@@ -3094,7 +3097,7 @@ function update(dt){scrapeClock-=dt;
   const kin=Math.atan(2.6*rate/Math.max(vv,1)),target=easySteer?0:vv<2?steerAngle:lerp(steerAngle,kin,clamp((vv-2)/4,0,1));frontWheelAngle=lerp(frontWheelAngle,clamp(target,-.6,.6),1-Math.exp(-dt*14));}
   const exitApproachOpen=!!nearExit&&exitSplitProgress<EXIT_SPLIT_RAMP&&playerX*exitSide>.48;let exitWallHit=null;if(!exitTransition&&nearExit&&rocketAltitude<1.3){const before=frameX*exitSide,after=playerX*exitSide;if(exitSplitProgress<EXIT_SPLIT_RAMP&&before<=exitOuter&&after>exitOuter)exitWallHit={edge:exitOuter};else if(exitSplitProgress>=EXIT_SPLIT_RAMP&&before<exitInner&&after>=exitInner&&!canTakeExit)exitWallHit={edge:exitInner};else if(exitSplitProgress>=EXIT_SPLIT_RAMP&&before<=exitOuter&&after>exitOuter&&!canTakeExit)exitWallHit={edge:exitOuter};if(exitWallHit&&!collision){if(Math.abs(lateralVelocity)>WALL_CRASH_LATERAL)collision={fraction:clamp((exitWallHit.edge-before)/(after-before),0,1),barrier:exitSide};else{playerX=(exitWallHit.edge+(after>exitWallHit.edge?-.01:.01))*exitSide;wallScrape(lateralVelocity,exitSide);}}}
   const rampSideOpen=!!exitTransition||exitApproachOpen,barrierLimit=rampSideOpen?(nearExit?.loop||exitTransition?.loop||nearExit?.turn||exitTransition?.turn?42:7.2):ROAD_BARRIER.inner-VEHICLE.playerWidth*.5;
-  if(!canTakeExit&&rocketAltitude<=1.3&&Math.abs(playerX)>barrierLimit&&Math.abs(lateralVelocity)>WALL_CRASH_LATERAL&&speed>110){const limit=Math.sign(playerX)*barrierLimit;const f=clamp((limit-frameX)/(playerX-frameX),0,1);collision={fraction:f,barrier:Math.sign(playerX)};}
+  if(!canTakeExit&&!devOpt.noclip&&rocketAltitude<=1.3&&Math.abs(playerX)>barrierLimit&&Math.abs(lateralVelocity)>WALL_CRASH_LATERAL&&speed>110){const limit=Math.sign(playerX)*barrierLimit;const f=clamp((limit-frameX)/(playerX-frameX),0,1);collision={fraction:f,barrier:Math.sign(playerX)};}
  if(collision){/* Preserve the sweep until the first barrier contact is resolved. */}
   else if(rocketAltitude>1.3){playerX=clamp(playerX,-1.6,1.6);}else if(Math.abs(playerX)>barrierLimit&&!rampSideOpen){playerX=clamp(playerX,-barrierLimit,barrierLimit);wallScrape(lateralVelocity,Math.sign(playerX));speed=Math.max(0,speed-70*dt);shake=1.7;if(Math.random()<.3*dt*60){const p=projection(180);particles.push({x:p.x+Math.sign(playerX)*p.w*ROAD_BARRIER.inner,y:p.y-12,vx:rand(-50,50),vy:rand(20,140),life:.55,size:rand(1,3),color:'#f7ca78'});}}else if(rampSideOpen)playerX=clamp(playerX,-barrierLimit,barrierLimit);
  world+=travel;distance+=travel/UNITS_PER_METRE/1000;score+=speed*dt*.07;
@@ -3130,6 +3133,7 @@ function update(dt){scrapeClock-=dt;
   if(!t.passed&&oldZ+bodyLength>=180&&t.nextZ+bodyLength<180){t.passed=true;passes++;const gap=Math.abs(t.x-playerX);if(gap<(VEHICLE.playerWidth+trafficBodyWidth(t))*.5+.12&&speed>135){combo=comboLife>0?Math.min(12,combo+1):2;comboLife=5;bestCombo=Math.max(bestCombo,combo);let pts=Math.round((speed*.7+100)*combo);score+=pts;announce(gap<.29?'THREAD THE NEEDLE':'CLOSE CALL',`+${pts.toLocaleString()}  /  KEEP IT GOING`);$('combo').hidden=false;tone(660+combo*55,.12,.06);}else{score+=Math.round(speed*.25);}}
  }
  // Light taps, corner clips and gentle side swipes cost speed but don't end the run.
+ if(devOpt.noclip)collision=null;
  if(collision&&collision.t&&!collision.barrier&&softTrafficHit(collision,dt))collision=null;
  // Commit longitudinal positions together, so following never mixes two simulation instants.
  for(const t of traffic){if(t.nextZ!=null){const f=collision?collision.fraction:1;t.z=lerp(t.frameZ,t.nextZ,f);t.x=lerp(t.frameX,t.x,f);delete t.nextZ;delete t.frameZ;delete t.frameX;}}
@@ -3189,6 +3193,21 @@ function collisionFraction(oldZ,nextZ,oldX,nextX,oldPlayerX,nextPlayerX,length,w
 // Steering turns the front wheels; the car yaws from its speed and wheelbase, and its
 // sideways motion comes from where it points, so lane changes are arcs with momentum.
 let wheelieAngle=0,wheelieVel=0,easyLatVel=0,carHeading=0,steerAngle=0,yawRate=0,bodyRoll=0,bodyPitch=0,lastSpeed=0;
+/* Dev autosteer: picks the lane with the most time before reaching the next car, only changes lanes
+   through gaps that are clear alongside, and steers onto the lane centre (heading-relative-to-road
+   control, so bends are followed too). Manual steering keys override it. */
+function autoSteerCmd(dt){
+ const PF=playerFront(),PL=VEHICLE.playerLength,ms=DRIVING.motionScale,cur=lanes.reduce((b,l,i)=>Math.abs(l-playerX)<Math.abs(lanes[b]-playerX)?i:b,0);
+ const ttc=i=>{let best=8;for(const t of traffic){if(Math.abs(t.x-lanes[i])>.3)continue;const gap=t.z-PF;if(gap<-40)continue;const close=Math.max(1,(speed-t.speed))*ms;best=Math.min(best,gap<=0?0:gap/close);}return best;};
+ const busyBeside=i=>traffic.some(t=>Math.abs(t.x-lanes[i])<.3&&t.z<PF+Math.max(300,speed*ms*.6)&&t.z+(t.length||560)>180-260);
+ if(autoLane==null||Math.abs(lanes[autoLane]-playerX)>.6)autoLane=cur;
+ const here=ttc(autoLane);
+ if(here<3.5){let pick=autoLane,pv=here;for(const d of [-1,1,-2,2]){const j=autoLane+d,mid=autoLane+Math.sign(d);if(j<0||j>3||busyBeside(j)||busyBeside(mid))continue;const v=ttc(j)-(Math.abs(d)>1?.8:0);if(v>pv+.6){pick=j;pv=v;}}autoLane=pick;}
+ /* boxed in: brake until a gap opens (the lane being moved into counts while the car is still between lanes) */
+ autoBrake=Math.min(ttc(autoLane),ttc(cur))<1.3;
+ const err=lanes[autoLane]-playerX;
+ if(easySteer)return clamp(err*9,-1,1);
+ const want=clamp(err*1.4,-.22,.22);return clamp((want-carHeading)*7-yawRate*.6,-1,1);}
 function handling(dt,cmd,steerPower){
  const v=Math.max(0,speed/3.6),c=currentCar(),bike=isBike(),wb=bike?1.45:2.6;
  const flying=isRoadster()&&rocketAltitude>.1&&!turnJets&&attachment!=='roof';
@@ -3456,6 +3475,10 @@ $('steeringSlider').addEventListener('input',()=>{steeringSensitivity=sensFromS(
    ['boost','Boost meter, % (in a run)',()=>Math.round(boost),v=>{boost=clamp(v,0,100);}]];
   const p=box('DEVELOPER MODE');p.insertAdjacentHTML('beforeend','<div style="font-size:11px;color:#858dbf;margin:-4px 0 12px">Custom values for this session. Reloading the page returns to your saved settings (the personal best is kept).</div>');
   for(const [id,label,get] of fields)p.insertAdjacentHTML('beforeend',`<label style="display:block;margin-bottom:10px"><span style="display:block;font-size:10px;letter-spacing:1.2px;color:#858dbf;margin-bottom:4px">${label.toUpperCase()}</span><input data-dev="${id}" type="number" step="any" value="${get()}" style="${inputCss}"></label>`);
+  const tg=(k,l)=>`<button data-devtoggle="${k}" style="${btnCss};flex:1;${devOpt[k]?'':'background:#222849;color:#ebe6dc'}">${l}: ${devOpt[k]?'ON':'OFF'}</button>`;
+  p.insertAdjacentHTML('beforeend',`<label style="display:block;margin-bottom:12px"><span style="display:flex;justify-content:space-between;font-size:10px;letter-spacing:1.2px;color:#858dbf;margin-bottom:4px"><span>ACCELERATION, × (1 = STOCK)</span><b class="dev-accel-v" style="color:#ff9d6c">${devOpt.accel.toFixed(2)}×</b></span><input class="dev-accel" type="range" min="0.1" max="5" step="0.05" value="${devOpt.accel}" style="width:100%;accent-color:#ff9d6c"></label><div style="display:flex;gap:10px;margin-bottom:12px">${tg('noclip','NO-CLIP')}${tg('autosteer','AUTOSTEER')}</div>`);
+  {const r=p.querySelector('.dev-accel'),o=p.querySelector('.dev-accel-v');r.addEventListener('input',()=>{devOpt.accel=clamp(Number(r.value),.1,5);o.textContent=devOpt.accel.toFixed(2)+'×';});}
+  p.addEventListener('click',e=>{const b=e.target.closest('[data-devtoggle]');if(!b)return;const k=b.dataset.devtoggle,l=k==='noclip'?'NO-CLIP':'AUTOSTEER';devOpt[k]=!devOpt[k];if(k==='autosteer')autoLane=null;b.outerHTML=tg(k,l);announce(`${l} ${devOpt[k]?'ON':'OFF'}`,'',1);});
   p.insertAdjacentHTML('beforeend',`<div style="display:flex;gap:10px;margin-top:6px"><button class="dev-apply" style="${btnCss}">APPLY</button><button class="dev-close" style="${btnCss};background:#222849;color:#ebe6dc">CLOSE</button></div><div style="font-size:10px;color:#6a72a8;margin-top:10px">Type "dev" five times again to reopen.</div>`);
   const apply=()=>{for(const [id,,get,set] of fields){const el=p.querySelector(`[data-dev="${id}"]`),v=Number(el.value);if(el.value.trim()===''||!Number.isFinite(v)||v===get())continue;set(v);}syncTuning();try{updateMenuSummaries();updateHud();}catch{}announce('DEV VALUES APPLIED','',1.2);};
   p.querySelector('.dev-apply').onclick=apply;p.querySelector('.dev-close').onclick=()=>p.parentNode.remove();p.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.tagName==='INPUT')apply();});}
