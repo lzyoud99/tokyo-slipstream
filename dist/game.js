@@ -258,7 +258,7 @@ function buildSkyInto(target){const SD=Math.min(DPR,skyRes);
 const wHash=n=>{const x=Math.sin(n*12.9898)*43758.5453;return x-Math.floor(x);};
 function paintWaterStrip(z1,z2,l1,l2,{reflect=true}={}){
  const pal=skyPalette(),a=atmosphere(),top=projection(RENDER_FAR).y,g=ctx.createLinearGradient(0,top,0,H);g.addColorStop(0,pal.water[0]);g.addColorStop(.08,pal.water[1]);g.addColorStop(1,pal.water[2]);
- const samples=Math.max(1,Math.ceil((z2-z1)/1200)),left=[],right=[];for(let i=0;i<=samples;i++){const z=lerp(z1,z2,i/samples),a=projection(z,l1),b=projection(z,l2);left.push([a.x,a.y]);right.push([b.x,b.y]);}
+ const left=[],right=[];for(const z of stripZs(z1,z2)){const a=projection(z,l1),b=projection(z,l2);left.push([a.x,a.y]);right.push([b.x,b.y]);}
  const shape=[...left,...right.reverse()];poly(shape,g);ctx.save();ctx.globalAlpha=.28;poly(shape,pal.water[2]);ctx.restore();
  if(!(reflect&&skyCanvas&&gfxQ>=1))return;
  const hy=top,span=Math.max(1,H-hy);ctx.save();ctx.beginPath();shape.forEach((p,i)=>i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]));ctx.closePath();ctx.clip();
@@ -357,10 +357,18 @@ function loopPlayerProjection(){const focal=Math.min(W*.80,H*1.40),scale=focal/7
 function poly(points,fill,stroke){ctx.beginPath();points.forEach((p,i)=>i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]));ctx.closePath();if(fill){ctx.fillStyle=fill;ctx.fill();}if(stroke){ctx.strokeStyle=stroke;ctx.stroke();}}
 function line(x1,y1,x2,y2,color,width=1){ctx.strokeStyle=color;ctx.lineWidth=width;ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.stroke();}
 function roundRect(x,y,w,h,r,fill){ctx.fillStyle=fill;ctx.beginPath();ctx.roundRect(x,y,w,h,r);ctx.fill();}
+/* Sample depths for ribbons: 3.5 m apart up close, then growing 7% per step with distance (the old fixed
+   3.5 m spacing put ~370 points per edge out to the horizon, most of them less than a pixel apart). Every
+   strip samples the same absolute depths, so neighbouring strips share edges exactly (no seams). On bends
+   the ribbons are curved, non-convex paths that the browser triangulates every frame, so ~6x fewer points
+   matters most there. Cached per frame. */
+let stripZFrame=-1;const stripZCache=new Map();
+function stripZs(z1,z2){if(stripZFrame!==frameNo){stripZFrame=frameNo;stripZCache.clear();}const key=z1+'|'+z2;let out=stripZCache.get(key);if(out)return out;
+ out=[z1];let z=z1;while(z<z2){z=Math.max(z+350,z*1.07);if(z>=z2-80){out.push(z2);break;}out.push(z);}stripZCache.set(key,out);return out;}
 function roadStrip(z1,z2,l1,l2,color){
  // One curved ribbon avoids the antialiasing seams between adjacent road tiles.
- const samples=Math.max(1,Math.ceil((z2-z1)/350)),left=[],right=[];
- for(let i=0;i<=samples;i++){const z=lerp(z1,z2,i/samples),a=projection(z,l1),b=projection(z,l2);left.push([a.x,a.y]);right.push([b.x,b.y]);}
+ const zs=stripZs(z1,z2),left=[],right=[];
+ for(const z of zs){const a=projection(z,l1),b=projection(z,l2);left.push([a.x,a.y]);right.push([b.x,b.y]);}
  poly([...left,...right.reverse()],color);
 }
 function roadDashes(position=world,far=RENDER_FAR){
@@ -371,8 +379,8 @@ function roadDashes(position=world,far=RENDER_FAR){
 function roadNear(){return activeView()==='cockpit'?cockpitMetrics().eyeZ+30:mode==='lobby'?0:100-chaseCam().dist;}
 function roadPoint(z,lateral,height=0){const loop=activeLoopCamera();if(loop){const dx=(lateral-loop.x)*VEHICLE.roadHalf,dz=z-180,c=loop.c,s=loop.s,side=dx*c-dz*s,depth=dx*s+dz*c;if(depth+700<80)return [W*.5,H*3];const focal=Math.min(W*.80,H*1.40),scale=focal/(depth+700);return [W*.5+side*scale,H*.30+(300+rocketAltitude*UNITS_PER_METRE*.78-height)*scale];}const p=projection(z,lateral);return [p.x,p.y-height*p.w/VEHICLE.roadHalf];}
 function groundRibbon(near,far,l1,h1,l2,h2,color){
- const count=Math.max(1,Math.ceil((far-near)/350)),a=[],b=[];
- for(let i=0;i<=count;i++){const z=lerp(near,far,i/count);a.push(roadPoint(z,l1,h1));b.push(roadPoint(z,l2,h2));}
+ const a=[],b=[];
+ for(const z of stripZs(near,far)){a.push(roadPoint(z,l1,h1));b.push(roadPoint(z,l2,h2));}
  poly([...a,...b.reverse()],color);
 }
 function drawFooting(z,lateral,width=.09,depth=110){
@@ -2792,8 +2800,8 @@ function drawScene(crashing){
  const view=activeView();if(view==='bird'){drawBirdScene();drawWeather(false);if(impact>0){ctx.fillStyle=`rgba(233,85,52,${impact*.13})`;ctx.fillRect(0,0,W,H);}ctx.restore();return;}
  ctx.save();if(onSpeedway()&&view!=='bird'){const bank=speedwayBank();ctx.fillStyle='#07131c';ctx.fillRect(0,0,W,H);ctx.translate(W*.5,H*.62);ctx.rotate(bank);ctx.scale(1.06,1.06);ctx.translate(-W*.5,-H*.62);}if(view==='cockpit'&&isRoadster()&&Math.abs(roadsterRoll)>.01){ctx.translate(W*.5,H*.45);ctx.rotate(-roadsterRoll);ctx.translate(-W*.5,-H*.45);ctx.fillStyle='#142631';ctx.fillRect(-W,-H,W*3,H*3);}
  const skyPan=onSpeedway()?(((speedwayHeading(world+playerFront()-trackStartWorld)*W*.8)%W)+W)%W-W-cameraX*W*.025:-roadAt(world+playerFront()).slope*W*.55-cameraX*W*.025;const lookPan=activeView()==='cockpit'?-viewYaw()*W*.9:0;const skyDrop=activeView()==='normal'&&!activeLoopCamera()?(chaseCam().horizon-.30)*H:0;if(skyDrop>0)for(const shift of [-2*W,-W,0,W,2*W])ctx.drawImage(skyCanvas,0,0,skyCanvas.width,2,skyPan+lookPan+shift,0,W,skyDrop+1);for(const shift of [-2*W,-W,0,W,2*W])ctx.drawImage(skyCanvas,skyPan+lookPan+shift,skyDrop,W,H);if(prevSky&&skyFade<1){ctx.globalAlpha=1-skyFade;for(const shift of [-2*W,-W,0,W,2*W])ctx.drawImage(prevSky,skyPan+lookPan+shift,skyDrop,W,H);ctx.globalAlpha=1;skyFade=Math.min(1,skyFade+.012);}
- drawRoad();if(onSpeedway())drawSpeedwayScenery();else{drawExitRamps();drawSurfaceEffects();drawTunnelFloors();if(routeSettings().street)drawCrosswalks();}
- const near=view==='cockpit'?cockpitMetrics().eyeZ+100:Math.min(80,roadNear()+260)// follows the chase camera: the high cam sits ~12 m back;
+ perfMark('sky');drawRoad();if(onSpeedway())drawSpeedwayScenery();else{drawExitRamps();drawSurfaceEffects();drawTunnelFloors();if(routeSettings().street)drawCrosswalks();}
+ perfMark('road');const near=view==='cockpit'?cockpitMetrics().eyeZ+100:Math.min(80,roadNear()+260)// follows the chase camera: the high cam sits ~12 m back;
   const objects=[];const speedway=onSpeedway();if(!speedway)drawTunnels(objects);if(!speedway&&routeSettings().landscape==='miami'&&routeSettings().scene!=='bayshore'){for(let i=0;i<5;i++){const z=12000+i*26000-(world%26000);if(z>near+100&&z<RENDER_FAR&&!exitOpenAt(z,-1)&&!exitOpenAt(z,1))objects.push({z,draw:()=>drawOverpass(z,i+Math.floor(world/26000))});}}for(const e of exitEvents){for(const distanceMeters of [1000,500,300,100]){const z=e.world-world-exitLead(e)-distanceMeters*UNITS_PER_METRE;/* distances count to where the exit lane starts, so every sign stands before the split */if(z>near+40&&z<RENDER_FAR)objects.push({z,draw:()=>drawExitSign(e,z,distanceMeters)});}}for(let i=0;i<36;i++){let z=i*4800+180-(world%4800);if(z>near&&!inTunnel(z)){for(const side of [-1,1])if(!exitOpenAt(z,side))objects.push({z,draw:()=>drawLamp(z,side)});}}
   const land=routeSettings().landscape,florida=land!=='tokyo';
   if(!speedway&&!inTunnel())for(const row of TREE_ROWS){if(row.back&&gfxQ<2)continue;const count=Math.ceil(row.far/row.spacing)+1;for(let i=0;i<count;i++){const z=i*row.spacing+row.offset-(world%row.spacing);if(z<=near||z>row.far||inTunnel(z))continue;const n=i+Math.floor(world/row.spacing);if(z>row.thin*(gfxQ<1?.55:1)*(routeSettings().landscape==='tokyo'?.75:1)&&n%2)continue;const scene=sceneAt(world+z);
@@ -2836,8 +2844,8 @@ function drawScene(crashing){
     objects.push({z,draw:()=>{if(florida){if(!row.back&&seed%4===0)drawSeaGrape(z,seed,lat*1.05);drawPalm(z,side,seed,lat);return;}const k=seed%17;if(!row.back&&k===3&&scene==='bay'){drawTorii(z,side,seed);return;}if(!row.back&&k===9){drawToro(z,side,lat);return;}drawSakura(z,side,seed,lat);}});}}}
   if(!speedway){pushBuildings(objects,near);pushJapanArch(objects,near);}
   let signZ=18000-(world%24000);if(!speedway&&routeSettings().scene!=='bayshore'&&signZ>near+60&&!exitOpenAt(signZ,-1)&&!exitOpenAt(signZ,1))objects.push({z:signZ,draw:()=>drawSign(signZ)});
-if(crashing)pushCrashObjects(objects);else traffic.forEach(t=>{if((mode==='lobby'?t.z>60:t.z+(t.length||560)>TRAFFIC_KEEP_BEHIND&&!cameraInside(t,view))&&t.z<RENDER_FAR)objects.push({z:t.z,draw:()=>drawTrafficCar(t)});});pushModeObjects(objects,near);if(!speedway&&view!=='bird')objects.push({z:42000,draw:drawHaze});
- const playerZ=mode==='lobby'?LOBBY_Z:180;objects.sort((a,b)=>b.z-a.z);let playerDrawn=view==='cockpit'||crashing;for(const ob of objects){if(ob.z<playerZ&&!playerDrawn){drawPlayer();playerDrawn=true;}ob.draw();}if(!playerDrawn)drawPlayer();
+if(crashing)pushCrashObjects(objects);else traffic.forEach(t=>{if((mode==='lobby'?t.z>60:t.z+(t.length||560)>TRAFFIC_KEEP_BEHIND&&!cameraInside(t,view))&&t.z<RENDER_FAR)objects.push({z:t.z,car:true,draw:()=>drawTrafficCar(t)});});pushModeObjects(objects,near);if(!speedway&&view!=='bird')objects.push({z:42000,draw:drawHaze});
+ const playerZ=mode==='lobby'?LOBBY_Z:180;perfMark('build');objects.sort((a,b)=>b.z-a.z);let playerDrawn=view==='cockpit'||crashing;for(const ob of objects){if(ob.z<playerZ&&!playerDrawn){perfMark('scenery');drawPlayer();perfMark('cars');playerDrawn=true;}if(ob.car){perfMark('scenery');ob.draw();perfMark('cars');}else ob.draw();}if(!playerDrawn){perfMark('scenery');drawPlayer();perfMark('cars');}perfMark('scenery');
  // Fine speed trails stay at the edges, keeping traffic readable.
  if(speed>220){const alpha=clamp((speed-220)/200,0,1);ctx.globalAlpha=alpha*.24;for(let i=0;i<14;i++){let sy=(simTime*speed*1.4+i*71)%(H*.5)+H*.43;let s=(sy-H*.365)/(H*.735),right=i%2;let x=right?W*.57+W*.62*s:W*.57-W*.62*s;line(x,sy,x+(right?24:-24)*s,sy+35*s,'#a1cad0',1);}ctx.globalAlpha=1;}
  sunsetGrade();drawWeather(false);drawModeOverlay();ctx.restore();
@@ -3504,7 +3512,7 @@ $('steeringSlider').addEventListener('input',()=>{steeringSensitivity=sensFromS(
  const btnCss='background:#ff9d6c;color:#120c08;border:0;border-radius:3px;padding:9px 14px;font:800 11px var(--font,system-ui);letter-spacing:1.4px;cursor:pointer';
  function passwordPrompt(){if(['playing'].includes(mode))try{pause();}catch{}
   const p=box('DEVELOPER MODE');p.insertAdjacentHTML('beforeend',`<label style="display:block;font-size:10px;letter-spacing:1.5px;color:#858dbf;margin-bottom:6px">PASSWORD</label><input type="password" autocomplete="off" style="${inputCss}"><div class="dev-msg" style="min-height:18px;margin:8px 0;color:#ff6b6b;font-size:11px"></div><button style="${btnCss}">UNLOCK</button>`);
-  const inp=p.querySelector('input'),msg=p.querySelector('.dev-msg'),go=async()=>{const ok=(await sha256(inp.value))===DEV_HASH;if(!ok){msg.textContent='Wrong password.';inp.select();return;}devUnlocked=true;p.parentNode.remove();announce('DEVELOPER MODE','',1.6);devPanel();};
+  const inp=p.querySelector('input'),msg=p.querySelector('.dev-msg'),go=async()=>{const ok=(await sha256(inp.value))===DEV_HASH;if(!ok){msg.textContent='Wrong password.';inp.select();return;}devUnlocked=true;perfOn=true;p.parentNode.remove();announce('DEVELOPER MODE','',1.6);devPanel();};
   p.querySelector('button').onclick=go;inp.addEventListener('keydown',e=>{if(e.key==='Enter')go();});setTimeout(()=>inp.focus(),0);}
  function devPanel(){if(['playing'].includes(mode))try{pause();}catch{}
   const c=currentCar(),fields=[
@@ -3577,7 +3585,11 @@ const fpsBox=document.createElement('div');fpsBox.id='fpsBox';fpsBox.hidden=!fps
 function setFps(on){fpsOn=on;try{localStorage.setItem('tokyo-slipstream-fps',on?'1':'0')}catch{}fpsBox.hidden=!on;document.querySelectorAll('[data-fps]').forEach(b=>{const sel=(b.dataset.fps==='1')===on;b.classList.toggle('selected',sel);b.setAttribute('aria-pressed',String(sel));});}
 document.querySelectorAll('[data-fps]').forEach(b=>b.addEventListener('click',()=>setFps(b.dataset.fps==='1')));setFps(fpsOn);
 let fpsN=0,fpsSum=0,fpsMax=0,fpsT=performance.now();
-function fpsTick(now,fdt){if(!fpsOn)return;fpsN++;fpsSum+=fdt;fpsMax=Math.max(fpsMax,fdt);if(now-fpsT>=500){fpsBox.textContent=`${Math.round(fpsN*1000/(now-fpsT))} fps · ${(fpsSum/fpsN).toFixed(1)} ms avg · ${fpsMax.toFixed(0)} ms worst · ${['LOW','MED','HIGH'][gfxQ]}${gfxSetting==='auto'?' auto':''}`;fpsN=0;fpsSum=0;fpsMax=0;fpsT=now;}}
+/* Dev-only stage timings (shown on the FPS line once developer mode is unlocked): where each frame's
+   drawing time goes, so a slowdown on a real machine can be pinned to sky, road/ground, scenery, cars or blur. */
+let perfOn=false,perfT=0;const perfAcc={sky:0,road:0,build:0,scenery:0,cars:0,blur:0,hud:0};
+function perfMark(k){if(!perfOn)return;const n=performance.now();perfAcc[k]+=n-perfT;perfT=n;}
+function fpsTick(now,fdt){if(!fpsOn)return;fpsN++;fpsSum+=fdt;fpsMax=Math.max(fpsMax,fdt);if(now-fpsT>=500){fpsBox.textContent=`${Math.round(fpsN*1000/(now-fpsT))} fps · ${(fpsSum/fpsN).toFixed(1)} ms avg · ${fpsMax.toFixed(0)} ms worst · ${['LOW','MED','HIGH'][gfxQ]}${gfxSetting==='auto'?' auto':''}`+(perfOn?' · '+Object.entries(perfAcc).map(([k,v])=>k+' '+(v/fpsN).toFixed(1)).join(' · ')+` · dpr ${DPR}`:'');if(perfOn)for(const k in perfAcc)perfAcc[k]=0;fpsN=0;fpsSum=0;fpsMax=0;fpsT=now;}}
 let last=performance.now(),simulationLag=0,frameEma=16,slowFrames=0,fastFrames=0,autoDropped=false;function frame(now){const fdt=now-last;frameEma=lerp(frameEma,Math.min(100,fdt),.05);/* Auto quality only steps DOWN while driving (each switch resizes the canvas and rebuilds the sky, a visible hitch).
    Raising it back mid-run made it flip-flop on high-refresh screens: down on a busy bend, up on the next straight,
    down again on the next bend. It now steps up only in the menus/pause, if the last run had plenty of headroom. */
@@ -3587,7 +3599,7 @@ if(mode!=='playing'&&mode!=='paused')autoDropped=false;/* Each displayed frame a
    update() or draw() stopped the loop for good and the game froze until a reload. */requestAnimationFrame(frame);const sdt=clamp(fdt/1000,0,.1),steps=Math.max(1,Math.ceil(sdt*120-1e-6));last=now;
  const workT0=performance.now(); try{if(sdt>0)for(let i=0;i<steps;i++)update(sdt/steps);}catch(err){logGameError('update',err);}
  physicsWatchdog();
- try{draw();motionBlur();}catch(err){logGameError('draw',err);/* drop any unbalanced save()s and transforms the failed draw left behind */try{if(ctx.reset)ctx.reset();else canvas.width=canvas.width;}catch{}}
+ try{perfT=performance.now();draw();perfMark('hud');motionBlur();perfMark('blur');}catch(err){logGameError('draw',err);/* drop any unbalanced save()s and transforms the failed draw left behind */try{if(ctx.reset)ctx.reset();else canvas.width=canvas.width;}catch{}}
  frameWorkMs=performance.now()-workT0;try{fpsTick(now,fdt);}catch{}}let frameWorkMs=0;requestAnimationFrame(frame);
 /* Physics watchdog: a NaN or infinite value (e.g. a divide by zero) would otherwise stick forever and
    leave the car frozen in place. Restore the last good state and log it. */
