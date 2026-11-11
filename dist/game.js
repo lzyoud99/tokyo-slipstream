@@ -77,7 +77,7 @@ function dispDist(km){return units==='mph'?(km*.621371).toFixed(2)+' MI':km.toFi
 function setUnits(u){units=u==='mph'?'mph':'kmh';try{localStorage.setItem('tokyo-slipstream-units',units);}catch{}syncTuning();updateHud();}
 const WEATHERS={sunset:{label:'Sunset',icon:'☀',temperature:'28°C',grip:1,wet:0,fog:0,day:true,snow:0,sunset:true},night:{label:'Clear night',icon:'☾',temperature:'23°C',grip:1,wet:0,fog:0,day:false,snow:0},day:{label:'Clear day',icon:'☀',temperature:'26°C',grip:1,wet:0,fog:0,day:true,snow:0},rain:{label:'Rain',icon:'☂',temperature:'18°C',grip:.78,wet:.65,fog:.10,day:false,snow:0},storm:{label:'Storm',icon:'ϟ',temperature:'16°C',grip:.64,wet:1,fog:.26,day:false,snow:0},fog:{label:'Dense fog',icon:'≋',temperature:'12°C',grip:.88,wet:.12,fog:.83,day:false,snow:0},snow:{label:'Snow',icon:'❄',temperature:'−2°C',grip:.50,wet:.18,fog:.34,day:false,snow:1}};
 /* Developer-mode switches (session only): acceleration multiplier, no-clip, autosteer. */
-const devOpt={accel:1,noclip:false,autosteer:false};let autoLane=null,autoBrake=false;
+const devOpt={accel:1,noclip:false,autosteer:false,roadlock:false};let autoLane=null,autoBrake=false,autoGas=true,autoBoost=false;
 let weather='sunset',aeroMode='grip',rocketAltitude=0,liftJets=false,turnJets=0,roadsterRoll=0,rocketStrafe=0,attachment='',roofBonusClock=0,roofBonusTotal=0,steeringSensitivity=10,brakeForce=1,renderDist=1,easySteer=false,steerRamp=-3,steerHold=0,gfxSetting='auto',weatherClock=0;
 const atmosphere=()=>WEATHERS[weather];
 const isRoadster=()=>model==='roadster';
@@ -122,7 +122,7 @@ function syncTuning(){try{document.documentElement.classList.toggle('loc-miami',
  $('rideName').textContent=currentCar().name;$('captionModel').textContent=currentCar().caption;$('captionTrim').textContent=currentCar().trim;
  document.querySelectorAll('[data-model]').forEach(b=>{b.classList.toggle('selected',b.dataset.model===model);b.setAttribute('aria-pressed',String(b.dataset.model===model));});
  $('speedSlider').value=String(speedPct);$('speedSlider').style.setProperty('--range-fill',(speedPct-50)+'%');$('speedSlider').setAttribute('aria-valuetext',Math.round(speedPct)+' percent, '+Math.round(toU(topSpeed))+' '+SPU());$('speedSettingValue').innerHTML=Math.round(speedPct)+'% <small>· '+Math.round(toU(topSpeed))+' '+SPU()+'</small>';document.querySelectorAll('[data-units]').forEach(b=>{b.classList.toggle('selected',b.dataset.units===units);b.setAttribute('aria-pressed',String(b.dataset.units===units));});
- $('trafficSlider').value=String(trafficDensity);$('trafficSlider').style.setProperty('--range-fill',trafficDensity+'%');const label=trafficDensity===0?'EMPTY':trafficDensity<31?'LIGHT':trafficDensity<71?'FLOW':'HEAVY';$('trafficSlider').setAttribute('aria-valuetext',trafficDensity+' percent, '+label.toLowerCase());$('trafficSettingValue').textContent=trafficDensity+'% · '+label;
+ $('trafficSlider').value=String(trafficDensity);$('trafficWarn')?.classList.toggle('show',trafficDensity>=75);$('trafficSlider').style.setProperty('--range-fill',trafficDensity+'%');const label=trafficDensity===0?'EMPTY':trafficDensity<31?'LIGHT':trafficDensity<71?'FLOW':'HEAVY';$('trafficSlider').setAttribute('aria-valuetext',trafficDensity+' percent, '+label.toLowerCase());$('trafficSettingValue').textContent=trafficDensity+'% · '+label;
  {const s=sFromSens(steeringSensitivity);$('steeringSlider').value=String(s);$('steeringSlider').style.setProperty('--range-fill',((s+1)/2*100)+'%');}$('brakeSlider').value=String(brakeForce);$('brakeSlider').style.setProperty('--range-fill',((brakeForce-.4)/2.1*100)+'%');$('brakeSettingValue').textContent=Math.round(brakeForce*100)+'% · '+(brakeForce<.8?'SOFT':brakeForce>1.6?'RACE':'STOCK');document.querySelectorAll('[data-easy-steer]').forEach(b=>{const on=(b.dataset.easySteer==='1')===easySteer;b.classList.toggle('selected',on);b.setAttribute('aria-pressed',String(on));});$('renderDistSlider').value=String(renderDist);$('renderDistSlider').style.setProperty('--range-fill',((renderDist-.4)/1.1*100)+'%');$('renderDistValue').textContent=Math.round(renderDist*100)+'% · '+(renderDist<.85?'NEAR':renderDist>1.15?'FAR':'STOCK');{const s=sFromRamp(steerRamp);$('steerRampSlider').value=String(s);$('steerRampSlider').style.setProperty('--range-fill',((s+1)/2*100)+'%');$('steerRampValue').textContent=(d=>(d<1?d.toFixed(2):d.toFixed(1)).replace(/\.?0+$/,''))(Math.pow(10,-s))+'× · '+(s<-.6?'EXTREME':s<-.15?'SNAPPIER':s<.15?'DEFAULT':s<.6?'SMOOTH':'GRADUAL');}document.querySelectorAll('[data-gfx]').forEach(b=>{const on=b.dataset.gfx===gfxSetting;b.classList.toggle('selected',on);b.setAttribute('aria-pressed',String(on));});{const d=steeringSensitivity/10;$('steeringSlider').setAttribute('aria-valuetext',d<.6?'low sensitivity':d>1.7?'high sensitivity':'medium sensitivity');$('steeringSettingValue').textContent=(d<1?d.toFixed(2):d.toFixed(1)).replace(/\.?0+$/,'')+'× · '+(d<.3?'VERY LOW':d<.75?'LOW':d<1.35?'DEFAULT':d<3.5?'HIGH':'EXTREME');}
  document.querySelectorAll('[data-camera]').forEach(b=>{b.classList.toggle('selected',b.dataset.camera===camera);b.setAttribute('aria-pressed',String(b.dataset.camera===camera));});shell.dataset.view=activeView();
  document.querySelectorAll('[data-helmet]').forEach(b=>{b.classList.toggle('selected',b.dataset.helmet===helmetPaint);b.setAttribute('aria-pressed',String(b.dataset.helmet===helmetPaint));});
@@ -2876,7 +2876,7 @@ function seedTraffic(lobby=false){
  candidates.sort((a,b)=>a.z-b.z).forEach(t=>addIndividualTraffic(t.z,t.lane));
 }
 function flightControlsActive(){return isRoadster()&&(rocketAltitude>0||!!attachment||keys.has('Space'));}
-function throttlePressed(){return keys.has('KeyW')||keys.has('ArrowUp');}
+function throttlePressed(){return keys.has('KeyW')||keys.has('ArrowUp')||(devOpt.autosteer&&autoGas&&mode==='playing');}
 function brakePressed(){return (devOpt.autosteer&&autoBrake&&mode==='playing')||keys.has('KeyS')||(!isRoadster()&&keys.has('Space'))||keys.has('ArrowDown');}
 function updateRocket(dt){
  if(!inTunnel())tunnelLayer=rocketAltitude>=5.9?'above':'out';else if(tunnelLayer==='out')tunnelLayer='inside';
@@ -3023,7 +3023,7 @@ function gearTops(){const c=currentCar(),stretch=Math.pow(Math.max(1,topSpeed/c.
 const SHIFT_UP=.80, KICKDOWN_LIMIT=.985;
 function drivePhysics(dt){
  const c=currentCar(),brake=brakePressed(),gas=throttlePressed();
- const boostRequested=gas&&!brake&&(keys.has('ShiftLeft')||keys.has('ShiftRight'));
+ const boostRequested=gas&&!brake&&(keys.has('ShiftLeft')||keys.has('ShiftRight')||(devOpt.autosteer&&autoBoost&&mode==='playing'));
  throttle=lerp(throttle,gas&&!brake?1:0,Math.min(1,dt*14));boosting=boostRequested&&boost>0;
  if(!isRoadster()){if(boosting)boost=Math.max(0,boost-26*dt);else if(!boostRequested)boost=Math.min(100,boost+12*dt);}
  shiftTime=Math.max(0,shiftTime-dt);const tops=gearTops();let kicked=false;
@@ -3193,21 +3193,34 @@ function collisionFraction(oldZ,nextZ,oldX,nextX,oldPlayerX,nextPlayerX,length,w
 // Steering turns the front wheels; the car yaws from its speed and wheelbase, and its
 // sideways motion comes from where it points, so lane changes are arcs with momentum.
 let wheelieAngle=0,wheelieVel=0,easyLatVel=0,carHeading=0,steerAngle=0,yawRate=0,bodyRoll=0,bodyPitch=0,lastSpeed=0;
-/* Dev autosteer: picks the lane with the most time before reaching the next car, only changes lanes
-   through gaps that are clear alongside, and steers onto the lane centre (heading-relative-to-road
-   control, so bends are followed too). Manual steering keys override it. */
+/* Dev autosteer: drives by itself (steering, throttle, boost and brakes; held A/D, W or S still win).
+   Lanes: it keeps whichever lane gives the most time before reaching the next car, cutting one or two
+   lanes across as soon as the gap beside is clear. Steering: lateral speed is proportional to the
+   distance from the lane centre (capped), turned into a target heading relative to the road, so it
+   settles on the lane without overshooting, follows bends, and never steers toward a near wall. */
 function autoSteerCmd(dt){
- const PF=playerFront(),PL=VEHICLE.playerLength,ms=DRIVING.motionScale,cur=lanes.reduce((b,l,i)=>Math.abs(l-playerX)<Math.abs(lanes[b]-playerX)?i:b,0);
- const ttc=i=>{let best=8;for(const t of traffic){if(Math.abs(t.x-lanes[i])>.3)continue;const gap=t.z-PF;if(gap<-40)continue;const close=Math.max(1,(speed-t.speed))*ms;best=Math.min(best,gap<=0?0:gap/close);}return best;};
- const busyBeside=i=>traffic.some(t=>Math.abs(t.x-lanes[i])<.3&&t.z<PF+Math.max(300,speed*ms*.6)&&t.z+(t.length||560)>180-260);
- if(autoLane==null||Math.abs(lanes[autoLane]-playerX)>.6)autoLane=cur;
+ const PF=playerFront(),ms=DRIVING.motionScale,cur=lanes.reduce((b,l,i)=>Math.abs(l-playerX)<Math.abs(lanes[b]-playerX)?i:b,0);
+ const inLane=(t,i)=>Math.abs(t.x-lanes[i])<.31||(t.targetLane!=null&&t.targetLane===i)||(t.targetX!=null&&Math.abs(t.targetX-lanes[i])<.2);/* cars changing lanes count in both */
+ const ttc=i=>{let best=9;for(const t of traffic){if(!inLane(t,i))continue;const gap=t.z-PF;if(gap<-60)continue;const close=Math.max(.5,speed-t.speed)*ms;best=Math.min(best,gap<=0?0:gap/close);}return best;};
+ /* a lane is free to cut into if no car in it will be alongside during the time it takes to cross (about 0.7 s a lane) */
+ const beside=(i,tc=.8)=>traffic.some(t=>inLane(t,i)&&t.z<PF+120+Math.max(0,speed-t.speed)*ms*tc&&t.z+(t.length||560)>180-120-Math.max(0,t.speed-speed)*ms*tc*.6);
+ if(autoLane==null||Math.abs(lanes[autoLane]-playerX)>.62)autoLane=cur;
+ /* abort a cut if a car moved alongside in the target lane before we got there */
+ if(autoLane!==cur&&Math.abs(lanes[autoLane]-playerX)>.22&&beside(autoLane))autoLane=cur;
  const here=ttc(autoLane);
- if(here<3.5){let pick=autoLane,pv=here;for(const d of [-1,1,-2,2]){const j=autoLane+d,mid=autoLane+Math.sign(d);if(j<0||j>3||busyBeside(j)||busyBeside(mid))continue;const v=ttc(j)-(Math.abs(d)>1?.8:0);if(v>pv+.6){pick=j;pv=v;}}autoLane=pick;}
- /* boxed in: brake until a gap opens (the lane being moved into counts while the car is still between lanes) */
- autoBrake=Math.min(ttc(autoLane),ttc(cur))<1.3;
- const err=lanes[autoLane]-playerX;
- if(easySteer)return clamp(err*9,-1,1);
- const want=clamp(err*1.4,-.22,.22);return clamp((want-carHeading)*7-yawRate*.6,-1,1);}
+ if(here<6){let pick=autoLane,pv=here;for(const d of [-1,1,-2,2]){const j=autoLane+d,mid=autoLane+Math.sign(d);if(j<0||j>3||beside(j,Math.abs(d)>1?1.4:.8)||(Math.abs(d)>1&&beside(mid,.9)))continue;const v=ttc(j)-(Math.abs(d)>1?.35:0);if(v>pv+.2){pick=j;pv=v;}}autoLane=pick;}
+ /* throttle and brakes from stopping distance: brake when a car ahead in the lane is closer than the
+    distance needed to slow to its speed (plus a reaction margin); stay on the gas only with room to spare */
+ const dec=clamp(currentCar().brake*brakeForce*atmosphere().grip*.75,4,14),vm=speed/3.6;
+ const room=i=>{let m=1e9;for(const t of traffic){if(!inLane(t,i))continue;const gap=(t.z-PF)/UNITS_PER_METRE;if(gap<-1)continue;const rel=(speed-t.speed)/3.6;m=Math.min(m,rel<=0?gap-4:gap-(rel*rel/(2*dec)+rel*.35+3));}return m;};
+ const slack=Math.min(room(autoLane),room(cur)),ahead=Math.min(ttc(autoLane),ttc(cur));
+ autoBrake=slack<0||ahead<.6;autoGas=!autoBrake&&slack>vm*.3+4;autoBoost=ahead>4&&boost>15&&Math.abs(lanes[autoLane]-playerX)<.15;
+ const v=Math.max(3,speed/3.6),errM=(lanes[autoLane]-playerX)*VEHICLE.roadHalf/UNITS_PER_METRE;
+ let vLat=clamp(errM*2.4,-7.5,7.5);
+ if(Math.abs(playerX)>.84)vLat=Math.sign(playerX)*Math.min(Math.sign(playerX)*vLat,-2.5);// wall guard
+ if(easySteer)return clamp(vLat/5,-1,1);
+ const want=Math.asin(clamp(vLat/v,-.45,.45)),aMax=9.81*1.05,maxYaw=Math.max(.05,Math.min(aMax/v,v/2.6*Math.tan(.45)));
+ return clamp(((want-carHeading)*4.5-yawRate*.35)/maxYaw,-1,1);}
 function handling(dt,cmd,steerPower){
  const v=Math.max(0,speed/3.6),c=currentCar(),bike=isBike(),wb=bike?1.45:2.6;
  const flying=isRoadster()&&rocketAltitude>.1&&!turnJets&&attachment!=='roof';
@@ -3234,7 +3247,7 @@ function handling(dt,cmd,steerPower){
   carHeading+=yawRate*dt;
   // Bends: the road turns under the car. Its heading is kept relative to the world, so the
   // heading relative to the road changes by the road's own turn; without steering you run wide.
-  if(!onSpeedway()&&!flying&&!activeLoopCamera()){const ra=Math.atan(roadAt(world+playerFront()).slope);if(roadAnglePrev!=null&&Math.abs(ra-roadAnglePrev)<.2)carHeading-=ra-roadAnglePrev;roadAnglePrev=ra;}
+  if(!onSpeedway()&&!flying&&!activeLoopCamera()){const ra=Math.atan(roadAt(world+playerFront()).slope);if(roadAnglePrev!=null&&Math.abs(ra-roadAnglePrev)<.2&&!devOpt.roadlock)carHeading-=ra-roadAnglePrev;/* dev road lock: the car stays aligned with the road through bends */roadAnglePrev=ra;}
   // straight-line assist: hands-off, the car settles back parallel to the road
   // Hands-off assist toward the road direction is weak (like self-aligning tyres on a
   // straight), so bends still have to be steered through.
@@ -3475,10 +3488,10 @@ $('steeringSlider').addEventListener('input',()=>{steeringSensitivity=sensFromS(
    ['boost','Boost meter, % (in a run)',()=>Math.round(boost),v=>{boost=clamp(v,0,100);}]];
   const p=box('DEVELOPER MODE');p.insertAdjacentHTML('beforeend','<div style="font-size:11px;color:#858dbf;margin:-4px 0 12px">Custom values for this session. Reloading the page returns to your saved settings (the personal best is kept).</div>');
   for(const [id,label,get] of fields)p.insertAdjacentHTML('beforeend',`<label style="display:block;margin-bottom:10px"><span style="display:block;font-size:10px;letter-spacing:1.2px;color:#858dbf;margin-bottom:4px">${label.toUpperCase()}</span><input data-dev="${id}" type="number" step="any" value="${get()}" style="${inputCss}"></label>`);
-  const tg=(k,l)=>`<button data-devtoggle="${k}" style="${btnCss};flex:1;${devOpt[k]?'':'background:#222849;color:#ebe6dc'}">${l}: ${devOpt[k]?'ON':'OFF'}</button>`;
-  p.insertAdjacentHTML('beforeend',`<label style="display:block;margin-bottom:12px"><span style="display:flex;justify-content:space-between;font-size:10px;letter-spacing:1.2px;color:#858dbf;margin-bottom:4px"><span>ACCELERATION, × (1 = STOCK)</span><b class="dev-accel-v" style="color:#ff9d6c">${devOpt.accel.toFixed(2)}×</b></span><input class="dev-accel" type="range" min="0.1" max="5" step="0.05" value="${devOpt.accel}" style="width:100%;accent-color:#ff9d6c"></label><div style="display:flex;gap:10px;margin-bottom:12px">${tg('noclip','NO-CLIP')}${tg('autosteer','AUTOSTEER')}</div>`);
+  const tg=(k,l)=>`<button data-devtoggle="${k}" style="${btnCss};flex:1;padding:9px 6px;letter-spacing:1px;${devOpt[k]?'':'background:#222849;color:#ebe6dc'}">${l}: ${devOpt[k]?'ON':'OFF'}</button>`;
+  p.insertAdjacentHTML('beforeend',`<label style="display:block;width:260px;max-width:100%;margin-bottom:12px"><span style="display:flex;justify-content:space-between;font-size:10px;letter-spacing:1.2px;color:#858dbf;margin-bottom:4px"><span>ACCELERATION, × (1 = STOCK)</span><b class="dev-accel-v" style="color:#ff9d6c;margin-left:auto">${devOpt.accel.toFixed(2)}×</b></span><input class="dev-accel" type="range" min="0.1" max="5" step="0.05" value="${devOpt.accel}" style="width:100%;accent-color:#ff9d6c"></label><div style="display:flex;gap:10px;margin-bottom:12px">${tg('noclip','NO-CLIP')}${tg('autosteer','AUTOSTEER')}${tg('roadlock','ROAD LOCK')}</div><div style="font-size:10px;color:#6a72a8;margin:-4px 0 12px;line-height:1.5">Road lock keeps the car pointed along the road through bends. Autosteer drives by itself (steering, throttle, boost, brakes); A/D, W and S still take over.</div>`);
   {const r=p.querySelector('.dev-accel'),o=p.querySelector('.dev-accel-v');r.addEventListener('input',()=>{devOpt.accel=clamp(Number(r.value),.1,5);o.textContent=devOpt.accel.toFixed(2)+'×';});}
-  p.addEventListener('click',e=>{const b=e.target.closest('[data-devtoggle]');if(!b)return;const k=b.dataset.devtoggle,l=k==='noclip'?'NO-CLIP':'AUTOSTEER';devOpt[k]=!devOpt[k];if(k==='autosteer')autoLane=null;b.outerHTML=tg(k,l);announce(`${l} ${devOpt[k]?'ON':'OFF'}`,'',1);});
+  p.addEventListener('click',e=>{const b=e.target.closest('[data-devtoggle]');if(!b)return;const k=b.dataset.devtoggle,l={noclip:'NO-CLIP',autosteer:'AUTOSTEER',roadlock:'ROAD LOCK'}[k];devOpt[k]=!devOpt[k];if(k==='autosteer'){autoLane=null;autoGas=true;autoBrake=false;autoBoost=false;}b.outerHTML=tg(k,l);announce(`${l} ${devOpt[k]?'ON':'OFF'}`,'',1);});
   p.insertAdjacentHTML('beforeend',`<div style="display:flex;gap:10px;margin-top:6px"><button class="dev-apply" style="${btnCss}">APPLY</button><button class="dev-close" style="${btnCss};background:#222849;color:#ebe6dc">CLOSE</button></div><div style="font-size:10px;color:#6a72a8;margin-top:10px">Type "dev" five times again to reopen.</div>`);
   const apply=()=>{for(const [id,,get,set] of fields){const el=p.querySelector(`[data-dev="${id}"]`),v=Number(el.value);if(el.value.trim()===''||!Number.isFinite(v)||v===get())continue;set(v);}syncTuning();try{updateMenuSummaries();updateHud();}catch{}announce('DEV VALUES APPLIED','',1.2);};
   p.querySelector('.dev-apply').onclick=apply;p.querySelector('.dev-close').onclick=()=>p.parentNode.remove();p.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.tagName==='INPUT')apply();});}
@@ -3525,7 +3538,7 @@ window.addEventListener('keydown',e=>{
 // Keep keyboard focus inside dialogs and let every action work with Enter.
 document.addEventListener('keydown',e=>{if(e.key!=='Tab')return;const modal=[...document.querySelectorAll('.modal-shade')].find(x=>!x.hidden);if(!modal)return;const items=[...modal.querySelectorAll('button:not(:disabled)')];if(e.shiftKey&&document.activeElement===items[0]){e.preventDefault();items.at(-1).focus();}else if(!e.shiftKey&&document.activeElement===items.at(-1)){e.preventDefault();items[0].focus();}});
 function updateClock(){try{$('tokyoTime').textContent=new Intl.DateTimeFormat('en-GB',{timeZone:routeSettings().timeZone,hour:'2-digit',minute:'2-digit'}).format(new Date());}catch{}}
-new ResizeObserver(resize).observe(canvas);document.addEventListener('fullscreenchange',()=>requestAnimationFrame(resize));applyGraphics();window.__slipWarp=(d,x,v)=>{world=d;if(x!=null){playerX=x;cameraX=x;carHeading=0;}if(v!=null)speed=v;};window.__slipSpawn=(z,x,v,type)=>{const t=makeTraffic(z,1);t.x=t.targetX=x;t.speed=t.cruiseSpeed=v;t.changeIn=99;if(type){const e=EXOTIC_TRAFFIC.find(e=>e.type===type);t.type=type;t.exotic=true;t.color=e.colors[0];t.length=Math.round((CARS[EXOTIC_MODEL[type]]?.length||e.length)*EXOTIC_SCALE);}traffic.push(t);return traffic.length;};window.__slipTrafficN=()=>traffic.length;window.__slipTraffic=()=>traffic.map(t=>({z:t.z,x:t.x,len:t.length||440,w:trafficBodyWidth(t),police:!!t.police,knocked:!!t.knocked,roll:t.roll||0}));window.__slipCrash=()=>crash(null,1,8);window.__slipExit=()=>({ev:exitEvents.map(e=>({world:e.world,side:e.side,dest:e.destination,idx:e.index,loop:!!e.loop,turn:!!e.turn,lead:exitLead(e),span:exitSpan(e)})),et:exitTransition?(()=>{const e=exitTransition,sp=exitSpan(e),t=clamp((world+playerFront()-(e.world-exitLead(e)))/sp,0,1),tc=clamp(t-VEHICLE.playerLength*.5/sp,0,1),lw=exitLaneWidths(e,tc);return {side:e.side,loop:!!e.loop,turn:!!e.turn,t,tgt:exitRampLateral(e,tc)+e.side*(lw.outer-lw.inner)*.5};})():null,playerX,world,route:activeRoute,intent:exitSteeringIntent});window.__slipDebug=()=>({roadsterRoll,rocketStrafe,crashBodies:crashScene?crashScene.bodies.map(b=>[+b.roll.toFixed(2),+b.pitch.toFixed(2),+(b.rest||0).toFixed(2),+b.y.toFixed(2)]):null,wheelie:wheelieAngle,work:frameWorkMs,slope:roadAt(world+playerFront()).slope,bikePitch,lean:bikeLeanAngle,roll:viewRollS,steering,boost,boosting,carHeading,yawRate,steerAngle,tunnelLayer,attachment,rocketAltitude,world,gfxQ,DPR,playerX,speed,steeringSensitivity,mode,lod:window.VehicleModels&&VehicleModels.lodScale});resetRoad();syncTuning();seedTraffic(true);updateClock();setInterval(updateClock,60000);
+new ResizeObserver(resize).observe(canvas);document.addEventListener('fullscreenchange',()=>requestAnimationFrame(resize));applyGraphics();window.__slipWarp=(d,x,v)=>{world=d;if(x!=null){playerX=x;cameraX=x;carHeading=0;}if(v!=null)speed=v;};window.__slipSpawn=(z,x,v,type)=>{const t=makeTraffic(z,1);t.x=t.targetX=x;t.speed=t.cruiseSpeed=v;t.changeIn=99;if(type){const e=EXOTIC_TRAFFIC.find(e=>e.type===type);t.type=type;t.exotic=true;t.color=e.colors[0];t.length=Math.round((CARS[EXOTIC_MODEL[type]]?.length||e.length)*EXOTIC_SCALE);}traffic.push(t);return traffic.length;};window.__slipTrafficN=()=>traffic.length;window.__slipTraffic=()=>traffic.map(t=>({z:t.z,x:t.x,len:t.length||440,w:trafficBodyWidth(t),police:!!t.police,knocked:!!t.knocked,roll:t.roll||0}));window.__slipCrash=()=>crash(null,1,8);window.__slipExit=()=>({ev:exitEvents.map(e=>({world:e.world,side:e.side,dest:e.destination,idx:e.index,loop:!!e.loop,turn:!!e.turn,lead:exitLead(e),span:exitSpan(e)})),et:exitTransition?(()=>{const e=exitTransition,sp=exitSpan(e),t=clamp((world+playerFront()-(e.world-exitLead(e)))/sp,0,1),tc=clamp(t-VEHICLE.playerLength*.5/sp,0,1),lw=exitLaneWidths(e,tc);return {side:e.side,loop:!!e.loop,turn:!!e.turn,t,tgt:exitRampLateral(e,tc)+e.side*(lw.outer-lw.inner)*.5};})():null,playerX,world,route:activeRoute,intent:exitSteeringIntent});window.__slipDebug=()=>({autoLane,autoGas,autoBrake,roadsterRoll,rocketStrafe,crashBodies:crashScene?crashScene.bodies.map(b=>[+b.roll.toFixed(2),+b.pitch.toFixed(2),+(b.rest||0).toFixed(2),+b.y.toFixed(2)]):null,wheelie:wheelieAngle,work:frameWorkMs,slope:roadAt(world+playerFront()).slope,bikePitch,lean:bikeLeanAngle,roll:viewRollS,steering,boost,boosting,carHeading,yawRate,steerAngle,tunnelLayer,attachment,rocketAltitude,world,gfxQ,DPR,playerX,speed,steeringSensitivity,mode,lod:window.VehicleModels&&VehicleModels.lodScale});resetRoad();syncTuning();seedTraffic(true);updateClock();setInterval(updateClock,60000);
 /* Frame-rate readout (F key): fps, average and worst frame time, graphics level. */
 let fpsOn=false;try{fpsOn=localStorage.getItem('tokyo-slipstream-fps')==='1'}catch{}
 const fpsBox=document.createElement('div');fpsBox.id='fpsBox';fpsBox.hidden=!fpsOn;fpsBox.style.cssText='position:absolute;top:4px;left:34%;z-index:8;font:10px/1.3 ui-monospace,monospace;color:#d8ffe0;background:#0008;padding:2px 7px;border-radius:3px;pointer-events:none;white-space:nowrap;letter-spacing:.3px';($('gameShell')||document.body).appendChild(fpsBox);/* inside the game so it also shows in fullscreen; a slim line on the top edge */
