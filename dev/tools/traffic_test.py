@@ -7,6 +7,6 @@ with sync_playwright() as p:
     pg.goto((dist/'index.html').as_uri());time.sleep(2)
     pg.evaluate("const s=document.getElementById('trafficSlider');s.value='70';s.dispatchEvent(new Event('input'))")
     pg.screenshot(path=out+'-lobby.png')
-    pg.keyboard.press('Enter');time.sleep(1.2);pg.keyboard.down('ArrowUp');time.sleep(2.5)
+    pg.wait_for_function("!document.getElementById('startBtn').classList.contains('loading')",timeout=30000);pg.keyboard.press('Enter');time.sleep(1.2);pg.keyboard.down('ArrowUp');time.sleep(2.5)
     pg.screenshot(path=out+'-drive1.png');time.sleep(1.5);pg.screenshot(path=out+'-drive2.png')
     print('errors',errs[:5]);b.close()

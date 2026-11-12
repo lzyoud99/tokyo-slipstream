@@ -6,13 +6,13 @@ with sync_playwright() as p:
     errs=[];pg.on('pageerror',lambda e:errs.append(str(e)))
     pg.goto((dist/'index.html').as_uri());time.sleep(2)
     pg.evaluate("const s=document.getElementById('trafficSlider');s.value='90';s.dispatchEvent(new Event('input'))")
-    pg.keyboard.press('Enter');time.sleep(1);pg.keyboard.down('ArrowUp');time.sleep(1.5)
+    pg.wait_for_function("!document.getElementById('startBtn').classList.contains('loading')",timeout=30000);pg.keyboard.press('Enter');time.sleep(1);pg.keyboard.down('ArrowUp');time.sleep(1.5)
     for k in range(4):
         pg.keyboard.press('KeyC');time.sleep(.9);pg.screenshot(path=f'{out}-cam{k}.png')
     pg.keyboard.up('ArrowUp');pg.keyboard.press('Escape');time.sleep(.3);pg.evaluate("document.getElementById('exitBtn').click()");time.sleep(1)
     pg.goto((dist/'index.html').as_uri());time.sleep(2)
     pg.evaluate("document.querySelector('[data-model=ninja]').click()")
-    pg.keyboard.press('Enter');time.sleep(1);pg.keyboard.down('ArrowUp');time.sleep(1.5)
+    pg.wait_for_function("!document.getElementById('startBtn').classList.contains('loading')",timeout=30000);pg.keyboard.press('Enter');time.sleep(1);pg.keyboard.down('ArrowUp');time.sleep(1.5)
     pg.keyboard.press('KeyC');time.sleep(.6)
     while pg.evaluate("__slipDebug().mode")=='playing' and 'cockpit' not in pg.evaluate("document.body.className+document.querySelector('.game').className"):
         break

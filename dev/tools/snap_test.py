@@ -9,7 +9,7 @@ with sync_playwright() as p:
         pg.evaluate("const s=document.getElementById('trafficSlider');s.value='0';s.dispatchEvent(new Event('input'))")
         pg.evaluate(f"const s=document.getElementById('steerRampSlider');s.value='{ramp}';s.dispatchEvent(new Event('input'))")
         lab=pg.evaluate("document.getElementById('steerRampValue').textContent")
-        pg.keyboard.press('Enter');time.sleep(1);pg.keyboard.down('ArrowUp');time.sleep(3)
+        pg.wait_for_function("!document.getElementById('startBtn').classList.contains('loading')",timeout=30000);pg.keyboard.press('Enter');time.sleep(1);pg.keyboard.down('ArrowUp');time.sleep(3)
         pg.keyboard.down('KeyD');t0=time.time();out=[]
         for i in range(4):time.sleep(.12);d=pg.evaluate("__slipDebug()");out.append(round(d['carHeading'],3))
         pg.keyboard.up('KeyD');pg.keyboard.up('ArrowUp')

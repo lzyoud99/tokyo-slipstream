@@ -17,7 +17,7 @@ with sync_playwright() as p:
         pg.screenshot(path=f'{out}-{edition}-garage.png')
         t = time.time(); pg.evaluate("()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))")
         try:
-            pg.keyboard.press('Enter')
+            pg.wait_for_function("!document.getElementById('startBtn').classList.contains('loading')",timeout=30000);pg.keyboard.press('Enter')
         except Exception as e:
             errors.append('start ' + str(e)[:120])
         time.sleep(3)

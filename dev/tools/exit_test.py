@@ -9,7 +9,7 @@ with sync_playwright() as p:
     pg.goto((dist/'index.html').as_uri());time.sleep(1.5)
     pg.evaluate(f"localStorage.setItem('tokyo-slipstream-route','{route}')");pg.reload();time.sleep(1.5)
     pg.evaluate("const s=document.getElementById('trafficSlider');s.value='0';s.dispatchEvent(new Event('input'))")
-    pg.keyboard.press('Enter');time.sleep(1);pg.keyboard.down('ArrowUp');time.sleep(1)
+    pg.wait_for_function("!document.getElementById('startBtn').classList.contains('loading')",timeout=30000);pg.keyboard.press('Enter');time.sleep(1);pg.keyboard.down('ArrowUp');time.sleep(1)
     X=pg.evaluate("__slipExit()");ev=[e for e in X['ev'] if not e['turn']][which];print('route',X['route'],'exit',ev)
     side='KeyD' if ev['side']>0 else 'KeyA'
     time.sleep(3);pg.keyboard.down(side);pg.evaluate(f"__slipWarp({ev['world']-ev['lead']+.08*ev['span']-724},{ev['side']*1.3})");time.sleep(.15);pg.keyboard.up(side)

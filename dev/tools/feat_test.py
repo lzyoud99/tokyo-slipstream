@@ -12,7 +12,7 @@ with sync_playwright() as p:
     pg.evaluate('trafficDensity=0');
     for m in ['roadster']:
         pg.evaluate(f"document.querySelector('[data-model={m}]').click()");time.sleep(.5)
-        pg.keyboard.press('Enter');time.sleep(1.5)
+        pg.wait_for_function("!document.getElementById('startBtn').classList.contains('loading')",timeout=30000);pg.keyboard.press('Enter');time.sleep(1.5)
         pg.keyboard.down('ArrowUp');time.sleep(1.0)
         pg.keyboard.down('Shift');time.sleep(.5)
         pg.screenshot(path=f'{out}-{m}-boost.png')

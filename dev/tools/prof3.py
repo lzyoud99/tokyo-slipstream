@@ -8,7 +8,7 @@ with sync_playwright() as p:
     Object.defineProperty(window,'VehicleModels',{configurable:true,set(v){const d=v.draw;v.draw=function(ctx,m,...a){const t=performance.now();d.call(this,ctx,m,...a);m=v.lodFor(m,a[0]);__p.draw+=performance.now()-t;__p.calls++;let n=0;for(const q of m.parts)for(const f of q.faces)n+=f.i.length-2;__p.tris+=n;const k=m.name+'|d'+(m.__lod&&m.__lod.detail);__p.by=__p.by||{};__p.by[k]=(__p.by[k]||0)+n;};Object.defineProperty(window,'VehicleModels',{value:v,writable:true,configurable:true});},get(){return undefined}});
     (function f(){__p.frames++;requestAnimationFrame(f)})();""")
     pg.goto((d/'index.html').as_uri());time.sleep(4)
-    pg.keyboard.press('Enter');time.sleep(2);pg.keyboard.down('ArrowUp');time.sleep(3)
+    pg.wait_for_function("!document.getElementById('startBtn').classList.contains('loading')",timeout=30000);pg.keyboard.press('Enter');time.sleep(2);pg.keyboard.down('ArrowUp');time.sleep(3)
     pg.evaluate("Object.assign(__p,{draw:0,calls:0,tris:0,frames:0})");time.sleep(6)
     r=pg.evaluate("__p");by=r.pop('by',{});print(sorted(by.items(),key=lambda x:-x[1])[:12]);print(json.dumps({k:round(v,1) for k,v in r.items()}),'per frame: draw ms',round(r['draw']/max(1,r['frames']),1),'calls',round(r['calls']/max(1,r['frames']),1),'tris',round(r['tris']/max(1,r['frames'])))
     b.close()

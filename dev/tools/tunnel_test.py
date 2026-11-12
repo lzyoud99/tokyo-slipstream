@@ -7,7 +7,7 @@ with sync_playwright() as p:
     pg.goto((dist/'index.html').as_uri());time.sleep(2)
     pg.evaluate("document.querySelector('[data-model=roadster]').click()")
     pg.evaluate("const s=document.getElementById('trafficSlider');s.value='0';s.dispatchEvent(new Event('input'))")
-    pg.keyboard.press('Enter');time.sleep(1)
+    pg.wait_for_function("!document.getElementById('startBtn').classList.contains('loading')",timeout=30000);pg.keyboard.press('Enter');time.sleep(1)
     D=lambda:pg.evaluate("__slipDebug()")
     # A: inside the tunnel, lift
     pg.evaluate("__slipWarp(570000)");pg.keyboard.down('ArrowUp');time.sleep(1);pg.keyboard.down('Space');time.sleep(3)

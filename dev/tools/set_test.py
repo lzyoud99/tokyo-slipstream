@@ -11,7 +11,7 @@ with sync_playwright() as p:
     pg.evaluate("const s=document.getElementById('steeringSlider');s.value='4.5';s.dispatchEvent(new Event('input'))")
     print(pg.evaluate("[__slipDebug().steeringSensitivity,document.getElementById('steeringSettingValue').textContent]"))
     pg.screenshot(path=out+'-garage.png')
-    pg.keyboard.press('Enter');time.sleep(1.2);pg.keyboard.down('ArrowUp');time.sleep(1.5)
+    pg.wait_for_function("!document.getElementById('startBtn').classList.contains('loading')",timeout=30000);pg.keyboard.press('Enter');time.sleep(1.2);pg.keyboard.down('ArrowUp');time.sleep(1.5)
     x0=pg.evaluate("__slipDebug().playerX");pg.keyboard.down('KeyD');xs=[]
     for i in range(6):time.sleep(.1);xs.append(round(pg.evaluate("__slipDebug().playerX")-x0,3))
     pg.keyboard.up('KeyD');print('steer ramp dx',xs)

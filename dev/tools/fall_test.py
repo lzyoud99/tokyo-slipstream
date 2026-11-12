@@ -8,7 +8,7 @@ with sync_playwright() as p:
     pg.evaluate("document.querySelector('[data-model=ninja]').click()")
     pg.evaluate("const s=document.getElementById('trafficSlider');s.value='0';s.dispatchEvent(new Event('input'))")
     pg.evaluate("const s=document.getElementById('steerRampSlider');s.value='-1';s.dispatchEvent(new Event('input'))")
-    pg.keyboard.press('Enter');time.sleep(1);pg.keyboard.down('ArrowUp');pg.keyboard.down('Shift');time.sleep(5)
+    pg.wait_for_function("!document.getElementById('startBtn').classList.contains('loading')",timeout=30000);pg.keyboard.press('Enter');time.sleep(1);pg.keyboard.down('ArrowUp');pg.keyboard.down('Shift');time.sleep(5)
     pg.keyboard.down('KeyA');t0=time.time();shots=0
     while time.time()-t0<8:
         time.sleep(.15)

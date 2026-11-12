@@ -9,7 +9,7 @@ with sync_playwright() as p:
     pg.evaluate(f"const s=document.getElementById('trafficSlider');s.value='{traffic}';s.dispatchEvent(new Event('input'))")
     gfx=sys.argv[5] if len(sys.argv)>5 else 'auto'
     pg.evaluate(f"document.querySelector('[data-gfx=\"{gfx}\"]').click()")
-    pg.keyboard.press('Enter');time.sleep(1);pg.keyboard.down('ArrowUp');time.sleep(2)
+    pg.wait_for_function("!document.getElementById('startBtn').classList.contains('loading')",timeout=30000);pg.keyboard.press('Enter');time.sleep(1);pg.keyboard.down('ArrowUp');time.sleep(2)
     cdp=pg.context.new_cdp_session(pg);cdp.send('Profiler.enable');cdp.send('Profiler.setSamplingInterval',{'interval':200});cdp.send('Profiler.start')
     f0=pg.evaluate("performance.now()");n0=pg.evaluate("new Promise(r=>{let n=0;const t=performance.now();function f(){n++;if(performance.now()-t<4000)requestAnimationFrame(f);else r(n)}requestAnimationFrame(f)})")
     prof=cdp.send('Profiler.stop')['profile']

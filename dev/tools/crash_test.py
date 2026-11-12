@@ -7,7 +7,7 @@ with sync_playwright() as p:
     pg.goto((dist/'index.html').as_uri());time.sleep(2)
     pg.evaluate(f"document.querySelector('[data-model={model}]').click()")
     pg.evaluate("const s=document.getElementById('trafficSlider');s.value='100';s.dispatchEvent(new Event('input'))")
-    pg.keyboard.press('Enter');time.sleep(1);pg.keyboard.down('ArrowUp');pg.keyboard.down('Shift')
+    pg.wait_for_function("!document.getElementById('startBtn').classList.contains('loading')",timeout=30000);pg.keyboard.press('Enter');time.sleep(1);pg.keyboard.down('ArrowUp');pg.keyboard.down('Shift')
     t0=time.time();n=0
     while time.time()-t0<25:
         time.sleep(.25)

@@ -7,7 +7,7 @@ with sync_playwright() as p:
     pg.evaluate("const s=document.getElementById('trafficSlider');s.value='0';s.dispatchEvent(new Event('input'))")
     for m in ['porsche','ninja']:
         pg.evaluate(f"document.querySelector('[data-model={m}]').click()");time.sleep(.3)
-        pg.keyboard.press('Enter');time.sleep(1);pg.keyboard.down('ArrowUp');time.sleep(3)
+        pg.wait_for_function("!document.getElementById('startBtn').classList.contains('loading')",timeout=30000);pg.keyboard.press('Enter');time.sleep(1);pg.keyboard.down('ArrowUp');time.sleep(3)
         pg.evaluate("__slipWarp(__slipDebug().world)")
         pg.keyboard.down('KeyD');time.sleep(.35)
         pg.screenshot(path=f'lean-{m}.png',clip={'x':380,'y':360,'width':520,'height':330})
