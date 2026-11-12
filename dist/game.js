@@ -1681,7 +1681,7 @@ function drawUnifiedVehicle(mesh,o){
  const normalTransform=n=>{let [x,y,z]=n;const py=y*cp+z*sp,pz=z*cp-y*sp,rx=x*cr-py*sr,ry=x*sr+py*cr;return [rx*cy+pz*sy,ry,pz*cy-rx*sy];};
  /* jets under the car (lift jets pointing down) are drawn first so the body hides them; only the flame tips below it show */
  const under=o.jets?o.jets.filter(j=>j.dir[1]<0):[],over=o.jets?o.jets.filter(j=>!(j.dir[1]<0)):[];if(under.length)drawJets(under,project);
- VehicleModels.draw(ctx,mesh,project,p=>{const [x,z]=local(p);return trafficCameraDepth(z,x);},{width:W,height:H,brake:o.brake,normalTransform,fullDetail:o.fullDetail,steer:o.steer||0,ratio:mode==='lobby'?1.25:[.85,1,1.25][gfxQ]});
+ VehicleModels.draw(ctx,mesh,project,p=>{const [x,z]=local(p);return trafficCameraDepth(z,x);},{width:W,height:H,brake:o.brake,normalTransform,fullDetail:o.fullDetail,steer:o.steer||0,ratio:mode==="lobby"?1.25:[.85,1,1][gfxQ]});
  if(over.length)drawJets(over,project);
 }
 // Rocket exhaust: additive tapered flames from nozzle points in vehicle space (metres).
