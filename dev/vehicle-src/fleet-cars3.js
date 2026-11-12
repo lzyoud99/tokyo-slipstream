@@ -117,8 +117,9 @@ function makeRaptor(o){
     const f=[];for(let k=0;k<4;k++)for(let j=0;j<n;j++){const a=k*(n+1)+j,b=((k+1)%4)*(n+1)+j;f.push([a,a+1,b+1,b]);}f.push([0,n+1,2*(n+1),3*(n+1)],[n,4*(n+1)-1,3*(n+1)-1,2*(n+1)-1]);const p={v,faces:f.map(i=>({i,material:'trim',color:blk})),closed:true,material:'trim'};orientSolid(p);m.parts.push(p);}
    sides(m,[[zF-.62,1.30],[zF-.78,1.26],[zF-.80,1.08],[zF-.66,1.12]],'grille',blk,.002);
    for(const s of [-1,1])box(m,s*1.02,.58,Z(o.step),.14,.045,1.55,'trim',blk);
-   decal.top(m,roundRect(0,(Z(ce)+Z(be))/2,1.72,Z(ce)-Z(be),.04),'trim','#1a1d21',.002);
-   for(const s of [-1,1])decal.top(m,[[s*.86,Z(ce-.02)],[s*1.0,Z(ce-.02)],[s*1.0,Z(be+.05)],[s*.86,Z(be+.05)]],'trim',blk,.0024);
+   /* bed cover and rails kept inside the body's rounded shoulder: at x=1.0 the flat decals cut through the side panel */
+   decal.top(m,roundRect(0,(Z(ce)+Z(be))/2,1.66,Z(ce)-Z(be),.04),'trim','#1a1d21',.002);
+   for(const s of [-1,1])decal.top(m,[[s*.84,Z(ce-.02)],[s*.95,Z(ce-.02)],[s*.95,Z(be+.05)],[s*.84,Z(be+.05)]],'trim',blk,.0024);
    raptorHood(c,o.gen,Z(o.ws));raptorFront(c,o.gen);
    if(o.gen==='R')for(let j=-2;j<=2;j++)box(m,j*.16,topY(sec,Z(o.roofF),0)+.012,Z(o.roofF),.06,.02,.03,'head',amber);
    for(const s of [-1,1])decal.rear(m,roundRect(s*.96,1.30,.10,.42,.02),'tail',undefined,.0026);

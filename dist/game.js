@@ -1721,7 +1721,10 @@ function roadsterJets(mesh){const half=mesh.l/2,j=[];
  return j;}
 // Draws a mesh at road position (rear z, lateral x) with optional yaw, roll, pitch and scale.
 function drawMeshVehicle(mesh,o){
- const {parts,L}=mesh,RH=VEHICLE.roadHalf,{z:rear,x:lat,yaw=0,roll=0,pitch=0,scale=1,lift=0}=o,centerZ=rear+L*scale*.5,near=trafficNearDepth();
+ let {parts}=mesh;const L=mesh.L;
+ if(o.steer&&Math.abs(o.steer)>.005){const cs=Math.cos(o.steer),sn=Math.sin(o.steer),RHs=VEHICLE.roadHalf;parts=parts.map(p=>{if(p.kind!=='wheel')return p;let ca=0,cs0=0;for(const v of p.v){ca+=v[0];cs0+=v[1];}ca/=p.v.length;cs0/=p.v.length;if(ca<L*.5)return p;
+  return {...p,v:p.v.map(v=>{const da=v[0]-ca,ds=(v[1]-cs0)*RHs;return [ca+da*cs-ds*sn,cs0+(da*sn+ds*cs)/RHs,v[2]];})};});}
+ const RH=VEHICLE.roadHalf,{z:rear,x:lat,yaw=0,roll=0,pitch=0,scale=1,lift=0}=o,centerZ=rear+L*scale*.5,near=trafficNearDepth();
  const yc=Math.cos(yaw),ys=Math.sin(yaw),rc=Math.cos(roll),rs=Math.sin(roll),pc=Math.cos(pitch),ps=Math.sin(pitch);
  const local=(a,s,h)=>{let A=a,S=s*RH,Hh=h;if(pitch){const na=A*pc-Hh*ps,nh=A*ps+Hh*pc;A=na;Hh=nh;}if(roll){const ns=S*rc+Hh*rs,nh=-S*rs+Hh*rc;S=ns;Hh=nh;}return [A*scale,S*scale,Hh*scale+lift];};
  const place=(a,s,h)=>{const [A,S,Hh]=local(a,s,h),along=A-L*scale*.5;return [centerZ+along*yc-S*ys,lat+(S*yc+along*ys)/RH,Hh];};
@@ -1906,13 +1909,14 @@ function drawTrafficImpostor(t,mesh,yaw){
 function drawTrafficCar(t){
  // Original textured traffic renderer: glass, lamps, plates, grilles, spinning rims and turn signals.
  const yaw=t.h||0;
- {const em=exoticMesh(t);if(em){drawUnifiedVehicle(em,{z:t.z,x:t.x,length:t.length,yaw,roll:t.roll||0,pitch:t.pitch||0,brake:t.braking,wheelKmh:t.speed});return;}}
+ const tsteer=clamp((t.yawRate||0)*2.4,-.32,.32);/* traffic front wheels turn with the lane change */
+ {const em=exoticMesh(t);if(em){drawUnifiedVehicle(em,{z:t.z,x:t.x,length:t.length,yaw,roll:t.roll||0,pitch:t.pitch||0,brake:t.braking,wheelKmh:t.speed,steer:tsteer});return;}}
  const mesh=trafficModel(t);
  /* far ordinary traffic: the cheap closed version, chosen by the car's projected width at its nearer end */
  if(!mesh.bike&&!t.police&&activeView()!=='bird'){const pr=projection(Math.max(t.z,1),t.x),px=2*mesh.hw*pr.w;t._lod=t._lod?px<TRAFFIC_LOD_OUT:px<TRAFFIC_LOD_PX;
   t._imp=t._imp?px<IMP_IN:px<IMP_OUT;if(t._imp&&drawTrafficImpostor(t,mesh,yaw))return;
   if(t._lod&&drawTrafficLod(mesh,{z:t.z,x:t.x,yaw,roll:t.roll||0,pitch:t.pitch||0,braking:t.braking}))return;}
- drawMeshVehicle(mesh,{z:t.z,x:t.x,yaw,roll:t.roll||0,pitch:t.pitch||0,spin:Math.min(9,t.speed/40),wheelKmh:t.speed,braking:t.braking,signal:t.signal&&Math.sin(simTime*10)>0?Math.sign((t.targetX!=null?t.targetX:t.x)-t.x):0,traffic:t});
+ drawMeshVehicle(mesh,{z:t.z,x:t.x,yaw,roll:t.roll||0,pitch:t.pitch||0,spin:Math.min(9,t.speed/40),wheelKmh:t.speed,steer:tsteer,braking:t.braking,signal:t.signal&&Math.sin(simTime*10)>0?Math.sign((t.targetX!=null?t.targetX:t.x)-t.x):0,traffic:t});
 }
 
 // Glass, lights, plates, grilles, rims and panel lines are painted onto whichever faces face the camera.
@@ -3293,7 +3297,8 @@ function update(dt){scrapeClock-=dt;
     the road's own curve) gives delta = atan(wheelbase * turn rate / speed), the angle a real car
     needs for that path. At walking pace, where that is ill-defined, fall back to the steering input. */
  {const vv=speed/3.6,hv=visYaw+Math.atan(roadAt(world+playerFront()).slope),rate=wheelHeadPrev==null||Math.abs(hv-wheelHeadPrev)>.3?0:(hv-wheelHeadPrev)/dt;wheelHeadPrev=hv;
-  const kin=Math.atan(2.6*rate/Math.max(vv,1)),target=easySteer?0:vv<2?steerAngle:lerp(steerAngle,kin,clamp((vv-2)/4,0,1));frontWheelAngle=lerp(frontWheelAngle,clamp(target,-.6,.6),1-Math.exp(-dt*14));}
+  /* the physical angle is under a degree at speed (looks frozen), so the steering input adds a readable ~12 degrees at full lock */
+  const kin=Math.atan(2.6*rate/Math.max(vv,1)),vis=(easySteer?clamp(easyLatVel/5,-1,1):steering)*.21,target=easySteer?vis:vv<2?steerAngle:lerp(steerAngle,kin+vis,clamp((vv-2)/4,0,1));frontWheelAngle=lerp(frontWheelAngle,clamp(target,-.6,.6),1-Math.exp(-dt*14));}
   const exitApproachOpen=!!nearExit&&exitSplitProgress<EXIT_SPLIT_RAMP&&playerX*exitSide>.48;let exitWallHit=null;if(!exitTransition&&nearExit&&rocketAltitude<1.3){const before=frameX*exitSide,after=playerX*exitSide;if(exitSplitProgress<EXIT_SPLIT_RAMP&&before<=exitOuter&&after>exitOuter)exitWallHit={edge:exitOuter};else if(exitSplitProgress>=EXIT_SPLIT_RAMP&&before<exitInner&&after>=exitInner&&!canTakeExit)exitWallHit={edge:exitInner};else if(exitSplitProgress>=EXIT_SPLIT_RAMP&&before<=exitOuter&&after>exitOuter&&!canTakeExit)exitWallHit={edge:exitOuter};if(exitWallHit&&!collision){if(Math.abs(lateralVelocity)>WALL_CRASH_LATERAL)collision={fraction:clamp((exitWallHit.edge-before)/(after-before),0,1),barrier:exitSide};else{playerX=(exitWallHit.edge+(after>exitWallHit.edge?-.01:.01))*exitSide;wallScrape(lateralVelocity,exitSide);}}}
   const rampSideOpen=!!exitTransition||exitApproachOpen,barrierLimit=rampSideOpen?(nearExit?.loop||exitTransition?.loop||nearExit?.turn||exitTransition?.turn?42:7.2):ROAD_BARRIER.inner-VEHICLE.playerWidth*.5;
   if(!canTakeExit&&!devOpt.noclip&&rocketAltitude<=1.3&&Math.abs(playerX)>barrierLimit&&Math.abs(lateralVelocity)>WALL_CRASH_LATERAL&&speed>110){const limit=Math.sign(playerX)*barrierLimit;const f=clamp((limit-frameX)/(playerX-frameX),0,1);collision={fraction:f,barrier:Math.sign(playerX)};}
@@ -3304,9 +3309,11 @@ function update(dt){scrapeClock-=dt;
  if(exitTransition&&world+playerFront()>=exitTransition.world+exitTransition.distance)finishHighwayExit();
  comboLife-=dt;if(comboLife<=0){combo=1;comboLife=0;$('combo').hidden=true;}
  const wave=.8+Math.sin(elapsed*.11)*.25+Math.sin(elapsed*.27)*.15;
- if(!exitTransition)spawnClock-=dt;if(!exitTransition&&trafficDensity>0&&spawnClock<=0){const closing=Math.max(400,Math.abs(speed-124)*DRIVING.motionScale);spawnClock=trafficHeadway()/closing/wave*rand(.35,.75);let lane=Math.floor(Math.random()*4);if(speed<50&&Math.abs(lanes[lane]-playerX)<.3)lane=(lane+1)%4;
+ if(!exitTransition)spawnClock-=dt;if(!exitTransition&&trafficDensity>0&&spawnClock<=0){const closing=Math.max(400,Math.abs(speed-124)*DRIVING.motionScale);spawnClock=trafficHeadway()/closing/wave*rand(.35,.75)/(1+.75*clamp((speed-130)/170,0,1));/* keeps the traffic as dense at full speed as at cruising speed */let lane=Math.floor(Math.random()*4);if(speed<50&&Math.abs(lanes[lane]-playerX)<.3)lane=(lane+1)%4;
  const forward=speed>=124,ahead=traffic.filter(t=>(t.lane===lane||t.targetLane===lane)&&(forward?t.z>playerFront():t.z<180)),last=ahead.length?(forward?Math.max(...ahead.map(t=>t.z)):Math.min(...ahead.map(t=>t.z))):0;
- const z=forward?Math.max(playerFront()+closing*4,last+1600+trafficHeadway()*rand(.4,1.5)):Math.min(-closing*4,last-1600-trafficHeadway()*rand(.4,1.5));if(Math.abs(z)<TRAFFIC_FAR)addIndividualTraffic(z,lane);}
+ /* ahead: new cars appear near the far edge of the view at every speed (they used to appear ~4 s of closing
+    distance ahead, ~23k units at 300 km/h, so the far road emptied out the faster you drove) */
+ const z=forward?Math.max(Math.max(playerFront()+closing*4,RENDER_FAR*.9),last+1600+trafficHeadway()*rand(.4,1.5)):Math.min(-closing*4,last-1600-trafficHeadway()*rand(.4,1.5));if(Math.abs(z)<TRAFFIC_FAR)addIndividualTraffic(z,lane);}
  for(let t of traffic){
   const oldZ=t.z,oldX=t.x;t.frameZ=oldZ;t.frameX=oldX;t.changeIn-=dt;
   if(t.police){updateCop(t,dt,travel);continue;}
@@ -3338,7 +3345,7 @@ function update(dt){scrapeClock-=dt;
  for(const t of traffic){if(t.nextZ!=null){const f=collision?collision.fraction:1;t.z=lerp(t.frameZ,t.nextZ,f);t.x=lerp(t.frameX,t.x,f);delete t.nextZ;delete t.frameZ;delete t.frameX;}}
   if(collision){const f=collision.fraction;world-=travel*(1-f);distance-=travel*(1-f)/UNITS_PER_METRE/1000;playerX=lerp(frameX,playerX,f);speed=lerp(frameSpeed,speed,f);rocketAltitude=lerp(frameAltitude,rocketAltitude,f);score=frameScore+speed*dt*f*.07;passes=framePasses;combo=frameCombo;bestCombo=frameBestCombo;crash(collision.t,collision.barrier,lateralVelocity);return;}
   if(canTakeExit)takeHighwayExit(nearExit);
- traffic=traffic.filter(t=>t.racer||(t.z>-TRAFFIC_FAR&&t.z<TRAFFIC_FAR+1000));
+ traffic=traffic.filter(t=>t.racer||(t.z>-40000&&t.z<TRAFFIC_FAR+1000));/* passed cars are dropped 40k units back (was 150k: dozens piled up behind at speed, all still simulated) */
  particles.forEach(p=>{p.x+=p.vx*dt;p.y+=p.vy*dt;p.life-=dt*2;});particles=particles.filter(p=>p.life>0);
  updateAudio();updateHud();
 }

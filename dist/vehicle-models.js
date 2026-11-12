@@ -334,6 +334,7 @@ function mountSurfaces(m,skins=m.parts.slice(0,2)){
 
 
 
+
 /* ===== FLEET (generated bodies) ===== */
 
 /* ---------------------------------------------------------------------------
@@ -1598,8 +1599,9 @@ function makeRaptor(o){
     const f=[];for(let k=0;k<4;k++)for(let j=0;j<n;j++){const a=k*(n+1)+j,b=((k+1)%4)*(n+1)+j;f.push([a,a+1,b+1,b]);}f.push([0,n+1,2*(n+1),3*(n+1)],[n,4*(n+1)-1,3*(n+1)-1,2*(n+1)-1]);const p={v,faces:f.map(i=>({i,material:'trim',color:blk})),closed:true,material:'trim'};orientSolid(p);m.parts.push(p);}
    sides(m,[[zF-.62,1.30],[zF-.78,1.26],[zF-.80,1.08],[zF-.66,1.12]],'grille',blk,.002);
    for(const s of [-1,1])box(m,s*1.02,.58,Z(o.step),.14,.045,1.55,'trim',blk);
-   decal.top(m,roundRect(0,(Z(ce)+Z(be))/2,1.72,Z(ce)-Z(be),.04),'trim','#1a1d21',.002);
-   for(const s of [-1,1])decal.top(m,[[s*.86,Z(ce-.02)],[s*1.0,Z(ce-.02)],[s*1.0,Z(be+.05)],[s*.86,Z(be+.05)]],'trim',blk,.0024);
+   /* bed cover and rails kept inside the body's rounded shoulder: at x=1.0 the flat decals cut through the side panel */
+   decal.top(m,roundRect(0,(Z(ce)+Z(be))/2,1.66,Z(ce)-Z(be),.04),'trim','#1a1d21',.002);
+   for(const s of [-1,1])decal.top(m,[[s*.84,Z(ce-.02)],[s*.95,Z(ce-.02)],[s*.95,Z(be+.05)],[s*.84,Z(be+.05)]],'trim',blk,.0024);
    raptorHood(c,o.gen,Z(o.ws));raptorFront(c,o.gen);
    if(o.gen==='R')for(let j=-2;j<=2;j++)box(m,j*.16,topY(sec,Z(o.roofF),0)+.012,Z(o.roofF),.06,.02,.03,'head',amber);
    for(const s of [-1,1])decal.rear(m,roundRect(s*.96,1.30,.10,.42,.02),'tail',undefined,.0026);
@@ -3208,8 +3210,11 @@ function drawGPUStatic(ctx,m,project,depth,options,g){
  for(const c of corners){const p=project(c),d=depth(c);if(!p||!Number.isFinite(p[0]+p[1])||!(d>0))return false;sp.push(p);dp.push(d);minX=Math.min(minX,p[0]);maxX=Math.max(maxX,p[0]);minY=Math.min(minY,p[1]);maxY=Math.max(maxY,p[1]);minD=Math.min(minD,d);}
  const W=options.width||ctx.canvas.width,H=options.height||ctx.canvas.height;
  const left=Math.max(-20,Math.floor(minX)-3),top=Math.max(-20,Math.floor(minY)-3),right=Math.min(W+20,Math.ceil(maxX)+3),bottom=Math.min(H+20,Math.ceil(maxY)+3),w=right-left,h=bottom-top;if(w<1||h<1)return true;
- const near=Math.max(.00001,minD*.25),sx=2/w,sy=2/h;
- const clip=(p)=>{const q=project(p),d=depth(p);if(!q||!(d>0))return null;return [((q[0]-left)*sx-1)*d,(1-(q[1]-top)*sy)*d,d-2*near,d];};
+ /* Depth planes fitted tightly around this car (its bounding-box depths, 3% margin). The near plane used to sit at a
+    quarter of the car's distance, which left the car itself only ~1/9 of the depth buffer: decals and trim 1-2 mm off
+    the body (window frames, bed covers, arch covers, mirrors) z-fought and showed through the body on 16-bit depth. */
+ const sx=2/w,sy=2/h,dLo=Math.max(.00001,minD*.97),dHi=Math.max(...dp)*1.03+.001,zb=-2/(1/dLo-1/dHi),za=1-zb/dHi;
+ const clip=(p)=>{const q=project(p),d=depth(p);if(!q||!(d>0))return null;return [((q[0]-left)*sx-1)*d,(1-(q[1]-top)*sy)*d,za*d+zb,d];};
  const o=[cx,cy,cz],c0=clip(o);if(!c0)return false;const cols=[];for(let i=0;i<3;i++){const p=o.slice();p[i]+=1;const c=clip(p);if(!c)return false;cols.push(c.map((v,k)=>v-c0[k]));}
  const M=new Float32Array(16);for(let r=0;r<4;r++){M[r]=cols[0][r];M[4+r]=cols[1][r];M[8+r]=cols[2][r];M[12+r]=c0[r]-cols[0][r]*cx-cols[1][r]*cy-cols[2][r]*cz;}
  // verify at every bounds corner: predicted screen position within 1 px of the real projection
@@ -3238,10 +3243,10 @@ function drawGPU(ctx,m,project,depth,options){
  let renderer;try{renderer=gpuRenderer();}catch{return false;}if(!renderer)return false;
  if(!options.noStatic&&drawGPUStatic(ctx,m,project,depth,options,renderer)){gpuStats.static++;return true;}gpuStats.fallback++;
  const {canvas,gl,buffer}=renderer,triangles=smoothNormals(m),points=new Map();for(const v of triangles)if(!points.has(v.p))points.set(v.p,{p:project(v.p),z:depth(v.p)});
- let minimumDepth=Infinity,minX=Infinity,minY=Infinity,maxX=-Infinity,maxY=-Infinity;
- for(const v of points.values())if(v.p&&Number.isFinite(v.p[0]+v.p[1])){if(v.z>0)minimumDepth=Math.min(minimumDepth,v.z);minX=Math.min(minX,v.p[0]);minY=Math.min(minY,v.p[1]);maxX=Math.max(maxX,v.p[0]);maxY=Math.max(maxY,v.p[1]);}
+ let maximumDepth=0,minimumDepth=Infinity,minX=Infinity,minY=Infinity,maxX=-Infinity,maxY=-Infinity;
+ for(const v of points.values())if(v.p&&Number.isFinite(v.p[0]+v.p[1])){if(v.z>0){minimumDepth=Math.min(minimumDepth,v.z);maximumDepth=Math.max(maximumDepth,v.z);}minX=Math.min(minX,v.p[0]);minY=Math.min(minY,v.p[1]);maxX=Math.max(maxX,v.p[0]);maxY=Math.max(maxY,v.p[1]);}
  if(minX===Infinity)return true;
- const near=Math.max(.00001,Number.isFinite(minimumDepth)?minimumDepth*.25:.01),mapped=triangles.map(v=>points.get(v.p).p);
+ const near=Math.max(.00001,Number.isFinite(minimumDepth)?minimumDepth*.25:.01),fLo=Math.max(.00001,Number.isFinite(minimumDepth)?minimumDepth*.97:.01),fHi=Math.max(fLo*1.01,maximumDepth*1.03+.001),fzb=-2/(1/fLo-1/fHi),fza=1-fzb/fHi/* tight depth planes, as in drawGPUStatic */,mapped=triangles.map(v=>points.get(v.p).p);
  const W=options.width||ctx.canvas.width,H=options.height||ctx.canvas.height;
  const left=Math.max(-20,Math.floor(minX)-3),top=Math.max(-20,Math.floor(minY)-3),right=Math.min(W+20,Math.ceil(maxX)+3),bottom=Math.min(H+20,Math.ceil(maxY)+3);
  const w=right-left,h=bottom-top;if(w<1||h<1)return true;
@@ -3254,7 +3259,7 @@ function drawGPU(ctx,m,project,depth,options){
  // Allocation-free fill: per-vertex values written straight into the typed array.
  const nt=options.normalTransform,nCache=new Map(),sx=2/w,sy=2/h;
  for(let j=0;j<triangles.length;j+=3){const hidden=!mapped[j]||!mapped[j+1]||!mapped[j+2];for(let k=j;k<j+3;k++){const v=triangles[k],p=mapped[k],off=k*11;
-  if(hidden){data[off]=2;data[off+1]=2;data[off+2]=2;data[off+3]=1;}else{const z=Math.max(near*1.001,points.get(v.p).z);data[off]=((p[0]-left)*sx-1)*z;data[off+1]=(1-(p[1]-top)*sy)*z;data[off+2]=z-2*near;data[off+3]=z;}
+  if(hidden){data[off]=2;data[off+1]=2;data[off+2]=2;data[off+3]=1;}else{const z=Math.max(near*1.001,points.get(v.p).z);data[off]=((p[0]-left)*sx-1)*z;data[off+1]=(1-(p[1]-top)*sy)*z;data[off+2]=fza*z+fzb;data[off+3]=z;}
   let n=v.n;if(nt){let c=nCache.get(n);if(!c){c=nt(n);nCache.set(n,c);}n=c;}data[off+4]=n[0];data[off+5]=n[1];data[off+6]=n[2];
   if(updateColor){const col=material(m,v.f,options.brake),n=parseInt(col.slice(1,7),16);data.set([(n>>16&255)/255,(n>>8&255)/255,(n&255)/255,v.f.unlit||['tail','head','plate'].includes(v.f.material)?1:GLOSS[v.f.material]??.5],off+7);}
  }}m._brake=!!options.brake;
