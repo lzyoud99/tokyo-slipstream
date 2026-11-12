@@ -351,7 +351,10 @@ function activeLoopCamera(){
  if(t<LS)yaw*=clamp((t-(LS-.025))/.025,0,1);
  loopCameraCache={x:exitRampLateral(e,t),longitudinal:exitRampLongitudinal(e,t),yaw,c:Math.cos(yaw),s:Math.sin(yaw)};return loopCameraCache;
 }
-function projection(z,lateral=0){
+/* projHook: while a mirror is drawn, projection/depth answer for that mirror's camera, so traffic in the mirrors
+   uses the same renderers (and models) as the main view. Mirror images flip face winding: mirrorFlip. */
+let projHook=null,mirrorFlip=1;
+function projection(z,lateral=0){if(projHook)return projHook(z,lateral);
  const view=activeView();
  const loop=activeLoopCamera();
  if(loop&&view!=='bird'&&view!=='cockpit'){
@@ -1467,14 +1470,14 @@ function shadeHex(hex,k){
  const n=parseInt(hex.slice(1,7),16),f=v=>Math.round(clamp(v*k,0,255));
  out=`rgb(${f(n>>16&255)},${f(n>>8&255)},${f(n&255)})`;if(shadeCache.size>4000)shadeCache.clear();shadeCache.set(key,out);return out;
 }
-function trafficCameraDepth(z,lateral){
+function trafficCameraDepth(z,lateral){if(projHook)return projHook(z,lateral).depth;
  const view=activeView(),loop=activeLoopCamera();
  if(loop&&view!=='bird'&&view!=='cockpit'){const dx=(curve(z)+lateral-loop.x)*VEHICLE.roadHalf,dz=z-180-loop.longitudinal;return dx*loop.s+dz*loop.c+700;}
  if(view==='cockpit')return projection(z,lateral).depth;
  if(mode==='lobby')return z+520;
  return z+chaseCam().dist;
 }
-function trafficNearDepth(){const view=activeView();if(activeLoopCamera()&&view!=='bird'&&view!=='cockpit')return 95;return view==='cockpit'?36:46;}
+function trafficNearDepth(){if(projHook)return 40;const view=activeView();if(activeLoopCamera()&&view!=='bird'&&view!=='cockpit')return 95;return view==='cockpit'?36:46;}
 // A general convex block: bottom edge from a0 to a1 with half-widths w0/w1, top edge from ta0 to ta1 with half-widths tw0/tw1.
 function block(o){
  const {a0,a1,w0,w1=w0,b0=0,b1=b0,ta0=a0,ta1=a1,tw0=w0,tw1=tw0,t0,t1=t0}=o;
@@ -1684,22 +1687,10 @@ function drawUnifiedVehicle(mesh,o){
  const normalTransform=n=>{let [x,y,z]=n;const py=y*cp+z*sp,pz=z*cp-y*sp,rx=x*cr-py*sr,ry=x*sr+py*cr;return [rx*cy+pz*sy,ry,pz*cy-rx*sy];};
  /* jets under the car (lift jets pointing down) are drawn first so the body hides them; only the flame tips below it show */
  const under=o.jets?o.jets.filter(j=>j.dir[1]<0):[],over=o.jets?o.jets.filter(j=>!(j.dir[1]<0)):[];if(under.length)drawJets(under,project);
- VehicleModels.draw(ctx,mesh,project,p=>{const [x,z]=local(p);return trafficCameraDepth(z,x);},{width:W,height:H,brake:o.brake,normalTransform,fullDetail:o.fullDetail,steer:o.steer||0,ratio:mode==="lobby"?1.25:[.85,1,1][gfxQ]});
+ VehicleModels.draw(ctx,mesh,project,p=>{const [x,z]=local(p);return trafficCameraDepth(z,x);},{width:W,height:H,brake:o.brake,normalTransform,fullDetail:o.fullDetail,steer:o.steer||0,wheelBlur:clamp(((o.wheelKmh||0)-6)/12,0,1),ratio:mode==="lobby"?1.25:[.85,1,1][gfxQ]});
  if(over.length)drawJets(over,project);
- if((o.wheelKmh||0)>6)wheelBlur(mesh,project,p=>{const [x,z]=local(p);return trafficCameraDepth(z,x);},clamp((o.wheelKmh-6)/12,0,1));
 }
-/* Motion blur on the rims of the 3D models (player, exotic traffic): the wheel meshes don't rotate, so at speed
-   a soft disc is laid over each outer rim that faces the camera, like spokes smeared by the camera shutter. */
-function wheelBlur(mesh,project,depth,a){if(!mesh.parts||mesh.bike)return;
- for(const p of mesh.parts){const T=p.tire;if(!T||Math.abs(T.center[0])<.1)continue;const [cx,cy,cz]=T.center,sx=Math.sign(cx),xo=cx+sx*T.width*.5,xi=cx-sx*T.width*.5;
-  if(!(depth([xo,cy,cz])<depth([xi,cy,cz])))continue;// inner side faces the camera
-  const r=(T.rimRadius||T.radius*.62),ring=k=>{const pts=[];for(let i=0;i<16;i++){const an=i/16*Math.PI*2,q=project([xo+sx*.004,cy+Math.cos(an)*r*k,cz+Math.sin(an)*r*k]);if(!q)return null;pts.push(q);}return pts;};
-  const r1=ring(.98),r2=ring(.74),r3=ring(.5),r4=ring(.24);if(!r1||!r2||!r3||!r4)continue;
-  /* only when the rim is seen from the side; edge-on (seen from behind) it is mostly hidden by the body, and
-     the overlay can't be occluded, so it fades out between 60% and 30% width-to-height */
-  let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;for(const q of r1){x0=Math.min(x0,q[0]);x1=Math.max(x1,q[0]);y0=Math.min(y0,q[1]);y1=Math.max(y1,q[1]);}
-  const side=clamp(((x1-x0)/Math.max(1,y1-y0)-.3)/.3,0,1);if(side<=0)continue;const aa=a*side;
-  ctx.save();ctx.globalAlpha=.85*aa;poly(r1,'#6f7a7f');ctx.globalAlpha=.55*aa;poly(r2,'#3f494e');ctx.globalAlpha=.6*aa;poly(r3,'#8a9599');ctx.globalAlpha=.8*aa;poly(r4,'#2c3439');ctx.restore();}}
+
 // Rocket exhaust: additive tapered flames from nozzle points in vehicle space (metres).
 function drawJets(jets,project){
  ctx.save();ctx.globalCompositeOperation='lighter';const STY={flame:[[1.7,'40,90,255',.30],[1.1,'70,150,255',.65],[.5,'210,235,255',.95]],air:[[1.9,'235,242,248',.22],[1.2,'245,250,255',.40],[.6,'255,255,255',.55]]};
@@ -1734,7 +1725,7 @@ function drawMeshVehicle(mesh,o){
  const edge=Math.max(.5,Math.min(1.6,projection(Math.max(rear,1)).w/700*scale));
  if(!o.noShadow){const w=mesh.hw*(mesh.bike?.85:1.12),sh=clipFace([[-L*.02,-w,0],[L*1.02,-w,0],[L*1.02,w,0],[-L*.02,w,0]]).map(p=>{const [z,x]=place(p[0],p[1],0),pr=projection(z,x);return [pr.x,pr.y];});if(sh.length>2)poly(sh,'#03080c66');}
  // Which side of the vehicle the camera sees decides whether side-mounted parts sit in front of or behind the body.
- const sideVisible=s=>{const q=[[0,s,0],[L,s,0],[L,s,mesh.h],[0,s,mesh.h]];if(s>0)q.reverse();if(q.some(p=>depthOf(p)<near))return false;const sp=q.map(screen);let a=0;for(let k=0;k<4;k++){const P=sp[k],Q=sp[(k+1)%4];a+=P[0]*Q[1]-Q[0]*P[1];}return a>0;};
+ const sideVisible=s=>{const q=[[0,s,0],[L,s,0],[L,s,mesh.h],[0,s,mesh.h]];if(s>0)q.reverse();if(q.some(p=>depthOf(p)<near))return false;const sp=q.map(screen);let a=0;for(let k=0;k<4;k++){const P=sp[k],Q=sp[(k+1)%4];a+=P[0]*Q[1]-Q[0]*P[1];}return a*mirrorFlip>0;};
  let camSide=sideVisible(mesh.hw)?1:sideVisible(-mesh.hw)?-1:0;
  // Close to the camera the side test can be clipped away; then the car's screen position tells us which side we see.
  if(!camSide){const c=screen([L*.75,0,0]),e=screen([L*.75,mesh.hw,0]);const dx=W*.5-c[0];if(Math.abs(dx)>Math.abs(e[0]-c[0])*.5)camSide=Math.sign(dx);}
@@ -1748,7 +1739,7 @@ function drawMeshVehicle(mesh,o){
   {
    const pts=clipFace(f.i.map(i=>part.v[i]));if(pts.length<3)continue;
    const sp=pts.map(screen);let area=0;for(let k=0;k<sp.length;k++){const a=sp[k],b=sp[(k+1)%sp.length];area+=a[0]*b[1]-b[0]*a[1];}
-   if(area<=.01)continue;
+   if(area*mirrorFlip<=.01)continue;
    const n=f.normal,light=n[0]*TRAFFIC_LIGHT[0]+n[1]*TRAFFIC_LIGHT[1]+n[2]*TRAFFIC_LIGHT[2],k=part.kind==='wheel'?(f.n==='tread'?.85:1.1):.60+.50*Math.max(0,light)+(n[1]>.6?.06:0);
    ctx.beginPath();sp.forEach((p,i)=>i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]));ctx.closePath();
    // Painted panels get smooth light falloff across the face (like the main cars' smooth
@@ -1849,7 +1840,7 @@ function drawTrafficLod(mesh,o){
 function polyOn(c,pts,fill,stroke){c.beginPath();for(let k=0;k<pts.length;k++)k?c.lineTo(pts[k][0],pts[k][1]):c.moveTo(pts[k][0],pts[k][1]);c.closePath();if(fill){c.fillStyle=fill;c.fill();}if(stroke){c.strokeStyle=stroke;c.stroke();}}
 function paintLod(c,lod,sv,proj,brake){
  const items=[];
- lod.parts.forEach((p,pi)=>{const S=sv[pi];for(const f of p.faces){let area=0,d=0;const n=f.i.length;for(let k=0;k<n;k++){const A=S[f.i[k]],B=S[f.i[(k+1)%n]];area+=A[0]*B[1]-B[0]*A[1];d+=A[2];}if(area<=.01)continue;items.push({p,pi,f,l:p.layer,d:d/n});}});
+ lod.parts.forEach((p,pi)=>{const S=sv[pi];for(const f of p.faces){let area=0,d=0;const n=f.i.length;for(let k=0;k<n;k++){const A=S[f.i[k]],B=S[f.i[(k+1)%n]];area+=A[0]*B[1]-B[0]*A[1];d+=A[2];}if(area*mirrorFlip<=.01)continue;items.push({p,pi,f,l:p.layer,d:d/n});}});
  items.sort((A,B)=>A.l-B.l||B.d-A.d);
  for(const {pi,f} of items){const S=sv[pi];c.beginPath();for(let k=0;k<f.i.length;k++){const q=S[f.i[k]];k?c.lineTo(q[0],q[1]):c.moveTo(q[0],q[1]);}c.closePath();c.fillStyle=f.fill;c.fill();
   if(f.glass)for(const quad of f.glass)polyOn(c,quad.map(v=>proj(v)),lod.glassFill);
@@ -1906,14 +1897,15 @@ function drawTrafficImpostor(t,mesh,yaw){
  if(t.braking){const A=v=>[P0.x+v[0]*ax+v[1]*ws,P0.y+v[0]*ay-v[2]*ws/RH];for(const p of S.lod.parts)for(const f of p.faces)if(f.lamps)for(const q of f.lamps){const sp=q.map(A);ctx.globalAlpha=.32;ctx.lineJoin='round';ctx.lineWidth=9;poly(sp,null,'#ff6b5c');ctx.globalAlpha=1;poly(sp,'#ff8a72');}}
  return true;
 }
-function drawTrafficCar(t){
+function drawTrafficCar(t,mirror=false){
  // Original textured traffic renderer: glass, lamps, plates, grilles, spinning rims and turn signals.
  const yaw=t.h||0;
  const tsteer=clamp((t.yawRate||0)*2.4,-.32,.32);/* traffic front wheels turn with the lane change */
  {const em=exoticMesh(t);if(em){drawUnifiedVehicle(em,{z:t.z,x:t.x,length:t.length,yaw,roll:t.roll||0,pitch:t.pitch||0,brake:t.braking,wheelKmh:t.speed,steer:tsteer});return;}}
  const mesh=trafficModel(t);
  /* far ordinary traffic: the cheap closed version, chosen by the car's projected width at its nearer end */
- if(!mesh.bike&&!t.police&&activeView()!=='bird'){const pr=projection(Math.max(t.z,1),t.x),px=2*mesh.hw*pr.w;t._lod=t._lod?px<TRAFFIC_LOD_OUT:px<TRAFFIC_LOD_PX;
+ if(mirror){const pr=projection(Math.max(t.z,1),t.x);if(!mesh.bike&&2*mesh.hw*pr.w<TRAFFIC_LOD_PX&&drawTrafficLod(mesh,{z:t.z,x:t.x,yaw,roll:t.roll||0,pitch:t.pitch||0,braking:t.braking}))return;}
+ else if(!mesh.bike&&!t.police&&activeView()!=='bird'){const pr=projection(Math.max(t.z,1),t.x),px=2*mesh.hw*pr.w;t._lod=t._lod?px<TRAFFIC_LOD_OUT:px<TRAFFIC_LOD_PX;
   t._imp=t._imp?px<IMP_IN:px<IMP_OUT;if(t._imp&&drawTrafficImpostor(t,mesh,yaw))return;
   if(t._lod&&drawTrafficLod(mesh,{z:t.z,x:t.x,yaw,roll:t.roll||0,pitch:t.pitch||0,braking:t.braking}))return;}
  drawMeshVehicle(mesh,{z:t.z,x:t.x,yaw,roll:t.roll||0,pitch:t.pitch||0,spin:Math.min(9,t.speed/40),wheelKmh:t.speed,steer:tsteer,braking:t.braking,signal:t.signal&&Math.sin(simTime*10)>0?Math.sign((t.targetX!=null?t.targetX:t.x)-t.x):0,traffic:t});
@@ -2392,9 +2384,9 @@ function drawMirror(side,x,y,w,h,digital=false){
  // Barriers and lights occupy their actual side of the road, including the shoulder.
  for(let d=160;d<6000;d+=420){const z=c.eyeZ-d;for(const edge of [-1.16,1.16]){const a=point(edge,z),b=point(edge,z,65);line(a[0],a[1],b[0],b[1],'#90aaa177',1);}}
  cars.sort((a,b)=>a.z-b.z).forEach(t=>{
-  const mesh=unifiedTrafficMesh(t),length=t.length||560,scale=length/mesh.l,centerZ=t.z+length*.5;
-  const project=p=>mirrorProjection(side,t.x+p[0]*scale/VEHICLE.roadHalf,centerZ+p[2]*scale,p[1]*scale);
-  VehicleModels.draw(ctx,mesh,p=>{const a=project(p);return a.depth>40?[x+a.x*w,y+h*c.horizon+(a.y-c.horizon)*w]:null;},p=>project(p).depth,{width:W,height:H});
+  /* the same models and renderers as the main view (they were the old converted block meshes) */
+  projHook=(z,lat)=>{const a=mirrorProjection(side,lat,z,0);return {x:x+a.x*w,y:y+h*c.horizon+(a.y-c.horizon)*w,w:VEHICLE.roadHalf*a.scale*w,s:a.scale*w,depth:a.depth};};mirrorFlip=-1;
+  try{drawTrafficCar(t,true);}finally{projHook=null;mirrorFlip=1;}
  });
  // The edge of our own 911 gives the side mirrors a fixed spatial reference.
  if(side!=='rear'&&!isBike()&&!digital){const bx=side==='left'?x+w*.86:x;poly([[bx,y+h*.55],[bx+w*.14,y+h*.45],[bx+w*.19,y+h],[bx-w*.05,y+h]],paints[paint][2]);}
@@ -3391,13 +3383,17 @@ function softTrafficHit(c,dt){const t=c.t,f=c.fraction,len=c.bodyLength,hw=c.hit
  const closing=Math.abs(speed-t.speed)/3.6;/* m/s, from the two speeds */
  const latClosing=Math.abs(((t.x-c.oldX)-(playerX-frameXForSoft))/Math.max(dt,1e-4))*VEHICLE.roadHalf/UNITS_PER_METRE;
  const cornerClip=Math.abs(xRel)>hw*.6;
- const light=sideBySide?latClosing<7:(closing<5.6||(cornerClip&&closing<20));/* bumps under ~20 km/h, corner clips under ~72 km/h */
+ /* Non-lethal hits behave like the walls: you're pushed back and lose speed, the run goes on.
+    Rear-end bumps under 45 km/h of closing speed, corner clips under 90 km/h, side swipes under 9 m/s sideways. */
+ const light=sideBySide?latClosing<9:(closing<12.5||(cornerClip&&closing<25));
  if(!light)return false;
- const side=Math.sign(xRel)||1;
- if(sideBySide||cornerClip){playerX=t.x-side*(hw+.01);cameraX=lerp(cameraX,playerX,.5);speed*=.94;}
- if(!sideBySide){if(zAt>180){t.z=t.nextZ=180+PL+2;t.speed=Math.max(t.speed,speed+4);speed=Math.min(speed,t.speed*.97);}else{t.z=t.nextZ=180-len-2;t.speed=Math.min(t.speed,speed-4);}}/* the bumped car is shoved on, so the two separate */
- t.x=clamp(t.x+side*.02,-.95,.95);carHeading=0;yawRate=0;easyLatVel=0;
- shake=Math.max(shake,3);combo=0;if(scrapeClock<=0){try{tone(180,.1,.05,'sawtooth');}catch{}scrapeClock=.25;}return true;}
+ const side=Math.sign(xRel)||1,hard=clamp(sideBySide?latClosing/9:closing/(cornerClip?25:12.5),0,1);
+ if(sideBySide||cornerClip){playerX=t.x-side*(hw+.03);cameraX=lerp(cameraX,playerX,.5);speed*=1-Math.min(.3,.06+hard*.22);}
+ if(!sideBySide){const ck=closing*3.6;
+  if(zAt>180){/* you ran into the car ahead: you bounce back below its speed, it is shoved on, so the gap opens */t.z=t.nextZ=180+PL+6;t.speed=Math.max(t.speed,t.speed+ck*.25);speed=Math.max(0,Math.min(speed,t.speed-ck*.35-4));}
+  else{/* a car ran into you: you're pushed forward, it backs off */t.z=t.nextZ=180-len-6;speed=Math.max(speed,t.speed*.85);t.speed=Math.max(0,Math.min(t.speed,speed-ck*.3-4));}}
+ t.x=clamp(t.x+side*.03,-.95,.95);carHeading=0;yawRate=0;easyLatVel=0;
+ shake=Math.max(shake,3+hard*5);impact=Math.max(impact,.25+hard*.35);combo=0;if(scrapeClock<=0){try{if(typeof plowSound==='function')plowSound(.25+hard*.6);else tone(180,.1,.05,'sawtooth');}catch{}scrapeClock=.25;}return true;}
 let frameXForSoft=0;
 function collisionFraction(oldZ,nextZ,oldX,nextX,oldPlayerX,nextPlayerX,length,width){
  let entry=0,exit=1;

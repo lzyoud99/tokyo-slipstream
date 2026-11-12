@@ -3138,7 +3138,7 @@ const FS_SRC=[
   // Colour alpha carries the surface type: 0 matte, .3 satin trim, .5 clear-coated paint,
   // .7 glass, .85 metal, 1 unlit (lamps, plates). Normals arrive roughly in camera space
   // (camera behind and a little above), so V is a fixed view direction.
-  'precision mediump float;varying vec3 N;varying vec4 C;',
+  'precision mediump float;varying vec3 N;varying vec4 C;uniform float blur;',
   'void main(){vec3 n=normalize(N);if(C.a>.95){gl_FragColor=vec4(C.rgb,1.);return;}',
   'vec3 L=normalize(vec3(-.45,.85,-.4)),V=normalize(vec3(0.,.35,-1.)),R=reflect(-V,n);',
   'float dif=max(0.,dot(n,L)),ndv=max(0.,dot(n,V)),fres=pow(1.-ndv,5.),rl=max(0.,dot(R,L));',
@@ -3156,6 +3156,8 @@ const FS_SRC=[
   'else if(g<.6){float F=.07+.93*fres;col=C.rgb*(.37+.52*dif)+amb;col=col*(1.-F*.75)+hdr*F*.75+vec3(pow(rl,220.)*1.1+pow(rl,40.)*.16+pow(rl,8.)*.04);}',
   'else if(g<.78){float F=.08+.92*fres;col=C.rgb*(.55+.3*dif)*(1.-F*.5)+hdr*F*.8+vec3(pow(rl,300.)*1.5+pow(rl,30.)*.15);}',
   'else{col=C.rgb*(.18+.22*dif)+env*C.rgb*.95+vec3(pow(rl,160.)*1.2+pow(rl,20.)*.2);}',
+  /* wheel motion blur: at speed spokes and the gaps between them smear into one tone (rubber stays) */
+  'if(blur>0.&&g>=.15)col=mix(col,vec3(.30,.31,.32),blur*.72);',
   'gl_FragColor=vec4(col,1.);}'].join('');
 function gpuRenderer(){
  if(typeof document==='undefined')return null;if(gpu!==undefined)return gpu;
@@ -3173,7 +3175,7 @@ function gpuRenderer(){
  try{const p2=gl.createProgram();
   gl.attachShader(p2,compile(gl.VERTEX_SHADER,'attribute vec3 pos;attribute vec3 normal;attribute vec4 color;attribute vec3 brakeColor;uniform mat4 M;uniform mat3 NM;uniform float brake;varying vec3 N;varying vec4 C;void main(){gl_Position=M*vec4(pos,1.);N=NM*normal;C=vec4(mix(color.rgb,brakeColor,brake),color.a);}'));
   gl.attachShader(p2,compile(gl.FRAGMENT_SHADER,FS_SRC));gl.linkProgram(p2);
-  if(gl.getProgramParameter(p2,gl.LINK_STATUS)){const loc=n=>gl.getAttribLocation(p2,n);gpu.static={program:p2,attr:{pos:loc('pos'),normal:loc('normal'),color:loc('color'),brakeColor:loc('brakeColor')},M:gl.getUniformLocation(p2,'M'),NM:gl.getUniformLocation(p2,'NM'),brake:gl.getUniformLocation(p2,'brake')};}}catch(e){gpu.static=null;}
+  if(gl.getProgramParameter(p2,gl.LINK_STATUS)){const loc=n=>gl.getAttribLocation(p2,n);gpu.static={program:p2,attr:{pos:loc('pos'),normal:loc('normal'),color:loc('color'),brakeColor:loc('brakeColor')},M:gl.getUniformLocation(p2,'M'),NM:gl.getUniformLocation(p2,'NM'),brake:gl.getUniformLocation(p2,'brake'),blur:gl.getUniformLocation(p2,'blur')};}}catch(e){gpu.static=null;}
  return gpu;
 }
 function smoothNormals(m){
@@ -3185,12 +3187,12 @@ function smoothNormals(m){
 const hexRGB=h=>{const n=parseInt(h.slice(1,7),16);return [(n>>16&255)/255,(n>>8&255)/255,(n&255)/255];};
 // Front wheels (parts near a front tyre centre) are stored after the body as separate ranges,
 // so they can be drawn turned by the steering angle about their own vertical axis.
-function frontWheelGroups(m){if(m.bike)return [];const tires=m.parts.filter(p=>p.tire&&p.tire.center[2]>0).map(p=>p.tire);if(!tires.length)return [];
+function frontWheelGroups(m){if(m.bike)return [];const tires=m.parts.filter(p=>p.tire).map(p=>p.tire);/* all four: rear ones too, for the motion blur */if(!tires.length)return [];
  return tires.map(t=>{const parts=new Set();m.parts.forEach((p,i)=>{if(p.component!=='wheel'&&!p.tire)return;let c=[0,0,0];for(const v of p.v){c[0]+=v[0];c[1]+=v[1];c[2]+=v[2];}c=c.map(x=>x/p.v.length);if(Math.hypot(c[0]-t.center[0],c[1]-t.center[1],c[2]-t.center[2])<t.radius*1.05)parts.add(i);});return {center:t.center,parts};});}
 function staticBuffer(g,m){if(m._vbo&&m._vbo.gl===g.gl)return m._vbo;const t0=performance.now(),r=staticBufferRaw(g,m);perfNote('upload '+(m.__lod?m.__lod.id+':'+m.__lod.detail:m.id||'?')+(m.__far===undefined&&!m.__lod?' (proxy)':''),t0);return r;}
 function staticBufferRaw(g,m){const gl=g.gl;if(m._vbo&&m._vbo.gl===gl)return m._vbo;const all=smoothNormals(m),groups=frontWheelGroups(m),gOf=new Map();groups.forEach((gr,k)=>gr.parts.forEach(pi=>gOf.set(pi,k)));
  const order=[all.filter(v=>!gOf.has(v.pi))],ranges=[];groups.forEach((gr,k)=>order.push(all.filter(v=>gOf.get(v.pi)===k)));
- let start=order[0].length;groups.forEach((gr,k)=>{ranges.push({first:start,count:order[k+1].length,center:gr.center});start+=order[k+1].length;});
+ let start=order[0].length;groups.forEach((gr,k)=>{ranges.push({first:start,count:order[k+1].length,center:gr.center,front:gr.center[2]>0});start+=order[k+1].length;});
  const tris=order.flat(),n=tris.length,d=new Float32Array(n*13),cc=new Map();
  const col=(f,brake)=>{const c=material(m,f,brake),k=c+(brake?'b':'');let r=cc.get(k);if(!r){r=hexRGB(c);cc.set(k,r);}return r;};
  for(let k=0;k<n;k++){const v=tris[k],o=k*13,f=v.f,a=col(f,false),b=col(f,true);d[o]=v.p[0];d[o+1]=v.p[1];d[o+2]=v.p[2];d[o+3]=v.n[0];d[o+4]=v.n[1];d[o+5]=v.n[2];d[o+6]=a[0];d[o+7]=a[1];d[o+8]=a[2];d[o+9]=f.unlit||['tail','head','plate'].includes(f.material)?1:GLOSS[f.material]??.5;d[o+10]=b[0];d[o+11]=b[1];d[o+12]=b[2];}
@@ -3227,14 +3229,14 @@ function drawGPUStatic(ctx,m,project,depth,options,g){
  gl.useProgram(S.program);gl.bindBuffer(gl.ARRAY_BUFFER,vbo.buffer);const A=S.attr;
  for(const [a,size,off] of [[A.pos,3,0],[A.normal,3,12],[A.color,4,24],[A.brakeColor,3,40]]){if(a<0)continue;gl.enableVertexAttribArray(a);gl.vertexAttribPointer(a,size,gl.FLOAT,false,52,off);}
  gl.uniformMatrix4fv(S.M,false,M);gl.uniformMatrix3fv(S.NM,false,NM);gl.uniform1f(S.brake,options.brake?1:0);
- const steer=Math.max(-.6,Math.min(.6,options.steer||0));
- if(!vbo.wheels.length||Math.abs(steer)<1e-4)gl.drawArrays(gl.TRIANGLES,0,vbo.count);
- else{gl.drawArrays(gl.TRIANGLES,0,vbo.bodyCount);const cs=Math.cos(steer),sn=Math.sin(steer);
-  for(const w of vbo.wheels){const [cx,,cz]=w.center;// A = T(c)·Ry·T(-c); Ry turns the wheel's forward (+z) toward +x for a right turn
+ const steer=Math.max(-.6,Math.min(.6,options.steer||0)),blur=Math.max(0,Math.min(1,options.wheelBlur||0));if(S.blur)gl.uniform1f(S.blur,0);
+ if(!vbo.wheels.length||(Math.abs(steer)<1e-4&&!(blur>0)))gl.drawArrays(gl.TRIANGLES,0,vbo.count);
+ else{gl.drawArrays(gl.TRIANGLES,0,vbo.bodyCount);const cs=Math.cos(steer),sn=Math.sin(steer);if(S.blur)gl.uniform1f(S.blur,blur);
+  for(const w of vbo.wheels){if(!w.front||Math.abs(steer)<1e-4){gl.uniformMatrix4fv(S.M,false,M);gl.uniformMatrix3fv(S.NM,false,NM);gl.drawArrays(gl.TRIANGLES,w.first,w.count);continue;}const [cx,,cz]=w.center;// A = T(c)·Ry·T(-c); Ry turns the wheel's forward (+z) toward +x for a right turn
    const A=[cs,0,-sn,0, 0,1,0,0, sn,0,cs,0, cx-cs*cx-sn*cz,0,cz+sn*cx-cs*cz,1],MW=new Float32Array(16);
    for(let c=0;c<4;c++)for(let r=0;r<4;r++){let v=0;for(let k=0;k<4;k++)v+=M[k*4+r]*A[c*4+k];MW[c*4+r]=v;}
    const NW=new Float32Array(9),R=[cs,0,-sn, 0,1,0, sn,0,cs];for(let c=0;c<3;c++)for(let r=0;r<3;r++){let v=0;for(let k=0;k<3;k++)v+=NM[k*3+r]*R[c*3+k];NW[c*3+r]=v;}
-   gl.uniformMatrix4fv(S.M,false,MW);gl.uniformMatrix3fv(S.NM,false,NW);gl.drawArrays(gl.TRIANGLES,w.first,w.count);}}
+   gl.uniformMatrix4fv(S.M,false,MW);gl.uniformMatrix3fv(S.NM,false,NW);gl.drawArrays(gl.TRIANGLES,w.first,w.count);}if(S.blur)gl.uniform1f(S.blur,0);}
  for(const a of [A.pos,A.normal,A.color,A.brakeColor])if(a>=0)gl.disableVertexAttribArray(a);
  gl.useProgram(g.program);gl.bindBuffer(gl.ARRAY_BUFFER,g.buffer);for(const [name,size,offset] of [['position',4,0],['normal',3,16],['color',4,28]]){const a=gl.getAttribLocation(g.program,name);gl.enableVertexAttribArray(a);gl.vertexAttribPointer(a,size,gl.FLOAT,false,44,offset);}
  ctx.drawImage(canvas,0,canvas.height-ch,cw,ch,left,top,w,h);return true;
