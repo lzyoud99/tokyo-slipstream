@@ -1666,7 +1666,10 @@ function unifiedPlayerMesh(){if(isBike()){const b=VehicleModels.get(model,(paint
  return VehicleModels.get(model==='miata'&&popupLights?'miata_lights':model,(paints[paint]||paints.silver)[0],specialEdition(),2)||legacyUnified(playerMesh(model),'player:'+model+':'+paint+':'+helmetPaint);}
 function trafficBodyWidth(t){const m=unifiedTrafficMesh(t);return m.w*120/800*(t.length||560)/(m.l*120);}
 // In play the player's car uses medium detail (low on Low graphics); full detail is for the garage.
-function playerPlayMesh(mesh){const L=mesh.__lod;if(!L||mesh.bike)return mesh;const d=gfxQ>1||(L.special&&L.id==='porsche')?1:0;return d<L.detail?VehicleModels.get(L.id,L.paint,L.special,d)||mesh:mesh;}
+/* While driving, the player's car uses the low-detail mesh on every graphics level (the garage keeps full detail).
+   High used the medium mesh: 16k-87k triangles instead of 7.6k-23k, most of them under a pixel at chase-view size,
+   and it was the measurable difference between High and Medium on bends (owner: High lags on bends, Medium perfect). */
+function playerPlayMesh(mesh){const L=mesh.__lod;if(!L||mesh.bike)return mesh;const d=(L.special&&L.id==='porsche')?1:0;return d<L.detail?VehicleModels.get(L.id,L.paint,L.special,d)||mesh:mesh;}
 function unifiedTrafficMesh(t){
  // Blocky low-poly traffic, drawn on the 2D canvas; exotics use the real player models.
  {const em=exoticMesh(t);if(em)return em;}
