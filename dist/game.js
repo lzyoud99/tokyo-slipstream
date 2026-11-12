@@ -1686,7 +1686,20 @@ function drawUnifiedVehicle(mesh,o){
  const under=o.jets?o.jets.filter(j=>j.dir[1]<0):[],over=o.jets?o.jets.filter(j=>!(j.dir[1]<0)):[];if(under.length)drawJets(under,project);
  VehicleModels.draw(ctx,mesh,project,p=>{const [x,z]=local(p);return trafficCameraDepth(z,x);},{width:W,height:H,brake:o.brake,normalTransform,fullDetail:o.fullDetail,steer:o.steer||0,ratio:mode==="lobby"?1.25:[.85,1,1][gfxQ]});
  if(over.length)drawJets(over,project);
+ if((o.wheelKmh||0)>6)wheelBlur(mesh,project,p=>{const [x,z]=local(p);return trafficCameraDepth(z,x);},clamp((o.wheelKmh-6)/12,0,1));
 }
+/* Motion blur on the rims of the 3D models (player, exotic traffic): the wheel meshes don't rotate, so at speed
+   a soft disc is laid over each outer rim that faces the camera, like spokes smeared by the camera shutter. */
+function wheelBlur(mesh,project,depth,a){if(!mesh.parts||mesh.bike)return;
+ for(const p of mesh.parts){const T=p.tire;if(!T||Math.abs(T.center[0])<.1)continue;const [cx,cy,cz]=T.center,sx=Math.sign(cx),xo=cx+sx*T.width*.5,xi=cx-sx*T.width*.5;
+  if(!(depth([xo,cy,cz])<depth([xi,cy,cz])))continue;// inner side faces the camera
+  const r=(T.rimRadius||T.radius*.62),ring=k=>{const pts=[];for(let i=0;i<16;i++){const an=i/16*Math.PI*2,q=project([xo+sx*.004,cy+Math.cos(an)*r*k,cz+Math.sin(an)*r*k]);if(!q)return null;pts.push(q);}return pts;};
+  const r1=ring(.98),r2=ring(.74),r3=ring(.5),r4=ring(.24);if(!r1||!r2||!r3||!r4)continue;
+  /* only when the rim is seen from the side; edge-on (seen from behind) it is mostly hidden by the body, and
+     the overlay can't be occluded, so it fades out between 60% and 30% width-to-height */
+  let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;for(const q of r1){x0=Math.min(x0,q[0]);x1=Math.max(x1,q[0]);y0=Math.min(y0,q[1]);y1=Math.max(y1,q[1]);}
+  const side=clamp(((x1-x0)/Math.max(1,y1-y0)-.3)/.3,0,1);if(side<=0)continue;const aa=a*side;
+  ctx.save();ctx.globalAlpha=.85*aa;poly(r1,'#6f7a7f');ctx.globalAlpha=.55*aa;poly(r2,'#3f494e');ctx.globalAlpha=.6*aa;poly(r3,'#8a9599');ctx.globalAlpha=.8*aa;poly(r4,'#2c3439');ctx.restore();}}
 // Rocket exhaust: additive tapered flames from nozzle points in vehicle space (metres).
 function drawJets(jets,project){
  ctx.save();ctx.globalCompositeOperation='lighter';const STY={flame:[[1.7,'40,90,255',.30],[1.1,'70,150,255',.65],[.5,'210,235,255',.95]],air:[[1.9,'235,242,248',.22],[1.2,'245,250,255',.40],[.6,'255,255,255',.55]]};
@@ -1893,13 +1906,13 @@ function drawTrafficImpostor(t,mesh,yaw){
 function drawTrafficCar(t){
  // Original textured traffic renderer: glass, lamps, plates, grilles, spinning rims and turn signals.
  const yaw=t.h||0;
- {const em=exoticMesh(t);if(em){drawUnifiedVehicle(em,{z:t.z,x:t.x,length:t.length,yaw,roll:t.roll||0,pitch:t.pitch||0,brake:t.braking});return;}}
+ {const em=exoticMesh(t);if(em){drawUnifiedVehicle(em,{z:t.z,x:t.x,length:t.length,yaw,roll:t.roll||0,pitch:t.pitch||0,brake:t.braking,wheelKmh:t.speed});return;}}
  const mesh=trafficModel(t);
  /* far ordinary traffic: the cheap closed version, chosen by the car's projected width at its nearer end */
  if(!mesh.bike&&!t.police&&activeView()!=='bird'){const pr=projection(Math.max(t.z,1),t.x),px=2*mesh.hw*pr.w;t._lod=t._lod?px<TRAFFIC_LOD_OUT:px<TRAFFIC_LOD_PX;
   t._imp=t._imp?px<IMP_IN:px<IMP_OUT;if(t._imp&&drawTrafficImpostor(t,mesh,yaw))return;
   if(t._lod&&drawTrafficLod(mesh,{z:t.z,x:t.x,yaw,roll:t.roll||0,pitch:t.pitch||0,braking:t.braking}))return;}
- drawMeshVehicle(mesh,{z:t.z,x:t.x,yaw,roll:t.roll||0,pitch:t.pitch||0,spin:Math.min(9,t.speed/40),braking:t.braking,signal:t.signal&&Math.sin(simTime*10)>0?Math.sign((t.targetX!=null?t.targetX:t.x)-t.x):0,traffic:t});
+ drawMeshVehicle(mesh,{z:t.z,x:t.x,yaw,roll:t.roll||0,pitch:t.pitch||0,spin:Math.min(9,t.speed/40),wheelKmh:t.speed,braking:t.braking,signal:t.signal&&Math.sin(simTime*10)>0?Math.sign((t.targetX!=null?t.targetX:t.x)-t.x):0,traffic:t});
 }
 
 // Glass, lights, plates, grilles, rims and panel lines are painted onto whichever faces face the camera.
@@ -1914,7 +1927,11 @@ function decorateFace(o,mesh,part,face,S,edge){
   const c=[0,0,0];fi.forEach(p=>{c[0]+=p[0]/fi.length;c[1]+=p[1]/fi.length;c[2]+=p[2]/fi.length;});
   const ax=fi[0].map((x,i)=>x-c[i]),ay=fi[2].map((x,i)=>x-c[i]),at=(ang,r)=>{const a=ang-Math.PI/8;return [c[0]+(ax[0]*Math.cos(a)+ay[0]*Math.sin(a))*r,c[1]+(ax[1]*Math.cos(a)+ay[1]*Math.sin(a))*r,c[2]+(ax[2]*Math.cos(a)+ay[2]*Math.sin(a))*r];};
   quad(fi.map(p=>lerp3(c,p,.70)),'#a9b4b7','#2b353a');quad(fi.map(p=>lerp3(c,p,.62)),'#1d2529');
-  const spin=(o.spin||0)*simTime;for(let j=0;j<5;j++){const a=spin+j*Math.PI*2/5;quad([at(a-.16,.18),at(a+.16,.18),at(a+.09,.62),at(a-.09,.62)],'#9aa6aa');}
+  /* Wheels at road speed spin far too fast to see spokes (over 15 turns a second at 100 km/h): the spokes
+     smear into a soft disc. Below ~15 km/h the spokes show, turning at the real rate for the car's speed. */
+  const kmh=o.wheelKmh??((o.spin||0)*40),blur=clamp((kmh-6)/12,0,1);
+  if(blur<1){const spin=-simTime*kmh/3.6/.33;ctx.save();ctx.globalAlpha=1-blur;for(let j=0;j<5;j++){const a=spin+j*Math.PI*2/5;quad([at(a-.16,.18),at(a+.16,.18),at(a+.09,.62),at(a-.09,.62)],'#9aa6aa');}ctx.restore();}
+  if(blur>0){ctx.save();ctx.globalAlpha=blur;quad(fi.map(p=>lerp3(c,p,.60)),'#4a555a');quad(fi.map(p=>lerp3(c,p,.46)),'#7d888c');quad(fi.map(p=>lerp3(c,p,.30)),'#5f6a6e');ctx.restore();}
   quad(fi.map(p=>lerp3(c,p,.20)),'#c3ccce','#2b3439');return;
  }
  if(k==='cabin'||k==='cab'){
@@ -3033,7 +3050,7 @@ function drawPlayer(){if(mode==='lobby')scheduleWarm();
  let rampYaw=0;if(!lp&&exitTransition&&mode!=='lobby'){const e=exitTransition,sp=exitSpan(e),t=clamp((world+playerFront()-(e.world-exitLead(e)))/sp,0,1),a=exitRampPoint(e,Math.max(0,t-.003)),b=exitRampPoint(e,Math.min(1,t+.003));rampYaw=Math.atan2((b.x-a.x)*VEHICLE.roadHalf,(b.z-a.z)||1);}
  /* Tracked vehicles: pick the belt phase from distance travelled (shown at most 3.5 m/s so it never strobes). */
  const shown=mode==='lobby'?mesh:playerPlayMesh(mesh),drawn=shown&&shown.treads?VehicleModels.trackVariant(shown,Math.floor(treadDist/.01)):shown;
- drawUnifiedVehicle(drawn,{z,x:lp?lp.x+Math.sin(lp.yaw)*hl/VEHICLE.roadHalf:playerX,scale,fullDetail:true,yaw:mode==="lobby"?0:lp?lp.yaw:exitTransition?rampYaw:isBike()?carHeading:visYaw,steer:mode==='lobby'||lp||isBike()?0:frontWheelAngle,roll:isBike()?-bikeLean(steering):isRoadster()&&rocketAltitude>.1?-roadsterRoll/* drawn roll positive = left, while a positive roadsterRoll is a roll (and strafe) to the right */:mode==='lobby'?0:bodyRoll,pitch:isBike()?bikePitch:mode==='lobby'?0:bodyPitch+wheelieAngle,lift:rocketAltitude*120,brake:brakePressed(),jets:mode==='lobby'?null:isRoadster()?roadsterJets(mesh):isBike()?null:exhaustFlames(mesh)});
+ drawUnifiedVehicle(drawn,{wheelKmh:mode==='lobby'?0:speed,z,x:lp?lp.x+Math.sin(lp.yaw)*hl/VEHICLE.roadHalf:playerX,scale,fullDetail:true,yaw:mode==="lobby"?0:lp?lp.yaw:exitTransition?rampYaw:isBike()?carHeading:visYaw,steer:mode==='lobby'||lp||isBike()?0:frontWheelAngle,roll:isBike()?-bikeLean(steering):isRoadster()&&rocketAltitude>.1?-roadsterRoll/* drawn roll positive = left, while a positive roadsterRoll is a roll (and strafe) to the right */:mode==='lobby'?0:bodyRoll,pitch:isBike()?bikePitch:mode==='lobby'?0:bodyPitch+wheelieAngle,lift:rocketAltitude*120,brake:brakePressed(),jets:mode==='lobby'?null:isRoadster()?roadsterJets(mesh):isBike()?null:exhaustFlames(mesh)});
  if(mode==='lobby'){const p=playerPose();$('carCaption').style.left=(p.x+p.w*.5+12)+'px';$('carCaption').style.top=(p.y-p.w*.25)+'px';}
 }
 
