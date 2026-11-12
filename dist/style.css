@@ -227,3 +227,9 @@ input[type=range]::-moz-range-thumb{width:8px;height:8px;background:var(--lime);
 .garage-cats{flex:0 0 100%;display:flex;width:max-content;max-width:100%}
 .garage-cats button{padding:8px 16px;font-size:8px;letter-spacing:1.4px}
 .car-picker [data-model].cat-hidden{display:none}
+
+/* Drive button while the game is still preparing models: progress bar along the bottom edge */
+.start-btn{position:relative;overflow:hidden}
+.start-btn.loading{cursor:progress;filter:saturate(.75) brightness(.92)}
+.start-btn.loading::after{content:'';position:absolute;left:0;bottom:0;height:4px;width:var(--load,0%);background:#fff9;transition:width .15s linear}
+.start-btn.loading span{display:none}

@@ -3329,7 +3329,19 @@ function updateHud(){
  syncMenu();$('brakeKey').textContent=isRoadster()?'S':'SPACE';
  $('speed').textContent=String(dispSpeed()).padStart(3,'0');if($('speedUnit'))$('speedUnit').textContent=SPU();$('gear').textContent=currentCar().electric?'D':String(gearIndex+1);$('score').textContent=String(Math.floor(score)).padStart(6,'0');$('distance').textContent=dispDist(distance);$('passes').textContent=passes+' PASSES';$('boostFill').style.width=boost+'%';$('boostPercent').textContent=Math.round(boost)+'%';$('boostStatus').textContent=isBike()&&bikePitch>.12?'BOOST WHEELIE / RELEASE TO SETTLE':isRoadster()?(attachment?'FAN GRIP / '+attachment.toUpperCase():liftJets||turnJets||rocketAltitude>0?(liftJets?'LIFT JETS':turnJets?'TURN JETS':boosting?'COLD-GAS THRUST':'DESCENDING / JETS OFF')+' / '+rocketAltitude.toFixed(1)+' M':boosting?'COLD-GAS THRUST':'SPACE ↑ / RELEASE ↓ / ← → BANK / SHIFT THRUST'):boosting?'FULL SEND / HOLD YOUR LINE':boost<1?'EMPTY / RELEASE BOOST TO REFILL':boost<99?'RECHARGING / STAY IN THE FLOW':'READY WHEN YOU ARE';$('comboMult').textContent='×'+combo;$('comboLabel').textContent=combo>=6?'IN THE ZONE':'CLOSE CALL';$('comboTimer').style.width=(comboLife/5*100)+'%';shell.classList.toggle('boosting',boosting);const revs=engineRPM/currentCar().redline;document.querySelectorAll('#revBar i').forEach((e,i)=>e.classList.toggle('lit',speed>0&&i<revs*20));
 }
+/* Loading gate: right after the page loads the game is still building car models (player and exotic traffic,
+   100-500 ms each) and the cached views of distant traffic. Starting a run before that finished made the first
+   seconds of driving lag, so the Drive button shows a loading bar and only starts once the work is done
+   (or after 12 s at most, so it can never get stuck). */
+let loadPeak=0,loadShown=-1;const loadT0=performance.now();
+function loadRemaining(){let n=warmQueue.length;if(typeof impQueue!=='undefined')for(const m of impQueue){const S=impSheets.get(m);if(S&&!S.ready)n+=((S.views?S.views.length:21)+1-(S.next||0))/22;}return n;}
+function loadReady(){const t=performance.now()-loadT0;return (warmKey!==''&&t>400&&loadRemaining()<.01)||t>12000;}/* warmKey is set once the garage has queued its builds */
+function updateLoadUI(){const btn=$('startBtn');if(!btn)return;const rem=loadRemaining();loadPeak=Math.max(loadPeak,rem);
+ const ready=loadReady(),pct=ready?100:Math.max(0,Math.min(99,Math.floor((1-rem/Math.max(1,loadPeak))*100)));if(pct===loadShown&&(ready||btn.firstChild.textContent.startsWith('LOADING')))return;loadShown=pct;
+ btn.classList.toggle('loading',!ready);btn.setAttribute('aria-busy',String(!ready));btn.style.setProperty('--load',pct+'%');
+ btn.firstChild.textContent=ready?(gameMode==='track'?'START RACE ':gameMode==='police'?'START CHASE ':'LET’S DRIVE '):`LOADING ${pct}% `;}
 function start(){
+ if(mode==='lobby'&&!loadReady())return;// still loading: the button shows the progress
   resetDriveEffects();activeRoute=selectedRoute;crashScene=null;shell.classList.remove('crash-camera');canvas.setAttribute('aria-label','Highway with your car and traffic');$('crashShot').hidden=true;$('helpBtn').disabled=false;mode='playing';ended=false;speed=0;throttle=0;rocketAltitude=0;liftJets=false;turnJets=0;roadsterRoll=0;rocketStrafe=0;attachment='';engineRPM=currentCar().idle;gearIndex=0;shiftTime=0;playerX=-.25;cameraX=playerX;world=0;resetRoad();steering=0;elapsed=0;distance=0;score=0;passes=0;combo=1;comboLife=0;bestCombo=1;boost=100;boosting=false;shake=0;impact=0;spawnClock=1;particles=[];keys.clear();seedTraffic();
  shell.classList.add('playing');$('lobby').hidden=true;$('carCaption').hidden=true;$('session').hidden=false;$('pauseBtn').hidden=false;$('pauseModal').hidden=true;$('crashModal').hidden=true;$('helpModal').hidden=true;$('combo').hidden=true;
  setSettingsLocked(true);syncTuning();announce('OWN THE HORIZON',isRoadster()?'W GAS / SPACE ↑ / RELEASE ↓ / ← → BANK':'HOLD W / ↑ OR GAS TO ACCELERATE.',3);startModeRun();updateHud();if(volumeOn)initAudio();shell.focus({preventScroll:true});
@@ -3755,7 +3767,7 @@ if(mode!=='playing'&&mode!=='paused')autoDropped=false;/* Each displayed frame a
    update() or draw() stopped the loop for good and the game froze until a reload. */requestAnimationFrame(frame);const sdt=clamp(fdt/1000,0,.1),steps=Math.max(1,Math.ceil(sdt*120-1e-6));last=now;
  const workT0=performance.now(); try{if(sdt>0)for(let i=0;i<steps;i++)update(sdt/steps);}catch(err){logGameError('update',err);}
  physicsWatchdog();
- try{perfT=performance.now();draw();perfMark('hud');motionBlur();perfMark('blur');impWarm(mode==='playing'?1.2:6);}catch(err){logGameError('draw',err);/* drop any unbalanced save()s and transforms the failed draw left behind */try{if(ctx.reset)ctx.reset();else canvas.width=canvas.width;}catch{}}
+ try{perfT=performance.now();draw();perfMark('hud');motionBlur();perfMark('blur');impWarm(mode==='playing'?1.2:6);if(mode==='lobby')updateLoadUI();}catch(err){logGameError('draw',err);/* drop any unbalanced save()s and transforms the failed draw left behind */try{if(ctx.reset)ctx.reset();else canvas.width=canvas.width;}catch{}}
  frameWorkMs=performance.now()-workT0;try{fpsTick(now,fdt);}catch{}}let frameWorkMs=0;requestAnimationFrame(frame);
 /* Physics watchdog: a NaN or infinite value (e.g. a divide by zero) would otherwise stick forever and
    leave the car frozen in place. Restore the last good state and log it. */
