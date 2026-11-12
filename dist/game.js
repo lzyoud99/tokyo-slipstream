@@ -1534,7 +1534,10 @@ function carMesh(o){
  for(const p of parts)if(p.offset){for(const v of p.v)v[1]+=p.offset;}
  return {parts,L,h,hw,style:o,wheelSpots:wheels.map(ac=>({a:L*ac,r:wheelR}))};
 }
-function trafficModel(t){
+const trafficLods=new WeakMap();
+/* the far (LOD) version is built the moment the full mesh is, so it is ready before the car is ever drawn */
+function trafficModel(t){const m=trafficModelFull(t);if(!m.bike&&!trafficLods.has(m))trafficLods.set(m,buildTrafficLod(m));return m;}
+function trafficModelFull(t){
  const L=t.length||560,hw=VEHICLE.trafficWidth*.5,type=t.type,color=TRAFFIC_COLORS[t.color]||TRAFFIC_COLORS.white;
  return cachedMesh(`t:${type}:${t.color}:${L}:${t.paint||''}:${t.number||''}:${t.lights||''}`,()=>{
   if(type==='truck'){
@@ -1756,11 +1759,90 @@ function trafficSteer(t,dt){const RHm=VEHICLE.roadHalf/UNITS_PER_METRE,v=Math.ma
  t.pitch=lerp(t.pitch||0,clamp(lonAcc*(heavy?.004:.003),-.035,.03),1-Math.exp(-dt*5));
  if(changing&&Math.abs(e)<.06&&Math.abs(t.h)<.012){t.h=0;return true;}
  if(!changing&&Math.abs(e)<.02&&Math.abs(t.h)<.01){t.x=home;t.h=0;}return false;}
+/* ---------- Distant ordinary traffic: a cheaper closed 3D level of detail ----------
+   The full traffic renderer paints every face with a gradient, a gloss pass and an outline, then
+   decorates it (glass with sky reflections, lamps with glows, plates, grilles, spinning rims). Below
+   about 28 px of screen width none of that reads, but it cost about half the frame on the owner's Mac.
+   The far version keeps each class's own closed solids (so silhouette, length and height match exactly),
+   turns each 10-face wheel into a box, drops parts too small to see (mirrors, roof rails, wing posts,
+   light bars), and draws visible faces flat: each vertex projected once, back faces culled, no gradients,
+   gloss or outlines. Gloss and window glass are baked into the face colours (per sky palette) and the
+   tail lamps stay on the rear face, bright when braking, so the switch is hard to spot. The far mesh is
+   built together with the full mesh (same cache), so nothing is built while driving into a bend. */
+const TRAFFIC_LOD_PX=28,TRAFFIC_LOD_OUT=33;// switch to the far version below 28 px wide, back above 33 px (no flicker at the edge)
+const LOD_DROP=new Set(['mirror','post','rail','lightBar','bedFloor','deflector','exhaust','pipe','headlamp','flare']);
+const LOD_GLASS=new Set(['cabin','cab','vanTop','truckCab']);
+function lodRGB(c){if(c[0]==='#'){const n=parseInt(c.slice(1,7),16);return [n>>16&255,n>>8&255,n&255];}const m=c.match(/[\d.]+/g);return m?m.slice(0,3).map(Number):[128,128,128];}
+function lodMix(a,b,t){const A=lodRGB(a),B=lodRGB(b);return `rgb(${A.map((v,i)=>Math.round(v+(B[i]-v)*t)).join(',')})`;}
+function buildTrafficLod(mesh){
+ const parts=[];
+ for(const p of mesh.parts){if(LOD_DROP.has(p.kind))continue;
+  let q=p;
+  if(p.kind==='wheel'){/* octagonal wheel -> its bounding box, slightly narrowed so the outline stays round-ish */
+   const mn=[Infinity,Infinity,Infinity],mx=[-Infinity,-Infinity,-Infinity];for(const v of p.v)for(let k=0;k<3;k++){mn[k]=Math.min(mn[k],v[k]);mx[k]=Math.max(mx[k],v[k]);}
+   const ca=(mn[0]+mx[0])/2,ra=(mx[0]-mn[0])*.44;q=orientSolid(hexa([ca-ra,ca+ra,mn[1],mx[1],mn[2]],[ca-ra,ca+ra,mn[1],mx[1],mx[2]]));q.kind='wheel';q.color=p.color;q.layer=p.layer;}
+  const faces=q.faces.map(f=>{const n=f.normal,light=n[0]*TRAFFIC_LIGHT[0]+n[1]*TRAFFIC_LIGHT[1]+n[2]*TRAFFIC_LIGHT[2],k=q.kind==='wheel'?(f.n==='tread'?.85:1.1):.60+.50*Math.max(0,light)+(n[1]>.6?.06:0);
+   /* rear-face decals in the same places the full renderer puts them: tail lamps and the plate */
+   let lamps=null,plates=null,marks=null;const fi=f.orig.map(i=>q.v[i]);
+   if(f.n==='rear'){const st=(mesh.style||{}).lights,K=q.kind;
+    const TL={bar:[[.04,.96,.62,.80]],quad:[.06,.20,.68,.82].map(u=>[u,u+.12,.50,.82]),slim:[[.04,.30,.66,.82],[.70,.96,.66,.82],[.30,.70,.72,.76]],boomerang:[[.04,.24,.40,.82],[.76,.96,.40,.82],[.04,.34,.70,.82],[.66,.96,.70,.82]],round:[[.05,.18,.30,.80],[.82,.95,.30,.80]]};
+    const L=K==='trunk'?(TL[st]||[[.04,.30,.45,.80],[.70,.96,.45,.80]]):K==='bed'?[[.02,.11,.25,.85],[.89,.98,.25,.85]]:K==='vanBody'?[[.03,.16,.55,.95],[.84,.97,.55,.95]]:K==='box'?[[.02,.12,.03,.12],[.88,.98,.03,.12]]:null;
+    const P=K==='trunk'?[[.36,.64,.12,.44]]:K==='bed'?[[.40,.60,.48,.66]]:K==='vanBody'?[[.38,.62,.18,.60]]:K==='chassis'?[[.36,.64,.15,.85]]:null;
+    const l3=(a,b,u)=>[a[0]+(b[0]-a[0])*u,a[1]+(b[1]-a[1])*u,a[2]+(b[2]-a[2])*u],at=(u,w)=>l3(l3(fi[0],fi[1],u),l3(fi[3],fi[2],u),w),Q=([u0,u1,w0,w1])=>[at(u0,w0),at(u1,w0),at(u1,w1),at(u0,w1)];
+    if(L)lamps=L.map(Q);if(P)plates=P.map(Q);if(K==='cabin'&&q.glassRear!==false)lamps=[Q([.36,.64,.88,.95])];
+    /* truck doors: three seams and the top trim; van and bus: centre seam */
+    if(K==='box')marks=[...[.25,.5,.75].map(u=>[Q([u-.006,u+.006,.05,.95]),'#3d555a']),[Q([.02,.98,.94,.97]),'#9aa7a2']];else if(K==='vanBody')marks=[[Q([.497,.503,.05,.98]),'#0a151b88']];}
+   /* how much of each face is window glass in the full renderer (vans and buses have a band of windows, cars a full glasshouse) */
+   const side=f.n==='left'||f.n==='right',K=q.kind,l3=(a,b,u)=>[a[0]+(b[0]-a[0])*u,a[1]+(b[1]-a[1])*u,a[2]+(b[2]-a[2])*u],at=(u,w)=>l3(l3(fi[0],fi[1],u),l3(fi[3],fi[2],u),w),Q=([u0,u1,w0,w1])=>[at(u0,w0),at(u1,w0),at(u1,w1),at(u0,w1)];
+   const G=K==='cabin'?(f.n==='rear'&&q.glassRear!==false?[[.10,.90,.10,.86]]:f.n==='rear'?[[.16,.84,.30,.80]]:f.n==='front'?[[.08,.92,.06,.88]]:side?[[.06,.48,.10,.84],[.53,.92,.10,.84]]:null)
+    :K==='cab'?(f.n==='rear'?[[.16,.84,.30,.80]]:f.n==='front'?[[.08,.92,.06,.88]]:side?[[.12,.88,.10,.82]]:null)
+    :K==='vanTop'?(f.n==='rear'?[[.12,.88,.30,.85]]:f.n==='front'?[[.10,.90,.12,.88]]:side?[[.05,.94,.30,.80]]:null)
+    :K==='truckCab'?(f.n==='front'?[[.10,.90,.45,.92]]:side?[[.30,.85,.48,.88]]:null):null;
+   return {i:f.i,n:f.n,normal:n,k,matte:MATTE_PARTS.has(q.kind),lamps,plates,marks,glass:G?G.map(Q):null};});
+  parts.push({v:q.v,faces,color:q.color,layer:q.layer,kind:q.kind});}
+ return {parts,palKey:'',L:mesh.L,hw:mesh.hw,h:mesh.h};
+}
+/* face colours depend on the sky (gloss and window reflections), so they are baked per palette */
+function lodColours(lod){const a=atmosphere(),pal=skyPalette(),key=pal.hor+(a.day?1:0)+(a.sunset?1:0);if(lod.palKey===key)return;lod.palKey=key;const night=!a.day;
+ for(const p of lod.parts)for(const f of p.faces){let c=shadeHex(p.color,f.k);
+  /* the same gloss the full renderer lays over each panel (sky or dark-road reflection), plus the light
+     highlight band its sides get, averaged over the face */
+  if(!f.matte){const n=f.normal,d=n[0]*TG_V[0]+n[1]*TG_V[1]+n[2]*TG_V[2],R1=2*d*n[1]-TG_V[1],F=.07+.93*Math.pow(1-Math.min(1,Math.abs(d)),5),env=R1>.03?(R1>.4?(pal.stops[1]||'#9fb8d8'):pal.hor):'#1c2228',al=(night?.35:1)*(R1>.03?.55:.35)*Math.min(1,F*1.6);c=lodMix(c,env,al);
+   if(Math.abs(n[0])>.55)c=lodMix(c,'#e1e8f0',night?.04:.10);}
+  /* windows: dark tinted glass with a faint sky reflection, covering most of the cabin face */
+  f.fill=c;}
+ lod.glassFill=lodMix('#102837',pal.stops[1]||pal.hor,night?.08:.26);}
+function trafficLod(mesh){let l=trafficLods.get(mesh);if(!l){l=buildTrafficLod(mesh);trafficLods.set(mesh,l);}return l;}
+function drawTrafficLod(mesh,o){
+ const lod=trafficLod(mesh);lodColours(lod);
+ const RH=VEHICLE.roadHalf,L=mesh.L,{z:rear,x:lat,yaw=0,roll=0,pitch=0}=o,centerZ=rear+L*.5,near=trafficNearDepth();
+ const yc=Math.cos(yaw),ys=Math.sin(yaw),rc=Math.cos(roll),rs=Math.sin(roll),pc=Math.cos(pitch),ps=Math.sin(pitch);
+ const place=(a,s,h)=>{let A=a,S=s*RH,Hh=h;if(pitch){const na=A*pc-Hh*ps,nh=A*ps+Hh*pc;A=na;Hh=nh;}if(roll){const ns=S*rc+Hh*rs,nh=-S*rs+Hh*rc;S=ns;Hh=nh;}const along=A-L*.5;return [centerZ+along*yc-S*ys,lat+(S*yc+along*ys)/RH,Hh];};
+ const proj=v=>{const [z,x,h]=place(v[0],v[1],v[2]),pr=projection(z,x);return [pr.x,pr.y-h*pr.w/RH,trafficCameraDepth(z,x)];};
+ // every vertex projected once; if any is behind the near plane the full renderer (which clips) is used instead
+ const sv=[];for(const p of lod.parts){const a=p.v.map(proj);for(const q of a)if(!(q[2]>near))return false;sv.push(a);}
+ {const w=mesh.hw*1.12,c=[[-L*.02,-w,0],[L*1.02,-w,0],[L*1.02,w,0],[-L*.02,w,0]].map(v=>{const [z,x]=place(v[0],v[1],0),pr=projection(z,x);return [pr.x,pr.y];});poly(c,'#03080c66');}
+ const items=[];
+ lod.parts.forEach((p,pi)=>{const S=sv[pi];for(const f of p.faces){let area=0,d=0;const n=f.i.length;for(let k=0;k<n;k++){const A=S[f.i[k]],B=S[f.i[(k+1)%n]];area+=A[0]*B[1]-B[0]*A[1];d+=A[2];}if(area<=.01)continue;items.push({p,pi,f,l:p.layer,d:d/n});}});
+ items.sort((A,B)=>A.l-B.l||B.d-A.d);
+ const brake=o.braking;
+ for(const {p,pi,f} of items){const S=sv[pi];ctx.beginPath();for(let k=0;k<f.i.length;k++){const q=S[f.i[k]];k?ctx.lineTo(q[0],q[1]):ctx.moveTo(q[0],q[1]);}ctx.closePath();ctx.fillStyle=f.fill;ctx.fill();
+  if(f.glass)for(const quad of f.glass)poly(quad.map(v=>proj(v)),lod.glassFill);
+  if(f.marks)for(const [quad,col] of f.marks)poly(quad.map(v=>proj(v)),col);
+  if(f.plates)for(const quad of f.plates)poly(quad.map(v=>proj(v)),'#c8d2b4');
+  /* lamps exactly as the full renderer draws them: a wide soft glow while braking, then the lens */
+  if(f.lamps)for(const quad of f.lamps){const sp=quad.map(v=>proj(v));if(brake){ctx.globalAlpha=.32;ctx.lineJoin='round';ctx.lineWidth=9;poly(sp,null,'#ff6b5c');ctx.globalAlpha=1;}poly(sp,brake?'#ff8a72':'#d9544f');}}
+ return true;
+}
 function drawTrafficCar(t){
  // Original textured traffic renderer: glass, lamps, plates, grilles, spinning rims and turn signals.
  const yaw=t.h||0;
  {const em=exoticMesh(t);if(em){drawUnifiedVehicle(em,{z:t.z,x:t.x,length:t.length,yaw,roll:t.roll||0,pitch:t.pitch||0,brake:t.braking});return;}}
- drawMeshVehicle(trafficModel(t),{z:t.z,x:t.x,yaw,roll:t.roll||0,pitch:t.pitch||0,spin:Math.min(9,t.speed/40),braking:t.braking,signal:t.signal&&Math.sin(simTime*10)>0?Math.sign((t.targetX!=null?t.targetX:t.x)-t.x):0,traffic:t});
+ const mesh=trafficModel(t);
+ /* far ordinary traffic: the cheap closed version, chosen by the car's projected width at its nearer end */
+ if(!mesh.bike&&!t.police&&activeView()!=='bird'){const pr=projection(Math.max(t.z,1),t.x),px=2*mesh.hw*pr.w;t._lod=t._lod?px<TRAFFIC_LOD_OUT:px<TRAFFIC_LOD_PX;
+  if(t._lod&&drawTrafficLod(mesh,{z:t.z,x:t.x,yaw,roll:t.roll||0,pitch:t.pitch||0,braking:t.braking}))return;}
+ drawMeshVehicle(mesh,{z:t.z,x:t.x,yaw,roll:t.roll||0,pitch:t.pitch||0,spin:Math.min(9,t.speed/40),braking:t.braking,signal:t.signal&&Math.sin(simTime*10)>0?Math.sign((t.targetX!=null?t.targetX:t.x)-t.x):0,traffic:t});
 }
 
 // Glass, lights, plates, grilles, rims and panel lines are painted onto whichever faces face the camera.
