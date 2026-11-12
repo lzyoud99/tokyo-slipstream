@@ -1536,7 +1536,7 @@ function carMesh(o){
 }
 const trafficLods=new WeakMap();
 /* the far (LOD) version is built the moment the full mesh is, so it is ready before the car is ever drawn */
-function trafficModel(t){const m=trafficModelFull(t);if(!m.bike&&!trafficLods.has(m))trafficLods.set(m,buildTrafficLod(m));return m;}
+function trafficModel(t){const m=trafficModelFull(t);if(!m.bike&&!trafficLods.has(m)){trafficLods.set(m,buildTrafficLod(m));if(!t.police&&typeof queueImpostor==='function')queueImpostor(m);}return m;}
 function trafficModelFull(t){
  const L=t.length||560,hw=VEHICLE.trafficWidth*.5,type=t.type,color=TRAFFIC_COLORS[t.color]||TRAFFIC_COLORS.white;
  return cachedMesh(`t:${type}:${t.color}:${L}:${t.paint||''}:${t.number||''}:${t.lights||''}`,()=>{
@@ -1822,16 +1822,69 @@ function drawTrafficLod(mesh,o){
  // every vertex projected once; if any is behind the near plane the full renderer (which clips) is used instead
  const sv=[];for(const p of lod.parts){const a=p.v.map(proj);for(const q of a)if(!(q[2]>near))return false;sv.push(a);}
  {const w=mesh.hw*1.12,c=[[-L*.02,-w,0],[L*1.02,-w,0],[L*1.02,w,0],[-L*.02,w,0]].map(v=>{const [z,x]=place(v[0],v[1],0),pr=projection(z,x);return [pr.x,pr.y];});poly(c,'#03080c66');}
+ paintLod(ctx,lod,sv,proj,o.braking);
+ return true;
+}
+/* Paints the far-version faces (already projected: sv per part, proj for decals) into any 2D context:
+   the live canvas, or a cached impostor sheet. */
+function polyOn(c,pts,fill,stroke){c.beginPath();for(let k=0;k<pts.length;k++)k?c.lineTo(pts[k][0],pts[k][1]):c.moveTo(pts[k][0],pts[k][1]);c.closePath();if(fill){c.fillStyle=fill;c.fill();}if(stroke){c.strokeStyle=stroke;c.stroke();}}
+function paintLod(c,lod,sv,proj,brake){
  const items=[];
  lod.parts.forEach((p,pi)=>{const S=sv[pi];for(const f of p.faces){let area=0,d=0;const n=f.i.length;for(let k=0;k<n;k++){const A=S[f.i[k]],B=S[f.i[(k+1)%n]];area+=A[0]*B[1]-B[0]*A[1];d+=A[2];}if(area<=.01)continue;items.push({p,pi,f,l:p.layer,d:d/n});}});
  items.sort((A,B)=>A.l-B.l||B.d-A.d);
- const brake=o.braking;
- for(const {p,pi,f} of items){const S=sv[pi];ctx.beginPath();for(let k=0;k<f.i.length;k++){const q=S[f.i[k]];k?ctx.lineTo(q[0],q[1]):ctx.moveTo(q[0],q[1]);}ctx.closePath();ctx.fillStyle=f.fill;ctx.fill();
-  if(f.glass)for(const quad of f.glass)poly(quad.map(v=>proj(v)),lod.glassFill);
-  if(f.marks)for(const [quad,col] of f.marks)poly(quad.map(v=>proj(v)),col);
-  if(f.plates)for(const quad of f.plates)poly(quad.map(v=>proj(v)),'#c8d2b4');
+ for(const {pi,f} of items){const S=sv[pi];c.beginPath();for(let k=0;k<f.i.length;k++){const q=S[f.i[k]];k?c.lineTo(q[0],q[1]):c.moveTo(q[0],q[1]);}c.closePath();c.fillStyle=f.fill;c.fill();
+  if(f.glass)for(const quad of f.glass)polyOn(c,quad.map(v=>proj(v)),lod.glassFill);
+  if(f.marks)for(const [quad,col] of f.marks)polyOn(c,quad.map(v=>proj(v)),col);
+  if(f.plates)for(const quad of f.plates)polyOn(c,quad.map(v=>proj(v)),'#c8d2b4');
   /* lamps exactly as the full renderer draws them: a wide soft glow while braking, then the lens */
-  if(f.lamps)for(const quad of f.lamps){const sp=quad.map(v=>proj(v));if(brake){ctx.globalAlpha=.32;ctx.lineJoin='round';ctx.lineWidth=9;poly(sp,null,'#ff6b5c');ctx.globalAlpha=1;}poly(sp,brake?'#ff8a72':'#d9544f');}}
+  if(f.lamps)for(const quad of f.lamps){const sp=quad.map(v=>proj(v));if(brake){c.globalAlpha=.32;c.lineJoin='round';c.lineWidth=9;polyOn(c,sp,null,'#ff6b5c');c.globalAlpha=1;}polyOn(c,sp,brake?'#ff8a72':'#d9544f');}}
+}
+/* ---------- Farthest ordinary traffic: cached low-resolution views (impostors) ----------
+   A car only a dozen or so pixels wide still cost a projection of every vertex, a sort and ~20 path fills a
+   frame. The farthest cars are now drawn from a small sheet of pre-rendered views per traffic model.
+   Far away the screen image of a car is an affine map of its own length, width and height axes: width and
+   height always map to screen x and y at the same scale (they come straight from the road projection), so a
+   view is fixed by where the length axis points relative to them (kx sideways, ky upward, per width unit).
+   Measured on every route, cars under 24 px have |kx| up to ~0.17 (bends, outer lanes) and ky between -0.003
+   and -0.03 (seen almost straight from behind). Each sheet holds 7 kx x 3 ky views (mirrored for the other
+   bend direction), rendered from the same far-version faces as the live car, so the silhouette, visible side
+   and length match: the worst length error from the kx step is under 1 px for a truck. Brake lights are drawn
+   live on top. Sheets render in a background queue a slice per frame (more while in the menus), starting the
+   moment a model is built; until its sheet is ready a car is simply drawn live, so nothing ever hitches. */
+const IMP_IN=24,IMP_OUT=18;// approaching: cached view until 24 px wide, then live 3D; receding: live until below 18 px
+const IMP_KX=[0,.03,.06,.09,.12,.15,.18],IMP_KY=[-.005,-.012,-.025],IMP_MAX_SHEETS=220;
+const impSheets=new Map(),impQueue=[];let impPalKey='';
+function impPal(){const a=atmosphere(),pal=skyPalette();return pal.hor+(a.day?1:0)+(a.sunset?1:0);}
+function queueImpostor(mesh){if(impSheets.has(mesh))return;impSheets.set(mesh,{mesh,lod:trafficLod(mesh),ready:false,next:0,lastUse:frameNo});impQueue.push(mesh);
+ if(impSheets.size>IMP_MAX_SHEETS)for(const [m,S] of impSheets){if(S.lastUse<frameNo-600&&S.ready){if(S.bmp&&S.bmp.close)S.bmp.close();impSheets.delete(m);}if(impSheets.size<=IMP_MAX_SHEETS)break;}}
+function impStep(S){const lod=S.lod,mesh=S.mesh,RH=VEHICLE.roadHalf,nx=IMP_KX.length;
+ if(!S.canvas){lodColours(lod);S.pal=impPal();
+  const wr=Math.max(14,Math.round(20*Math.min(2,DPR)))/(2*mesh.hw),r=wr/RH,L=mesh.L,w=mesh.hw*1.12;S.wr=wr;
+  const pts=[];for(const p of lod.parts)for(const v of p.v)pts.push(v);pts.push([-L*.02,-w,0],[L*1.02,-w,0],[L*1.02,w,0],[-L*.02,w,0]);
+  S.views=[];let cw=0,ch=0;
+  for(const ky of IMP_KY)for(const kx of IMP_KX){let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;for(const v of pts){const x=v[0]*kx*r+v[1]*wr,y=v[0]*ky*r-v[2]*r;if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y;}S.views.push({kx,ky,ox:3-x0,oy:3-y0});cw=Math.max(cw,x1-x0+6);ch=Math.max(ch,y1-y0+6);}
+  S.cw=Math.ceil(cw);S.ch=Math.ceil(ch);S.canvas=document.createElement('canvas');S.canvas.width=S.cw*nx;S.canvas.height=S.ch*IMP_KY.length;S.ctx=S.canvas.getContext('2d');return;}
+ const i=S.next,V=S.views[i],cx=(i%nx)*S.cw,cy=Math.floor(i/nx)*S.ch,r=S.wr/RH,c=S.ctx,L=mesh.L,w=mesh.hw*1.12;
+ const P=v=>[cx+V.ox+v[0]*V.kx*r+v[1]*S.wr,cy+V.oy+v[0]*V.ky*r-v[2]*r,v[0]];
+ c.save();c.beginPath();c.rect(cx,cy,S.cw,S.ch);c.clip();
+ polyOn(c,[[-L*.02,-w,0],[L*1.02,-w,0],[L*1.02,w,0],[-L*.02,w,0]].map(P),'#03080c66');
+ paintLod(c,S.lod,S.lod.parts.map(p=>p.v.map(P)),P,false);c.restore();
+ if(++S.next>=S.views.length){S.ready=true;if(window.createImageBitmap)createImageBitmap(S.canvas).then(b=>{S.bmp=b;}).catch(()=>{});}}
+/* background warm-up: a time slice each frame (bigger in the menus, so the cache is warm before driving) */
+function impWarm(budget){if(!impQueue.length)return;const t0=performance.now();
+ const pk=impPal();if(pk!==impPalKey){impPalKey=pk;for(const S of impSheets.values())if(S.pal&&S.pal!==pk){S.canvas=null;S.ready=false;S.next=0;S.bmp=null;if(!impQueue.includes(S.mesh))impQueue.push(S.mesh);}}
+ while(impQueue.length&&performance.now()-t0<budget){const S=impSheets.get(impQueue[0]);if(!S||S.ready){impQueue.shift();continue;}impStep(S);}}
+function drawTrafficImpostor(t,mesh,yaw){
+ const S=impSheets.get(mesh);if(!S){queueImpostor(mesh);return false;}if(!S.ready||S.pal!==impPal())return false;S.lastUse=frameNo;
+ const RH=VEHICLE.roadHalf,L=mesh.L,P0=projection(t.z,t.x);if(!(P0.w>0))return false;
+ const P1=projection(t.z+L*Math.cos(yaw),t.x+L*Math.sin(yaw)/RH),ws=P0.w,ax=(P1.x-P0.x)/L,ay=(P1.y-P0.y)/L,kx=ax*RH/ws,ky=ay*RH/ws,akx=Math.abs(kx);
+ if(akx>IMP_KX[IMP_KX.length-1]+.03||ky>-.0015||ky<IMP_KY[IMP_KY.length-1]-.02)return false;// outside the cached views: draw live
+ let ix=0,iy=0;for(let k=1;k<IMP_KX.length;k++)if(Math.abs(IMP_KX[k]-akx)<Math.abs(IMP_KX[ix]-akx))ix=k;for(let k=1;k<IMP_KY.length;k++)if(Math.abs(IMP_KY[k]-ky)<Math.abs(IMP_KY[iy]-ky))iy=k;
+ const V=S.views[iy*IMP_KX.length+ix],sc=ws/S.wr,src=S.bmp||S.canvas,sx=ix*S.cw,sy=iy*S.ch,dy=P0.y-V.oy*sc;
+ if(kx>=0)ctx.drawImage(src,sx,sy,S.cw,S.ch,P0.x-V.ox*sc,dy,S.cw*sc,S.ch*sc);
+ else{ctx.save();ctx.translate(P0.x,0);ctx.scale(-1,1);ctx.drawImage(src,sx,sy,S.cw,S.ch,-V.ox*sc,dy,S.cw*sc,S.ch*sc);ctx.restore();}
+ /* brake lights live, at their real positions (rear faces only carry lamps) */
+ if(t.braking){const A=v=>[P0.x+v[0]*ax+v[1]*ws,P0.y+v[0]*ay-v[2]*ws/RH];for(const p of S.lod.parts)for(const f of p.faces)if(f.lamps)for(const q of f.lamps){const sp=q.map(A);ctx.globalAlpha=.32;ctx.lineJoin='round';ctx.lineWidth=9;poly(sp,null,'#ff6b5c');ctx.globalAlpha=1;poly(sp,'#ff8a72');}}
  return true;
 }
 function drawTrafficCar(t){
@@ -1841,6 +1894,7 @@ function drawTrafficCar(t){
  const mesh=trafficModel(t);
  /* far ordinary traffic: the cheap closed version, chosen by the car's projected width at its nearer end */
  if(!mesh.bike&&!t.police&&activeView()!=='bird'){const pr=projection(Math.max(t.z,1),t.x),px=2*mesh.hw*pr.w;t._lod=t._lod?px<TRAFFIC_LOD_OUT:px<TRAFFIC_LOD_PX;
+  t._imp=t._imp?px<IMP_IN:px<IMP_OUT;if(t._imp&&drawTrafficImpostor(t,mesh,yaw))return;
   if(t._lod&&drawTrafficLod(mesh,{z:t.z,x:t.x,yaw,roll:t.roll||0,pitch:t.pitch||0,braking:t.braking}))return;}
  drawMeshVehicle(mesh,{z:t.z,x:t.x,yaw,roll:t.roll||0,pitch:t.pitch||0,spin:Math.min(9,t.speed/40),braking:t.braking,signal:t.signal&&Math.sin(simTime*10)>0?Math.sign((t.targetX!=null?t.targetX:t.x)-t.x):0,traffic:t});
 }
@@ -3698,7 +3752,7 @@ if(mode!=='playing'&&mode!=='paused')autoDropped=false;/* Each displayed frame a
    update() or draw() stopped the loop for good and the game froze until a reload. */requestAnimationFrame(frame);const sdt=clamp(fdt/1000,0,.1),steps=Math.max(1,Math.ceil(sdt*120-1e-6));last=now;
  const workT0=performance.now(); try{if(sdt>0)for(let i=0;i<steps;i++)update(sdt/steps);}catch(err){logGameError('update',err);}
  physicsWatchdog();
- try{perfT=performance.now();draw();perfMark('hud');motionBlur();perfMark('blur');}catch(err){logGameError('draw',err);/* drop any unbalanced save()s and transforms the failed draw left behind */try{if(ctx.reset)ctx.reset();else canvas.width=canvas.width;}catch{}}
+ try{perfT=performance.now();draw();perfMark('hud');motionBlur();perfMark('blur');impWarm(mode==='playing'?1.2:6);}catch(err){logGameError('draw',err);/* drop any unbalanced save()s and transforms the failed draw left behind */try{if(ctx.reset)ctx.reset();else canvas.width=canvas.width;}catch{}}
  frameWorkMs=performance.now()-workT0;try{fpsTick(now,fdt);}catch{}}let frameWorkMs=0;requestAnimationFrame(frame);
 /* Physics watchdog: a NaN or infinite value (e.g. a divide by zero) would otherwise stick forever and
    leave the car frozen in place. Restore the last good state and log it. */
