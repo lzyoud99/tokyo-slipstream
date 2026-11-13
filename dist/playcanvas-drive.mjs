@@ -185,7 +185,7 @@ function boot() {
     const pedals = document.querySelector('.touch-pedals');
     pedals.querySelector('[data-drive=gas]').textContent = free.enabled ? '↑ Up' : 'Gas';
     pedals.querySelector('[data-drive=reverse]').textContent = free.enabled ? '↓ Down' : 'Brake / R';
-    joystick.setAttribute('aria-label', free.enabled ? 'Free camera movement joystick' : 'Steering joystick');
+    joystick.setAttribute('aria-label', free.enabled ? 'Free camera movement joystick' : 'Driving joystick');
     if (free.enabled) {
       free.position.copy(camera.getPosition());
       const direction = camera.forward;
@@ -250,7 +250,9 @@ function boot() {
     advanceVehicle(state, {
       steer: Math.max(-1, Math.min(1, Number(isPressed('right')) - Number(isPressed('left')) + stick.x)),
       steerResponse: steerResponse.valueAsNumber, turnStrength: turnStrength.valueAsNumber,
-      gas: isPressed('gas'), brake: isPressed('brake'), reverse: isPressed('reverse')
+      gas: isPressed('gas') ? 1 : Math.max(0, stick.y),
+      brake: isPressed('brake'),
+      reverse: isPressed('reverse') ? 1 : Math.max(0, -stick.y)
     }, player, activeTraffic, dt, world.obstacles(route.distance));
   }
 

@@ -47,11 +47,11 @@ function step(state, input, vehicle, traffic, obstacles, dt) {
   const response = input.steerResponse ?? 1;
   state.steering = approach(state.steering, input.steer, 9 * response, dt);
   state.wheelAngle = approach(state.wheelAngle, -state.steering * STEERING_LOCK, 12 * response, dt);
-  const drive = input.gas && state.speed >= 0 ? 11.8 : input.reverse && !input.gas && state.speed <= 0 ? -6.7 : 0;
+  const gas = Number(input.gas || 0), reverse = Number(input.reverse || 0);
+  const drive = gas && speedBefore >= 0 ? 11.8 * gas : !gas && speedBefore <= 0 ? -6.7 * reverse : 0;
   state.speed = clamp(state.speed + drive * dt, -12, 61);
-  const braking = input.brake || input.reverse && speedBefore > 0 || input.gas && speedBefore < 0;
-  if (braking && speedBefore * state.speed < 0) state.speed = 0;
-  const resistance = .48 + Math.abs(state.speed) * .035 + (braking ? 21 : 0);
+  const braking = Math.max(Number(input.brake || 0), speedBefore > 0 ? reverse : speedBefore < 0 ? gas : 0);
+  const resistance = .48 + Math.abs(state.speed) * .035 + braking * 21;
   state.speed = Math.sign(state.speed) * Math.max(0, Math.abs(state.speed) - resistance * dt);
 
   const yawRate = state.speed * Math.tan(state.wheelAngle) / vehicle.wheelbase;
