@@ -2159,7 +2159,7 @@ function updateCop(t,dt,travel){
    else if(t.z>=180+PL-40&&t.nextZ<180+PL+8){t.nextZ=180+PL+8;speed=Math.min(speed,Math.max(t.speed,15));} // blocking ahead
    else if(t.nextZ<180+PL&&t.nextZ+len>180){const sg=Math.sign(t.x-playerX)||1,nx=playerX+sg*(hw+.005);     // alongside
     if(Math.abs(nx)<=.9)t.x=nx;else{t.x=clamp(nx,-.9,.9);playerX=t.x-sg*(hw+.005);}
-    if(scrapeClock<=0){shake=Math.max(shake,2.5);try{tone(170,.1,.05,'sawtooth');}catch{}scrapeClock=.25;}}}}
+    contactClock=.5;t.touched=true;if(scrapeClock<=0){shake=Math.max(shake,2.5);try{tone(170,.1,.05,'sawtooth');}catch{}scrapeClock=.25;}}}}
 }
 function finishTrack(){
  trackDone=true;const best=ghost?ghost.time:Infinity,improved=trackTime<best;
@@ -3328,7 +3328,7 @@ function updateGarageRev(dt){
  $('garageRpm').textContent=Math.round(engineRPM/10)*10+' RPM';$('garageRevHud').style.setProperty('--rev-fill',(engineRPM/c.redline*100)+'%');$('garageRevHud').dataset.active=String(gas);
 }
 function wakeGarageAudio(){if(!soundChosen&&!volumeOn)toggleSound();else if(volumeOn)initAudio();}
-function update(dt){scrapeClock-=dt;
+function update(dt){scrapeClock-=dt;contactClock-=dt;
  simTime+=dt;weatherClock+=dt;if(noticeTime>0){noticeTime-=dt;if(noticeTime<=0)$('announcement').classList.remove('show');}
  if(['crashing','crashed'].includes(mode)&&rocketAltitude>0){/* a crashed Roadster drops to the ground in the normal view too (e.g. after skipping the replay) */crashDropV+=9.81*dt;rocketAltitude=Math.max(0,rocketAltitude-crashDropV*dt);liftJets=false;turnJets=0;}else crashDropV=0;
   if(crashScene&&['crashing','crashed'].includes(mode)){crashScene.update(dt);if(mode==='crashing'&&crashScene.done)finish(true);return;}
@@ -3400,7 +3400,7 @@ function update(dt){scrapeClock-=dt;
   const hitWidth=(VEHICLE.playerWidth+trafficBodyWidth(t))*.48,bodyLength=t.length||440;
   const fraction=collisionFraction(oldZ,t.nextZ,oldX,t.x,frameX,playerX,bodyLength,hitWidth);
   if(fraction!==null&&lerp(frameAltitude,rocketAltitude,fraction)<unifiedTrafficMesh(t).h*1.25+.05&&(!collision||fraction<collision.fraction))collision={fraction,t,oldZ,oldX,bodyLength,hitWidth};
-  if(!t.passed&&oldZ+bodyLength>=180&&t.nextZ+bodyLength<180){t.passed=true;passes++;const gap=Math.abs(t.x-playerX);if(gap<(VEHICLE.playerWidth+trafficBodyWidth(t))*.5+.12&&speed>135){combo=comboLife>0?Math.min(12,combo+1):2;comboLife=5;bestCombo=Math.max(bestCombo,combo);let pts=Math.round((speed*.7+100)*combo);score+=pts;announce(gap<.29?'THREAD THE NEEDLE':'CLOSE CALL',`+${pts.toLocaleString()}  /  KEEP IT GOING`);$('combo').hidden=false;tone(660+combo*55,.12,.06);}else{score+=Math.round(speed*.25);}}
+  if(!t.passed&&oldZ+bodyLength>=180&&t.nextZ+bodyLength<180){t.passed=true;passes++;const gap=Math.abs(t.x-playerX);if(contactClock>0||t.touched){combo=0;}else if(gap<(VEHICLE.playerWidth+trafficBodyWidth(t))*.5+.12&&speed>135){combo=comboLife>0?Math.min(12,combo+1):2;comboLife=5;bestCombo=Math.max(bestCombo,combo);let pts=Math.round((speed*.7+100)*combo);score+=pts;announce(gap<.29?'THREAD THE NEEDLE':'CLOSE CALL',`+${pts.toLocaleString()}  /  KEEP IT GOING`);$('combo').hidden=false;tone(660+combo*55,.12,.06);}else{score+=Math.round(speed*.25);}}
  }
  // Light taps, corner clips and gentle side swipes cost speed but don't end the run.
  if(devOpt.noclip)collision=null;
@@ -3465,7 +3465,7 @@ function softTrafficHit(c,dt){const t=c.t,f=c.fraction,len=c.bodyLength,hw=c.hit
   if(zAt>180){/* you ran into the car ahead: you bounce back below its speed, it is shoved on, so the gap opens */t.z=t.nextZ=180+PL+6;t.speed=Math.max(t.speed,t.speed+ck*.25);speed=Math.max(0,Math.min(speed,t.speed-ck*.35-4));}
   else{/* a car ran into you: you're pushed forward, it backs off */t.z=t.nextZ=180-len-6;speed=Math.max(speed,t.speed*.85);t.speed=Math.max(0,Math.min(t.speed,speed-ck*.3-4));}}
  t.x=clamp(t.x+side*.03,-.95,.95);carHeading=0;yawRate=0;easyLatVel=0;
- shake=Math.max(shake,3+hard*5);impact=Math.max(impact,.25+hard*.35);combo=0;if(scrapeClock<=0){try{if(typeof plowSound==='function')plowSound(.25+hard*.6);else tone(180,.1,.05,'sawtooth');}catch{}scrapeClock=.25;}return true;}
+ shake=Math.max(shake,3+hard*5);impact=Math.max(impact,.25+hard*.35);combo=0;contactClock=.5;t.touched=true;if(scrapeClock<=0){try{if(typeof plowSound==='function')plowSound(.25+hard*.6);else tone(180,.1,.05,'sawtooth');}catch{}scrapeClock=.25;}return true;}
 let frameXForSoft=0;
 function collisionFraction(oldZ,nextZ,oldX,nextX,oldPlayerX,nextPlayerX,length,width){
  let entry=0,exit=1;
@@ -3560,8 +3560,8 @@ function handling(dt,cmd,steerPower){
   wheelieVel+=(28*(tgt-wheelieAngle)-2*Math.sqrt(28)*wheelieVel)*dt;wheelieAngle=clamp(wheelieAngle+wheelieVel*dt,0,.2);if(!tor){wheelieAngle=0;wheelieVel=0;}}// +pitch = nose up: squat on throttle, dive on brakes
 }
 // Brushing a wall scrapes off speed; only a hard sideways slam ends the run.
-const WALL_CRASH_LATERAL=20;/* m/s sideways: only a real slam ends the run (was 14) */let scrapeClock=0;
-function wallScrape(lateral,side){const hit=Math.abs(lateral);/* no bounce: the car straightens along the wall and just loses speed */carHeading=0;yawRate=0;easyLatVel=0;if(scrapeClock<=0){speed=Math.max(0,speed*(1-Math.min(.35,.06+hit*.02)));shake=Math.max(shake,2+hit*.2);combo=0;try{tone(140,.12,.05,'sawtooth');}catch{}}scrapeClock=.25;
+const WALL_CRASH_LATERAL=20;/* m/s sideways: only a real slam ends the run (was 14) */let scrapeClock=0,contactClock=0;/* >0 while touching a wall or another vehicle (and briefly after): passes then score nothing */
+function wallScrape(lateral,side){const hit=Math.abs(lateral);contactClock=.5;/* no bounce: the car straightens along the wall and just loses speed */carHeading=0;yawRate=0;easyLatVel=0;if(scrapeClock<=0){speed=Math.max(0,speed*(1-Math.min(.35,.06+hit*.02)));shake=Math.max(shake,2+hit*.2);combo=0;try{tone(140,.12,.05,'sawtooth');}catch{}}scrapeClock=.25;
  const p=projection(180);for(let i=0;i<4;i++)particles.push({x:p.x+side*p.w*ROAD_BARRIER.inner,y:p.y-12,vx:rand(-80,80)-side*60,vy:rand(20,160),life:.5,size:rand(1,3),color:Math.random()<.5?'#ffd27a':'#f7ca78'});}
 // A bike can't stay upright after an impact: it keeps its lean and falls onto that side.
 let crashLean=0,crashFallSide=1,crashDropV=0;

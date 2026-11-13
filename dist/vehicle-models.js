@@ -2480,6 +2480,17 @@ function buildTurboS(paint,detail){
 
 // Block lettering for liveries, built from the stroke glyphs (LETTERS) as square-capped
 // quads in a local text plane: a = reading direction, b = letter up, centred on 0.
+// Rounded race-number digits: smooth centrelines (arcs sampled every ~15°) stroked like the letters.
+// Glyph box x 0..0.85, y 0..1; ax = x-units per y-unit so arcs stay round on the car.
+function roundDigit(ch,ax,i){
+ const arc=(cx,cy,r,a0,a1)=>{const n=Math.max(2,Math.ceil(Math.abs(a1-a0)/(Math.PI/12))),o=[];for(let k=0;k<=n;k++){const a=a0+(a1-a0)*k/n;o.push([cx+Math.cos(a)*r*ax,cy+Math.sin(a)*r]);}return o;};
+ const x0=i*ax,x1=.85-i*ax,y0=i,y1=1-i,P=Math.PI;
+ if(ch==='9'){const r=.2,yb=.40;// bowl: a rounded rectangle; tail: right side down, round corner, base to the left
+  const bowl=[...arc(x1-r*ax,y1-r,r,0,P/2),...arc(x0+r*ax,y1-r,r,P/2,P),...arc(x0+r*ax,yb+r,r,P,1.5*P),...arc(x1-r*ax,yb+r,r,1.5*P,2*P)];bowl.push(bowl[0]);
+  return [bowl,[[x1,y1-r],...arc(x1-r*ax,y0+r,r,0,-P/2),[x0+.04,y0]]];}
+ if(ch==='1'){const sx=.85*.62;return [[[sx-.30*ax,y1-.21],[sx,y1],[sx,y0]]];}
+ return null;
+}
 // Block race-number digits as convex quads: seven bars plus a flagged 1.
 function blockDigit(ch,X0,Wd,B,T,M,t){
  const R=(x0,y0,x1,y1)=>[[x0,y0],[x1,y0],[x1,y1],[x0,y1]],X1=X0+Wd;
@@ -2496,6 +2507,15 @@ function textQuads(text,h,o={}){
   for(let j=0;j<text.length;j++){const X0=x0+j*adv,Wd=gw,B=-h/2,T=h/2,M=0,bars=blockDigit(text[j],X0,Wd,B,T,M,t);
    for(const q of bars){const cx=q.reduce((s,p)=>s+p[0],0)/q.length,cy=q.reduce((s,p)=>s+p[1],0)/q.length;
     quads.push(q.map(([x,y])=>[x+Math.sign(x-cx)*g,y+Math.sign(y-cy)*g]));}}
+  return quads;}
+ const ax=.85/(.62*wide),ri=o.inset??weight*.5;
+ if(o.round){/* rounded digits: flat ends, round joints (a disc at every inner vertex) so corners and arcs stay smooth */
+  for(let j=0;j<text.length;j++){const paths=roundDigit(text[j],ax,ri)||LETTERS[text[j]]||[];
+   const P=p=>[x0+j*adv+p[0]/.85*gw,(p[1]-.5)*h];
+   for(const path of paths){const closed=Math.hypot(path[0][0]-path[path.length-1][0],path[0][1]-path[path.length-1][1])<1e-6;
+    for(let k=1;k<path.length;k++){const a=P(path[k-1]),b=P(path[k]),l=Math.hypot(b[0]-a[0],b[1]-a[1]);if(l<1e-9)continue;const n=[-(b[1]-a[1])/l*t/2,(b[0]-a[0])/l*t/2];
+     quads.push([[a[0]+n[0],a[1]+n[1]],[b[0]+n[0],b[1]+n[1]],[b[0]-n[0],b[1]-n[1]],[a[0]-n[0],a[1]-n[1]]]);}
+    for(let k=closed?0:1;k<path.length-(closed?1:1);k++){const c=P(path[k]),disc=[];for(let q=0;q<12;q++){const an=q/12*Math.PI*2;disc.push([c[0]+Math.cos(an)*t/2,c[1]+Math.sin(an)*t/2]);}quads.push(disc);}}}
   return quads;}
  for(let j=0;j<text.length;j++)for(const path of LETTERS[text[j]]||[])for(let k=1;k<path.length;k++){
   const a=[x0+j*adv+path[k-1][0]/.85*gw,(path[k-1][1]-.5)*h],b=[x0+j*adv+path[k][0]/.85*gw,(path[k][1]-.5)*h],l=Math.hypot(b[0]-a[0],b[1]-a[1]);if(l<1e-9)continue;
@@ -2619,8 +2639,8 @@ function buildRennsport(ed,detail){
  const white='#f4f4ef',ink='#1b2027',navy='#163f80';
  for(const s of [-1,1]){
   // Race number on the red door panel: dark keyline under white figures.
-  livery.side(m,s,'911',.36,.60,.30,ink,.0032,{wide:1.05,weight:.19,block:true,grow:.035});
-  livery.side(m,s,'911',.36,.60,.30,white,.0040,{wide:1.05,weight:.19,block:true});
+  livery.side(m,s,'911',.36,.60,.30,ink,.0032,{wide:1.05,weight:.27,round:true,inset:.095});
+  livery.side(m,s,'911',.36,.60,.30,white,.0040,{wide:1.05,weight:.19,round:true,inset:.095});
   // Lower-door wordmark on a blue underline, and model sticker on the front wing.
   decal.side(m,s,[[.95,.285],[-.05,.285],[-.05,.30],[.95,.30]],'accent',blue,.0030);
   livery.side(m,s,'PORSCHE',.45,.345,.062,white,.0036,{wide:1.45,weight:.16,gap:.42});
@@ -2636,7 +2656,7 @@ function buildRennsport(ed,detail){
  {const z0=Z(.30),z1=Z(.42);decal.top(m,[[-.53,z0],[.53,z0],[.545,z1],[-.545,z1]],'accent',ink,.0030);
   livery.top(m,'PORSCHE',0,(z0+z1)/2,.075,white,[-1,0],[0,-1],.0038,{wide:1.6,weight:.15,gap:.42});}
  // Nose: small white roundel number board on the red hood band.
- decal.top(m,ellipse(0,2.17,.065,.05,20),'accent',white,.0030);livery.top(m,'911',0,2.17,.045,ink,[-1,0],[0,-1],.0038,{weight:.2,block:true});
+ decal.top(m,ellipse(0,2.17,.065,.05,20),'accent',white,.0030);livery.top(m,'911',0,2.17,.045,ink,[-1,0],[0,-1],.0038,{weight:.2,round:true,inset:.1});
  // Rear: wordmark under the light bar and a tow-point arrow.
  if(detail>0)livery.rear(m,'PORSCHE',0,.665,.042,ink,.0032,{wide:1.7,weight:.15,gap:.45});
  decal.rear(m,[[.62,.52],[.70,.52],[.70,.50],[.74,.535],[.70,.57],[.70,.55],[.62,.55]],'accent','#e6c229',.0030);
