@@ -243,6 +243,7 @@ input[type=range]::-moz-range-thumb{width:8px;height:8px;background:var(--lime);
 }
 .beta-stats strong{display:block;color:#b9f9ab;margin-bottom:3px;font-size:11px}
 .beta-stats pre{margin:0;font:inherit;white-space:pre-wrap;overflow-wrap:anywhere}
+.beta-engine-link{display:inline-block;color:#b9f9ab;margin-top:.5em;pointer-events:auto;text-underline-offset:.2em}
 @media(max-width:700px){
  .beta-stats{left:auto;right:8px;top:66px;transform:none;padding:5px 6px;font-size:8px}
  .beta-stats strong{font-size:9px}

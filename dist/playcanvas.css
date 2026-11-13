@@ -1,0 +1,82 @@
+:root {
+  color-scheme: dark;
+  font: 14px system-ui, sans-serif;
+  color: #f4eee8;
+  background: #120e1d;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; overflow: hidden; }
+#scene { display: block; width: 100vw; height: 100dvh; touch-action: none; }
+a { color: #ffabc4; text-underline-offset: .2em; }
+button, select {
+  font: inherit;
+  color: inherit;
+  background: #20192d;
+  border: 1px solid #655168;
+  border-radius: 5px;
+  padding: .43rem .65rem;
+}
+button { cursor: pointer; }
+button:hover { background: #3c253d; }
+:focus-visible { outline: 2px solid #ffabc4; outline-offset: 2px; }
+.route, .diagnostics, .start, .driving, .touch { position: fixed; }
+.route, .diagnostics, .start {
+  padding: .8rem 1rem;
+  background: #181021ee;
+  border: 1px solid #92778a90;
+  border-radius: 6px;
+}
+.route { top: 1rem; left: 1rem; }
+.route a, .route p { font-size: .75rem; letter-spacing: .1em; }
+.route h1 { font-size: clamp(1rem, 2vw, 1.6rem); margin: .3rem 0; }
+.route p { margin: 0; color: #dfbfc8; }
+.diagnostics { top: 1rem; right: 1rem; }
+.diagnostics strong { color: #ffabc4; }
+.diagnostics pre {
+  margin: .45rem 0 0;
+  font: .79rem/1.48 ui-monospace, Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+}
+.start {
+  top: 47%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  text-align: center;
+  width: min(21rem, 91vw);
+  padding: 1.35rem;
+}
+.start h2 { font-size: 1.7rem; margin: 0 0 .9rem; }
+.start button { background: #ee8ab0; color: #2d1727; font-weight: 700; }
+.start a { display: block; margin-top: .8rem; }
+.driving {
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: .7rem 1rem max(.75rem, env(safe-area-inset-bottom));
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .35rem 1rem;
+  background: #171021ef;
+}
+.speed { display: flex; align-items: baseline; gap: .4rem; }
+.speed output { font-size: 2rem; line-height: 1; font-weight: 700; font-variant-numeric: tabular-nums; min-width: 3ch; }
+.speed span, .keys, .controls label { color: #d5bdca; font-size: .82rem; }
+.controls { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; }
+.keys { margin: 0 0 0 auto; }
+.touch { display: none; }
+@media (max-width: 650px) {
+  .route, .diagnostics { top: .45rem; padding: .45rem; }
+  .route { left: .45rem; max-width: 38vw; }
+  .diagnostics { right: .45rem; }
+  .diagnostics pre { font-size: .66rem; }
+  .route p { font-size: .63rem; }
+  .driving { padding-inline: .45rem; font-size: .76rem; }
+}
+@media (pointer: coarse) {
+  .keys { display: none; }
+  .touch { display: flex; justify-content: space-between; gap: .25rem; bottom: 8.4rem; inset-inline: .5rem; pointer-events: none; }
+  .touch div { display: flex; gap: .3rem; }
+  .touch button { min-height: 3rem; min-width: 3rem; touch-action: none; pointer-events: auto; }
+}

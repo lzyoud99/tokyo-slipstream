@@ -1,0 +1,2 @@
+# Preserve the upstream PlayCanvas bundle byte for byte.
+/dist/vendor/playcanvas-*.min.mjs -text -diff
