@@ -307,6 +307,21 @@ function sailboat(mesh, x, z, length, heading, seed) {
   }
 }
 
+/* Motor yacht: white hull with a dark boot stripe, superstructure with dark glazing, flybridge and rail. */
+function motorYacht(mesh, x, z, length, heading, seed) {
+  const c = Math.cos(heading), s = Math.sin(heading), water = -.955;
+  const point = (px, py, pz) => [x + c * px + s * pz, water + py, z - s * px + c * pz];
+  const L = length, B = L * .28;
+  mesh.loft([-L * .5, -L * .2, L * .25, L * .5], [[B * .44, B * .5, -.15, .55], [B * .5, B * .5, -.32, .7],
+    [B * .46, B * .5, -.3, .78], [.05, .08, .1, .9]], '#f4f4f1', '#e9e3d6', point);
+  mesh.loft([-L * .5, L * .48], [[B * .505, B * .505, -.05, .12], [.08, .1, .12, .3]], '#1f3550', '#1f3550', point);
+  mesh.loft([-L * .32, L * .18], [[B * .38, B * .34, .7, 1.55], [B * .36, B * .28, .7, 1.45]], '#f6f6f3', '#ffffff', point);
+  mesh.loft([-L * .28, L * .14], [[B * .385, B * .345, .95, 1.35], [B * .365, B * .29, .95, 1.3]], '#26323c', '#26323c', point);
+  mesh.loft([-L * .26, 0], [[B * .3, B * .26, 1.55, 2.05], [B * .28, B * .22, 1.55, 1.95]], '#f6f6f3', '#ffffff', point);
+  mesh.beam(point(0, 2.05, -L * .1), point(0, 2.9, -L * .12), .03, '#d6dadd', 4);
+  mesh.beam(point(-B * .4, .95, L * .3), point(B * .4, .95, L * .3), .015, '#c9ced2', 4);
+}
+
 function lamp(mesh, glow, pose, side) {
   const c = Math.cos(pose.heading), s = Math.sin(pose.heading);
   const p = (x, y, z) => [pose.x + c * x + s * z, y, pose.z - s * x + c * z];
@@ -348,13 +363,40 @@ export function buildWorld(app) {
       const bank = (p, y) => [p.x, y, p.z];
       const outside = (p, x, y) => [x, y, p.z];
       land.polygon([outside(a, 300, -.031), bank(a, -.031), bank(b, -.031), outside(b, 300, -.031)], '#6a8a48');
-      water.polygon([bank(a, -.96), outside(a, -820, -.96), outside(b, -820, -.96), bank(b, -.96)], '#966876');
+      // Bay in strips away from the sea wall; vertex colour red = shallowness (1 at the wall, 0 offshore),
+      // read by the water shader. The far shore (land + skyline) begins ~430 m out.
+      const across = [[a.x, 1], [a.x - 9, .75], [a.x - 40, .25], [a.x - 120, 0], [-430 + a.x * .2, 0]];
+      for (let k = 1; k < across.length; k++) {
+        const [x0, s0] = across[k - 1], [x1, s1] = across[k], dx = b.x - a.x;
+        const q = [[x0, -.96, a.z], [x1, -.96, a.z], [x1 + dx, -.96, b.z], [x0 + dx, -.96, b.z]];
+        const first = water.colors.length;
+        water.polygon(q, '#ffffff');
+        [s0, s1, s1, s0].forEach((v, i) => { water.colors[first + i * 4] = v; });
+      }
+      const far = -430 + a.x * .2, farB = -430 + b.x * .2;
+      land.polygon([[far, -.55, a.z], [farB, -.55, b.z], [-820, -.55, b.z], [-820, -.55, a.z]], '#6f8a55');
+      land.polygon([[far, -.96, a.z], [farB, -.96, b.z], [farB, -.55, b.z], [far, -.55, a.z]], '#d8cdb2');
+    }
+    // Far shore skyline: downtown/Brickell towers across the bay, simple shells with floor bands.
+    {
+      const rng = random(index * 7919 + 13);
+      for (let t = 0; t < 3; t++) {
+        const z = start + rng() * chunkSize, x = -455 - rng() * 110, w = 18 + rng() * 22, d = 18 + rng() * 16;
+        const h = 40 + rng() * (modulo(index, 5) === 0 ? 150 : 80);
+        const tint = ['#d9dde0', '#c7d3dc', '#e6e0d4', '#b9c8d3', '#dfe4e6'][Math.floor(rng() * 5)];
+        land.box(x, -.55, z, w, h, d, tint, '#c8ccd0');
+        for (let f = 6; f < h; f += 6.5) land.box(x, f - .55, z, w + .3, 1.1, d + .3, '#7f97aa', '#7f97aa');
+      }
     }
     band(land, start, end, 14, 17.2, .008, '#cfc8bb');
     riser(land, start, end, 17.2, -.96, .008, '#c2b8a3', -1);
     if (modulo(index, 2) === 0) {
       const p = roadPose(start + 22, 31 + modulo(index * 19, 44));
       sailboat(boats, p.x, p.z, 5 + modulo(index * 7, 9), p.heading + .38, modulo(index, 20));
+    }
+    if (modulo(index, 3) !== 1) {
+      const p = roadPose(start + 44, 55 + modulo(index * 29, 120));
+      motorYacht(boats, p.x, p.z, 9 + modulo(index * 5, 9), p.heading + (modulo(index, 2) ? .3 : -2.6), index);
     }
     const road = new Geometry(), trim = new Geometry(), props = new Geometry(), windows = new Geometry();
     road.uvs = [];

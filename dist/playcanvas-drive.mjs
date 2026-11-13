@@ -44,7 +44,7 @@ function boot() {
   app.scene.fog.end = 580;
 
   const camera = new pc.Entity('Drive camera');
-  camera.addComponent('camera', { clearColor: new pc.Color(.83, .53, .46), nearClip: .075, farClip: 620, fov: 58 });
+  camera.addComponent('camera', { clearColor: new pc.Color(.83, .53, .46), nearClip: .075, farClip: 900, fov: 58 });
   app.root.addChild(camera);
   const sun = new pc.Entity('Sun');
   sun.addComponent('light', { type: 'directional', color: new pc.Color(1, .79, .65), intensity: 1.33 });

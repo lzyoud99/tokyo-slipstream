@@ -5,7 +5,7 @@ import * as pc from './vendor/playcanvas-2.24.1.min.mjs';
 export const PALETTES = {
   day: {
     sun: [.62, .70, .36], sunColor: [1, .96, .9], sunIntensity: 1.22,
-    ambient: [.36, .40, .47], fog: [.72, .82, .92], fogStart: 170, fogEnd: 760, clear: [.62, .76, .92],
+    ambient: [.36, .40, .47], fog: [.72, .82, .92], fogStart: 190, fogEnd: 980, clear: [.62, .76, .92],
     skyZenith: [.20, .42, .78], skyHorizon: [.70, .82, .93], sunGlow: [1, .95, .82],
     cloudLit: [1, 1, 1], cloudShade: [.58, .64, .74], cloudCover: .47,
     waterDeep: [.04, .26, .38], waterShallow: [.13, .52, .58], waterSky: [.62, .78, .9], glitter: [1, .98, .92],
@@ -126,36 +126,48 @@ export function buildAtmosphere(app, attach, Geometry) {
 
 /* Biscayne Bay: layered ripples (three directional wave trains plus fine noise), sky reflection by
  * Fresnel, sun glitter, darker deep water and lighter shallows near the sea wall (world.x ~ coast). */
-export function waterMaterial(coast = 172.25) {
+export function waterMaterial() {
   const P = palette;
-  const water = surfaceShader('Biscayne Bay water ' + timeOfDay, [
-    'varying vec3 world;',
-    'uniform vec3 view_position;',
-    'uniform float phase;',
-    ...NOISE,
-    'void main() {',
-    '  vec2 p=world.xz;',
-    '  vec3 toEye=view_position-world; float dist=length(toEye); vec3 v=toEye/dist;',
-    '  float t=phase;',
-    '  vec2 g=vec2(.0);',
-    '  g+=vec2(.38,1.27)*cos(p.x*.38+p.y*1.27+t*.9)*.35;',
-    '  g+=vec2(1.72,-.36)*cos(p.x*1.72-p.y*.36-t*1.3)*.16;',
-    '  g+=vec2(-.71,.17)*cos(-p.x*.71+p.y*.17+t*.55)*.45;',
-    '  g+=(vec2(noise(p*.9+t*.3),noise(p*.9+7.0-t*.3))-.5)*.9;',
-    '  float near=1.0-smoothstep(25.0,320.0,dist);',
-    '  vec3 n=normalize(vec3(-g.x*.22*near,1.0,-g.y*.22*near));',
-    '  float fres=.04+.96*pow(1.0-max(dot(n,v),0.0),5.0);',
-    '  float shore=1.0-smoothstep(0.0,38.0,world.x-' + coast.toFixed(2) + ');',
-    '  vec3 body=mix(' + v3(P.waterDeep) + ',' + v3(P.waterShallow) + ',shore*.75);',
-    '  body*=.92+.16*noise(p*.035);',
-    '  vec3 color=mix(body,' + v3(P.waterSky) + ',fres*.85);',
-    '  vec3 sun=normalize(' + v3(sunDir) + ');',
-    '  float spec=pow(max(dot(reflect(-v,n),sun),0.0),180.0);',
-    '  color+=' + v3(P.glitter) + '*spec*2.4;',
-    '  color+=vec3(.05)*smoothstep(.55,.9,noise(p*1.6+t*.6))*near;',
-    '  gl_FragColor=vec4(mix(color,' + v3(P.fog) + ',smoothstep(' + P.fogStart.toFixed(1) + ',' + P.fogEnd.toFixed(1) + ',dist)*.9),1.0);',
-    '}'
-  ].join('\n'));
+  // Vertex colour red = shallowness (1 at the sea wall); see playcanvas-world.mjs water strips.
+  const water = new pc.ShaderMaterial({
+    uniqueName: 'Biscayne Bay water ' + timeOfDay,
+    attributes: { aPosition: pc.SEMANTIC_POSITION, aColor: pc.SEMANTIC_COLOR },
+    vertexGLSL: [
+      'attribute vec3 aPosition; attribute vec4 aColor;',
+      'uniform mat4 matrix_model; uniform mat4 matrix_viewProjection;',
+      'varying vec3 world; varying float shallow;',
+      'void main() { vec4 p=matrix_model*vec4(aPosition,1.0); world=p.xyz; shallow=aColor.r; gl_Position=matrix_viewProjection*p; }'
+    ].join('\n'),
+    fragmentGLSL: [
+      'varying vec3 world; varying float shallow;',
+      'uniform vec3 view_position;',
+      'uniform float phase;',
+      ...NOISE,
+      'void main() {',
+      '  vec2 p=world.xz;',
+      '  vec3 toEye=view_position-world; float dist=length(toEye); vec3 v=toEye/dist;',
+      '  float t=phase;',
+      '  vec2 g=vec2(.0);',
+      '  g+=vec2(.38,1.27)*cos(p.x*.38+p.y*1.27+t*.9)*.35;',
+      '  g+=vec2(1.72,-.36)*cos(p.x*1.72-p.y*.36-t*1.3)*.16;',
+      '  g+=vec2(-.71,.17)*cos(-p.x*.71+p.y*.17+t*.55)*.45;',
+      '  g+=(vec2(noise(p*.9+t*.3),noise(p*.9+7.0-t*.3))-.5)*.9;',
+      '  float near=1.0-smoothstep(25.0,320.0,dist);',
+      '  vec3 n=normalize(vec3(-g.x*.22*near,1.0,-g.y*.22*near));',
+      '  float fres=.04+.96*pow(1.0-max(dot(n,v),0.0),5.0);',
+      '  float shore=clamp(shallow,0.0,1.0);',
+      '  vec3 body=mix(' + v3(P.waterDeep) + ',' + v3(P.waterShallow) + ',shore*.8);',
+      '  body*=.9+.2*noise(p*.035);',
+      '  vec3 color=mix(body,' + v3(P.waterSky) + ',fres*.85);',
+      '  vec3 sun=normalize(' + v3(sunDir) + ');',
+      '  float spec=pow(max(dot(reflect(-v,n),sun),0.0),180.0);',
+      '  color+=' + v3(P.glitter) + '*spec*2.4;',
+      '  color+=vec3(.05)*smoothstep(.55,.9,noise(p*1.6+t*.6))*near;',
+      '  color+=vec3(.12)*smoothstep(.93,1.0,shore)*(.5+.5*sin(p.x*3.0+p.y*.7+t*2.0));   // lapping foam at the wall',
+      '  gl_FragColor=vec4(mix(color,' + v3(P.fog) + ',smoothstep(' + P.fogStart.toFixed(1) + ',' + P.fogEnd.toFixed(1) + ',dist)*.9),1.0);',
+      '}'
+    ].join('\n')
+  });
   water.setParameter('phase', 0);
   return water;
 }
