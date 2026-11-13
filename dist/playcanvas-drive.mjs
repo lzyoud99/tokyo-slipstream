@@ -89,7 +89,7 @@ function boot() {
       start: startDistance + (i % 2 === 0 ? 42 : 67) + (slot % 2 ? -1 : 1) * Math.ceil(slot / 2) * 103
     };
   });
-  const keys = new Map(), touches = new Map();
+  const keys = new Map(), touches = new Map(), pointers = new Map();
   const frameTimes = [];
   const cpuTimes = [];
   let lastFrame = 0, lastHud = 0, inputAt = null, inputDelay = null, inputSamples = 0;
@@ -106,6 +106,7 @@ function boot() {
   function clearInput() {
     keys.clear();
     touches.clear();
+    pointers.clear();
     inputAt = null;
   }
 
@@ -140,6 +141,7 @@ function boot() {
   const isPressed = key => {
     for (const action of keys.values()) if (action === key) return true;
     for (const action of touches.values()) if (action === key) return true;
+    for (const action of pointers.values()) if (action === key) return true;
     return false;
   };
 
@@ -260,21 +262,53 @@ function boot() {
   window.addEventListener('keyup', event => {
     if (keys.delete(event.code)) noteInput(event);
   });
-  for (const button of document.querySelectorAll('[data-drive]')) {
+  const touchControls = document.querySelector('.touch');
+  touchControls.addEventListener('touchstart', event => {
+    const button = event.target.closest('[data-drive]');
+    if (!button || state.mode !== 'driving') return;
+    event.preventDefault();
+    for (const touch of event.changedTouches) touches.set(touch.identifier, button.dataset.drive);
+    noteInput(event);
+  }, { passive: false });
+
+  // A finger can leave the button or be canceled by the browser. Use the
+  // document's remaining touches instead of depending on button capture.
+  for (const type of ['touchstart', 'touchmove', 'touchend', 'touchcancel']) {
+    window.addEventListener(type, event => {
+      if (!touches.size) return;
+      const live = new Set(Array.from(event.touches, touch => touch.identifier));
+      for (const id of touches.keys()) {
+        if (!live.has(id) && touches.delete(id)) noteInput(event);
+      }
+      if (type === 'touchcancel') {
+        for (const touch of event.changedTouches) {
+          if (touches.delete(touch.identifier)) noteInput(event);
+        }
+      }
+    }, { capture: true, passive: true });
+  }
+
+  for (const button of touchControls.querySelectorAll('[data-drive]')) {
     button.addEventListener('pointerdown', event => {
+      if (event.pointerType === 'touch' || event.button !== 0) return;
       event.preventDefault();
       if (state.mode !== 'driving') return;
-      button.setPointerCapture(event.pointerId);
-      touches.set(event.pointerId, button.dataset.drive);
+      try { button.setPointerCapture(event.pointerId); } catch {}
+      pointers.set(event.pointerId, button.dataset.drive);
       noteInput(event);
     });
-    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
-      button.addEventListener(type, event => {
-        if (touches.delete(event.pointerId)) noteInput(event);
-      });
-    }
+  }
+  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture', 'pointermove', 'pointerout']) {
+    window.addEventListener(type, event => {
+      if (event.pointerType === 'touch') return;
+      if (type === 'pointermove' && event.buttons !== 0) return;
+      if (type === 'pointerout' && event.relatedTarget) return;
+      if (pointers.delete(event.pointerId)) noteInput(event);
+    }, { capture: true });
   }
   window.addEventListener('blur', clearInput);
+  window.addEventListener('pagehide', clearInput);
+  screen.orientation?.addEventListener('change', clearInput);
   for (const button of document.querySelectorAll('.controls button, #start')) {
     button.addEventListener('click', event => {
       if (event.detail > 0 && state.mode === 'driving') canvas.focus({ preventScroll: true });
@@ -284,7 +318,10 @@ function boot() {
     lastFrame = 0;
     frameTimes.length = 0;
     cpuTimes.length = 0;
-    if (document.hidden && state.mode === 'driving') setMode('paused');
+    if (document.hidden) {
+      clearInput();
+      if (state.mode === 'driving') setMode('paused');
+    }
   });
 
   byId('start').addEventListener('click', () => setMode('driving'));
