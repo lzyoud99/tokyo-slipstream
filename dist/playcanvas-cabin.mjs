@@ -208,7 +208,7 @@ export function buildCabin(app, body, skyLayer, options = {}) {
       minFilter: pc.FILTER_LINEAR, magFilter: pc.FILTER_LINEAR, addressU: pc.ADDRESS_CLAMP_TO_EDGE, addressV: pc.ADDRESS_CLAMP_TO_EDGE });
     const target = new pc.RenderTarget({ colorBuffer: texture, depth: true });
     const camera = new pc.Entity(name + ' camera');
-    camera.addComponent('camera', { renderTarget: target, priority: -1, fov, nearClip: .1, farClip: 380,
+    camera.addComponent('camera', { renderTarget: target, priority: -1, fov, nearClip: .1, farClip: 200,
       layers: [skyLayer.id, pc.LAYERID_WORLD], clearColor: new pc.Color(...palette.clear) });
     root.addChild(camera);
     camera.setLocalPosition(...camPos);
@@ -229,7 +229,7 @@ export function buildCabin(app, body, skyLayer, options = {}) {
   feed('Rear view', 320, 180, 38, [0, 1.16, -2.0], 0, [-.02, .95, .561], [.16, .09]);
 
   root.enabled = false;
-  let lastPaint = 0, rpm = 900, gear = 1;
+  let lastPaint = 0, rpm = 900, gear = 1, frame = 0;
   const eye = new pc.Vec3(.36, 1.075, -.30);
   return {
     root, layer, eye,
@@ -243,6 +243,9 @@ export function buildCabin(app, body, skyLayer, options = {}) {
       } else glassInstances.forEach((mi, i) => { mi.material = cockpit ? clearGlass : tinted[i]; });
     },
     update(state) {
+      // Mirrors refresh on alternate frames (each re-renders the world and its shadow cascades).
+      frame++;
+      feeds.forEach(f => { f.camera.camera.enabled = frame % 2 === 0; });
       const steer = state.steering || 0;
       wheel.setLocalEulerAngles(-18, 0, -steer * 90);
       // Display: a plausible gear/rpm from road speed (the driving model can feed real values later).
