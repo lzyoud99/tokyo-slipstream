@@ -103,7 +103,7 @@ export function v109Mesh(type, colorName = 'white', L = TRAFFIC_LENGTH[type] || 
 
 /* ------------------------------------------------------------------------------------------ 3D build */
 const TRIM = new Set(['chassis', 'subframe', 'rearBumper', 'frontBumper', 'flare', 'rail', 'fin', 'bedFloor']);
-const GLASS = '#14283a', RIM = '#5f7681', LAMP = '#d9544f', HEAD = '#eef4e2', PLATE = '#d4dac2', DARK = '#0b1216';
+const GLASS = '#0b0e12', RIM = '#5f7681', LAMP = '#d9544f', HEAD = '#eef4e2', PLATE = '#d4dac2', DARK = '#0b1216';
 
 export function buildV109Traffic(type, colorName) {
   const mesh = v109Mesh(type, colorName);

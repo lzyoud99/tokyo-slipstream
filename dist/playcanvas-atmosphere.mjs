@@ -8,8 +8,8 @@ export const PALETTES = {
     ambient: [.36, .40, .47], fog: [.72, .82, .92], fogStart: 190, fogEnd: 980, clear: [.62, .76, .92],
     skyZenith: [.20, .42, .78], skyHorizon: [.70, .82, .93], sunGlow: [1, .95, .82],
     cloudLit: [1, 1, 1], cloudShade: [.58, .64, .74], cloudCover: .47,
-    waterDeep: [.04, .26, .38], waterShallow: [.13, .52, .58], waterSky: [.62, .78, .9], glitter: [1, .98, .92],
-    asphaltNear: [.20, .21, .23], asphaltFar: [.36, .39, .44]
+    waterDeep: [.06, .42, .56], waterShallow: [.20, .70, .74], waterSky: [.66, .84, .94], glitter: [1, .98, .92],
+    asphaltNear: [.21, .23, .29], asphaltFar: [.36, .39, .46]
   },
   sunset: {
     sun: [.79, .085, -.62], sunColor: [1, .79, .65], sunIntensity: 1.33,

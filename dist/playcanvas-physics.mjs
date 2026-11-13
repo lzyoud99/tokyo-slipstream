@@ -3,8 +3,27 @@ import { roadPose, nearestRoad } from './playcanvas-route.mjs';
 const clamp = (n, min, max) => Math.max(min, Math.min(max, n));
 const approach = (from, to, rate, dt) => from + (to - from) * (1 - Math.exp(-rate * dt));
 const MAX_STEP = 1 / 120;
-const STEERING_LOCK = .58;
-const TIRE_GRIP = 10.5;
+/* v109 handling, ported from game.js handling() so the steering feel, sensitivity, ramp-up, brake force
+ * and body roll/pitch match the tuned legacy game. Tuning is shared with the legacy page through the same
+ * localStorage key ('tokyo-slipstream-tuning': steeringSensitivity 10 = stock, steerRamp -3 = stock
+ * "instant", brakeForce 1 = stock). Unlike v109, heading is free: no clamp to the road and no hands-off
+ * pull back to the road direction, so the car can turn around, U-turn and leave the road. */
+const WHEELBASE_FEEL = 2.6;          // v109 handling wheelbase (feel), m
+const TRACTION = 1;                  // v109 c.traction/10.65 for the 911 (clamped .75..1.3)
+export const handlingTuning = (() => {
+  const t = { steeringSensitivity: 10, steerRamp: -3, brakeForce: 1 };
+  try {
+    const saved = JSON.parse(localStorage.getItem('tokyo-slipstream-tuning') || '{}');
+    for (const k of Object.keys(t)) if (Number.isFinite(saved[k])) t[k] = saved[k];
+  } catch {}
+  return t;
+})();
+export function saveHandlingTuning() {
+  try {
+    const saved = JSON.parse(localStorage.getItem('tokyo-slipstream-tuning') || '{}');
+    localStorage.setItem('tokyo-slipstream-tuning', JSON.stringify({ ...saved, ...handlingTuning, geometryVersion: 2 }));
+  } catch {}
+}
 
 export function initialVehicle(pose) {
   return { ...pose, speed: 0, steering: 0, wheelAngle: 0, wheelTravel: 0,
@@ -44,19 +63,34 @@ export function trafficPose(car) {
 function step(state, input, vehicle, traffic, obstacles, dt) {
   const speedBefore = state.speed;
   const headingBefore = state.heading;
-  const response = input.steerResponse ?? 1;
-  state.steering = approach(state.steering, input.steer, 9 * response, dt);
-  state.wheelAngle = approach(state.wheelAngle, -state.steering * STEERING_LOCK, 12 * response, dt);
+  const T = handlingTuning, v = Math.abs(state.speed);
+  // Steering ramp-up: how gradually steering builds while a key is held (v109 steerHold / steerRamp).
+  const cmd = clamp(input.steer || 0, -1, 1);
+  if (cmd) state.steerHold = Math.sign(state.steerHold || 0) === Math.sign(cmd) ? state.steerHold + Math.sign(cmd) * dt : Math.sign(cmd) * dt;
+  else state.steerHold = 0;
+  const rampT = Math.max(0, T.steerRamp) * .9, ramp = rampT < .02 ? 1 : .35 + .65 * Math.min(1, Math.abs(state.steerHold) / rampT);
+  const steerPower = Math.pow(T.steeringSensitivity, 1.3);
+  const s0 = Math.max(0, -T.steerRamp), snap = Math.min(1, s0) + Math.max(0, s0 - 1) * .6;
+  // Speed-sensitive lock: generous at parking speed, small at highway speed (capped at 1.2 rad).
+  // v109 capped this at 1.2 rad, which with free heading would spin the car on the spot at parking speed;
+  // 0.55 rad (about a 4.2 m turning radius) only differs below ~22 km/h, where grip doesn't limit the turn.
+  const lock = Math.min(.55, (.45 + (.055 - .45) * clamp(v / 75, 0, 1)) * Math.sqrt(T.steeringSensitivity) * (1 + .35 * snap));
+  state.steerAngle = approach(state.steerAngle || 0, cmd * ramp * lock, 5 + 4 * steerPower * (1 + 3 * snap), dt);
+  state.steering = clamp(state.steerAngle / Math.max(.001, lock), -1, 1);
+  state.wheelAngle = -state.steerAngle;                       // road-wheel angle for the rig (+ = left)
   const gas = Number(input.gas || 0), reverse = Number(input.reverse || 0);
   const drive = gas && speedBefore >= 0 ? 11.8 * gas : !gas && speedBefore <= 0 ? -6.7 * reverse : 0;
   state.speed = clamp(state.speed + drive * dt, -12, 61);
   const braking = Math.max(Number(input.brake || 0), speedBefore > 0 ? reverse : speedBefore < 0 ? gas : 0);
-  const resistance = .48 + Math.abs(state.speed) * .035 + braking * 21;
+  const resistance = .48 + Math.abs(state.speed) * .035 + braking * 21 * T.brakeForce;
   state.speed = Math.sign(state.speed) * Math.max(0, Math.abs(state.speed) - resistance * dt);
 
-  const yawRate = state.speed * Math.tan(state.wheelAngle) / vehicle.wheelbase;
-  const gripLimit = TIRE_GRIP * (input.turnStrength ?? 1) / Math.max(Math.abs(state.speed), 1);
-  const turn = clamp(yawRate, -gripLimit, gripLimit) * dt;
+  // Grip-limited yaw with the v109 response; signed speed so reversing steers the right way.
+  const mu = 1.05 * TRACTION * (1 + .9 * snap), aMax = 9.81 * mu;
+  let r = state.speed / WHEELBASE_FEEL * Math.tan(-state.steerAngle);
+  r = clamp(r, -aMax / Math.max(v, 4), aMax / Math.max(v, 4));
+  state.yawRate = approach(state.yawRate || 0, r, 9 * (1 + 2 * snap), dt);
+  const turn = state.yawRate * dt;
   state.heading += turn;
   const forwardX = Math.sin(state.heading), forwardZ = Math.cos(state.heading);
   const beforeX = state.x, beforeZ = state.z;
@@ -111,10 +145,11 @@ function step(state, input, vehicle, traffic, obstacles, dt) {
   const velocityBeforeZ = Math.cos(headingBefore) * speedBefore;
   const accelerationX = (forwardX * state.speed - velocityBeforeX) / dt;
   const accelerationZ = (forwardZ * state.speed - velocityBeforeZ) / dt;
-  const lateralAcceleration = accelerationX * forwardZ - accelerationZ * forwardX;
+  // v109 body motion: roll from cornering load (capped 0.075 rad), pitch from braking/acceleration (0.05).
+  const lateralAcceleration = accelerationX * forwardZ - accelerationZ * forwardX;      // Codex's projection (sign verified)
   const longitudinalAcceleration = accelerationX * forwardX + accelerationZ * forwardZ;
-  state.roll = approach(state.roll, clamp(lateralAcceleration * .009, -.115, .115), 7, dt);
-  state.pitch = approach(state.pitch, clamp(-longitudinalAcceleration * .005, -.075, .11), 8, dt);
+  state.roll = approach(state.roll, clamp(lateralAcceleration * .0065, -.075, .075), 6, dt);
+  state.pitch = approach(state.pitch, clamp(-longitudinalAcceleration * .0028, -.05, .05), 5, dt);
   state.suspension = approach(state.suspension, hit ? -.025 : 0, 11, dt);
 }
 

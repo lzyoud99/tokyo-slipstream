@@ -39,12 +39,15 @@
         <option value="0">Off</option><option value="12">Light</option><option value="24" selected>Normal</option><option value="42">Heavy</option>
       </select></label>
     </div>
-    <div class="steering-tuning" role="group" aria-label="Steering tuning">
-      <label>Steering response <output id="steerResponseValue" for="steerResponse"></output>
-        <input id="steerResponse" type="range" min=".5" max="4" step=".25" value="2">
+    <div class="steering-tuning" role="group" aria-label="Steering tuning (shared with the legacy game)">
+      <label>Steering sensitivity <output id="steeringSettingValue" for="steeringSlider"></output>
+        <input id="steeringSlider" type="range" min="-1" max="1" step="0.01" value="0">
       </label>
-      <label>Turn strength <output id="turnStrengthValue" for="turnStrength"></output>
-        <input id="turnStrength" type="range" min=".75" max="1.75" step=".05" value="1.25">
+      <label>Steering ramp-up <output id="steerRampValue" for="steerRampSlider"></output>
+        <input id="steerRampSlider" type="range" min="-1" max="1" step="0.01" value="0">
+      </label>
+      <label>Brake force <output id="brakeSettingValue" for="brakeSlider"></output>
+        <input id="brakeSlider" type="range" min="0.4" max="2.5" step="0.05" value="1">
       </label>
     </div>
     <p class="keys">W / ↑ accelerate · A D / ← → steer · S / ↓ brake and reverse · Space brake</p>

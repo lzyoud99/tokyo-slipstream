@@ -34,7 +34,7 @@ function surface(kind, twoSided = false) {
   const set = (gloss, spec) => { m.gloss = gloss; m.specular.set(spec, spec, spec); };
   switch (kind) {
     case 'paint': set(.84, .42); m.clearCoat = .65; m.clearCoatGloss = .9; break;   // clear-coated paint
-    case 'glass': set(.94, .78); break;                                               // dark glass, sharp sun glint
+    case 'glass': set(.96, .9); m.diffuseVertexColor = false; m.diffuse.set(.012, .014, .017); break;   // plain shiny black glass
     case 'metal': set(.72, .62); break;                                               // rotors, lips, exhaust tips
     case 'satin': set(.48, .18); break;                                               // painted wheels, carbon
     case 'rubber': set(.18, .035); break;                                             // tyres
@@ -81,6 +81,13 @@ export function partsToGeometry(source, model, skip = () => false, offset = [0, 
       const pts = face.points.map(p => [-(p[0] + ox), p[1] + oy, p[2] + oz]);
       let normals = face.vertexNormals.map(nm => [-nm[0], nm[1], nm[2]]);
       // Livery decals (thin patches) sometimes carry inward normals and would be culled: face them out.
+      // Car glass: lifted 5 mm off the body shell it is layered over, so the two never fight for depth.
+      if (face.material === 'glass') {
+        const c = pts.reduce((m, p) => [m[0] + p[0] / pts.length, m[1] + p[1] / pts.length, m[2] + p[2] / pts.length], [0, 0, 0]);
+        const n = normals.reduce((m, q) => [m[0] + q[0], m[1] + q[1], m[2] + q[2]], [0, 0, 0]), nl = Math.hypot(...n) || 1;
+        const sg = (n[0] * c[0] + n[1] * (c[1] - .55) + n[2] * c[2]) < 0 ? -1 : 1;
+        for (const p of pts) { p[0] += n[0] / nl * .005 * sg; p[1] += n[1] / nl * .005 * sg; p[2] += n[2] / nl * .005 * sg; }
+      }
       if (face.material === 'accent' || face.material === 'plate') {
         // Decals are flat: use one Newell normal, pointed away from the car's centre, then lift the decal
         // off the paint by its layer rank.
@@ -378,7 +385,10 @@ export function buildRennsport(app, { detail = 1, parent, livery = 'full' } = {}
   const source = globalThis.VehicleModels;
   // Full Rennsport livery (race numbers and lettering). 'clean' is still available for a plain car.
   const model = source.get('porsche', null, livery === 'clean' ? 'clean' : true, detail);
-  const groups = partsToGeometry(source, model, part => part.component === 'wheel');
+  // Windows and windscreen stay plain shiny black: livery decals lying on the glass are left out.
+  const onGlass = underGlass(source, model);
+  const groups = partsToGeometry(source, model, part => part.component === 'wheel', [0, 0, 0],
+    face => face.material === 'accent' && onGlass(face));
   const body = geometryMeshes(app.graphicsDevice, groups);
   // Cockpit shell: the same body with the window areas opened (inner surfaces are drawn from inside).
   // Single-sided, so from inside only the inner pass (cabin) shows the shell; the outer pass still shows the

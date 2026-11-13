@@ -249,7 +249,7 @@ function shadeTree(mesh, x, z, seed) {
 
 function building(mesh, windows, x, z, width, depth, floors, kind, seed, heading = 0) {
   const rng = random(seed), level = 3.04, height = floors * level;
-  const wall = ['#f4cba6', '#aedbd2', '#f6e4a6', '#f2b9b1', '#cfe2f3'][Math.floor(rng() * 5)];
+  const wall = ['#f3ece0', '#f7f4ee', '#efe2cf', '#f2dfd6', '#e7edf0'][Math.floor(rng() * 5)];
   const palette = ['#c4475a', '#2f8f86', '#e3a03c'];
   const buildingBox = (target, u, y, v, w, h, d, color, top = color) => {
     const c = Math.cos(heading), s = Math.sin(heading);
@@ -299,29 +299,29 @@ function building(mesh, windows, x, z, width, depth, floors, kind, seed, heading
   // Pilasters between window bays on both long faces, and rooftop plant.
   for (const side of [-1, 1]) for (let col = 0; col <= columns; col++) {
     const u = (col / columns - .5) * width;
-    buildingBox(mesh, u, kind === 'grove' ? 3.3 : 0, side * (depth / 2 + .04), .28, height - (kind === 'grove' ? 3.4 : .1), .12, wall === '#cfe2f3' ? '#eef4f8' : '#fbf7ef');
+    buildingBox(mesh, u, kind === 'grove' ? 3.3 : 0, side * (depth / 2 + .08), .28, height - (kind === 'grove' ? 3.4 : .1), .12, wall === '#cfe2f3' ? '#eef4f8' : '#fbf7ef');
   }
   for (let k = 0; k < 2 + Math.floor(rng() * 3); k++) buildingBox(mesh, (rng() - .5) * width * .7, height + .1, (rng() - .5) * depth * .6, 1.4, .9, 1.1, '#b9bcbd', '#d6d8d8');
   for (let floor = kind === 'grove' ? 1 : 0; floor < floors; floor++) {
     const y = floor * level + .78;
-    const glass = rng() < .28 ? '#5f7f97' : '#4b6a80';
+    const glass = rng() < .3 ? '#7aa6cf' : '#6795c2';   // v109 bluish windows
     for (const side of [-1, 1]) {
       for (let col = 0; col < columns; col++) {
         const u = ((col + .5) / columns - .5) * width;
-        pane(u, side * (depth / 2 + .022), y, width / columns * .60, 1.31, side, false, rng() < .16 ? '#b5cddc' : glass);
+        pane(u, side * (depth / 2 + .06), y, width / columns * .60, 1.31, side, false, rng() < .16 ? '#a9cbe6' : glass);
         buildingBox(mesh, u, y - .12, side * (depth / 2 + .05), width / columns * .70, .1, .14, '#f4f1ea');   // sill
       }
       buildingBox(mesh, 0, y + 1.42, side * (depth / 2 + .03), width * .98, .16, .08, '#f4f1ea');           // head band
       for (let col = 0; col < sideColumns; col++) {
         const v = ((col + .5) / sideColumns - .5) * depth;
-        pane(side * (width / 2 + .022), v, y, depth / sideColumns * .57, 1.31, side, true, rng() < .15 ? '#b5cddc' : glass);
+        pane(side * (width / 2 + .06), v, y, depth / sideColumns * .57, 1.31, side, true, rng() < .15 ? '#a9cbe6' : glass);
       }
       if (kind === 'condo') {
         buildingBox(mesh, 0, y - .27, side * (depth / 2 + .40), width * .92, .19, .84, '#eeede8');
-        buildingBox(mesh, 0, y - .07, side * (depth / 2 + .78), width * .90, .47, .045, '#8fb3c6');
+        buildingBox(mesh, 0, y - .07, side * (depth / 2 + .78), width * .90, .47, .045, '#9cc4e4');
         buildingBox(mesh, 0, y + .40, side * (depth / 2 + .78), width * .90, .05, .07, '#e9eaea');            // top rail
         buildingBox(mesh, side * (width / 2 + .40), y - .27, 0, .84, .19, depth * .92, '#eeede8');
-        buildingBox(mesh, side * (width / 2 + .78), y - .07, 0, .045, .47, depth * .90, '#8fb3c6');
+        buildingBox(mesh, side * (width / 2 + .78), y - .07, 0, .045, .47, depth * .90, '#9cc4e4');
       }
     }
   }

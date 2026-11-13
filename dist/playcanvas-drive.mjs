@@ -1,7 +1,7 @@
 import * as pc from './vendor/playcanvas-2.24.1.min.mjs';
 import { Geometry, attach, buildWorld } from './playcanvas-world.mjs';
 import { laneCenters, nearestRoad, roadPose, startDistance } from './playcanvas-route.mjs';
-import { advanceVehicle, initialVehicle, trafficPose } from './playcanvas-physics.mjs';
+import { advanceVehicle, handlingTuning, initialVehicle, saveHandlingTuning, trafficPose } from './playcanvas-physics.mjs';
 import { buildCabin } from './playcanvas-cabin.mjs';
 import { aimSun, buildAtmosphere, contactMaterial } from './playcanvas-atmosphere.mjs';
 
@@ -104,23 +104,25 @@ function boot() {
   let lastFrame = 0, lastHud = 0, inputAt = null, inputDelay = null, inputSamples = 0;
   let trafficCount = Number(byId('traffic').value);
   let activeTraffic = traffic.slice(0, trafficCount);
-  const tuneSlider = id => {
-    const input = byId(id);
-    const key = 'slipstream-playcanvas-' + id;
-    try {
-      const saved = localStorage.getItem(key);
-      if (saved !== null && Number.isFinite(Number(saved))) input.value = saved;
-    } catch {}
-    const update = () => {
-      byId(id + 'Value').value = input.value + '×';
-      try { localStorage.setItem(key, input.value); } catch {}
+  // v109 tuning sliders, same ranges, mappings and readouts as the legacy game; values are shared with it.
+  {
+    const T = handlingTuning, clampS = v => Math.max(-1, Math.min(1, v));
+    const sensFromS = s => 10 * Math.pow(10, s), sFromSens = v => clampS(Math.log10(v / 10));
+    const rampFromS = s => s >= 0 ? -3 + 4 * s : -3 + 6 * s, sFromRamp = r => clampS(r >= -3 ? (r + 3) / 4 : (r + 3) / 6);
+    const fmt = d => (d < 1 ? d.toFixed(2) : d.toFixed(1)).replace(/\.?0+$/, '');
+    const sens = byId('steeringSlider'), ramp = byId('steerRampSlider'), brake = byId('brakeSlider');
+    const show = () => {
+      const d = T.steeringSensitivity / 10, r = sFromRamp(T.steerRamp);
+      byId('steeringSettingValue').value = fmt(d) + '× · ' + (d < .3 ? 'VERY LOW' : d < .75 ? 'LOW' : d < 1.35 ? 'DEFAULT' : d < 3.5 ? 'HIGH' : 'EXTREME');
+      byId('steerRampValue').value = fmt(Math.pow(10, -r)) + '× · ' + (r < -.6 ? 'EXTREME' : r < -.15 ? 'SNAPPIER' : r < .15 ? 'DEFAULT' : r < .6 ? 'SMOOTH' : 'GRADUAL');
+      byId('brakeSettingValue').value = Math.round(T.brakeForce * 100) + '% · ' + (T.brakeForce < .8 ? 'SOFT' : T.brakeForce > 1.6 ? 'RACE' : 'STOCK');
     };
-    input.addEventListener('input', update);
-    update();
-    return input;
-  };
-  const steerResponse = tuneSlider('steerResponse');
-  const turnStrength = tuneSlider('turnStrength');
+    sens.value = String(sFromSens(T.steeringSensitivity)); ramp.value = String(sFromRamp(T.steerRamp)); brake.value = String(T.brakeForce);
+    sens.addEventListener('input', () => { T.steeringSensitivity = sensFromS(clampS(sens.valueAsNumber)); show(); saveHandlingTuning(); });
+    ramp.addEventListener('input', () => { T.steerRamp = rampFromS(clampS(ramp.valueAsNumber)); show(); saveHandlingTuning(); });
+    brake.addEventListener('input', () => { T.brakeForce = brake.valueAsNumber; show(); saveHandlingTuning(); });
+    show();
+  }
   const drivingBar = document.querySelector('.driving');
   const syncDrivingHeight = () => {
     document.body.style.setProperty('--driving-height', drivingBar.offsetHeight + 'px');
@@ -249,7 +251,6 @@ function boot() {
     }
     advanceVehicle(state, {
       steer: Math.max(-1, Math.min(1, Number(isPressed('right')) - Number(isPressed('left')) + stick.x)),
-      steerResponse: steerResponse.valueAsNumber, turnStrength: turnStrength.valueAsNumber,
       gas: isPressed('gas') ? 1 : Math.max(0, stick.y),
       brake: isPressed('brake'),
       reverse: isPressed('reverse') ? 1 : Math.max(0, -stick.y)
@@ -257,6 +258,7 @@ function boot() {
   }
 
   const chaseOffset = new pc.Vec3(), cockpitOffset = new pc.Vec3(), lookOffset = new pc.Vec3();
+  let viewRoll = 0, lastRollAt = 0;
   function moveFreeCamera(dt) {
     const forward = Number(isPressed('freeForward')) - Number(isPressed('freeBack')) + stick.y;
     const sideways = Number(isPressed('freeRight')) - Number(isPressed('freeLeft')) + stick.x;
@@ -268,6 +270,8 @@ function boot() {
     free.position.y = Math.max(.25, Math.min(250, free.position.y + vertical * step));
   }
   function placeScene() {
+    // Depth precision: a 0.3 m near plane outside the car (facades and glass stop flickering); close inside.
+    camera.camera.nearClip = state.view === 'cockpit' ? .05 : .3;
     const p = state;
     place(player.root, p);
     placeShadow(playerShadow, p);
@@ -288,6 +292,10 @@ function boot() {
       lookOffset.set(player.cabin.eye.x, player.cabin.eye.y - .06, 38);
       player.body.getWorldTransform().transformPoint(lookOffset, lookOffset);
       camera.lookAt(lookOffset);
+      // v109 first-person tilt: the view rolls with 60% of the body roll, smoothed (rate 4).
+      const nowRoll = performance.now(), rollDt = Math.min(.05, (nowRoll - (lastRollAt || nowRoll)) / 1000); lastRollAt = nowRoll;
+      viewRoll += (state.roll * .6 - viewRoll) * (1 - Math.exp(-4 * rollDt));
+      camera.rotateLocal(0, 0, -viewRoll * 180 / Math.PI);
     } else {
       chaseOffset.set(p.x - Math.sin(p.heading) * 7.65, 3.15, p.z - Math.cos(p.heading) * 7.65);
       camera.setPosition(chaseOffset);
