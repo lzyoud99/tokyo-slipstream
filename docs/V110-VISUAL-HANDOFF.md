@@ -1,0 +1,161 @@
+# v110 PlayCanvas: visual handoff (Claude → Codex)
+
+Branch `v110-beta`. Visual/model work only; driving, collisions, streaming and publishing stay with Codex.
+
+## Files
+
+| File | Owner | What |
+|---|---|---|
+| `dist/playcanvas-vehicles.mjs` | Claude | Rennsport rig, wheel assemblies, traffic rigs, `poseRig()` |
+| `dist/playcanvas-traffic.mjs` | Claude | 3D port of the v109 Bayshore traffic lineup (shapes, windows, lamps, arches) |
+| `dist/playcanvas-cabin.mjs` | Claude | Rennsport cockpit, dash display, live mirrors |
+| `dist/playcanvas-atmosphere.mjs` | Claude | Time-of-day palettes, sky/clouds, water, asphalt, sun + shadows |
+| `dist/playcanvas-world.mjs` | shared | Codex: streaming/chunks/colliders. Claude: colours, water strips, far shore, boats |
+| `dist/playcanvas-drive.mjs` | Codex | Small visual hooks by Claude (marked): `buildCabin(..., {cockpitShell, cockpitOuter})`, `cabin.setView()`, `aimSun()`, sky phase, far clip 900, localhost `__bayshoreDebug` |
+| `dist/playcanvas-inspect.html` | Claude | Dev page: any vehicle from any angle, posed. `?car=rennsport|sedan|hatch|suv|kei|van|pickup|sport|bus|truck&view=side|front|rear|top|q3|q3r|wheel|wheelr|low&steer=&roll=&pitch=&spin=&travel=&fov=&paint=` |
+| `dist/vehicle-models.js` | shared | Added `get('porsche', null, 'clean', detail)` (Rennsport with no lettering) and tagged blocky traffic wheels `component: 'wheel'` |
+
+## Coordinate conventions (all vehicles)
+
+- Units: metres. Origin: on the ground under the body; Rennsport uses its model origin (body length −2.378…+2.305 in Z).
+- +Z = forward, +Y = up, +X = the car's left (left-hand drive: driver sits at +X).
+- Wheel spin: rotation about local +X; positive angle rolls the car forward (top of the tyre moves +Z).
+- Steer: yaw about +Y on the wheel mount, positive = front wheels point left.
+
+## Rig hierarchy and the `poseRig()` contract
+
+```
+root                    world position + heading (set by the driving code)
+├─ bodyPivot            at the centre of gravity; roll / pitch / heave move the body only
+│   └─ body             shell (+ cabin parented here), offset by −CG so it stays in model space
+│   └─ cockpitOuter     window-cut single-sided shell, enabled only in cockpit view (Rennsport)
+└─ wheels[i].mount      at the axle centre at rest; Y = suspension travel, yaw = steer
+    ├─ wheels[i].caliper   fixed to the upright: steers, never spins (player only)
+    └─ wheels[i].spin      tyre, rim, spokes, centre-lock nut, rotor: rotates about X
+```
+
+`poseRig(rig, { steer, spin, travel, roll, pitch, heave })`, all optional:
+
+- `steer`: front road-wheel angle, radians, + = left.
+- `spin`: per-wheel angle array (or one number), radians.
+- `travel`: per-wheel metres, + = compression (wheel moves up relative to root). 0 = resting contact; wheels stay planted while the body moves.
+- `roll`: radians, + = body leans to its right (+X side rises): a left turn should give + roll.
+- `pitch`: radians, + = nose down (dive under braking); − = squat.
+- `heave`: metres, body vertical offset.
+
+`demoMotion()` is the placeholder that drove it before your physics; you now call `poseRig` directly, which is the intended use.
+
+## Rennsport (player)
+
+- Model: `VehicleModels.get('porsche', null, 'clean', detail)`: GT3 R Rennsport, clean livery (no lettering), detail 2 ≈ 121k triangles including wheels.
+- Body bounds: X ±1.08, Y 0 … 1.36, Z −2.378 … +2.305 (length 4.68 incl. wing/splitter; body shell 4.45).
+- CG / body pivot: (0, 0.46, 0.12).
+- Wheel centres (measured from the tyre and rotor geometry; the tyre metadata `center` is 85 mm off, don't use it):
+
+| Wheel | Centre (x, y, z) | Radius | Width | Rotor Ø | Caliper |
+|---|---|---|---|---|---|
+| FL | (+0.845, 0.340, +1.425) | 0.340 | 0.30 | 0.38 | at −2.05 rad (rear-upper) |
+| FR | (−0.845, 0.340, +1.425) | 0.340 | 0.30 | 0.38 | same |
+| RL | (+0.860, 0.355, −1.082) | 0.355 | 0.32 | 0.36 | at −2.15 rad |
+| RR | (−0.860, 0.355, −1.082) | 0.355 | 0.32 | 0.36 | same |
+
+  Wheelbase 2.507 m; track front 1.69 m, rear 1.72 m; rim 18-inch (0.2286 m radius).
+- Limits checked visually in the inspector:
+  - **Steering lock: 0.42 rad (24°) is clear of the bumper and arch.** At 0.52 rad the tyre's leading edge pokes through the front bumper corner. Your physics allows up to 0.58 rad at walking pace; please clamp the *visual* `steer` to ±0.42 (or tell me and I'll reshape the arch opening).
+  - Roll ±0.045 rad (2.6°), pitch ±0.025 rad, suspension travel ±0.045 m: no visible tyre/arch intersection.
+
+## Traffic (v109 lineup)
+
+Port of the legacy `carMesh`/`trafficModelFull` shapes with their window, lamp, grille, plate and arch decorations. Lengths and widths match v109:
+
+| Type | L (m) | W (m) | Body tris | Axles (m from rear) | Wheel R |
+|---|---|---|---|---|---|
+| sedan | 4.85 | 1.84 | 208 | 1.07, 3.88 | 0.333 |
+| hatch | 4.28 | 1.80 | 212 | 0.77, 3.41 | 0.317 |
+| suv | 4.65 | 1.86 | 266 | 1.00, 3.70 | 0.367 |
+| kei | 3.40 | 1.47 | 208 | 0.43, 2.87 | 0.292 |
+| van | 5.15 | 1.99 | 162 | 1.06, 4.15 | 0.358 |
+| pickup | 5.89 | 2.03 | 260 | 1.21, 4.89 | 0.417 |
+| sport | 4.40 | 1.90 | 218 | 0.92, 3.48 | 0.342 |
+| bus | 12.00 | 2.55 | 162 | 3.30, 9.30 | 0.500 |
+| truck | 8.75 | 2.25 | 152 | 1.05, 2.10, 7.44 | 0.467 |
+
+- Each traffic wheel is its own assembly (one merged mesh, one draw call; no caliper at traffic range). Front wheels are flagged `front: true` for steering.
+- Changes from v109: the box truck's box floor is raised to 1.03 m so it clears the wheels (the 2D version painted over the wheel tops), and the truck cab has a wheel arch. Wheels sit 12 mm proud of the body sides with dark arch wells behind them.
+- Colours: names from the legacy `TRAFFIC_COLORS` table (`trafficStyle(app, type, 'navy')`).
+- Far LOD: not built yet. The body is already 150–270 triangles; the wheels are the bulk at range. Suggested: drop to `detail: 0` wheels (10 sides, 5 spokes) beyond ~60 m, and hide the spin node beyond ~180 m. Silhouettes and wheel placement don't change.
+
+## Cockpit (Rennsport)
+
+- Eye: (0.36, 1.075, −0.30) in body space. Look target (0.36, 1.015, 38).
+- The real shell is used from inside:
+  - `cockpitOuter` is the shell with the window areas removed and single-sided, so the hood, wings and mirror housings still show through the openings.
+  - The cabin draws the same shell again with front faces culled in dark trim, for the pillars, roof and door inners.
+  - The window openings follow the actual glass outlines. The model layers its glass over a closed body, so the faces under the glass are cut.
+- Interior, modelled from your three reference photos:
+  - **Wheel:** a carbon yoke with D-shaped grips, three backlit rotary rings (red, green, blue), coloured round keys down both sides and paddles.
+  - **Dash display:** wide, live. It has shift lights, a boxed gear and data grids, numbers only.
+  - **Centre console:** a key tower to the right of the wheel with a 4 × 6 backlit grid, rotaries and red buttons.
+  - **Rear-view monitor:** 16:9, on top of the dash at the centre.
+  - **Cabin:** felt dash top, air hose, bucket seat, red harness, white roll cage and door cards.
+- Live feeds: each is a render-target camera looking along −Z (rearward):
+
+| Feed | Camera position | Yaw | FOV | Display (centre, size) | Resolution |
+|---|---|---|---|---|---|
+| Left mirror | (+0.88, 0.99, 0.47) | −12° (outward) | 26° | (+0.8655, 0.99, 0.4845), 0.143 × 0.06 m, in the housing glass | 192 × 80 |
+| Right mirror | (−0.88, 0.99, 0.47) | +12° | 26° | (−0.8655, 0.99, 0.4845), 0.143 × 0.06 m | 192 × 80 |
+| Rear-view monitor | (0, 1.16, −2.00) | 0° | 38° | (−0.02, 0.95, 0.561), 0.16 × 0.09 m | 320 × 180 |
+
+  Feeds are mirror-reversed. They refresh on alternate frames with a 200 m far clip, because each one re-renders the world and its shadow cascades.
+- Still to refine:
+  - **Race-wheel mesh:** the grips and yoke are still blocky beside the photos. Next pass: lofted grips and a chamfered plate.
+  - **Console:** key legends are blank.
+  - **Gear and rpm:** the display shows a gear and rpm estimated from road speed. Feed `cabin.update({ gear, rpm })` from the drivetrain when it exists.
+
+## Clear-day Bayshore
+
+- Clear day is the default; `?time=sunset` gives the dusk look.
+- **Palettes:** `PALETTES` in `playcanvas-atmosphere.mjs` holds the sun direction and colour, ambient light, fog, sky, clouds, water and asphalt.
+- **Sun:** `aimSun(light)` points the sun and sets up cascaded shadows: 3 cascades, a 110 m shadow distance and 2048-pixel shadow maps.
+  - Cars, trees and buildings cast shadows; the road and sections receive them.
+  - Shadows roughly double the draw calls in chase view.
+- **Sky:** fbm cumulus with self-shadowing (lit tops, grey bases), a sun glow and horizon haze that matches the fog.
+- **Water:**
+  - Ripples, Fresnel sky reflection and sun glitter.
+  - Shallowness is stored in the water strips' vertex colour (red = 1 at the sea wall, 0 offshore). It drives the shallows-to-deep colour and the lapping foam at the wall.
+- **Asphalt:** a lit standard material, so it takes shadows. Its tiled aggregate texture uses world UVs with a 4 m repeat.
+- **Far shore:** about 430 m across the bay, with a sand edge, land and downtown/Brickell towers per section.
+
+### Roadside placement offsets (lateral from the centreline; + = bay side, which is −X in world)
+
+| Item | Lateral (m) |
+|---|---|
+| Road edge / kerb | ±8.20 / ±8.41 |
+| Sidewalk outer edge | ±10.58 |
+| Street lamps | −9.95 |
+| Bay-side palms | +10.94 |
+| Inland trees (shade tree, every 5th a palm) | −11.21 |
+| Benches | +12.6 (back +12.91) |
+| Promenade rail | +16.8 |
+| Sea wall / water starts | +17.2 |
+| Sailboats | +31 … +75 |
+| Motor yachts | +55 … +175 |
+| Storefronts (grove sections) / condos | −21 / −26 |
+| Towers behind condos | −56 |
+| Far shore | x ≈ −430 + 0.2 · road x |
+
+Everything is generated per 64 m section (`chunkSize`), so it streams in both directions and reuses the material set: one surface, one asphalt, one water and one glow material per section.
+
+## Performance
+
+Measured here with SwiftShader software rendering, so frame times are about 100× a real GPU. Only the counts compare meaningfully: chase view about 418k triangles and about 400 draws; cockpit view about 298k triangles and about 400–1,100 draws depending on the mirror frame. Please check frame times on real hardware through bends, with traffic, in both views; the diagnostics panel is still visible. The main costs are below, with the levers if needed:
+
+1. **Sun shadows:** about +200 draws. Lower the shadow distance to 70 m or use 2 cascades.
+2. **Mirror feeds:** three extra world passes on alternate frames. Use a lower far clip or 1-in-3 frames.
+3. **Player detail 2 (121k triangles):** detail 1 is about 60k and looks nearly the same from the chase camera.
+
+## Missing references
+
+- **Rennsport interior:** used the three photos supplied in chat. No dimensioned drawings, so dash and console sizes are estimated.
+- **Rennsport exterior:** no photos in the repo (`dev/refs` only has Ninja H2). The shape is the existing VehicleModels Rennsport, kept as it was; only the livery text was removed.
+- **Bayshore:** v109 itself is the reference. No street-level photo set.

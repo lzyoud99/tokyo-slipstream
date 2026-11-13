@@ -31,7 +31,7 @@ cam.setPosition(...V); const target = view === 'wheel' ? [.85, .34, 1.42] : view
 cam.lookAt(...target);
 if (view === 'top') cam.setEulerAngles(-90, 0, 0);
 app.start();
-window.__ready = true;
+window.__ready = true; window.__rig = rig; window.__poseRig = poseRig;
 </script>
 </body>
 </html>
