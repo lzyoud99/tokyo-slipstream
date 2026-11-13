@@ -1,34 +1,6 @@
 import * as pc from './vendor/playcanvas-2.24.1.min.mjs';
 import { asphaltMaterial, waterMaterial } from './playcanvas-atmosphere.mjs';
-
-const straight = 405;
-const radius = 77;
-const turn = Math.PI * radius;
-export const lap = 2 * (straight + turn);
-export const laneWidth = 3.55;
-export const laneCenters = [-1.5, -.5, .5, 1.5].map(n => n * laneWidth);
-export const roadEdge = 8.2;
-export const wrap = distance => ((distance % lap) + lap) % lap;
-export const startDistance = straight + turn + 187;
-
-export function roadPose(distance, lateral = 0) {
-  const s = wrap(distance);
-  let x, z, heading;
-  if (s < straight) {
-    x = 0; z = s - straight / 2; heading = 0;
-  } else if (s < straight + turn) {
-    heading = (s - straight) / radius;
-    x = radius * (1 - Math.cos(heading));
-    z = straight / 2 + radius * Math.sin(heading);
-  } else if (s < 2 * straight + turn) {
-    x = 2 * radius; z = straight / 2 - (s - straight - turn); heading = Math.PI;
-  } else {
-    heading = Math.PI + (s - 2 * straight - turn) / radius;
-    x = radius * (1 - Math.cos(heading));
-    z = -straight / 2 + radius * Math.sin(heading);
-  }
-  return { x: x - Math.cos(heading) * lateral, z: z + Math.sin(heading) * lateral, heading };
-}
+import { chunkSize, laneWidth, roadEdge, roadPose, modulo } from './playcanvas-route.mjs';
 
 const rgbCache = new Map();
 function rgba(hex) {
@@ -281,7 +253,7 @@ function building(mesh, windows, x, z, width, depth, floors, kind, seed, heading
     for (const side of [-1, 1]) {
       const edge = side * (depth / 2 + .07);
       buildingBox(mesh, 0, .55, edge, width - .48, 2.2, .15, '#383b3f');
-      buildingBox(mesh, 0, 2.70, side * (depth / 2 + .57), width + .08, .25, 1.05, palette[seed % 3]);
+      buildingBox(mesh, 0, 2.70, side * (depth / 2 + .57), width + .08, .25, 1.05, palette[modulo(seed, 3)]);
       buildingBox(mesh, 0, 2.56, side * (depth / 2 + 1.06), width + .08, .12, .11, '#f4efe6');
       for (let column = 0; column < 5; column++) {
         const u = width * (.16 * column - .32);
@@ -359,39 +331,31 @@ function promenade(mesh, start, end) {
 
 export function buildWorld(app) {
   const device = app.graphicsDevice;
-  const land = new Geometry(), water = new Geometry();
-  const coast = 172.25;
-  land.box(-40, -.65, 0, (coast + 40) * 2, .62, 690, '#6a8a48');
-  water.box(676, -1.22, 0, 1008, .26, 2100, '#966876');
-  land.box(coast, -.96, 0, .8, 1.00, 690, '#c2b8a3');
-  land.box(coast - 2, -.031, 0, 3.5, .037, 690, '#cfc8bb');
   const surface = material(.06), asphalt = asphaltMaterial(device), bay = waterMaterial(), glow = material(0, false);
-  attach(app, 'Ground and bay wall', [[land.mesh(device), surface]]);
-  attach(app, 'Biscayne Bay', [[water.mesh(device), bay]]);
-  let total = (land.indices.length + water.indices.length) / 3;
-  const marina = new Geometry();
-  for (let i = 0; i < 14; i++) {
-    sailboat(marina, coast + 14 + (i * 29) % 92, -302 + i * 46,
-      i % 5 === 0 ? 14 + i * .5 : 5 + (i % 4) * 1.35, (i % 7 - 3) * .44, i);
-  }
-  attach(app, 'Marina and sailboats', [[marina.mesh(device), surface]]);
-  total += marina.indices.length / 3;
-  const skyline = new Geometry(), skylineWindows = new Geometry();
-  for (let i = 0; i < 28; i++) {
-    const x = -144 + (i % 14) * 24, z = (i < 14 ? -1 : 1) * (340 + i * 13 % 50);
-    const floors = 9 + (i * 7) % 20;
-    building(skyline, skylineWindows, x, z, 12 + (i * 7) % 14, 15 + i % 6,
-      floors, 'tower', i + 1900);
-  }
-  skyline.box(0, -.98, -369, 334, 1.03, 80, '#9c9890');
-  skyline.box(0, -.98, 369, 334, 1.03, 80, '#9c9890');
-  attach(app, 'Brickell skyline', [[skyline.mesh(device), surface], [skylineWindows.mesh(device), glow]]);
-  total += (skyline.indices.length + skylineWindows.indices.length) / 3;
+  const chunks = new Map();
+  const active = { triangles: 0, water: bay, update, obstacles };
+  let center = NaN;
 
-  // Static meshes are grouped by surface and road section for camera-frustum culling.
-  const chunkSize = 48;
-  for (let start = 0; start < lap; start += chunkSize) {
-    const end = Math.min(start + chunkSize, lap);
+  function create(index) {
+    const start = index * chunkSize, end = start + chunkSize;
+    const land = new Geometry(), water = new Geometry(), boats = new Geometry();
+    const colliders = [];
+    function obstacle(p, width, length) {
+      colliders.push({ ...p, width: width / 2, length, speed: 0 });
+    }
+    for (let s = start; s < end; s += 4) {
+      const a = roadPose(s, 17.2), b = roadPose(s + 4, 17.2);
+      const bank = (p, y) => [p.x, y, p.z];
+      const outside = (p, x, y) => [x, y, p.z];
+      land.polygon([outside(a, 300, -.031), bank(a, -.031), bank(b, -.031), outside(b, 300, -.031)], '#6a8a48');
+      water.polygon([bank(a, -.96), outside(a, -820, -.96), outside(b, -820, -.96), bank(b, -.96)], '#966876');
+    }
+    band(land, start, end, 14, 17.2, .008, '#cfc8bb');
+    riser(land, start, end, 17.2, -.96, .008, '#c2b8a3', -1);
+    if (modulo(index, 2) === 0) {
+      const p = roadPose(start + 22, 31 + modulo(index * 19, 44));
+      sailboat(boats, p.x, p.z, 5 + modulo(index * 7, 9), p.heading + .38, modulo(index, 20));
+    }
     const road = new Geometry(), trim = new Geometry(), props = new Geometry(), windows = new Geometry();
     road.uvs = [];
     band(road, start, end, -roadEdge, roadEdge, 0, '#4a4d52');
@@ -405,7 +369,7 @@ export function buildWorld(app) {
       riser(trim, start, end, side * (roadEdge + .21), .113, .135, '#a29d93', -side);
       riser(trim, start, end, side * (roadEdge + 2.38), -.031, .113, '#8f8a82', -side);
       band(trim, start, end, ...edges(7.05, 7.16), .009, '#ecddc1');
-      if (side > 0 && start > straight + turn && end < 2 * straight + turn) {
+      if (side > 0) {
         band(trim, start, end, 7.25, 7.69, .008, '#7d4a46');
       }
     }
@@ -417,21 +381,23 @@ export function buildWorld(app) {
         band(trim, s, Math.min(s + 3.4, end), x - .058, x + .058, .01, '#eee0c9');
       }
     }
-    if (start % (chunkSize * 3) === chunkSize * 2 && end - start > 12) {
+    if (modulo(index, 3) === 2 && end - start > 12) {
       for (let x = -6.9; x < 7; x += .95) band(trim, start + 5, start + 7.35, x, x + .52, .013, '#e4d5bc', 1);
       band(trim, start + 10.8, start + 11.05, -6.95, -.35, .012, '#dfcfb9', 1);
     }
-    const coastSide = start > straight + turn && end < 2 * straight + turn;
-    const grove = start < straight + turn + 269;
-    if (coastSide) promenade(props, start, end);
+
+    const grove = modulo(index + 3, 17) < 8;
+    promenade(props, start, end);
     for (let s = start + 5; s < end; s += 13.5) {
       const i = Math.round(s * 13);
       const street = roadPose(s, 10.94), inner = roadPose(s + 2.2, -11.21);
       palm(props, street.x, street.z, 5.9 + Math.sin(s * .31) * .7, i);
       if (i % 5 !== 0) shadeTree(props, inner.x, inner.z, i);
       else palm(props, inner.x, inner.z, 6.5, i + 1);
+      obstacle(street, .31, .31);
+      obstacle(inner, .36, .36);
       if (i % 2 === 0) lamp(props, windows, roadPose(s + 4.5, -9.95), -1);
-      if (coastSide && i % 3 === 0) {
+      if (i % 3 === 0) {
         const bench = roadPose(s + 3, 12.6);
         props.box(bench.x, -.025, bench.z, .66, .43, 1.52, '#4e595e', '#8a6b4e', bench.heading);
         const back = roadPose(s + 3, 12.91);
@@ -440,20 +406,55 @@ export function buildWorld(app) {
     }
     for (let s = start + 11; s < end; s += 24) {
       const p = roadPose(s, grove ? -21 : -26);
-      const floors = grove ? 3 + Math.floor(s / 24) % 3 : 6 + Math.floor(s / 24) % 5;
-      building(props, windows, p.x, p.z, 14.4 + s % 5, 13 + s % 3,
-        floors, grove ? 'grove' : 'condo', Math.round(s), p.heading + Math.PI / 2);
-      if (!grove && s < 2 * straight + turn) {
+      const floors = grove ? 3 + modulo(Math.floor(s / 24), 3) : 6 + modulo(Math.floor(s / 24), 5);
+      const width = 14.4 + modulo(s, 5), length = 13 + modulo(s, 3);
+      p.heading += Math.PI / 2;
+      building(props, windows, p.x, p.z, width, length, floors, grove ? 'grove' : 'condo', Math.round(s), p.heading);
+      obstacle(p, width, length);
+      if (s === start + 11) {
         const tower = roadPose(s, -56);
-        building(props, windows, tower.x, tower.z, 20, 15, floors + 5, 'tower', Math.round(s) + 1, tower.heading);
+        building(props, windows, tower.x, tower.z, 20, 17, floors + 5 + modulo(index, 7), 'tower', Math.round(s) + 1, tower.heading);
+        obstacle(tower, 20, 17);
       }
     }
-    const surfaces = [[road, asphalt], [trim, surface], [props, surface], [windows, glow]];
-    total += surfaces.reduce((sum, [shape]) => sum + shape.indices.length / 3, 0);
-    const chunk = attach(app, 'Bayshore road chunk ' + start, surfaces.filter(([shape]) => shape.indices.length)
-      .map(([shape, mat]) => [shape.mesh(device), mat]));
-    chunk.render.castShadows = true;
-    chunk.render.receiveShadows = true;
+    const surfaces = [[road, asphalt], [trim, surface], [land, surface], [water, bay],
+      [windows, glow], [boats, surface]];
+    const triangles = surfaces.reduce((sum, [shape]) => sum + shape.indices.length / 3, 0);
+    const meshes = surfaces.filter(([shape]) => shape.indices.length).map(([shape, mat]) => [shape.mesh(device), mat]);
+    const entity = attach(app, 'Bayshore section ' + index, meshes);
+    entity.render.receiveShadows = true;
+    const scenery = attach(app, 'Roadside geometry', [[props.mesh(device), surface]], entity);
+    scenery.render.castShadows = true;
+    scenery.render.receiveShadows = true;
+    return { triangles: triangles + props.indices.length / 3, entity, colliders };
   }
-  return { triangles: total, water: bay };
+
+  function obstacles(distance) {
+    const index = Math.floor(distance / chunkSize);
+    return [index - 1, index, index + 1].flatMap(key => chunks.get(key)?.colliders ?? []);
+  }
+
+  function update(distance, synchronous = false) {
+    const next = Math.floor(distance / chunkSize);
+    if (center !== next) {
+      center = next;
+      for (const [index, chunk] of chunks) {
+        if (Math.abs(index - center) <= 8) continue;
+        chunk.entity.destroy();
+        active.triangles -= chunk.triangles;
+        chunks.delete(index);
+      }
+    }
+    for (let offset = 0; offset <= 8; offset++) {
+      for (const index of offset ? [center - offset, center + offset] : [center]) {
+        if (chunks.has(index)) continue;
+        const chunk = create(index);
+        active.triangles += chunk.triangles;
+        chunks.set(index, chunk);
+        if (!synchronous) return;
+      }
+    }
+  }
+
+  return active;
 }

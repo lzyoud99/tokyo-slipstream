@@ -1,49 +1,21 @@
 import * as pc from './vendor/playcanvas-2.24.1.min.mjs';
-import { Geometry, attach, buildWorld, laneCenters, lap, material, roadEdge, roadPose, startDistance, wrap } from './playcanvas-world.mjs';
+import { Geometry, attach, buildWorld } from './playcanvas-world.mjs';
+import { laneCenters, nearestRoad, roadPose, startDistance } from './playcanvas-route.mjs';
+import { advanceVehicle, initialVehicle, trafficPose } from './playcanvas-physics.mjs';
 import { buildCabin } from './playcanvas-cabin.mjs';
 import { aimSun, buildAtmosphere, contactMaterial } from './playcanvas-atmosphere.mjs';
+
 import { buildRennsport, poseRig, trafficRig, trafficStyle } from './playcanvas-vehicles.mjs';
 
 const degrees = 180 / Math.PI;
 const clamp = (value, min, max) => Math.max(min, Math.min(value, max));
 const byId = id => document.getElementById(id);
 
-function vehicleMesh(app, id, paint, detail, gloss) {
-  const source = globalThis.VehicleModels;
-  const model = source.get(id, paint, false, detail);
-  const body = new Geometry(), lights = new Geometry(), glass = new Geometry();
-  for (const face of source.faces(model)) {
-    if (!face.triangles.length) continue;
-    const target = face.material === 'head' || face.material === 'tail' ? lights : face.material === 'glass' ? glass : body;
-    const tint = source.material(model, face);
-    target.polygon(face.points, tint, face.vertexNormals, face.triangles);
-    if (face.twoSided) {
-      target.polygon(face.points, tint, face.vertexNormals.map(n => n.map(value => -value)), face.triangles);
-    }
-  }
-  const device = app.graphicsDevice;
-  if (id === 'blk_truck') {
-    const back = -model.bounds.max[2];
-    for (const x of [-.88, 0, .88]) {
-      body.box(x, .58, back - .022, .026, 2.58, .028, '#716c71');
-      body.box(x + .14, .96, back - .038, .12, .052, .033, '#514e54');
-    }
-    body.box(0, .31, back - .055, 2.13, .137, .14, '#3e373f');
-    body.box(0, .354, back - .137, .39, .112, .018, '#cbc2ab');
-  }
-  const meshes = [
-    [body.mesh(device), material(gloss)], [glass.mesh(device), material(.83)],
-    [lights.mesh(device), material(0, false)]
-  ];
-  const triangles = (body.indices.length + glass.indices.length + lights.indices.length) / 3;
-  return { meshes, triangles, width: model.bounds.max[0], length: model.bounds.max[2] * 2 };
-}
-
-// Player: GT3 R Rennsport rig (body on a CG pivot, four wheel assemblies). The cabin rides on the body.
 function buildPlayer(app, skyLayer) {
-  const car = buildRennsport(app);
+  const car = buildRennsport(app, { detail: 2 });
   const cabin = buildCabin(app, car.body, skyLayer);
-  return { ...car, shell: car.body, cabin };
+  const axles = car.wheels.map(wheel => wheel.center[2]);
+  return { ...car, cabin, wheelbase: Math.max(...axles) - Math.min(...axles) };
 }
 
 const trafficStyles = [
@@ -53,7 +25,7 @@ const trafficStyles = [
 ];
 
 const driveKeys = {
-  KeyW: 'gas', ArrowUp: 'gas', KeyS: 'brake', ArrowDown: 'brake', Space: 'brake',
+  KeyW: 'gas', ArrowUp: 'gas', KeyS: 'reverse', ArrowDown: 'reverse', Space: 'brake',
   KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right'
 };
 
@@ -75,8 +47,9 @@ function boot() {
   app.root.addChild(camera);
   const sun = new pc.Entity('Sun');
   sun.addComponent('light', { type: 'directional', color: new pc.Color(1, .79, .65), intensity: 1.33 });
+
   app.root.addChild(sun);
-  const atmosphere = buildAtmosphere(app, attach, Geometry);   // sets ambient, fog and sky for the time of day
+  const atmosphere = buildAtmosphere(app, attach, Geometry);
   aimSun(sun);
   camera.camera.clearColor = atmosphere.clearColor;
   const world = buildWorld(app);
@@ -100,18 +73,19 @@ function boot() {
   const playerShadow = shadow('Player contact shadow', player.width, player.length);
 
   const state = {
-    mode: 'ready', view: 'chase', distance: startDistance, lateral: laneCenters[2],
-    speed: 0, lateralVelocity: 0, steering: 0, cooldown: 0, contacts: 0, traveled: 0
+    mode: 'ready', view: 'chase', ...initialVehicle(roadPose(startDistance, laneCenters[2]))
   };
   const traffic = Array.from({ length: 42 }, (_, i) => {
     const lane = (i + 2) % laneCenters.length;
     const direction = lane < 2 ? -1 : 1;
     const style = styles[i % styles.length];
+    const slot = Math.floor(i / laneCenters.length);
     const rig = trafficRig(app, style);
     return {
       rig, entity: rig.root, shadow: shadow('Traffic contact shadow', style.width, style.length),
-      style, lane: laneCenters[lane], direction, speed: (direction > 0 ? 15 : 18) + (i % 4) * 1.7,
-      start: wrap(startDistance + (direction > 0 ? 41 : 64) + i * 43)
+      style, width: style.width, length: style.length, lane: laneCenters[lane], direction,
+      speed: (direction > 0 ? 16 : 19) + (lane % 2) * 2,
+      start: startDistance + (i % 2 === 0 ? 42 : 67) + (slot % 2 ? -1 : 1) * Math.ceil(slot / 2) * 103
     };
   });
   const keys = new Map(), touches = new Map();
@@ -119,8 +93,7 @@ function boot() {
   const cpuTimes = [];
   let lastFrame = 0, lastHud = 0, inputAt = null, inputDelay = null, inputSamples = 0;
   let trafficCount = Number(byId('traffic').value);
-  let pendingVisibilityChange = true;
-  let frameDt = 0, lastHeading = null, lastLateral = 0;
+  let activeTraffic = traffic.slice(0, trafficCount);
 
   function resize() {
     const scale = Number(byId('resolution').value) * window.devicePixelRatio;
@@ -145,15 +118,19 @@ function boot() {
   }
 
   function reset() {
-    Object.assign(state, { distance: startDistance, lateral: laneCenters[2], speed: 0, lateralVelocity: 0, steering: 0, cooldown: 0, contacts: 0, traveled: 0 });
-    for (const car of traffic) car.distance = car.start;
-    pendingVisibilityChange = true;
+    Object.assign(state, initialVehicle(roadPose(startDistance, laneCenters[2])), { contactGrace: 0 });
+    for (const car of traffic) {
+      car.distance = car.start;
+      car.wheelTravel = 0;
+      trafficPose(car);
+    }
+    world.update(startDistance, true);
   }
 
   function changeCamera() {
     state.view = state.view === 'chase' ? 'cockpit' : 'chase';
     byId('camera').textContent = (state.view === 'chase' ? 'Chase' : 'Cockpit') + ' · C';
-    for (const instance of player.shell.render.meshInstances) instance.visible = state.view === 'chase';
+    for (const instance of player.body.render.meshInstances) instance.visible = state.view === 'chase';
     for (const wheel of player.wheels) wheel.mount.enabled = state.view === 'chase';
     player.cabin.root.enabled = state.view === 'cockpit';
     camera.camera.fov = state.view === 'cockpit' ? 65 : 58;
@@ -181,51 +158,41 @@ function boot() {
       inputSamples++;
       inputAt = null;
     }
-    const steering = Number(isPressed('right')) - Number(isPressed('left'));
-    const power = isPressed('gas') ? 12.5 : 0;
-    const braking = isPressed('brake') ? 21 : 0;
-    const drag = .65 + state.speed * .031;
-    state.speed = clamp(state.speed + (power - braking - drag) * dt, 0, 59);
-    const targetVelocity = steering * Math.min(5.7, state.speed * .49);
-    state.lateralVelocity += (targetVelocity - state.lateralVelocity) * (1 - Math.exp(-8.5 * dt));
-    state.steering += (steering - state.steering) * (1 - Math.exp(-7.5 * dt));
-    const limit = roadEdge - player.width - .17;
-    state.lateral = clamp(state.lateral + state.lateralVelocity * dt, -limit, limit);
-    if (Math.abs(state.lateral) === limit && state.lateral * state.lateralVelocity > 0) state.lateralVelocity = 0;
-    state.distance = wrap(state.distance + state.speed * dt);
-    state.traveled += state.speed * dt;
-    state.cooldown = Math.max(0, state.cooldown - dt);
-
-    for (let i = 0; i < trafficCount; i++) {
-      const car = traffic[i];
-      car.distance = wrap(car.distance + dt * car.speed * car.direction);
-      const dz = Math.abs(wrap(car.distance - state.distance + lap / 2) - lap / 2);
-      if (state.cooldown === 0 && dz < (player.length + car.style.length) / 2 &&
-          Math.abs(car.lane - state.lateral) < player.width + car.style.width) {
-        state.speed *= .44;
-        state.cooldown = .9;
-        state.contacts++;
+    const route = nearestRoad(state.x, state.z);
+    for (const car of activeTraffic) {
+      const offset = car.distance - route.distance;
+      if (Math.abs(offset) > 560) {
+        car.distance -= Math.sign(offset) * 1120;
+        trafficPose(car);
       }
     }
+    advanceVehicle(state, {
+      steer: Number(isPressed('right')) - Number(isPressed('left')),
+      gas: isPressed('gas'), brake: isPressed('brake'), reverse: isPressed('reverse')
+    }, player, activeTraffic, dt, world.obstacles(route.distance));
   }
 
   const chaseOffset = new pc.Vec3(), cockpitOffset = new pc.Vec3(), lookOffset = new pc.Vec3();
   function placeScene() {
-    const p = roadPose(state.distance, state.lateral);
-    place(player.root, p, -state.lateralVelocity * .026);
+    const p = state;
+    place(player.root, p);
     placeShadow(playerShadow, p);
-    if (state.view === 'cockpit') player.cabin.update(state);
+    poseRig(player, {
+      steer: state.wheelAngle, roll: -state.roll, pitch: state.pitch, heave: state.suspension,
+      spin: player.wheels.map(wheel => (state.wheelTravel / wheel.radius) % (Math.PI * 2))
+    });
+    if (state.view === 'cockpit') player.cabin.update({ ...state, speed: Math.abs(state.speed) });
     if (state.view === 'cockpit') {
       cockpitOffset.copy(player.cabin.eye);
-      player.shell.getWorldTransform().transformPoint(cockpitOffset, cockpitOffset);
+      player.body.getWorldTransform().transformPoint(cockpitOffset, cockpitOffset);
       camera.setPosition(cockpitOffset);
       lookOffset.set(player.cabin.eye.x, player.cabin.eye.y - .06, 38);
-      player.shell.getWorldTransform().transformPoint(lookOffset, lookOffset);
+      player.body.getWorldTransform().transformPoint(lookOffset, lookOffset);
       camera.lookAt(lookOffset);
     } else {
       chaseOffset.set(p.x - Math.sin(p.heading) * 7.65, 3.15, p.z - Math.cos(p.heading) * 7.65);
       camera.setPosition(chaseOffset);
-      const target = roadPose(state.distance + 12.5, state.lateral * .77);
+      const target = { x: p.x + Math.sin(p.heading) * 12.5, z: p.z + Math.cos(p.heading) * 12.5 };
       camera.lookAt(target.x, 1.17, target.z);
     }
     const eye = camera.getPosition();
@@ -233,15 +200,14 @@ function boot() {
     for (let i = 0; i < traffic.length; i++) {
       const car = traffic[i];
       const visible = i < trafficCount;
-      if (pendingVisibilityChange) car.entity.enabled = car.shadow.enabled = visible;
+      car.entity.enabled = car.shadow.enabled = visible;
       if (!visible) continue;
-      const pose = roadPose(car.distance, car.lane);
-      place(car.entity, pose, car.direction > 0 ? 0 : Math.PI);
-      car.spin = ((car.spin || 0) + (state.mode === 'driving' ? frameDt : 0) * car.speed / car.style.wheels[0].geometry.R) % (Math.PI * 2);
-      poseRig(car.rig, { spin: car.spin });
+      const pose = car;
+      place(car.entity, pose);
+      poseRig(car.rig, { spin: car.rig.wheels.map(wheel => (car.wheelTravel / wheel.radius) % (Math.PI * 2)) });
       placeShadow(car.shadow, pose);
     }
-    pendingVisibilityChange = false;
+
   }
 
   function updateHud(now) {
@@ -252,7 +218,7 @@ function boot() {
     const p95 = sorted[Math.max(0, Math.ceil(sorted.length * .95) - 1)];
     const ms = n => Number.isFinite(n) ? n.toFixed(1) + ' ms' : 'N/A';
     let sceneTriangles = world.triangles + (state.view === 'chase' ? player.triangles : player.cabin.triangles) + 14;
-    for (let i = 0; i < trafficCount; i++) sceneTriangles += traffic[i].style.triangles + 14;
+    for (let i = 0; i < trafficCount; i++) sceneTriangles += traffic[i].rig.triangles + 14;
     const stats = app.stats;
     const cpuAvg = cpuTimes.reduce((sum, item) => sum + item, 0) / (cpuTimes.length || 1);
     byId('stats').textContent = [
@@ -266,7 +232,7 @@ function boot() {
       'Traffic ' + trafficCount + ' · contacts ' + state.contacts,
       'System CPU / GPU % N/A'
     ].join('\n');
-    byId('speed').value = String(Math.round(state.speed * 3.6));
+    byId('speed').value = (state.speed < -.15 ? 'R ' : '') + String(Math.round(Math.abs(state.speed) * 3.6));
   }
 
   function noteInput(event) {
@@ -325,7 +291,7 @@ function boot() {
   byId('reset').addEventListener('click', reset);
   byId('traffic').addEventListener('change', event => {
     trafficCount = Number(event.target.value);
-    pendingVisibilityChange = true;
+    activeTraffic = traffic.slice(0, trafficCount);
   });
   byId('resolution').addEventListener('change', resize);
   const fullscreen = byId('fullscreen');
@@ -359,17 +325,8 @@ function boot() {
       }
     }
     lastFrame = now;
-    frameDt = Math.min(.05, dt);
-    if (state.mode === 'driving') simulate(frameDt);
-    {
-      // Placeholder rig motion from the prototype's state (Codex drives poseRig from the real model later).
-      const heading = roadPose(state.distance, state.lateral).heading;
-      const yawRate = lastHeading === null ? 0 : Math.atan2(Math.sin(heading - lastHeading), Math.cos(heading - lastHeading)) / Math.max(frameDt, 1e-3);
-      lastHeading = heading;
-      const lateralAccel = state.mode === 'driving' ? state.speed * yawRate + (state.lateralVelocity - lastLateral) / Math.max(frameDt, 1e-3) : 0;
-      lastLateral = state.lateralVelocity;
-      player.animate(state.mode === 'driving' ? frameDt : 1e-3, { speed: state.speed, steering: state.steering, lateralAccel });
-    }
+    if (state.mode === 'driving') simulate(Math.min(.05, dt));
+    world.update(nearestRoad(state.x, state.z).distance);
     world.water.setParameter('phase', now * .001);
     atmosphere.material.setParameter('phase', now * .001);
     placeScene();
@@ -377,9 +334,9 @@ function boot() {
   });
   if (location.hostname === '127.0.0.1' || location.hostname === 'localhost') {
     globalThis.__bayshoreBench = () => ({
-      ...state, lap, trafficCount, inputSamples, frameTimes: [...frameTimes],
+      ...state, ...nearestRoad(state.x, state.z), trafficCount, inputSamples, frameTimes: [...frameTimes],
       drawCalls: app.stats.drawCallCount, gpuMs: app.stats.gpuFrameTime,
-      playerScreenX: camera.camera.worldToScreen(player.shell.getPosition()).x
+      playerScreenX: camera.camera.worldToScreen(player.root.getPosition()).x
     });
   }
   app.start();
