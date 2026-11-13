@@ -1,7 +1,7 @@
 'use strict';
 (() => {
 const $ = id => document.getElementById(id);
-const canvas = $('road'), ctx = canvas.getContext('2d', {alpha:false});
+const canvas = $('road');let ctx = canvas.getContext('2d', {alpha:false});// let: the mirrors briefly point it at their own small buffers
 const shell = $('gameShell'), keys = new Set();
 const clamp = (n,a,b)=>Math.max(a,Math.min(b,n)), lerp=(a,b,t)=>a+(b-a)*t;
 const rand=(a,b)=>a+Math.random()*(b-a), lanes=[-.75,-.25,.25,.75];
@@ -2398,23 +2398,68 @@ function frontCar(t,x,y,w){
  poly([[-31,tall?-76:-44],[31,tall?-76:-44],[40,-23],[-40,-23]],'#152e3a');
  roundRect(-44,-17,19,5,2,'#e5f5d9');roundRect(25,-17,19,5,2,'#e5f5d9');line(-23,-14,23,-14,'#20363b',3);roundRect(-13,-8,26,7,1,'#c8d0b4');ctx.restore();
 }
+// What the mirrors show: a scaled-down version of the real surroundings behind the car. The game's own sky
+// image (mirrored), the route's ground, asphalt, markings and walls in the current light, street lamps (lit at
+// night), the roadside trees or buildings of the scene you are driving through, and the traffic, all in
+// distance order, with the same haze as the main view.
+const MIRROR_FAR=6000;
+function mirrorEnv(side,x,y,w,h,c,point){
+ const A=atmosphere(),pal=skyPalette(),hy=y+h*c.horizon,night=!A.day&&!A.sunset,land=routeSettings().landscape;
+ ctx.fillStyle=pal.stops[0];ctx.fillRect(x,y,w,hy-y+1);
+ if(skyCanvas&&skyCanvas.width>1&&!devOpt.hide.sky){const hz=clamp(projection(RENDER_FAR).y/H,.15,.9),dh=w*H*hz/(W*.5);ctx.save();ctx.translate(x+w,0);ctx.scale(-1,1);ctx.drawImage(skyCanvas,skyCanvas.width*.25,0,skyCanvas.width*.5,skyCanvas.height*hz,0,hy-dh,w,dh+1);ctx.restore();}
+ const gr=ctx.createLinearGradient(0,hy,0,y+h);gr.addColorStop(0,A.day?'#53645b':'#213b3c');gr.addColorStop(1,A.day?'#34483d':'#132a2b');ctx.fillStyle=gr;ctx.fillRect(x,hy,w,y+h-hy);
+ const z0=c.eyeZ-MIRROR_FAR,z1=c.eyeZ-90;
+ const ribbon=(za,zb,l1,l2,color,h1=0,h2=0)=>{const a=[],b=[],n=Math.max(1,Math.ceil((zb-za)/400));for(let i=0;i<=n;i++){const z=lerp(za,zb,i/n);a.push(point(l1,z,h1));b.push(point(l2,z,h2));}poly([...a,...b.reverse()],color);};
+ const asphalt=A.sunset?'#4a3f62':A.day&&A.wet<=.3?'#5a6274':'#25243e',markPaint=A.day?'#f4f1e8':'#e8e4f0';
+ ribbon(z0,z1,-1.72,1.72,A.day?'#747b72':'#3c4d4c');ribbon(z0,z1,-1.2,1.2,A.day?'#2c3140':'#14162a');ribbon(z0,z1,-1.07,1.07,asphalt);
+ ribbon(z0,z1,-1.02,-.992,land==='tokyo'?markPaint:'#f2c94c');ribbon(z0,z1,.992,1.02,markPaint);
+ for(const [da,db] of roadDashes(world+z0,MIRROR_FAR-90))for(const lane of [-.5,0,.5])ribbon(z0+da,z0+db,lane-.012,lane+.012,markPaint);
+ const wallCol=A.sunset?'#8a6e86':A.day?'#c9ccd2':'#34344e',wallTop=A.sunset?'#ffd0b0':A.day?'#eef0f2':'#5a5a7a';
+ const items=[];
+ if(!inTunnel())for(const sd of [-1,1]){items.push({z:z0,draw:()=>{ribbon(z0,z1,sd*1.12,sd*1.12,wallCol,0,46);ribbon(z0,z1,sd*1.12,sd*1.17,wallTop,46,46);}});}
+ // street lamps every 48 m, their arms reaching over the road; lit at night and dusk
+ for(let z=Math.floor((c.eyeZ-360+(world%4800))/4800)*4800+180-(world%4800);z>z0;z-=4800)for(const sd of [-1,1])items.push({z,draw:()=>{const b=point(sd*1.23,z),t=point(sd*1.23,z,480),arm=point(sd*1.0,z,500),k=mirrorProjection(side,0,z).scale*w;line(b[0],b[1],t[0],t[1],'#30434a',Math.max(1,8*k));line(t[0],t[1],arm[0],arm[1],'#30434a',Math.max(1,6*k));
+  if(night||A.sunset){const r=Math.max(2,70*k),g=ctx.createRadialGradient(arm[0],arm[1],0,arm[0],arm[1],r);g.addColorStop(0,'#fff4c8cc');g.addColorStop(.25,'#ffe6a033');g.addColorStop(1,'#ffe6a000');ctx.fillStyle=g;ctx.fillRect(arm[0]-r,arm[1]-r,r*2,r*2);}else roundRect(arm[0]-12*k,arm[1]-2*k,24*k,4*k,2*k,'#ebf2c8');}});
+ // roadside scenery of the scene behind you, at half the main view's density
+ const sp=2600;
+ if(!inTunnel())for(let z=Math.floor((c.eyeZ-400+(world%sp))/sp)*sp-(world%sp);z>z0;z-=sp){const n=Math.round((world+z)/sp),sc=sceneAt(world+z);if(sc==='causeway'||sc==='speedway')continue;
+  for(const sd of [-1,1]){const seed=(Math.imul(n,2654435761)^(sd>0?0x9e37:0))>>>0;
+   const tree=land==='tokyo'?(sc==='jpark'||sc==='canal'||sc==='fuji'?'sakura':null):(sc==='bayshore'||sc==='grove'||sc==='bayfront'?(seed%2?'shade':'palm'):sc==='glades'||sc==='hammock'||sc==='gcanal'?'shade':sc==='city'||sc==='downtown'||sc==='village'||sc==='river'?null:sc==='soundwall'?null:'palm');
+   if(tree)items.push({z,draw:()=>tree==='sakura'?drawSakura(z,sd,seed):tree==='shade'?drawShadeTree(z,sd,seed,sd*1.5):drawPalm(z,sd,seed)});
+   else if(sc!=='soundwall'&&sc!=='lakes'&&sc!=='golf')items.push({z:z-1100,draw:()=>mirrorBlock(point,z-1100,z,sd,seed,pal,night)});}}
+ items.sort((a,b)=>a.z-b.z);
+ projHook=(z,lat)=>{const a=mirrorProjection(side,lat,z,0);return {x:x+a.x*w,y:hy+(a.y-c.horizon)*w,w:VEHICLE.roadHalf*a.scale*w,s:a.scale*w,depth:a.depth};};mirrorFlip=-1;
+ try{for(const it of items)it.draw();}finally{projHook=null;mirrorFlip=1;}
+}
+// The surroundings are painted into a small buffer per mirror at about half resolution and refreshed every
+// other frame (mirrors alternate); the traffic is drawn on top at full resolution every frame.
+const mirrorBufs={};
+function mirrorScene(side,x,y,w,h,c,point,cars,key){
+ const k=.5*Math.min(DPR,2),pw=Math.max(8,Math.round(w*k)),ph=Math.max(8,Math.round(h*k));let m=mirrorBufs[key];
+ if(!m){const cv=document.createElement('canvas');m=mirrorBufs[key]={cv,c:cv.getContext('2d',{alpha:false}),f:-9,x:0,y:0,n:Object.keys(mirrorBufs).length};}
+ const moved=m.cv.width!==pw||m.cv.height!==ph||Math.abs(m.x-x)>.5||Math.abs(m.y-y)>.5,due=frameNo!==m.f&&((frameNo+m.n)%2===0||Math.abs(frameNo-m.f)>2);
+ if(moved||due){if(m.cv.width!==pw)m.cv.width=pw;if(m.cv.height!==ph)m.cv.height=ph;m.x=x;m.y=y;m.f=frameNo;
+  const main=ctx;ctx=m.c;try{ctx.setTransform(pw/w,0,0,ph/h,-x*pw/w,-y*ph/h);mirrorEnv(side,x,y,w,h,c,point);}finally{ctx=main;}}
+ ctx.drawImage(m.cv,x,y,w,h);
+ const A=atmosphere(),pal=skyPalette(),hy=y+h*c.horizon;
+ cars.sort((a,b)=>a.z-b.z).forEach(t=>{projHook=(z,lat)=>{const a=mirrorProjection(side,lat,z,0);return {x:x+a.x*w,y:hy+(a.y-c.horizon)*w,w:VEHICLE.roadHalf*a.scale*w,s:a.scale*w,depth:a.depth};};mirrorFlip=-1;
+  try{drawTrafficCar(t,true);}finally{projHook=null;mirrorFlip=1;}});
+ // distance haze in the sky's horizon colour, as in the main view; a little darker glass
+ const hz=ctx.createLinearGradient(0,hy-h*.12,0,hy+h*.2);hz.addColorStop(0,pal.hor+'00');hz.addColorStop(.45,pal.hor+(A.fog?'99':'44'));hz.addColorStop(1,pal.hor+'00');ctx.fillStyle=hz;ctx.fillRect(x,hy-h*.12,w,h*.32);
+ ctx.fillStyle='rgba(6,12,18,.10)';ctx.fillRect(x,y,w,h);
+}
+// A low-detail building face for the mirrors: facade and, after dark, a grid of lit windows.
+function mirrorBlock(point,za,zb,sd,seed,pal,night){
+ const lat=sd*(1.9+(seed%3)*.15),hgt=700+(seed%6)*260,cols=pal.far,col=cols[seed%cols.length];
+ const q=[point(lat,za),point(lat,zb),point(lat,zb,hgt),point(lat,za,hgt)];poly(q,col);
+ if(night){ctx.fillStyle=pal.window;const rows=Math.min(6,Math.round(hgt/180));for(let r=1;r<rows;r++)for(let k=1;k<5;k++){if(((seed>>(r+k))&3)===0)continue;const zz=lerp(za,zb,k/5),p=point(lat,zz,r*hgt/rows),p2=point(lat,zz+90,r*hgt/rows+50);const ww=Math.abs(p2[0]-p[0]),hh=Math.abs(p2[1]-p[1]);if(ww>.6)ctx.fillRect(Math.min(p[0],p2[0]),Math.min(p[1],p2[1]),ww,Math.max(.8,hh));}}
+}
 function drawMirror(side,x,y,w,h,digital=false){
  const cars=mirrorVehicles(side),blind=side!=='rear'&&traffic.some(t=>(side==='left'?t.x<playerX-.12:t.x>playerX+.12)&&Math.abs(t.x-playerX)<.85&&t.z<playerFront()+100&&t.z+(t.length||440)>180-220);
  // Exterior mirrors have painted housings; all glass uses its own rear-facing camera.
  roundRect(x-6,y-5,w+12,h+11,side==='rear'||digital?7:14,side==='rear'||digital?'#071117':paints[paint][1]);roundRect(x-3,y-3,w+6,h+6,7,'#071117');ctx.save();ctx.beginPath();ctx.roundRect(x,y,w,h,5);ctx.clip();
- const g=ctx.createLinearGradient(0,y,0,y+h);g.addColorStop(0,'#284552');g.addColorStop(.36,'#344b51');g.addColorStop(1,'#1b2e36');ctx.fillStyle=g;ctx.fillRect(x,y,w,h);
  const center=x+w*.5,c=mirrorCamera(side),point=(xn,z,hh=0)=>{const p=mirrorProjection(side,xn,z,hh);return [x+p.x*w,y+h*c.horizon+(p.y-c.horizon)*w];};
- const ribbon=(z1,z2,l1,l2,color)=>{const a=[],b=[],n=Math.ceil((z2-z1)/120);for(let i=0;i<=n;i++){const z=lerp(z1,z2,i/n);a.push(point(l1,z));b.push(point(l2,z));}poly([...a,...b.reverse()],color);};
- ribbon(c.eyeZ-6000,c.eyeZ-90,-1.35,1.35,'#183039');ribbon(c.eyeZ-6000,c.eyeZ-90,-1.05,1.05,'#2e3e44');
- ribbon(c.eyeZ-6000,c.eyeZ-90,-1.13,-1.08,'#849b8b');ribbon(c.eyeZ-6000,c.eyeZ-90,1.08,1.13,'#849b8b');
- for(const [a,b] of roadDashes(world+c.eyeZ-6000,5910))for(const lane of [-.5,0,.5])ribbon(c.eyeZ-6000+a,c.eyeZ-6000+b,lane-.008,lane+.008,'#bbc8b08a');
- // Barriers and lights occupy their actual side of the road, including the shoulder.
- for(let d=160;d<6000;d+=420){const z=c.eyeZ-d;for(const edge of [-1.16,1.16]){const a=point(edge,z),b=point(edge,z,65);line(a[0],a[1],b[0],b[1],'#90aaa177',1);}}
- cars.sort((a,b)=>a.z-b.z).forEach(t=>{
-  /* the same models and renderers as the main view (they were the old converted block meshes) */
-  projHook=(z,lat)=>{const a=mirrorProjection(side,lat,z,0);return {x:x+a.x*w,y:y+h*c.horizon+(a.y-c.horizon)*w,w:VEHICLE.roadHalf*a.scale*w,s:a.scale*w,depth:a.depth};};mirrorFlip=-1;
-  try{drawTrafficCar(t,true);}finally{projHook=null;mirrorFlip=1;}
- });
+ mirrorScene(side,x,y,w,h,c,point,cars,side+(digital?'d':''));
  // The edge of our own 911 gives the side mirrors a fixed spatial reference.
  if(side!=='rear'&&!isBike()&&!digital){const bx=side==='left'?x+w*.86:x;poly([[bx,y+h*.55],[bx+w*.14,y+h*.45],[bx+w*.19,y+h],[bx-w*.05,y+h]],paints[paint][2]);}
  ctx.fillStyle='#d0e5cf9a';ctx.font=`${Math.max(5,Math.min(7,w*.035))}px Arial`;ctx.textAlign='center';ctx.fillText(side==='rear'?'REAR VIEW':side==='left'?'L':'R',center,y+h-5);ctx.textAlign='left';ctx.restore();
