@@ -388,7 +388,7 @@ export function buildRennsport(app, { detail = 1, parent, livery = 'full' } = {}
   // Windows and windscreen stay plain shiny black: livery decals lying on the glass are left out.
   const onGlass = underGlass(source, model);
   const groups = partsToGeometry(source, model, part => part.component === 'wheel', [0, 0, 0],
-    face => face.material === 'accent' && onGlass(face));
+    face => face.material !== 'glass' && onGlass(face));   // nothing at all under the windows: no depth fight in sunlight
   const body = geometryMeshes(app.graphicsDevice, groups);
   // Cockpit shell: the same body with the window areas opened (inner surfaces are drawn from inside).
   // Single-sided, so from inside only the inner pass (cabin) shows the shell; the outer pass still shows the
