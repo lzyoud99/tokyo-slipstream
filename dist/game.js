@@ -1711,6 +1711,8 @@ function roadsterJets(mesh){const half=mesh.l/2,j=[];
  if(turnJets||Math.abs(roadsterRoll)>.05){const s=turnJets?-Math.sign(turnJets):Math.sign(roadsterRoll);for(const z of [half*.45,-half*.35])j.push({at:[s*1.0,.55,z],dir:[s,0,0],len:.6,r:.06,style:'air'});}
  return j;}
 // Draws a mesh at road position (rear z, lateral x) with optional yaw, roll, pitch and scale.
+// Solid body parts of traffic cars that can hide add-on parts behind them; margin in world units (~10 cm)
+const TRAFFIC_OCCLUDERS=new Set(['trunk','mid','hood','bed','cabin','cab','rearBumper','frontBumper','vanBody','vanTop','box','truckCab','chassis']),TRAFFIC_OCCLUDE_MARGIN=12;
 function drawMeshVehicle(mesh,o){
  let {parts}=mesh;const L=mesh.L;
  if(o.steer&&Math.abs(o.steer)>.005){const cs=Math.cos(o.steer),sn=Math.sin(o.steer),RHs=VEHICLE.roadHalf;parts=parts.map(p=>{if(p.kind!=='wheel')return p;let ca=0,cs0=0;for(const v of p.v){ca+=v[0];cs0+=v[1];}ca/=p.v.length;cs0/=p.v.length;if(ca<L*.5)return p;
@@ -1730,10 +1732,35 @@ function drawMeshVehicle(mesh,o){
  // Close to the camera the side test can be clipped away; then the car's screen position tells us which side we see.
  if(!camSide){const c=screen([L*.75,0,0]),e=screen([L*.75,mesh.hw,0]);const dx=W*.5-c[0];if(Math.abs(dx)>Math.abs(e[0]-c[0])*.5)camSide=Math.sign(dx);}
  o.camSide=camSide;
- const layerOf=p=>p.offset&&camSide&&Math.sign(p.offset)!==camSide?(p.farLayer!=null?p.farLayer:.6):p.layer;
+ let layerOf=p=>p.offset&&camSide&&Math.sign(p.offset)!==camSide?(p.farLayer!=null?p.farLayer:.6):p.layer,faceLayer=null;
+ // Cars (not bikes): add-on parts (mirrors, wheel-arch flares, roof rails, antenna, wings, light bars) used
+ // fixed layers, so they were painted over the body even when the body stands between them and the camera
+ // (antenna through the side windows from low views, arch flares through the rear corners from behind).
+ // Now each add-on face is tested against the body faces that face the camera: if any of its corners lies
+ // behind a body face at that screen point, it is painted before the body (the body covers the hidden part,
+ // anything sticking out stays visible); otherwise it is painted after the whole body.
+ if(!mesh.bike){
+  const occ=[],vs=new Map(),vInfo=v=>{let r=vs.get(v);if(!r){const d=depthOf(v);r=d<near?null:[...screen(v),d];vs.set(v,r);}return r;};
+  for(const part of parts){if(!TRAFFIC_OCCLUDERS.has(part.kind))continue;
+   for(const f of part.faces){const q=f.i.map(i=>vInfo(part.v[i]));if(q.some(x=>!x))continue;
+    let area=0,x0=Infinity,x1=-Infinity,y0=Infinity,y1=-Infinity;for(let k=0;k<q.length;k++){const a=q[k],b=q[(k+1)%q.length];area+=a[0]*b[1]-b[0]*a[1];if(a[0]<x0)x0=a[0];if(a[0]>x1)x1=a[0];if(a[1]<y0)y0=a[1];if(a[1]>y1)y1=a[1];}
+    if(area*mirrorFlip<=.01)continue;
+    // 1/depth is linear across a flat face on screen: fit it through the three corners spanning the most area
+    let best=0,A=q[0],B=q[1],C=q[2];for(let k=1;k<q.length-1;k++)for(let m=k+1;m<q.length;m++){const t=Math.abs((q[k][0]-q[0][0])*(q[m][1]-q[0][1])-(q[m][0]-q[0][0])*(q[k][1]-q[0][1]));if(t>best){best=t;B=q[k];C=q[m];}}
+    const det=(B[0]-A[0])*(C[1]-A[1])-(C[0]-A[0])*(B[1]-A[1]);let pa=0,pb=0,pc;
+    if(Math.abs(det)>1e-6){const ia=1/A[2],ib=1/B[2],ic=1/C[2];pa=((ib-ia)*(C[1]-A[1])-(ic-ia)*(B[1]-A[1]))/det;pb=((ic-ia)*(B[0]-A[0])-(ib-ia)*(C[0]-A[0]))/det;pc=ia-pa*A[0]-pb*A[1];}else pc=q.reduce((s,x)=>s+1/x[2],0)/q.length;
+    occ.push({q,x0,x1,y0,y1,pa,pb,pc});}}
+  const hidden=v=>{const r=vInfo(v);if(!r)return false;const [x,y,d]=r;
+   for(const o of occ){if(x<o.x0||x>o.x1||y<o.y0||y>o.y1)continue;let inside=false;const q=o.q;for(let k=0,j=q.length-1;k<q.length;j=k++){if((q[k][1]>y)!==(q[j][1]>y)&&x<(q[j][0]-q[k][0])*(y-q[k][1])/(q[j][1]-q[k][1])+q[k][0])inside=!inside;}
+    if(!inside)continue;const inv=o.pa*x+o.pb*y+o.pc;if(inv>0&&d>1/inv+TRAFFIC_OCCLUDE_MARGIN*scale)return true;}return false;};
+  const fl=new Map();
+  for(const part of parts){if(TRAFFIC_OCCLUDERS.has(part.kind)||part.kind==='wheel'||part.kind==='bedFloor')continue;
+   const h=part.v.map(hidden);for(const f of part.faces)fl.set(f,f.i.some(i=>h[i])?.6:3+part.layer*.01);}
+  faceLayer=(part,f)=>fl.has(f)?fl.get(f):layerOf(part);
+ }
  // Painter's order per face (not per part) within each layer: whole-part sorting let large
  // parts (cabin, hood, bed) and small ones overlap wrongly, showing far-side pieces through the car.
- const items=[];for(const part of parts){const l=layerOf(part);for(const f of part.faces){let d=0;for(const i of f.i)d+=depthOf(part.v[i]);items.push({part,f,l,d:d/f.i.length});}}
+ const items=[];for(const part of parts){const l0=layerOf(part);for(const f of part.faces){let d=0;for(const i of f.i)d+=depthOf(part.v[i]);items.push({part,f,l:faceLayer?faceLayer(part,f):l0,d:d/f.i.length});}}
  items.sort((A,B)=>A.l-B.l||B.d-A.d);
  for(const {part,f} of items){
   {
