@@ -136,14 +136,20 @@ export function buildCabin(app, body, skyLayer, options = {}) {
     // 992 GT3 R wheel (reference photos): carbon yoke, D-shaped grips with an open top, three large
     // rotary rings (red, green, blue) in a triangle, two columns of coloured round keys at the sides.
     const w = new Geometry(), lit = new Geometry();   // lit: backlit keys and rotary rings (unlit material)
-    w.loft([-.016, .016], [[.12, .12, -.075, .055], [.115, .115, -.07, .05]], CARBON2, CARBON,
-      (x, y, z) => [x, y, z]);                                                // centre plate
+    // Centre plate with chamfered corners (octagonal outline, extruded), carbon.
+    {
+      const o = [[-.12, -.05], [-.095, -.075], [.095, -.075], [.12, -.05], [.12, .035], [.10, .055], [-.10, .055], [-.12, .035]];
+      const f = o.map(([x, y]) => [x, y, .016]), b = o.map(([x, y]) => [x, y, -.016]);
+      w.polygon(f, CARBON2); w.polygon([...b].reverse(), CARBON);
+      for (let i = 0; i < o.length; i++) { const j = (i + 1) % o.length; w.polygon([b[i], b[j], f[j], f[i]], CARBON); }
+    }
     w.loft([-.012, .012], [[.07, .06, -.115, -.07], [.07, .06, -.11, -.07]], CARBON2, CARBON);   // lower chin
     for (const s2 of [-1, 1]) {
       // D-shaped grip: outer bow from the plate's top corner around to its lower corner.
       const pts = [];
       for (let i = 0; i <= 8; i++) { const t = -1.25 + i / 8 * 2.5; pts.push([s2 * (.118 + Math.cos(t) * .052), Math.sin(t) * .095 - .01, 0]); }
-      for (let i = 1; i < pts.length; i++) w.beam(pts[i - 1], pts[i], .019, ALCANTARA, 8);
+      for (let i = 1; i < pts.length; i++) w.beam(pts[i - 1], pts[i], .018, ALCANTARA, 12);
+      for (const q of pts.slice(1, -1)) w.ellipsoid(q[0], q[1], q[2], .018, .018, .018, ALCANTARA, 10, 5, true);   // smooth joints
       w.box(s2 * .115, .0, -.03, .045, .07, .004, '#2c3137');              // shift paddles (carbon, behind the grips)
       // side key columns: round buttons, coloured as in the photos
       const cols = s2 < 0 ? ['#3aa0ff', '#5fd06a', '#ff4a3a', '#ff8a2a', '#b36ae0'] : ['#3aa0ff', '#5fd06a', '#ff4a3a', '#ff4a3a', '#b36ae0'];

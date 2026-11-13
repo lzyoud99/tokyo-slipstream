@@ -422,5 +422,26 @@ export function trafficStyle(app, type, colorName = 'white', detail = 1) {
 
 export function trafficRig(app, style, name = style.type) {
   const rig = makeRig(app, name, style.body, style.wheels, [0, style.height * .42, 0]);
-  return { ...rig, style, spinAngle: 0 };
+  // Distance detail for the wheels: full spokes up close, a 10-sided 5-spoke wheel beyond 60 m, and no
+  // wheel geometry beyond 180 m (the body's arch wells keep the silhouette and wheel placement readable).
+  const device = app.graphicsDevice;
+  // Low-detail wheel as a child of each spin node (so it turns with it); toggle visibility, never swap
+  // mesh instances (the render component destroys replaced instances).
+  const farWheels = rig.wheels.map((w, i) => {
+    const e = attach(app, w.spin.name + ' far', wheelMeshes(device, { ...style.wheels[i].geometry, detail: 0 }).spin.meshes, w.spin);
+    e.enabled = false;
+    return e;
+  });
+  let level = 1;
+  function lod(distance) {
+    const next = distance > 180 ? -1 : distance > 60 ? 0 : 1;
+    if (next === level) return;
+    level = next;
+    rig.wheels.forEach((w, i) => {
+      w.spin.enabled = next >= 0;
+      w.spin.render.enabled = next === 1;
+      farWheels[i].enabled = next === 0;
+    });
+  }
+  return { ...rig, style, spinAngle: 0, lod };
 }

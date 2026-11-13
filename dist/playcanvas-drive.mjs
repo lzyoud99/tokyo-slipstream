@@ -205,6 +205,7 @@ function boot() {
       if (!visible) continue;
       const pose = car;
       place(car.entity, pose);
+      car.rig.lod?.(Math.hypot(pose.x - camera.getPosition().x, pose.z - camera.getPosition().z));   // wheel detail by distance (visual)
       poseRig(car.rig, { spin: car.rig.wheels.map(wheel => (car.wheelTravel / wheel.radius) % (Math.PI * 2)) });
       placeShadow(car.shadow, pose);
     }

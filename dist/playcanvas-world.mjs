@@ -1,5 +1,5 @@
 import * as pc from './vendor/playcanvas-2.24.1.min.mjs';
-import { asphaltMaterial, waterMaterial } from './playcanvas-atmosphere.mjs';
+import { asphaltMaterial, timeOfDay, waterMaterial } from './playcanvas-atmosphere.mjs';
 import { chunkSize, laneWidth, roadEdge, roadPose, modulo } from './playcanvas-route.mjs';
 
 const rgbCache = new Map();
@@ -212,6 +212,27 @@ function palm(mesh, x, z, height, seed) {
   }
 }
 
+/* Royal palm: tall, smooth pale-grey trunk with a green crownshaft and an even crown of arching fronds. */
+function royalPalm(mesh, x, z, height, seed) {
+  const rng = random(seed);
+  const top = [x, height, z];
+  mesh.beam([x, -.03, z], [x, height * .55, z], .2, '#b8b4ab', 8);
+  mesh.beam([x, height * .55, z], [x, height * .86, z], .16, '#c4c0b6', 8);
+  mesh.beam([x, height * .86, z], top, .15, '#5f8a3e', 8);                 // crownshaft
+  const colors = ['#3f7a34', '#4f8b3a', '#2f6531'];
+  for (let i = 0; i < 14; i++) {
+    const a = i / 14 * Math.PI * 2 + rng() * .2, L = 2.6 + rng() * .8, droop = .8 + rng() * .6;
+    const sample = (t, sd = 0) => [x + Math.sin(a) * L * t + Math.cos(a) * sd, height + Math.sin(t * Math.PI) * .5 - t * t * droop, z + Math.cos(a) * L * t - Math.sin(a) * sd];
+    for (let j = 0; j < 5; j++) {
+      const t = j / 5, n = (j + 1) / 5, w0 = .3 * Math.sin(Math.PI * t), w1 = .3 * Math.sin(Math.PI * n);
+      for (const sd of [-1, 1]) {
+        const q = [sample(t), sample(n), sample(n, sd * w1), sample(t, sd * w0)];
+        mesh.polygon(q, colors[i % 3]); mesh.polygon(q.slice().reverse(), '#2c4a2a');
+      }
+    }
+  }
+}
+
 function shadeTree(mesh, x, z, seed) {
   const rng = random(seed), h = 3.9 + rng() * 1.5, r = 2.6 + rng() * .8;
   const fork = [x + (rng() - .5) * .75, h * .62, z + (rng() - .5) * .6];
@@ -253,8 +274,18 @@ function building(mesh, windows, x, z, width, depth, floors, kind, seed, heading
     for (const side of [-1, 1]) {
       const edge = side * (depth / 2 + .07);
       buildingBox(mesh, 0, .55, edge, width - .48, 2.2, .15, '#383b3f');
-      buildingBox(mesh, 0, 2.70, side * (depth / 2 + .57), width + .08, .25, 1.05, palette[modulo(seed, 3)]);
-      buildingBox(mesh, 0, 2.56, side * (depth / 2 + 1.06), width + .08, .12, .11, '#f4efe6');
+      // Slanted fabric awning (stripes), valance, plain sign band above (no lettering), recessed doors.
+      const awn = palette[modulo(seed, 3)];
+      for (let k = 0; k < 8; k++) {
+        const u0 = -width / 2 + width * k / 8, u1 = u0 + width / 8, col = k % 2 ? '#f4efe6' : awn;
+        const P = (u, v, y) => { const a = u, b = side * v; return [x + c * a + s * b, y, z + c * b - s * a]; };
+        const q = [P(u0, depth / 2 + .1, 3.0), P(u1, depth / 2 + .1, 3.0), P(u1, depth / 2 + 1.25, 2.55), P(u0, depth / 2 + 1.25, 2.55)];
+        mesh.polygon(side > 0 ? q.slice().reverse() : q, col);
+        mesh.polygon(side > 0 ? q : q.slice().reverse(), '#cfc6b8');
+      }
+      buildingBox(mesh, 0, 2.38, side * (depth / 2 + 1.25), width + .02, .2, .05, awn);
+      buildingBox(mesh, 0, 3.1, side * (depth / 2 + .06), width * .7, .55, .08, ['#2c4a5a', '#f2efe7', '#7a2f3a'][modulo(seed + 1, 3)]);
+      for (const du of [-.32, .32]) buildingBox(mesh, du * width, .0, side * (depth / 2 + .1), 1.1, 2.3, .06, '#2b3a44');
       for (let column = 0; column < 5; column++) {
         const u = width * (.16 * column - .32);
         const color = column % 2 ? '#cdb898' : '#a8977c';
@@ -265,6 +296,12 @@ function building(mesh, windows, x, z, width, depth, floors, kind, seed, heading
   }
   const columns = Math.max(3, Math.round(width / 3.1));
   const sideColumns = Math.max(2, Math.round(depth / 3.25));
+  // Pilasters between window bays on both long faces, and rooftop plant.
+  for (const side of [-1, 1]) for (let col = 0; col <= columns; col++) {
+    const u = (col / columns - .5) * width;
+    buildingBox(mesh, u, kind === 'grove' ? 3.3 : 0, side * (depth / 2 + .04), .28, height - (kind === 'grove' ? 3.4 : .1), .12, wall === '#cfe2f3' ? '#eef4f8' : '#fbf7ef');
+  }
+  for (let k = 0; k < 2 + Math.floor(rng() * 3); k++) buildingBox(mesh, (rng() - .5) * width * .7, height + .1, (rng() - .5) * depth * .6, 1.4, .9, 1.1, '#b9bcbd', '#d6d8d8');
   for (let floor = kind === 'grove' ? 1 : 0; floor < floors; floor++) {
     const y = floor * level + .78;
     const glass = rng() < .28 ? '#5f7f97' : '#4b6a80';
@@ -272,7 +309,9 @@ function building(mesh, windows, x, z, width, depth, floors, kind, seed, heading
       for (let col = 0; col < columns; col++) {
         const u = ((col + .5) / columns - .5) * width;
         pane(u, side * (depth / 2 + .022), y, width / columns * .60, 1.31, side, false, rng() < .16 ? '#b5cddc' : glass);
+        buildingBox(mesh, u, y - .12, side * (depth / 2 + .05), width / columns * .70, .1, .14, '#f4f1ea');   // sill
       }
+      buildingBox(mesh, 0, y + 1.42, side * (depth / 2 + .03), width * .98, .16, .08, '#f4f1ea');           // head band
       for (let col = 0; col < sideColumns; col++) {
         const v = ((col + .5) / sideColumns - .5) * depth;
         pane(side * (width / 2 + .022), v, y, depth / sideColumns * .57, 1.31, side, true, rng() < .15 ? '#b5cddc' : glass);
@@ -280,6 +319,7 @@ function building(mesh, windows, x, z, width, depth, floors, kind, seed, heading
       if (kind === 'condo') {
         buildingBox(mesh, 0, y - .27, side * (depth / 2 + .40), width * .92, .19, .84, '#eeede8');
         buildingBox(mesh, 0, y - .07, side * (depth / 2 + .78), width * .90, .47, .045, '#8fb3c6');
+        buildingBox(mesh, 0, y + .40, side * (depth / 2 + .78), width * .90, .05, .07, '#e9eaea');            // top rail
         buildingBox(mesh, side * (width / 2 + .40), y - .27, 0, .84, .19, depth * .92, '#eeede8');
         buildingBox(mesh, side * (width / 2 + .78), y - .07, 0, .045, .47, depth * .90, '#8fb3c6');
       }
@@ -346,7 +386,8 @@ function promenade(mesh, start, end) {
 
 export function buildWorld(app) {
   const device = app.graphicsDevice;
-  const surface = material(.06), asphalt = asphaltMaterial(device), bay = waterMaterial(), glow = material(0, false);
+  // Windows: glossy and sun-lit by day (reflective glass), self-lit after dark.
+  const surface = material(.06), asphalt = asphaltMaterial(device), bay = waterMaterial(), glow = timeOfDay === 'day' ? material(.92) : material(0, false);
   const chunks = new Map();
   const active = { triangles: 0, water: bay, update, obstacles };
   let center = NaN;
@@ -433,7 +474,8 @@ export function buildWorld(app) {
     for (let s = start + 5; s < end; s += 13.5) {
       const i = Math.round(s * 13);
       const street = roadPose(s, 10.94), inner = roadPose(s + 2.2, -11.21);
-      palm(props, street.x, street.z, 5.9 + Math.sin(s * .31) * .7, i);
+      if (modulo(i, 3) === 0) royalPalm(props, street.x, street.z, 8.5 + modulo(i, 5) * .5, i);
+      else palm(props, street.x, street.z, 5.9 + Math.sin(s * .31) * .7, i);
       if (i % 5 !== 0) shadeTree(props, inner.x, inner.z, i);
       else palm(props, inner.x, inner.z, 6.5, i + 1);
       obstacle(street, .31, .31);
