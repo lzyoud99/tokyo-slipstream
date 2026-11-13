@@ -181,76 +181,114 @@ function random(seed) {
   };
 }
 
-/* v109-style coconut palm: a tall, curved, ringed trunk and a crown of long feathered fronds that arch up
- * and droop, each frond a midrib with paired leaflets hanging from it. */
+/* Per-vertex colour for the last polygon added (Geometry stores RGBA per vertex). */
+function shadeLast(g, count, colorAt) {
+  const first = g.colors.length - count * 4;
+  for (let i = 0; i < count; i++) { const c = colorAt(i); g.colors[first + i * 4] = c[0]; g.colors[first + i * 4 + 1] = c[1]; g.colors[first + i * 4 + 2] = c[2]; }
+}
+const hexRGB = h => [parseInt(h.slice(1, 3), 16) / 255, parseInt(h.slice(3, 5), 16) / 255, parseInt(h.slice(5, 7), 16) / 255];
+const mixRGB = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
+
+/* v109 palm (legacy palm3D): a tall two-tone trunk curving into its lean, and 7-10 lens-shaped fronds that
+ * rise to mid-length and droop to the tip, back fronds darker, a darker midrib, three coconuts.
+ * Legacy proportions: H 7.3-10.8 m, lean up to ~1.1 m, frond 3.3 m (x0.85-1.13), rise .28, droop .48, blade .25 m. */
 function palm(mesh, x, z, height, seed) {
-  const rng = random(seed);
-  const lean = (rng() - .5) * 2.4, leanA = rng() * Math.PI * 2, lx = Math.cos(leanA) * lean, lz = Math.sin(leanA) * lean;
-  const N = 9, trunk = [];
-  for (let i = 0; i <= N; i++) { const t = i / N; trunk.push([x + lx * t * t, -.03 + height * t, z + lz * t * t]); }
-  for (let i = 1; i <= N; i++) mesh.beam(trunk[i - 1], trunk[i], .17 - i * .009, i % 2 ? '#7b6a55' : '#6c5c49', 7);
-  const [cx, cy, cz] = trunk[N];
-  mesh.ellipsoid(cx, cy - .1, cz, .32, .3, .32, '#5d4d3c', 8, 4);                      // crown boss / coconuts
-  const greens = ['#3f7f37', '#4a8c3c', '#356f31', '#5a9542'];
-  const fronds = 11 + Math.floor(rng() * 3);
+  const H = (880 + (seed % 7) * 70) / 120, lx = ((((seed >> 3) % 9) - 4) * 28) / 120, lz = ((((seed >> 6) % 5) - 2) * 30) / 120;
+  const seg = 7, pt = u => [x + lx * u * u, -.03 + H * u, z + lz * u * u];
+  for (let i = 1; i <= seg; i++) {
+    const u0 = (i - 1) / seg, u1 = i / seg, r = (17 + (9 - 17) * u0) / 120;
+    mesh.beam(pt(u0), pt(u1), r, i % 2 ? '#9c8463' : '#8d7656', 7);
+  }
+  const top = pt(1), fronds = 8 + (seed % 3), leaf = ['#22592a', '#2f7a36', '#4f9d45'];
+  for (let i = 0; i < 3; i++) mesh.ellipsoid(top[0] + (i - 1) * .1, top[1] - .14 - (i % 2) * .05, top[2] + .06, .075, .075, .075, '#6a4a26', 6, 4, true);
   for (let f = 0; f < fronds; f++) {
-    const a = f / fronds * Math.PI * 2 + rng() * .3, L = 3.6 + rng() * 1.4, rise = .7 + rng() * .5, droop = 2.1 + rng() * 1.3;
-    const dx = Math.sin(a), dz = Math.cos(a), px = Math.cos(a), pz = -Math.sin(a);
-    const rib = t => [cx + dx * L * t, cy + Math.sin(t * Math.PI * .75) * rise - t * t * droop, cz + dz * L * t];
-    const col = greens[f % greens.length], dark = '#2c5427';
-    const S = 12;
-    for (let k = 0; k < S; k++) {
-      const t0 = k / S, t1 = (k + 1) / S, A = rib(t0), B = rib(t1);
-      { const w = .035, q = [[A[0] - px * w, A[1], A[2] - pz * w], [A[0] + px * w, A[1], A[2] + pz * w], [B[0] + px * w, B[1], B[2] + pz * w], [B[0] - px * w, B[1], B[2] - pz * w]];
-        mesh.polygon(q, '#4d6b33'); mesh.polygon([...q].reverse(), '#3a5328'); }   // flat midrib strip
-      // paired leaflets, longest mid-frond, hanging outward and down
-      const len = .62 * Math.sin(Math.PI * Math.min(1, t0 * 1.15 + .08)) + .1;
-      for (const side of [-1, 1]) {
-        const tip = [A[0] + px * side * len + dx * .25, A[1] - len * .55, A[2] + pz * side * len + dz * .25];
-        const leaf = [A, [A[0] + (B[0] - A[0]) * .6, A[1] + (B[1] - A[1]) * .6, A[2] + (B[2] - A[2]) * .6], tip];   // slender leaflet
-        mesh.polygon(leaf, col); mesh.polygon([...leaf].reverse(), dark);
+    const phi = f / fronds * Math.PI * 2 + ((((seed >> (f % 9)) & 3) - 1.5) * .08), len = 400 / 120 * (.85 + ((seed + f * 7) % 5) * .07);
+    const dx = Math.cos(phi), dz = Math.sin(phi), up = .28 * len, dr = .48 * len, W = 30 / 120 * 1.1;
+    const A = top, M = [top[0] + dx * len * .5, top[1] + up, top[2] + dz * len * .5], T = [top[0] + dx * len, top[1] - dr, top[2] + dz * len];
+    const q = t => [0, 1, 2].map(k => (1 - t) * (1 - t) * A[k] + 2 * (1 - t) * t * M[k] + t * t * T[k]);
+    const px = -dz, pz = dx;                                   // blade spreads horizontally across the frond
+    const col = f % 3 === 0 ? leaf[0] : f % 3 === 1 ? leaf[1] : leaf[2];
+    const N = 8;
+    for (let k = 0; k < N; k++) {
+      const t0 = k / N, t1 = (k + 1) / N, P0 = q(t0), P1 = q(t1), w0 = W * Math.sin(Math.PI * t0), w1 = W * Math.sin(Math.PI * t1);
+      const fold = .25;                                       // slight V along the midrib
+      for (const sd of [-1, 1]) {
+        const e0 = [P0[0] + px * sd * w0, P0[1] - w0 * fold, P0[2] + pz * sd * w0], e1 = [P1[0] + px * sd * w1, P1[1] - w1 * fold, P1[2] + pz * sd * w1];
+        const blade = sd > 0 ? [P0, P1, e1, e0] : [P0, e0, e1, P1];
+        mesh.polygon(blade, col); mesh.polygon([...blade].reverse(), leaf[0]);
       }
+      const r0 = [P0[0], P0[1] + .01, P0[2]], r1 = [P1[0], P1[1] + .01, P1[2]], m = .02;
+      const rib = [[r0[0] - px * m, r0[1], r0[2] - pz * m], [r0[0] + px * m, r0[1], r0[2] + pz * m], [r1[0] + px * m, r1[1], r1[2] + pz * m], [r1[0] - px * m, r1[1], r1[2] - pz * m]];
+      mesh.polygon(rib, '#1d4a22'); mesh.polygon([...rib].reverse(), '#1d4a22');
     }
   }
 }
-
-/* Royal palms keep their own silhouette but share the feathered crown. */
 function royalPalm(mesh, x, z, height, seed) { palm(mesh, x, z, height, seed); }
 
-/* v109 "ball" tree: short trunk and a rounded crown of smooth spheres, darker underneath. */
+/* v109 broadleaf shade tree (legacy drawShadeTree + canopy3D): short forked trunk, three limbs, and a wide,
+ * flat crown of rounded clumps, each shaded dark underneath, lit body and a bright highlight on top.
+ * Legacy proportions: trunk 3.3-4.8 m, crown radius 3.5-4.9 m, 13 clumps of 1.2-2.3 m (16 here). */
 function shadeTree(mesh, x, z, seed) {
-  const rng = random(seed), h = 2.4 + rng() * .8, r = 1.5 + rng() * .5;
-  mesh.beam([x, -.05, z], [x, h, z], .16, '#5c4b3d', 7);
-  const balls = [[0, h + r * .55, 0, r]];
-  for (let i = 0; i < 6; i++) {
-    const a = i / 6 * Math.PI * 2 + rng() * .5, d = r * (.55 + rng() * .25);
-    balls.push([Math.cos(a) * d, h + r * (.25 + rng() * .6), Math.sin(a) * d, r * (.55 + rng() * .25)]);
-  }
-  balls.push([0, h + r * 1.15, 0, r * .7]);
-  const greens = ['#4f8a3f', '#5d9a47', '#467d38', '#6aa74f'];
-  balls.forEach(([bx, by, bz, br], i) => mesh.ellipsoid(x + bx, by, z + bz, br, br * .92, br, greens[i % greens.length], 12, 7, true));
-}
-
-/* v109 Bayshore condo tower: a blue glass curtain wall with a white balcony slab on every floor, glass
- * balustrades and white corner fins (the look of the legacy renderer's waterfront towers). */
-function glassTower(mesh, windows, x, z, width, depth, floors, seed, heading = 0) {
-  const rng = random(seed), level = 3.1, height = floors * level, c = Math.cos(heading), s = Math.sin(heading);
-  const box = (target, u, y, v, w, h, d, color, top = color) => target.box(x + c * u + s * v, y, z + c * v - s * u, w, h, d, color, top, heading);
-  const glass = ['#7fa8cc', '#88b2d4', '#729dc4'][Math.floor(rng() * 3)];
-  box(windows, 0, -.05, 0, width, height, depth, glass, '#c9d6e0');                       // glazing (glossy blue)
-  box(mesh, 0, -.05, 0, width + .3, 3.2, depth + .3, '#e9e6df');                          // podium
-  for (let f = 1; f <= floors; f++) {
-    const y = f * level - .22;
-    box(mesh, 0, y, 0, width + 2.2, .22, depth + 2.2, '#f6f4ef');                         // balcony slab
-    // glass balustrade on the slab edge (light blue), front and sides
-    for (const sd of [-1, 1]) {
-      box(windows, 0, y + .22, sd * (depth / 2 + 1.05), width + 2.1, .95, .05, '#a9c9e2');
-      box(windows, sd * (width / 2 + 1.05), y + .22, 0, .05, .95, depth + 2.1, '#a9c9e2');
+  const rng = random(seed * 97 + 5);
+  const hU = (400 + (seed % 5) * 45) / 120, RU = Math.min(4.2, (470 + (seed % 4) * 60) / 120);
+  const fork = [x, hU * .62, z];
+  mesh.beam([x, -.05, z], fork, .17, '#6b6152', 7);
+  const limbs = [[-.5, .15], [.45, -.1], [0, .5], [.05, -.55]];
+  for (const [ox, oz] of limbs) mesh.beam(fork, [x + ox * RU * .6, hU + RU * .1, z + oz * RU * .6], .09, '#5a5246', 6);
+  const SH = hexRGB('#2b5025'), MID = hexRGB('#4a8634'), HI = hexRGB('#80b547');
+  const R = RU * .9, H = hU + RU * .3;
+  for (let i = 0; i < 16; i++) {
+    const th = rng() * Math.PI * 2, d = Math.sqrt(rng()), size = R * (.30 + rng() * .18) * 1.12;
+    const cx = x + Math.cos(th) * d * R, cz = z + Math.sin(th) * d * R, cy = H + (rng() - .35) * R * .55;
+    // smooth sphere, coloured per vertex by its normal: shade below, lit body, highlight cap
+    const slices = 12, stacks = 7;
+    for (let r = 0; r < stacks; r++) for (let c = 0; c < slices; c++) {
+      const v = (rr, cc) => { const ph = Math.PI * rr / stacks, a = 2 * Math.PI * cc / slices; return [Math.sin(ph) * Math.cos(a), Math.cos(ph), Math.sin(ph) * Math.sin(a)]; };
+      const n = [v(r, c), v(r, c + 1), v(r + 1, c + 1), v(r + 1, c)];
+      const pts = n.map(([a, b, cc]) => [cx + a * size, cy + b * size * .9, cz + cc * size]);
+      mesh.polygon(pts, '#4a8634', n);
+      shadeLast(mesh, 4, k => { const ny = n[k][1]; return ny > .55 ? mixRGB(MID, HI, Math.min(1, (ny - .55) / .3)) : mixRGB(SH, MID, Math.max(0, Math.min(1, (ny + .5) / 1.05))); });
     }
   }
-  for (const su of [-1, 1]) for (const sv of [-1, 1]) box(mesh, su * (width / 2 + .9), 0, sv * (depth / 2 + .9), .35, height + .3, .35, '#f6f4ef');
-  box(mesh, 0, height + .1, 0, width + 2.4, .5, depth + 2.4, '#efece6');                  // roof cap
-  box(mesh, (rng() - .5) * width * .4, height + .6, 0, width * .35, 2.2, depth * .35, '#dcd9d2');
+}
+
+/* v109 Bayshore condo (legacy drawBuilding, bay condo): a long slab along the road, 14-26 storeys of 3.3 m,
+ * floor-to-ceiling blue-grey glass reflecting the sky (lighter up high) with mullions every ~1.7 m, a white
+ * balcony slab on every floor projecting 1.6 m toward the road and wrapping the ends, translucent cyan glass
+ * railings, off-white end and back walls. u = along the road, v = away from the road. */
+function glassTower(mesh, windows, x, z, length, depth, floors, seed, heading = 0, rails = null) {
+  const FH = 3.3, height = floors * FH, c = Math.cos(heading), s = Math.sin(heading);
+  const P = (u, y, v) => [x + c * u + s * v, y, z - s * u + c * v];
+  const box = (target, u, y, v, w, h, d, color, top = color) => target.box(x + c * u + s * v, y, z - s * u + c * v, w, h, d, color, top, heading);
+  const wall = ['#f4f2ec', '#eef1f2', '#f1ece2'][seed % 3], end = '#c9cfd2';
+  const L = length, D = depth, slab = 1.6;
+  // core walls (back and ends), glass face toward the road (v = -D/2)
+  box(mesh, 0, 0, D * .1, L, height, D * .8, wall, '#e9ebea');
+  for (const su of [-1, 1]) box(mesh, su * L / 2, 0, 0, .3, height, D, end);
+  for (let k = 0; k < floors; k++) {
+    const y0 = k * FH + .28, y1 = (k + 1) * FH - .1, t = k / Math.max(1, floors - 1);
+    // floor-to-ceiling glass, lighter toward the sky on upper floors
+    const g = mixRGB(hexRGB('#6f9cc4'), hexRGB('#b4d3ea'), .25 + t * .55), gh = '#' + g.map(v => Math.round(v * 255).toString(16).padStart(2, '0')).join('');
+    const face = [P(-L / 2 + .3, y0, -D / 2), P(L / 2 - .3, y0, -D / 2), P(L / 2 - .3, y1, -D / 2), P(-L / 2 + .3, y1, -D / 2)];
+    windows.polygon(face, gh, face.map(() => [-s, 0, -c]));
+    for (const su of [-1, 1]) {           // end glass wraps the near corners
+      const e = [P(su * L / 2 + su * .16, y0, -D / 2 + .3), P(su * L / 2 + su * .16, y0, -D / 2 + D * .45), P(su * L / 2 + su * .16, y1, -D / 2 + D * .45), P(su * L / 2 + su * .16, y1, -D / 2 + .3)];
+      windows.polygon(su > 0 ? e.slice().reverse() : e, gh);
+    }
+  }
+  // mullions on the glass face
+  for (let u = -L / 2 + 1.67; u < L / 2 - .5; u += 1.67) box(mesh, u, 0, -D / 2 - .04, .09, height, .08, wall);
+  // balcony slabs every floor (top = roof parapet), wrapping both ends; translucent rails
+  for (let k = 1; k <= floors; k++) {
+    const y = k * FH - .28;
+    box(mesh, 0, y, -D / 2 - slab / 2 + .05, L + slab * 2, .28, slab, '#f7f7f4', '#e9ebea');
+    for (const su of [-1, 1]) box(mesh, su * (L / 2 + slab / 2), y, -D / 4, slab, .28, D / 2, '#f7f7f4', '#e9ebea');
+    if (rails && k < floors) {
+      box(rails, 0, y + .28, -D / 2 - slab + .05, L + slab * 2, 1.05, .04, '#bfe0e6');
+      for (const su of [-1, 1]) box(rails, su * (L / 2 + slab - .05), y + .28, -D / 4, .04, 1.05, D / 2, '#bfe0e6');
+    }
+  }
+  box(mesh, 0, height, D * .1, L * .5, 2.2, D * .5, '#dcdfdf');      // roof plant
 }
 
 function building(mesh, windows, x, z, width, depth, floors, kind, seed, heading = 0) {
@@ -393,7 +431,11 @@ function promenade(mesh, start, end) {
 export function buildWorld(app) {
   const device = app.graphicsDevice;
   // Windows: glossy and sun-lit by day (reflective glass), self-lit after dark.
-  const surface = material(.06), asphalt = asphaltMaterial(device), bay = waterMaterial(), glow = timeOfDay === 'day' ? material(.92) : material(0, false);
+  // Balcony railings: translucent light-cyan glass, as in the legacy condos.
+  const railGlass = material(.9); railGlass.blendType = pc.BLEND_NORMAL; railGlass.opacity = .42; railGlass.depthWrite = false; railGlass.update();
+  // Scenery: a soft self-lit fill (sky bounce) so white walls and balcony slabs read white like v109.
+  const surface = material(.06); surface.emissiveVertexColor = true; surface.emissive.set(.32, .33, .35); surface.update();
+  const asphalt = asphaltMaterial(device), bay = waterMaterial(), glow = material(0, false);   // windows: self-lit sky-tinted glass (v109 flat reflective panes)
   const chunks = new Map();
   const active = { triangles: 0, water: bay, update, obstacles };
   let center = NaN;
@@ -445,7 +487,7 @@ export function buildWorld(app) {
       const p = roadPose(start + 44, 55 + modulo(index * 29, 120));
       motorYacht(boats, p.x, p.z, 9 + modulo(index * 5, 9), p.heading + (modulo(index, 2) ? .3 : -2.6), index);
     }
-    const road = new Geometry(), trim = new Geometry(), props = new Geometry(), windows = new Geometry();
+    const road = new Geometry(), trim = new Geometry(), props = new Geometry(), windows = new Geometry(), rails = new Geometry();
     road.uvs = [];
     band(road, start, end, -roadEdge, roadEdge, 0, '#4a4d52');
     for (const side of [-1, 1]) {
@@ -494,22 +536,27 @@ export function buildWorld(app) {
         props.box(back.x, .41, back.z, .085, .4, 1.52, '#8a6b4e', '#9c7b5c', bench.heading);
       }
     }
-    for (let s = start + 11; s < end; s += 24) {
-      const p = roadPose(s, grove ? -21 : -26);
-      const floors = grove ? 3 + modulo(Math.floor(s / 24), 3) : 6 + modulo(Math.floor(s / 24), 5);
-      const width = 14.4 + modulo(s, 5), length = 13 + modulo(s, 3);
-      p.heading += Math.PI / 2;
-      if (grove) building(props, windows, p.x, p.z, width, length, floors, 'grove', Math.round(s), p.heading);
-      else glassTower(props, windows, p.x, p.z, width, length, 12 + modulo(Math.floor(s / 24) * 7, 14), Math.round(s), p.heading);
-      obstacle(p, width, length);
-      if (s === start + 11) {
-        const tower = roadPose(s, -56);
-        glassTower(props, windows, tower.x, tower.z, 20, 17, 18 + modulo(index * 5, 16), Math.round(s) + 1, tower.heading);
-        obstacle(tower, 20, 17);
+    if (grove) {
+      for (let s = start + 11; s < end; s += 24) {
+        const p = roadPose(s, -21), floors = 3 + modulo(Math.floor(s / 24), 3);
+        const width = 14.4 + modulo(s, 5), length = 13 + modulo(s, 3);
+        p.heading += Math.PI / 2;
+        building(props, windows, p.x, p.z, width, length, floors, 'grove', Math.round(s), p.heading);
+        obstacle(p, width, length);
+      }
+    } else {
+      // v109 Bayshore condos: an 18.7 m slab every 22 m, street face 18 m from the centreline.
+      for (let s = start + 2; s < end; s += 22) {
+        const lot = Math.round(s / 22), seed = (Math.imul(lot, 2654435761) ^ 0x51ed) >>> 0;
+        if (seed % 6 === 0) continue;
+        const depth = 10.7 + (seed >> 9) % 3 * 2, centre = 18 + ((seed >> 7) % 3) * .9 + depth / 2;
+        const p = roadPose(s + 9.35, -centre);
+        glassTower(props, windows, p.x, p.z, 18.7, depth, 14 + seed % 13, seed, p.heading + Math.PI / 2, rails);   // glass face toward the road
+        obstacle({ ...p }, 18.7 + 3.2, depth + 1.6);
       }
     }
     const surfaces = [[road, asphalt], [trim, surface], [land, surface], [water, bay],
-      [windows, glow], [boats, surface]];
+      [windows, glow], [boats, surface], [rails, railGlass]];
     const triangles = surfaces.reduce((sum, [shape]) => sum + shape.indices.length / 3, 0);
     const meshes = surfaces.filter(([shape]) => shape.indices.length).map(([shape, mat]) => [shape.mesh(device), mat]);
     const entity = attach(app, 'Bayshore section ' + index, meshes);

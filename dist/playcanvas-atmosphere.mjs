@@ -7,7 +7,7 @@ export const PALETTES = {
     sun: [.62, .70, .36], sunColor: [1, .96, .9], sunIntensity: 1.22,
     ambient: [.36, .40, .47], fog: [.72, .82, .92], fogStart: 190, fogEnd: 980, clear: [.62, .76, .92],
     skyZenith: [.20, .42, .78], skyHorizon: [.70, .82, .93], sunGlow: [1, .95, .82],
-    cloudLit: [1, 1, 1], cloudShade: [.58, .64, .74], cloudCover: .47,
+    cloudLit: [1, 1, 1], cloudShade: [.55, .62, .74], cloudCover: .58,
     waterDeep: [.06, .42, .56], waterShallow: [.20, .70, .74], waterSky: [.66, .84, .94], glitter: [1, .98, .92],
     asphaltNear: [.21, .23, .29], asphaltFar: [.36, .39, .46]
   },
@@ -82,7 +82,8 @@ export function buildAtmosphere(app, attach, Geometry) {
     'uniform vec3 view_position;',
     'uniform float phase;',
     ...NOISE,
-    'float cloud(vec2 p) { float n=fbm(p); return smoothstep(' + (1 - P.cloudCover).toFixed(3) + ', ' + (1.18 - P.cloudCover).toFixed(3) + ', n); }',
+    // crisp, defined edges (narrow smoothstep) like the legacy cartoon clouds
+    'float cloud(vec2 p) { float n=fbm(p)*.8+noise(p*3.1)*.2; return smoothstep(' + (1 - P.cloudCover).toFixed(3) + ', ' + (1.045 - P.cloudCover).toFixed(3) + ', n); }',
     'void main() {',
     '  vec3 d=normalize(world-view_position);',
     '  float h=max(d.y,0.0);',
@@ -93,10 +94,10 @@ export function buildAtmosphere(app, attach, Geometry) {
     '  sky=mix(sky,vec3(1.0,.98,.92),smoothstep(.99935,.99965,toward));',
     '  // project onto the cloud deck; flatter angles see the deck stretched toward the horizon',
     '  vec2 p=d.xz/(h+.065)*.85+vec2(phase*.004,phase*.0016);',
-    '  float c=cloud(p);',
+    '  float c=max(cloud(p),cloud(p*2.3+vec2(9.0,4.0))*.9);',   // big decks plus a second layer of small puffs
     '  float lit=cloud(p+sun.xz*.11);',
     '  float core=smoothstep(.35,1.0,fbm(p*1.7+3.0))*c;',
-    '  float shade=clamp(.62+(c-lit)*1.8-core*.35,0.0,1.0);',
+    '  float shade=clamp(.70+(c-lit)*2.6-core*.45,0.0,1.0);',
     '  vec3 cloudColor=mix(' + v3(P.cloudShade) + ',' + v3(P.cloudLit) + ',shade);',
     '  cloudColor+=' + v3(P.sunGlow) + '*pow(toward,6.0)*.25*(1.0-c);',
     '  float fade=smoothstep(.0,.09,h);',

@@ -519,7 +519,7 @@ function boot() {
     updateHud(now);
   });
   if (location.hostname === '127.0.0.1' || location.hostname === 'localhost') {
-    globalThis.__bayshoreDebug = { app, player, camera, traffic };   // localhost-only inspection hook
+    globalThis.__bayshoreDebug = { app, player, camera, traffic, state, free };   // localhost-only inspection hook
     globalThis.__bayshoreBench = () => ({
       ...state, ...nearestRoad(state.x, state.z), trafficCount, inputSamples, frameTimes: [...frameTimes],
       freeCamera: free.enabled, cameraX: camera.getPosition().x, cameraY: camera.getPosition().y,
