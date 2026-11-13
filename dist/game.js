@@ -2431,16 +2431,16 @@ function mirrorEnv(side,x,y,w,h,c,point){
  projHook=(z,lat)=>{const a=mirrorProjection(side,lat,z,0);return {x:x+a.x*w,y:hy+(a.y-c.horizon)*w,w:VEHICLE.roadHalf*a.scale*w,s:a.scale*w,depth:a.depth};};mirrorFlip=-1;
  try{for(const it of items)it.draw();}finally{projHook=null;mirrorFlip=1;}
 }
-// The surroundings are painted into a small buffer per mirror at about half resolution and refreshed every
+// The surroundings are painted into a small buffer per mirror at ~85% of screen resolution and refreshed every
 // other frame (mirrors alternate); the traffic is drawn on top at full resolution every frame.
 const mirrorBufs={};
 function mirrorScene(side,x,y,w,h,c,point,cars,key){
- const k=.5*Math.min(DPR,2),pw=Math.max(8,Math.round(w*k)),ph=Math.max(8,Math.round(h*k));let m=mirrorBufs[key];
+ const k=.85*Math.min(DPR,2),pw=Math.max(8,Math.round(w*k)),ph=Math.max(8,Math.round(h*k));let m=mirrorBufs[key];
  if(!m){const cv=document.createElement('canvas');m=mirrorBufs[key]={cv,c:cv.getContext('2d',{alpha:false}),f:-9,x:0,y:0,n:Object.keys(mirrorBufs).length};}
  const moved=m.cv.width!==pw||m.cv.height!==ph||Math.abs(m.x-x)>.5||Math.abs(m.y-y)>.5,due=frameNo!==m.f&&((frameNo+m.n)%2===0||Math.abs(frameNo-m.f)>2);
  if(moved||due){if(m.cv.width!==pw)m.cv.width=pw;if(m.cv.height!==ph)m.cv.height=ph;m.x=x;m.y=y;m.f=frameNo;
   const main=ctx;ctx=m.c;try{ctx.setTransform(pw/w,0,0,ph/h,-x*pw/w,-y*ph/h);mirrorEnv(side,x,y,w,h,c,point);}finally{ctx=main;}}
- ctx.drawImage(m.cv,x,y,w,h);
+ {const q=ctx.imageSmoothingQuality;ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';ctx.drawImage(m.cv,x,y,w,h);ctx.imageSmoothingQuality=q;}
  const A=atmosphere(),pal=skyPalette(),hy=y+h*c.horizon;
  cars.sort((a,b)=>a.z-b.z).forEach(t=>{projHook=(z,lat)=>{const a=mirrorProjection(side,lat,z,0);return {x:x+a.x*w,y:hy+(a.y-c.horizon)*w,w:VEHICLE.roadHalf*a.scale*w,s:a.scale*w,depth:a.depth};};mirrorFlip=-1;
   try{drawTrafficCar(t,true);}finally{projHook=null;mirrorFlip=1;}});

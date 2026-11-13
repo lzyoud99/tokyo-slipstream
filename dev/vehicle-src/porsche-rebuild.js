@@ -279,9 +279,23 @@ function buildTurboS(paint,detail){
 
 // Block lettering for liveries, built from the stroke glyphs (LETTERS) as square-capped
 // quads in a local text plane: a = reading direction, b = letter up, centred on 0.
+// Block race-number digits as convex quads: seven bars plus a flagged 1.
+function blockDigit(ch,X0,Wd,B,T,M,t){
+ const R=(x0,y0,x1,y1)=>[[x0,y0],[x1,y0],[x1,y1],[x0,y1]],X1=X0+Wd;
+ const seg={a:R(X0,T-t,X1,T),g:R(X0,M-t/2,X1,M+t/2),d:R(X0,B,X1,B+t),f:R(X0,M,X0+t,T),b:R(X1-t,M,X1,T),e:R(X0,B,X0+t,M),c:R(X1-t,B,X1,M)};
+ if(ch==='1'){const sx=X0+Wd*.62,fl=Wd*.36;return [R(sx-t/2,B,sx+t/2,T),[[sx-t/2,T],[sx-t/2,T-t*1.15],[sx-t/2-fl,T-t*1.15-fl*.55],[sx-t/2-fl,T-fl*.55]]];}
+ const map={0:'abcdef',2:'abged',3:'abgcd',4:'fgbc',5:'afgcd',6:'afgedc',7:'abc',8:'abcdefg',9:'abfgcd'}[ch];
+ return map?[...map].map(k=>seg[k]):[];
+}
 function textQuads(text,h,o={}){
  const wide=o.wide??1,weight=o.weight??.15,gw=h*.62*wide,adv=gw+h*(o.gap??.32),t=h*weight,quads=[];
  const total=text.length*adv-(adv-gw),x0=-total/2;
+ if(o.block){/* race numbers: solid block digits from bars (no chained stroke caps), grown evenly for a keyline */
+  const g=h*(o.grow||0);
+  for(let j=0;j<text.length;j++){const X0=x0+j*adv,Wd=gw,B=-h/2,T=h/2,M=0,bars=blockDigit(text[j],X0,Wd,B,T,M,t);
+   for(const q of bars){const cx=q.reduce((s,p)=>s+p[0],0)/q.length,cy=q.reduce((s,p)=>s+p[1],0)/q.length;
+    quads.push(q.map(([x,y])=>[x+Math.sign(x-cx)*g,y+Math.sign(y-cy)*g]));}}
+  return quads;}
  for(let j=0;j<text.length;j++)for(const path of LETTERS[text[j]]||[])for(let k=1;k<path.length;k++){
   const a=[x0+j*adv+path[k-1][0]/.85*gw,(path[k-1][1]-.5)*h],b=[x0+j*adv+path[k][0]/.85*gw,(path[k][1]-.5)*h],l=Math.hypot(b[0]-a[0],b[1]-a[1]);if(l<1e-9)continue;
   const d=[(b[0]-a[0])/l*t/2,(b[1]-a[1])/l*t/2],n=[-d[1],d[0]],A=[a[0]-d[0],a[1]-d[1]],B=[b[0]+d[0],b[1]+d[1]];
@@ -404,8 +418,8 @@ function buildRennsport(ed,detail){
  const white='#f4f4ef',ink='#1b2027',navy='#163f80';
  for(const s of [-1,1]){
   // Race number on the red door panel: dark keyline under white figures.
-  livery.side(m,s,'911',.36,.60,.30,ink,.0032,{wide:1.05,weight:.25});
-  livery.side(m,s,'911',.36,.60,.30,white,.0040,{wide:1.05,weight:.17});
+  livery.side(m,s,'911',.36,.60,.30,ink,.0032,{wide:1.05,weight:.19,block:true,grow:.035});
+  livery.side(m,s,'911',.36,.60,.30,white,.0040,{wide:1.05,weight:.19,block:true});
   // Lower-door wordmark on a blue underline, and model sticker on the front wing.
   decal.side(m,s,[[.95,.285],[-.05,.285],[-.05,.30],[.95,.30]],'accent',blue,.0030);
   livery.side(m,s,'PORSCHE',.45,.345,.062,white,.0036,{wide:1.45,weight:.16,gap:.42});
@@ -421,7 +435,7 @@ function buildRennsport(ed,detail){
  {const z0=Z(.30),z1=Z(.42);decal.top(m,[[-.53,z0],[.53,z0],[.545,z1],[-.545,z1]],'accent',ink,.0030);
   livery.top(m,'PORSCHE',0,(z0+z1)/2,.075,white,[-1,0],[0,-1],.0038,{wide:1.6,weight:.15,gap:.42});}
  // Nose: small white roundel number board on the red hood band.
- decal.top(m,ellipse(0,2.17,.065,.05,20),'accent',white,.0030);livery.top(m,'911',0,2.17,.045,ink,[-1,0],[0,-1],.0038,{weight:.22});
+ decal.top(m,ellipse(0,2.17,.065,.05,20),'accent',white,.0030);livery.top(m,'911',0,2.17,.045,ink,[-1,0],[0,-1],.0038,{weight:.2,block:true});
  // Rear: wordmark under the light bar and a tow-point arrow.
  if(detail>0)livery.rear(m,'PORSCHE',0,.665,.042,ink,.0032,{wide:1.7,weight:.15,gap:.45});
  decal.rear(m,[[.62,.52],[.70,.52],[.70,.50],[.74,.535],[.70,.57],[.70,.55],[.62,.55]],'accent','#e6c229',.0030);
