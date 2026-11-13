@@ -3168,6 +3168,52 @@ function faces(m){
 // Callback projection permits the exact road-camera transform to be shared with all views.
 let gpu;
 const gpuStats={static:0,fallback:0};
+// Measure only the WebGL renderer. Canvas 2D GPU work and system utilization are not exposed.
+const frameStats={active:false,gpuTris:0,canvasTris:0,timerSupported:false,gpuMs:null,gpuAt:0};
+let frameQuery=null;
+function beginFrameStats(){
+ frameStats.active=true;frameStats.gpuTris=0;frameStats.canvasTris=0;
+ const timer=gpu?.statsTimer;
+ if(!timer)return;
+ const {gl}=gpu,{ext,queue}=timer;
+ if(gl.getParameter(ext.GPU_DISJOINT_EXT)){
+  for(const query of queue)ext.deleteQueryEXT(query);
+  queue.length=0;frameStats.gpuMs=null;return;
+ }
+ while(queue.length&&ext.getQueryObjectEXT(queue[0],ext.QUERY_RESULT_AVAILABLE_EXT)){
+  const query=queue.shift();
+  frameStats.gpuMs=ext.getQueryObjectEXT(query,ext.QUERY_RESULT_EXT)/1e6;
+  frameStats.gpuAt=performance.now();
+  ext.deleteQueryEXT(query);
+ }
+}
+function recordWebGL(renderer,vertices){
+ if(!frameStats.active)return;
+ frameStats.gpuTris+=vertices/3;
+ if(frameQuery)return;
+ if(renderer.statsTimer===undefined){
+  const ext=renderer.gl.getExtension('EXT_disjoint_timer_query');
+  renderer.statsTimer=ext?{ext,queue:[],nextSampleAt:0}:null;
+ }
+ const timer=renderer.statsTimer;
+ frameStats.timerSupported=!!timer;
+ const now=performance.now();
+ if(!timer||timer.queue.length>=4||now<timer.nextSampleAt)return;
+ const query=timer.ext.createQueryEXT();
+ if(!query)return;
+ timer.nextSampleAt=now+250;
+ timer.ext.beginQueryEXT(timer.ext.TIME_ELAPSED_EXT,query);
+ frameQuery={timer,query};
+}
+function endFrameStats(){
+ frameStats.active=false;
+ if(!frameQuery)return;
+ const {timer,query}=frameQuery;
+ frameQuery=null;
+ timer.ext.endQueryEXT(timer.ext.TIME_ELAPSED_EXT);
+ timer.queue.push(query);
+}
+
 const FS_SRC=[
   // Colour alpha carries the surface type: 0 matte, .3 satin trim, .5 clear-coated paint,
   // .7 glass, .85 metal, 1 unlit (lamps, plates). Normals arrive roughly in camera space
@@ -3257,6 +3303,7 @@ function drawGPUStatic(ctx,m,project,depth,options,g){
  for(let k=0;k<8;k++){const p=corners[k];const X=M[0]*p[0]+M[4]*p[1]+M[8]*p[2]+M[12],Y=M[1]*p[0]+M[5]*p[1]+M[9]*p[2]+M[13],Wc=M[3]*p[0]+M[7]*p[1]+M[11]*p[2]+M[15];if(!(Wc>0))return false;const px=((X/Wc)+1)/sx+left,py=(1-Y/Wc)/sy+top;if(Math.abs(px-sp[k][0])>1||Math.abs(py-sp[k][1])>1){if(typeof window!=='undefined')window.__gpuMiss=(window.__gpuMiss||0)+1;return false;}}if(typeof window!=='undefined')window.__gpuHit=(window.__gpuHit||0)+1;
  const nt=options.normalTransform,NM=new Float32Array(9);for(let i=0;i<3;i++){const e=[0,0,0];e[i]=1;const r=nt?nt(e):e;NM[i*3]=r[0];NM[i*3+1]=r[1];NM[i*3+2]=r[2];}
  const {canvas,gl}=g,vbo=staticBuffer(g,m);
+ recordWebGL(g,vbo.count);
  const ratio=Math.min(options.ratio||1.25,1400/w,1000/h),cw=Math.max(1,Math.round(w*ratio)),ch=Math.max(1,Math.round(h*ratio));
  if(canvas.width<cw||canvas.height<ch){canvas.width=Math.max(canvas.width,Math.min(2048,Math.ceil(cw/256)*256));canvas.height=Math.max(canvas.height,Math.min(2048,Math.ceil(ch/256)*256));}
  gl.viewport(0,0,cw,ch);gl.enable(gl.SCISSOR_TEST);gl.scissor(0,0,cw,ch);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
@@ -3299,6 +3346,7 @@ function drawGPU(ctx,m,project,depth,options){
   let n=v.n;if(nt){let c=nCache.get(n);if(!c){c=nt(n);nCache.set(n,c);}n=c;}data[off+4]=n[0];data[off+5]=n[1];data[off+6]=n[2];
   if(updateColor){const col=material(m,v.f,options.brake),n=parseInt(col.slice(1,7),16);data.set([(n>>16&255)/255,(n>>8&255)/255,(n&255)/255,v.f.unlit||['tail','head','plate'].includes(v.f.material)?1:GLOSS[v.f.material]??.5],off+7);}
  }}m._brake=!!options.brake;
+ recordWebGL(renderer,data.length/11);
  gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,data,gl.DYNAMIC_DRAW);gl.drawArrays(gl.TRIANGLES,0,data.length/11);ctx.drawImage(canvas,0,canvas.height-ch,cw,ch,left,top,w,h);return true;
 }
 const CPU_LIGHT=norm([-.45,.85,-.4]);
@@ -3331,11 +3379,11 @@ function draw(ctx,m,project,depth,options={}){
  for(const f of faces(m)){const pts=[];let ok=true,d=0;for(const q of f.points){const r=P(q);if(!r){ok=false;break;}pts.push(r);d+=r[2];}if(!ok)continue;
   let area=0;for(let a=0;a<pts.length;a++){const p=pts[a],q=pts[(a+1)%pts.length];area+=p[0]*q[1]-q[0]*p[1];}if(!f.twoSided&&area<=0)continue;visible.push({f,pts,depth:d/pts.length,big:Math.abs(area)>24});}
  visible.sort((a,b)=>b.depth-a.depth);const nt=options.normalTransform,cache=m._shadeCache||(m._shadeCache=new Map());ctx.lineWidth=.45;ctx.lineJoin='miter';
- for(const {f,pts,big} of visible){const n=nt?nt(f.normal):f.normal,isLight=f.unlit||f.material==='head'||f.material==='tail';let k=isLight?1:.56+.43*Math.max(0,dot(n,light));if(f.material==='glass')k=.75+.3*Math.max(0,n[1]);
+ for(const {f,pts,big} of visible){if(frameStats.active)frameStats.canvasTris+=pts.length-2;const n=nt?nt(f.normal):f.normal,isLight=f.unlit||f.material==='head'||f.material==='tail';let k=isLight?1:.56+.43*Math.max(0,dot(n,light));if(f.material==='glass')k=.75+.3*Math.max(0,n[1]);
   const base=material(m,f,options.brake),key=base+(Math.round(k*50));let col=cache.get(key);if(!col){col=shade(base,Math.round(k*50)/50);cache.set(key,col);}
   ctx.fillStyle=col;ctx.beginPath();ctx.moveTo(pts[0][0],pts[0][1]);for(let a=1;a<pts.length;a++)ctx.lineTo(pts[a][0],pts[a][1]);ctx.closePath();ctx.fill();if(big){ctx.strokeStyle=col;ctx.stroke();}}
  drawGlow(ctx,m,project,options);
 }
-Object.assign(V,{warm,warmProxy,trackVariant,gpuStats,lodFor,configs:C,editions,get,cargo,faces,draw,material,shade,build,triangulate,rendererStatus:()=>gpu?.gl?'WebGL depth rendering':'Canvas fallback',vector:{dot,cross,norm,sub}});
+Object.assign(V,{warm,warmProxy,trackVariant,gpuStats,frameStats,beginFrameStats,endFrameStats,lodFor,configs:C,editions,get,cargo,faces,draw,material,shade,build,triangulate,rendererStatus:()=>gpu?.gl?'WebGL depth rendering':'Canvas fallback',vector:{dot,cross,norm,sub}});
 root.VehicleModels=V;if(typeof module!=='undefined')module.exports=V;
 })(typeof window==='undefined'?globalThis:window);

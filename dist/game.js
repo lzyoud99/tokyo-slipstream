@@ -42,22 +42,9 @@ for(const [id,shape] of Object.entries(VehicleModels.configs)){if(CARS[id]){CARS
 
 // A compact highway network: the three garage starts connect to additional roads at marked exits.
 const ROUTES={
- tokyo:{selectable:true,title:'Wangan Horizon run',badge:'湾岸線',code:'B',region:'JAPAN / TOKYO EXPRESSWAY',blurb:'Your car. Endless highway.<br>Find your line through the Tokyo roads.',zone:'TOKYO',timeZone:'Asia/Tokyo',landscape:'tokyo',roadSeed:1201,turnMin:650,turnMax:1100,bendMin:50000,bendMax:82000,connections:[{label:'K1 YOKOHANE / HANEDA',to:'k1',side:1},{label:'C1 INNER CIRCULAR',to:'c1',side:-1},{label:'SHIBUYA / SURFACE STREETS',to:'shibuya',side:1}]},
- 'i95-miami':{selectable:true,title:'I-95 / Miami',badge:'MIAMI',code:'95',region:'FLORIDA / MIAMI',blurb:'South Florida from the streets.<br>Take I-95 through the Miami skyline and its maze of interchanges.',zone:'MIAMI',timeZone:'America/New_York',landscape:'miami',roadSeed:9501,turnMin:700,turnMax:1250,bendMin:30000,bendMax:55000,connections:[{label:'I-595 WEST / I-75',to:'i595',side:1},{label:'BRICKELL AVE / DOWNTOWN',to:'brickell',side:-1},{label:'S BAYSHORE DR / COCONUT GROVE',to:'bayshore',side:1},{label:"FLORIDA'S TURNPIKE NORTH",to:'turnpike',side:-1},{label:'SR 826 / PALMETTO NORTH',to:'palmetto',side:1}]},
- 'i95-west-palm':{selectable:true,title:'I-95 / West Palm Beach',badge:'WEST PALM',code:'95',region:'FLORIDA / PALM BEACH COUNTY',blurb:'Palm Beach County to the horizon.<br>Follow I-95 past the coast.',zone:'WEST PALM BEACH',timeZone:'America/New_York',landscape:'west-palm',roadSeed:9542,turnMin:500,turnMax:1000,bendMin:42000,bendMax:76000,connections:[{label:"FLORIDA'S TURNPIKE SOUTH",to:'turnpike',side:1},{label:'SR 710 WEST / I-75',to:'i75',side:-1},{label:'I-95 SOUTH / MIAMI',to:'i95-miami',side:1}]},
- i595:{title:'I-595 WEST / EVERGLADES',badge:'I-595',code:'W',region:'FLORIDA / BROWARD COUNTY',blurb:'Across the western edge of Broward County.',zone:'FORT LAUDERDALE',timeZone:'America/New_York',landscape:'everglades',roadSeed:5951,turnMin:750,turnMax:1400,bendMin:37000,bendMax:65000,connections:[{label:'I-75 NORTH / ALLIGATOR ALLEY',to:'i75',side:1},{label:'I-95 EAST / FORT LAUDERDALE',to:'i95-miami',side:-1}]},
- i75:{title:'I-75 / ALLIGATOR ALLEY',badge:'I-75',code:'W',region:'FLORIDA / EVERGLADES',blurb:'Open sky, long bridges, and the Everglades.',zone:'EVERGLADES',timeZone:'America/New_York',landscape:'everglades',roadSeed:7501,turnMin:700,turnMax:1350,bendMin:39000,bendMax:70000,connections:[{label:'I-595 EAST / FORT LAUDERDALE',to:'i595',side:-1},{label:'FLORIDA CITY / TURNPIKE',to:'turnpike',side:1}]},
- turnpike:{title:"FLORIDA'S TURNPIKE",badge:'FL TPKE',code:'FL',region:'FLORIDA / TURNPIKE',blurb:'The inland line between Miami and Palm Beach.',zone:'SOUTH FLORIDA',timeZone:'America/New_York',landscape:'west-palm',roadSeed:2701,turnMin:650,turnMax:1250,bendMin:36000,bendMax:65000,connections:[{label:'I-95 NORTH / WEST PALM BEACH',to:'i95-west-palm',side:1},{label:'I-95 SOUTH / MIAMI',to:'i95-miami',side:-1},{label:'I-595 WEST / I-75',to:'i595',side:1}]},
- palmetto:{title:'SR 826 / PALMETTO EXPRESSWAY',badge:'SR 826',code:'N',region:'FLORIDA / MIAMI-DADE',blurb:'A fast loop through northwest Miami-Dade.',zone:'MIAMI',timeZone:'America/New_York',landscape:'miami',roadSeed:8261,turnMin:850,turnMax:1500,bendMin:30000,bendMax:60000,connections:[{label:'SR 836 EAST / AIRPORT',to:'i95-miami',side:-1},{label:'FLORIDA TURNPIKE NORTH',to:'turnpike',side:1}]},
- k1:{title:'K1 YOKOHANE LINE',badge:'K1',code:'K1',region:'JAPAN / YOKOHANE ROUTE',blurb:'Leave the bay and follow the Yokohane line.',zone:'TOKYO',timeZone:'Asia/Tokyo',landscape:'tokyo',roadSeed:1001,turnMin:1000,turnMax:1800,bendMin:48000,bendMax:82000,connections:[{label:'WANGAN LINE / HANEDA',to:'tokyo',side:-1},{label:'C1 INNER CIRCULAR',to:'c1',side:1}]},
-shibuya:{selectable:true,title:'SHIBUYA / SURFACE STREETS',badge:'渋谷',code:'S',region:'JAPAN / TOKYO STREETS',blurb:'Down the ramp into the neon.<br>Shibuya avenues under the towers.',zone:'TOKYO',timeZone:'Asia/Tokyo',landscape:'tokyo',street:true,roadSeed:1301,turnMin:1500,turnMax:2300,bendMin:26000,bendMax:34000,connections:[{label:'SHUTO 3 / C1 INNER CIRCULAR',to:'c1',side:1},{label:'WANGAN LINE / BAYSHORE',to:'tokyo',side:-1}]},
  bayshore:{selectable:true,title:'SOUTH BAYSHORE DRIVE',badge:'BAYSHORE',code:'BAY',region:'FLORIDA / COCONUT GROVE TO BRICKELL',blurb:'Up Biscayne Bay from Coconut Grove.<br>A shaded boulevard of banyans, palms and bayfront condos to Brickell.',zone:'MIAMI',timeZone:'America/New_York',landscape:'miami',street:true,scene:'bayshore',roadSeed:3071,turnMin:1500,turnMax:2300,bendMin:26000,bendMax:34000,connections:[]},
- brickell:{selectable:true,title:'BRICKELL / DOWNTOWN STREETS',badge:'BRICKELL',code:'MIA',region:'FLORIDA / MIAMI STREETS',blurb:'Off the interstate and into Miami.<br>Brickell Avenue between the towers.',zone:'MIAMI',timeZone:'America/New_York',landscape:'miami',street:true,roadSeed:3051,turnMin:1500,turnMax:2300,bendMin:26000,bendMax:34000,connections:[{label:'I-95 NORTH / FORT LAUDERDALE',to:'i95-miami',side:1},{label:'S BAYSHORE DR / COCONUT GROVE',to:'bayshore',side:1},{label:'SR 836 WEST / AIRPORT',to:'palmetto',side:-1}]},
- c1:{title:'C1 INNER CIRCULAR',city:true,badge:'C1',code:'C1',region:'JAPAN / SHUTO EXPRESSWAY',blurb:'A tight loop beneath the Tokyo towers.',zone:'TOKYO',timeZone:'Asia/Tokyo',landscape:'tokyo',roadSeed:1002,turnMin:1250,turnMax:2100,bendMin:36000,bendMax:68000,connections:[{label:'WANGAN LINE / BAYSHORE',to:'tokyo',side:1},{label:'SHIBUYA EXIT / STREETS',to:'shibuya',side:-1},{label:'K1 YOKOHANE / HANEDA',to:'k1',side:-1}]}
 };
-let selectedRoute='tokyo',activeRoute='tokyo';
-try{const savedRoute=localStorage.getItem('tokyo-slipstream-route');if(ROUTES[savedRoute]?.selectable)selectedRoute=savedRoute;}catch{}
-activeRoute=selectedRoute;
+const activeRoute="bayshore";
 const VEHICLE={playerWidth:.29,trafficWidth:.29,playerLength:544,roadHalf:800,playerRear:180};
 const playerFront=()=>VEHICLE.playerRear+VEHICLE.playerLength;
 let model='porsche',cameraX=-.25,throttle=0,engineRPM=850,gearIndex=0,shiftTime=0,throttleHeld=false,kickdownArmed=false,kickdownPull=false,bikePitch=0,roadSegments=[],roadSeed=1,roadRandom=null,roadPlan=null,exitEvents=[],nextExitWorld=0,exitIndex=0,exitTransition=null,exitSteeringIntent=-1;
@@ -100,21 +87,16 @@ const CHASE_CAMS={police:{dist:1900,height:420,horizon:.26},normal:{dist:700,hei
 function chaseCam(){if(mode==='lobby')return CHASE_CAMS.normal;if(camera==='normal'&&typeof gameMode!=='undefined'&&gameMode==='police')return CHASE_CAMS.police;return CHASE_CAMS[camera]||CHASE_CAMS.normal;}
 function activeView(){return mode==='lobby'?'normal':camera==='hood'?'cockpit':camera==='far'||camera==='low'?'normal':camera;}
 function saveTuning(){try{localStorage.setItem('tokyo-slipstream-tuning',JSON.stringify({topSpeed,speedPct,trafficDensity,camera,driveSide,steeringSensitivity,steerRamp,brakeForce,renderDist,easySteer,gfx:gfxSetting,geometryVersion:2}));}catch{}}
-function routeSettings(){return ROUTES[activeRoute]||ROUTES.tokyo;}
-function syncRouteUI(){const r=routeSettings();$('routeBadgeName').textContent=r.badge;$('routeBadgeCode').textContent=r.code;$('routeRegion').textContent=r.region;$('routeTitle').textContent=r.title;$('routeBlurb').innerHTML=r.blurb;$('zoneLabel').textContent=r.zone;$('routeSelect').value=selectedRoute;$('routeSelect').disabled=mode!=='lobby';if(typeof trackActive!=='undefined'&&onSpeedway()){const t=TRACKS[selectedTrack];$('routeBadgeName').textContent='OVAL';$('routeBadgeCode').textContent='NS';$('routeRegion').textContent='STOCK CAR SERIES / '+t.laps+' LAPS';$('routeTitle').textContent=t.name;}}
-function selectRoute(id){if(!ROUTES[id]?.selectable||mode!=='lobby')return;selectedRoute=id;activeRoute=id;try{localStorage.setItem('tokyo-slipstream-route',id);}catch{}resetRoad(Math.floor(Math.random()*0x7fffffff));buildSky();syncTuning();}
+function routeSettings(){return ROUTES[activeRoute];}
+function syncRouteUI(){const r=routeSettings();$('routeBadgeName').textContent=r.badge;$('routeBadgeCode').textContent=r.code;$('routeRegion').textContent=r.region;$('routeTitle').textContent=r.title;$('routeBlurb').innerHTML=r.blurb;$('zoneLabel').textContent=r.zone;}
 function takeHighwayExit(exit){if(exitTransition||!ROUTES[exit.destination])return;if(gameMode==='police'&&heat>0){const bonus=heat*3000;score+=bonus;bustTimer=0;setTimeout(()=>announce('THEY FOLLOWED YOU OFF',`+${bonus.toLocaleString()} / STILL WANTED`,2.5),3200);}exitTransition={...exit,startX:playerX,distance:exitDist(exit)};loopCameraCacheWorld=NaN;traffic=[];spawnClock=Infinity;particles=[];announce(exit.turn?'TURN '+(exit.side>0?'RIGHT':'LEFT'):exit.loop?'TAKE THE LOOP RAMP':'EXIT RAMP',exit.label+(exit.turn?'':' / FOLLOW THE RAMP'),3);}
-function finishHighwayExit(){if(!exitTransition)return;const destination=ROUTES[exitTransition.destination];if(!destination){exitTransition=null;return;}const mergeSide=exitTransition.side;activeRoute=exitTransition.destination;exitTransition=null;playerX=mergeSide*.75;cameraX=playerX;steering=0;carHeading=0;yawRate=0;roadAnglePrev=null;/* join the new road pointing straight down its lane */traffic=[];spawnClock=5;particles=[];resetRoad((Math.floor(Math.random()*0x7fffffff)^destination.roadSeed)>>>0);buildSky();syncRouteUI();announce(destination.street?'NOW ON':'RAMP MERGED',destination.title+' / '+(mergeSide>0?'RIGHT':'LEFT')+' LANE',2.4);}
+function finishHighwayExit(){exitTransition=null;}
 function syncMenu(){if(shell.dataset.mode!==mode){shell.dataset.mode=mode;$('garageSettings').hidden=mode!=='lobby'&&mode!=='paused';$('rocketControls').hidden=!isRoadster()||mode!=='playing';}garageSettings.classList.toggle('pause-menu',mode==='paused');}
-function syncModeUI(){const ms=$('modeSelect'),ts=$('trackSelect');if(!ms)return;ms.value=gameMode;$('trackSetting').hidden=gameMode!=='track';
- ts.innerHTML=Object.entries(TRACKS).map(([id,t])=>{let b=null;try{b=JSON.parse(localStorage.getItem('tokyo-slipstream-oval:'+id)||'null');}catch{}return `<option value="${id}">${t.name} · ${t.laps} laps × ${(t.lap/1609.34).toFixed(2)} mi${b?' · best '+fmtTime(b.time):''}</option>`;}).join('');ts.value=selectedTrack;
- $('startBtn').firstChild.textContent=gameMode==='track'?'START RACE ':gameMode==='police'?'START CHASE ':'LET’S DRIVE ';}
 function syncTuning(){try{document.documentElement.classList.toggle('loc-miami',routeSettings().landscape!=='tokyo');}catch{}
  syncEdition();
  syncMenu();
  syncRouteUI();
  topSpeed=Math.round(currentCar().stockTop*speedPct/100);
- syncModeUI();
  VEHICLE.playerLength=currentCar().length;VEHICLE.playerWidth=currentCar().width;
  $('weatherSelect').value=weather;$('aeroSelect').value=aeroMode;$('roadsterOptions').hidden=!isRoadster();$('driveSideSetting').hidden=isBike();$('rocketControls').hidden=!isRoadster()||mode!=='playing';$('helmetCustomization').hidden=!isBike();
  $('vehicleFeature').textContent=currentCar().trim;$('vehicleStats').innerHTML=vehicleStatsHTML();$('weatherIcon').textContent=atmosphere().icon;$('weatherLabel').textContent=atmosphere().label.toUpperCase();$('weatherTemp').textContent=atmosphere().temperature;
@@ -293,13 +275,13 @@ function paintWaterStrip(z1,z2,l1,l2,{reflect=true}={}){
 // Generate runs of same-direction bends with varied straight intervals; keep turn radii gentle enough to steer at speed.
 function randRoad(r,a,b){return a+(b-a)*r();}
 function randRoadInt(r,a,b){return Math.floor(randRoad(r,a,b+1));}
-function resetRoad(seed=Math.floor(Math.random()*0x7fffffff)){
+function resetRoad(seed=routeSettings().roadSeed){
  roadSeed=seed>>>0;roadRandom=rng(roadSeed);roadFrameWorld=NaN;roadSegments=[{start:world-100000,end:world+18000,x0:0,x1:0,bend:false}];
  roadPlan={phase:'straight',remaining:randRoadInt(roadRandom,1,2),direction:roadRandom()<.5?-1:1,turns:0};
  extendRoad(world+400000);resetExitEvents();
 }
 function extendRoad(until){
- const settings=ROUTES[activeRoute]||ROUTES.tokyo;
+ const settings=ROUTES[activeRoute];
  if(!Number.isFinite(until))return;let guardN=0;/* never spin forever on a bad target */
  while(roadSegments.at(-1).end<until&&guardN++<5000){
   const last=roadSegments.at(-1),plan=roadPlan,bend=plan.phase==='bend';
@@ -312,7 +294,7 @@ function extendRoad(until){
 }
 function resetExitEvents(){exitEvents=[];exitIndex=0;exitSteeringIntent=-1;nextExitWorld=world+EXIT_MERGE_CLEARANCE;ensureExitEvents(world+RENDER_FAR+EXIT_MERGE_CLEARANCE);}
 function ensureExitEvents(until){
- const settings=ROUTES[activeRoute]||ROUTES.tokyo,links=settings.connections||[];
+ const settings=ROUTES[activeRoute],links=settings.connections||[];
  if(!links.length)return;
  if(!Number.isFinite(until)||!Number.isFinite(nextExitWorld))return;let guardN=0;
  while(nextExitWorld<until&&guardN++<500){
@@ -1767,6 +1749,7 @@ function drawMeshVehicle(mesh,o){
    const pts=clipFace(f.i.map(i=>part.v[i]));if(pts.length<3)continue;
    const sp=pts.map(screen);let area=0;for(let k=0;k<sp.length;k++){const a=sp[k],b=sp[(k+1)%sp.length];area+=a[0]*b[1]-b[0]*a[1];}
    if(area*mirrorFlip<=.01)continue;
+   canvasMeshTris+=pts.length-2;
    const n=f.normal,light=n[0]*TRAFFIC_LIGHT[0]+n[1]*TRAFFIC_LIGHT[1]+n[2]*TRAFFIC_LIGHT[2],k=part.kind==='wheel'?(f.n==='tread'?.85:1.1):.60+.50*Math.max(0,light)+(n[1]>.6?.06:0);
    ctx.beginPath();sp.forEach((p,i)=>i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]));ctx.closePath();
    // Painted panels get smooth light falloff across the face (like the main cars' smooth
@@ -1869,7 +1852,7 @@ function paintLod(c,lod,sv,proj,brake){
  const items=[];
  lod.parts.forEach((p,pi)=>{const S=sv[pi];for(const f of p.faces){let area=0,d=0;const n=f.i.length;for(let k=0;k<n;k++){const A=S[f.i[k]],B=S[f.i[(k+1)%n]];area+=A[0]*B[1]-B[0]*A[1];d+=A[2];}if(area*mirrorFlip<=.01)continue;items.push({p,pi,f,l:p.layer,d:d/n});}});
  items.sort((A,B)=>A.l-B.l||B.d-A.d);
- for(const {pi,f} of items){const S=sv[pi];c.beginPath();for(let k=0;k<f.i.length;k++){const q=S[f.i[k]];k?c.lineTo(q[0],q[1]):c.moveTo(q[0],q[1]);}c.closePath();c.fillStyle=f.fill;c.fill();
+ for(const {pi,f} of items){if(c===ctx)canvasMeshTris+=f.i.length-2;const S=sv[pi];c.beginPath();for(let k=0;k<f.i.length;k++){const q=S[f.i[k]];k?c.lineTo(q[0],q[1]):c.moveTo(q[0],q[1]);}c.closePath();c.fillStyle=f.fill;c.fill();
   if(f.glass)for(const quad of f.glass)polyOn(c,quad.map(v=>proj(v)),lod.glassFill);
   if(f.marks)for(const [quad,col] of f.marks)polyOn(c,quad.map(v=>proj(v)),col);
   if(f.plates)for(const quad of f.plates)polyOn(c,quad.map(v=>proj(v)),'#c8d2b4');
@@ -1933,7 +1916,7 @@ function drawTrafficCar(t,mirror=false){
  /* far ordinary traffic: the cheap closed version, chosen by the car's projected width at its nearer end */
  if(mirror){const pr=projection(Math.max(t.z,1),t.x);if(!mesh.bike&&2*mesh.hw*pr.w<TRAFFIC_LOD_PX&&drawTrafficLod(mesh,{z:t.z,x:t.x,yaw,roll:t.roll||0,pitch:t.pitch||0,braking:t.braking}))return;}
  else if(!mesh.bike&&!t.police&&activeView()!=='bird'){const pr=projection(Math.max(t.z,1),t.x),px=2*mesh.hw*pr.w;t._lod=t._lod?px<TRAFFIC_LOD_OUT:px<TRAFFIC_LOD_PX;
-  t._imp=t._imp?px<IMP_IN:px<IMP_OUT;if(t._imp&&drawTrafficImpostor(t,mesh,yaw))return;
+  t._imp=t._imp?px<IMP_IN:px<IMP_OUT;if(t._imp&&drawTrafficImpostor(t,mesh,yaw)){cachedTrafficDraws++;return;}
   if(t._lod&&drawTrafficLod(mesh,{z:t.z,x:t.x,yaw,roll:t.roll||0,pitch:t.pitch||0,braking:t.braking}))return;}
  drawMeshVehicle(mesh,{z:t.z,x:t.x,yaw,roll:t.roll||0,pitch:t.pitch||0,spin:Math.min(9,t.speed/40),wheelKmh:t.speed,steer:tsteer,braking:t.braking,signal:t.signal&&Math.sin(simTime*10)>0?Math.sign((t.targetX!=null?t.targetX:t.x)-t.x):0,traffic:t});
 }
@@ -2052,7 +2035,6 @@ function drawHoodCam(){
  for(const side of [-1,1]){ctx.strokeStyle='#0000002a';ctx.beginPath();ctx.moveTo(W*(.5+side*.13),H*.86);ctx.lineTo(W*(.5+side*.20),H);ctx.stroke();}
 }
 // ---------- Game modes: free roam, police chase, race tracks with ghosts ----------
-const GAME_MODES={free:'FREE ROAM',police:'POLICE CHASE',track:'RACE TRACK'};
 // NASCAR-style ovals: two straights joined by two banked left-hand turns, raced against a pack of stock cars.
 const TRACKS={
  short:{name:'Thunder Valley Short Track',straight:150,turn:250,laps:6,field:7},
@@ -2061,10 +2043,10 @@ const TRACKS={
 };
 for(const t of Object.values(TRACKS)){t.lap=2*t.straight+2*t.turn;t.km=t.lap*t.laps/1000;}
 const CAM_SPACING=300000,CAM_FIRST=150000,POLICE_LIMIT=130,COP_LENGTH=560;
-let gameMode='free',selectedTrack='mile',modeResult=null,trackActive=false,racePosition=1,raceLap=1;
+const gameMode='free',selectedTrack='mile';
+let modeResult=null,trackActive=false,racePosition=1,raceLap=1;
 let nextCamWorld=CAM_FIRST,camFlash=0,camFlashText='',heat=0,heatCool=0,bustTimer=0,sirenClock=0,copSpawnClock=0;
 let countdown=0,trackTime=0,trackFinishWorld=0,trackStartWorld=0,ghost=null,ghostRec=[],ghostRecClock=0,trackDone=false,trackBaseDensity=null;
-try{const m=localStorage.getItem('tokyo-slipstream-mode');if(GAME_MODES[m])gameMode=m;const t=localStorage.getItem('tokyo-slipstream-track');if(TRACKS[t])selectedTrack=t;}catch{}
 const mph=kmh=>Math.round(kmh*.621371);
 function fmtTime(s){if(!isFinite(s))return '--:--.--';const m=Math.floor(s/60),r=s-m*60;return String(m).padStart(2,'0')+':'+r.toFixed(2).padStart(5,'0');}
 function ghostKey(){return 'tokyo-slipstream-oval:'+selectedTrack;}
@@ -3430,7 +3412,7 @@ function updateLoadUI(){const btn=$('startBtn');if(!btn)return;const rem=loadRem
  btn.firstChild.textContent=ready?(gameMode==='track'?'START RACE ':gameMode==='police'?'START CHASE ':'LET’S DRIVE '):`LOADING ${pct}% `;}
 function start(){
  if(mode==='lobby'&&!loadReady())return;// still loading: the button shows the progress
-  resetDriveEffects();activeRoute=selectedRoute;crashScene=null;shell.classList.remove('crash-camera');canvas.setAttribute('aria-label','Highway with your car and traffic');$('crashShot').hidden=true;$('helpBtn').disabled=false;mode='playing';ended=false;speed=0;throttle=0;rocketAltitude=0;liftJets=false;turnJets=0;roadsterRoll=0;rocketStrafe=0;attachment='';engineRPM=currentCar().idle;gearIndex=0;shiftTime=0;playerX=-.25;cameraX=playerX;world=0;resetRoad();steering=0;elapsed=0;distance=0;score=0;passes=0;combo=1;comboLife=0;bestCombo=1;boost=100;boosting=false;shake=0;impact=0;spawnClock=1;particles=[];keys.clear();seedTraffic();
+  resetDriveEffects();crashScene=null;shell.classList.remove('crash-camera');canvas.setAttribute('aria-label','South Bayshore Drive with your car and traffic');$('crashShot').hidden=true;$('helpBtn').disabled=false;mode='playing';ended=false;speed=0;throttle=0;rocketAltitude=0;liftJets=false;turnJets=0;roadsterRoll=0;rocketStrafe=0;attachment='';engineRPM=currentCar().idle;gearIndex=0;shiftTime=0;playerX=-.25;cameraX=playerX;world=0;resetRoad();steering=0;elapsed=0;distance=0;score=0;passes=0;combo=1;comboLife=0;bestCombo=1;boost=100;boosting=false;shake=0;impact=0;spawnClock=1;particles=[];keys.clear();seedTraffic();
  shell.classList.add('playing');$('lobby').hidden=true;$('carCaption').hidden=true;$('session').hidden=false;$('pauseBtn').hidden=false;$('pauseModal').hidden=true;$('crashModal').hidden=true;$('helpModal').hidden=true;$('combo').hidden=true;
  setSettingsLocked(true);syncTuning();announce('OWN THE HORIZON',isRoadster()?'W GAS / SPACE ↑ / RELEASE ↓ / ← → BANK':'HOLD W / ↑ OR GAS TO ACCELERATE.',3);startModeRun();updateHud();if(volumeOn)initAudio();shell.focus({preventScroll:true});
 }
@@ -3572,7 +3554,7 @@ function crash(hit=null,barrier=0,lateral=0){crashLean=bikeLeanAngle;crashFallSi
  shell.classList.remove('boosting');$('pauseBtn').hidden=true;$('combo').hidden=true;$('announcement').classList.remove('show');$('crashModal').hidden=true;$('crashShot').hidden=false;$('helpBtn').disabled=true;
  silenceEngine();tone(48,.65,.18,'sawtooth');tone(180,.20,.06,'triangle');updateHud();shell.focus({preventScroll:true});
 }
-function garage(){clearModeRun();resetDriveEffects();exitTransition=null;activeRoute=selectedRoute;resetRoad();buildSky();crashScene=null;shell.classList.remove('crash-camera');canvas.setAttribute('aria-label','Highway with your car and traffic');$('crashShot').hidden=true;$('helpBtn').disabled=false;mode='lobby';speed=0;throttle=0;rocketAltitude=0;liftJets=false;turnJets=0;roadsterRoll=0;rocketStrafe=0;attachment='';engineRPM=currentCar().idle;playerX=-.25;cameraX=playerX;steering=0;boost=100;boosting=false;keys.clear();shell.classList.remove('playing','boosting');$('lobby').hidden=false;$('carCaption').hidden=false;$('session').hidden=true;$('pauseBtn').hidden=true;$('pauseModal').hidden=true;$('crashModal').hidden=true;$('combo').hidden=true;$('announcement').classList.remove('show');setSettingsLocked(false);syncTuning();updateHud();seedTraffic(true);silenceEngine();$('startBtn').focus({preventScroll:true});}
+function garage(){clearModeRun();resetDriveEffects();exitTransition=null;resetRoad();buildSky();crashScene=null;shell.classList.remove('crash-camera');canvas.setAttribute('aria-label','South Bayshore Drive with your car and traffic');$('crashShot').hidden=true;$('helpBtn').disabled=false;mode='lobby';speed=0;throttle=0;rocketAltitude=0;liftJets=false;turnJets=0;roadsterRoll=0;rocketStrafe=0;attachment='';engineRPM=currentCar().idle;playerX=-.25;cameraX=playerX;steering=0;boost=100;boosting=false;keys.clear();shell.classList.remove('playing','boosting');$('lobby').hidden=false;$('carCaption').hidden=false;$('session').hidden=true;$('pauseBtn').hidden=true;$('pauseModal').hidden=true;$('crashModal').hidden=true;$('combo').hidden=true;$('announcement').classList.remove('show');setSettingsLocked(false);syncTuning();updateHud();seedTraffic(true);silenceEngine();$('startBtn').focus({preventScroll:true});}
 function pause(){if(mode==='playing'){throttleHeld=false;kickdownArmed=true;mode='paused';keys.clear();boosting=false;liftJets=false;turnJets=0;setSettingsLocked(true);updateHud();$('pauseModal').hidden=false;silenceEngine();$('resumeBtn').focus({preventScroll:true});}else if(mode==='paused'&&$('helpModal').hidden){resume();}}
 function resume(){mode='playing';setSettingsLocked(true);syncMenu();keys.clear();$('pauseModal').hidden=true;if(volumeOn)initAudio();shell.focus({preventScroll:true});}
 function setSettingsLocked(locked){document.querySelectorAll('[data-model]').forEach(b=>b.disabled=locked);document.querySelectorAll('.swatch').forEach(b=>{b.disabled=locked;});}
@@ -3740,9 +3722,6 @@ const garageSettings=$('garageSettings'),garagePlaceholder=document.createCommen
 document.addEventListener('fullscreenchange',()=>{if(document.fullscreenElement===shell){shell.append(garageSettings);shell.classList.add('has-fullscreen-garage');}else{garagePlaceholder.after(garageSettings);shell.classList.remove('has-fullscreen-garage');}});
 $('gameFullscreenBtn').onclick=$('fullscreenBtn').onclick=async()=>{try{if(!document.fullscreenElement)await shell.requestFullscreen();else await document.exitFullscreen();}catch{announce('FULLSCREEN UNAVAILABLE','YOUR BROWSER MAY RESTRICT FULLSCREEN');}};
 $('speedSlider').addEventListener('input',()=>{speedPct=clamp(Number($('speedSlider').value),50,150);syncTuning();saveTuning();});
-$('routeSelect').addEventListener('change',()=>selectRoute($('routeSelect').value));
-$('modeSelect').addEventListener('change',()=>{gameMode=$('modeSelect').value;try{localStorage.setItem('tokyo-slipstream-mode',gameMode);}catch{}syncTuning();});
-$('trackSelect').addEventListener('change',()=>{selectedTrack=$('trackSelect').value;try{localStorage.setItem('tokyo-slipstream-track',selectedTrack);}catch{}syncTuning();});
 function setTrafficDensity(value){const before=trafficDensity;trafficDensity=clamp(value,0,100);if(trafficDensity===0)traffic=[];else if(mode==='lobby')seedTraffic(true);else if(trafficDensity<before){const keep=Math.max(1,Math.round(trafficDensity*.18+1));const far=traffic.filter(t=>t.z>2100).sort((a,b)=>a.z-b.z);const remove=new Set(far.slice(Math.max(0,keep-traffic.filter(t=>t.z>=180&&t.z<=2100).length)));traffic=traffic.filter(t=>!remove.has(t));}spawnClock=Math.min(spawnClock,.2);syncTuning();saveTuning();}
  $('trafficSlider').addEventListener('input',()=>setTrafficDensity(Number($('trafficSlider').value)));
 $('steeringSlider').addEventListener('input',()=>{steeringSensitivity=sensFromS(clamp(Number($('steeringSlider').value),-1,1));syncTuning();saveTuning();});$('brakeSlider').addEventListener('input',()=>{brakeForce=clamp(Number($('brakeSlider').value),.4,2.5);syncTuning();saveTuning();});document.querySelectorAll('[data-easy-steer]').forEach(b=>b.addEventListener('click',()=>{easySteer=b.dataset.easySteer==='1';easyLatVel=0;syncTuning();saveTuning();}));$('renderDistSlider').addEventListener('input',()=>{renderDist=clamp(Number($('renderDistSlider').value),.4,1.5);syncTuning();saveTuning();});$('steerRampSlider').addEventListener('input',()=>{steerRamp=rampFromS(clamp(Number($('steerRampSlider').value),-1,1));syncTuning();saveTuning();});document.querySelectorAll('[data-gfx]').forEach(b=>b.onclick=()=>{gfxSetting=b.dataset.gfx;applyGraphics();syncTuning();saveTuning();});
@@ -3770,7 +3749,7 @@ $('steeringSlider').addEventListener('input',()=>{steeringSensitivity=sensFromS(
  const btnCss='background:#ff9d6c;color:#120c08;border:0;border-radius:3px;padding:9px 14px;font:800 11px var(--font,system-ui);letter-spacing:1.4px;cursor:pointer';
  function passwordPrompt(){if(['playing'].includes(mode))try{pause();}catch{}
   const p=box('DEVELOPER MODE');p.insertAdjacentHTML('beforeend',`<label style="display:block;font-size:10px;letter-spacing:1.5px;color:#858dbf;margin-bottom:6px">PASSWORD</label><input type="password" autocomplete="off" style="${inputCss}"><div class="dev-msg" style="min-height:18px;margin:8px 0;color:#ff6b6b;font-size:11px"></div><button style="${btnCss}">UNLOCK</button>`);
-  const inp=p.querySelector('input'),msg=p.querySelector('.dev-msg'),go=async()=>{const ok=(await sha256(inp.value))===DEV_HASH;if(!ok){msg.textContent='Wrong password.';inp.select();return;}devUnlocked=true;perfOn=true;p.parentNode.remove();announce('DEVELOPER MODE','',1.6);devPanel();};
+  const inp=p.querySelector('input'),msg=p.querySelector('.dev-msg'),go=async()=>{const ok=(await sha256(inp.value))===DEV_HASH;if(!ok){msg.textContent='Wrong password.';inp.select();return;}devUnlocked=true;p.parentNode.remove();announce('DEVELOPER MODE','',1.6);devPanel();};
   p.querySelector('button').onclick=go;inp.addEventListener('keydown',e=>{if(e.key==='Enter')go();});setTimeout(()=>inp.focus(),0);}
  function devPanel(){if(['playing'].includes(mode))try{pause();}catch{}
   const c=currentCar(),fields=[
@@ -3830,7 +3809,6 @@ window.addEventListener('keydown',e=>{
  if(e.code==='KeyT'&&isRoadster()){e.preventDefault();aeroMode=['road','grip','drag'][(['road','grip','drag'].indexOf(aeroMode)+1)%3];syncTuning();}
  if(e.code==='KeyP'||e.code==='Escape'){e.preventDefault();if(!$('helpModal').hidden)closeHelp();else pause();}
  if(e.code==='KeyN'){e.preventDefault();toggleMusic();}
- if(e.code==='KeyF'){e.preventDefault();setFps(!fpsOn);}
  if(e.code==='KeyU'){e.preventDefault();setUnits(units==='mph'?'kmh':'mph');announce(units==='mph'?'MILES PER HOUR':'KILOMETRES PER HOUR','PRESS U TO SWITCH',1.2);}
  if(e.code==='KeyC'){e.preventDefault();setCamera(CAMERA_VIEWS[(CAMERA_VIEWS.indexOf(camera)+1)%CAMERA_VIEWS.length]);}
  if(e.code==='Enter'&&!['BUTTON','A'].includes(e.target.tagName)){if(mode==='lobby'||mode==='crashed')start();else if(mode==='paused'&&$('helpModal').hidden)resume();}
@@ -3839,17 +3817,55 @@ window.addEventListener('keydown',e=>{
 document.addEventListener('keydown',e=>{if(e.key!=='Tab')return;const modal=[...document.querySelectorAll('.modal-shade')].find(x=>!x.hidden);if(!modal)return;const items=[...modal.querySelectorAll('button:not(:disabled)')];if(e.shiftKey&&document.activeElement===items[0]){e.preventDefault();items.at(-1).focus();}else if(!e.shiftKey&&document.activeElement===items.at(-1)){e.preventDefault();items[0].focus();}});
 function updateClock(){try{$('tokyoTime').textContent=new Intl.DateTimeFormat('en-GB',{timeZone:routeSettings().timeZone,hour:'2-digit',minute:'2-digit'}).format(new Date());}catch{}}
 new ResizeObserver(resize).observe(canvas);document.addEventListener('fullscreenchange',()=>requestAnimationFrame(resize));applyGraphics();window.__slipWarp=(d,x,v)=>{world=d;if(x!=null){playerX=x;cameraX=x;carHeading=0;}if(v!=null)speed=v;};window.__slipSpawn=(z,x,v,type)=>{const t=makeTraffic(z,1);t.x=t.targetX=x;t.speed=t.cruiseSpeed=v;t.changeIn=99;if(type){const e=EXOTIC_TRAFFIC.find(e=>e.type===type);t.type=type;t.exotic=true;t.color=e.colors[0];t.length=Math.round((CARS[EXOTIC_MODEL[type]]?.length||e.length)*EXOTIC_SCALE);}traffic.push(t);return traffic.length;};window.__slipTrafficN=()=>traffic.length;window.__slipTraffic=()=>traffic.map(t=>({z:t.z,x:t.x,len:t.length||440,w:trafficBodyWidth(t),police:!!t.police,knocked:!!t.knocked,roll:t.roll||0}));window.__slipCrash=()=>crash(null,1,8);window.__slipExit=()=>({ev:exitEvents.map(e=>({world:e.world,side:e.side,dest:e.destination,idx:e.index,loop:!!e.loop,turn:!!e.turn,lead:exitLead(e),span:exitSpan(e)})),et:exitTransition?(()=>{const e=exitTransition,sp=exitSpan(e),t=clamp((world+playerFront()-(e.world-exitLead(e)))/sp,0,1),tc=clamp(t-VEHICLE.playerLength*.5/sp,0,1),lw=exitLaneWidths(e,tc);return {side:e.side,loop:!!e.loop,turn:!!e.turn,t,tgt:exitRampLateral(e,tc)+e.side*(lw.outer-lw.inner)*.5};})():null,playerX,world,route:activeRoute,intent:exitSteeringIntent});window.__slipDebug=()=>({mbTurn,autoLane,autoGas,autoBrake,roadsterRoll,rocketStrafe,crashBodies:crashScene?crashScene.bodies.map(b=>[+b.roll.toFixed(2),+b.pitch.toFixed(2),+(b.rest||0).toFixed(2),+b.y.toFixed(2)]):null,wheelie:wheelieAngle,work:frameWorkMs,slope:roadAt(world+playerFront()).slope,bikePitch,lean:bikeLeanAngle,roll:viewRollS,steering,boost,boosting,carHeading,yawRate,steerAngle,tunnelLayer,attachment,rocketAltitude,world,gfxQ,DPR,playerX,speed,steeringSensitivity,mode,lod:window.VehicleModels&&VehicleModels.lodScale});resetRoad();syncTuning();seedTraffic(true);updateClock();setInterval(updateClock,60000);
-/* Frame-rate readout (F key): fps, average and worst frame time, graphics level. */
-let fpsOn=false;try{fpsOn=localStorage.getItem('tokyo-slipstream-fps')==='1'}catch{}
-const fpsBox=document.createElement('div');fpsBox.id='fpsBox';fpsBox.hidden=!fpsOn;fpsBox.style.cssText='position:absolute;top:4px;left:34%;z-index:8;font:10px/1.3 ui-monospace,monospace;color:#d8ffe0;background:#0008;padding:2px 7px;border-radius:3px;pointer-events:none;white-space:nowrap;letter-spacing:.3px';($('gameShell')||document.body).appendChild(fpsBox);/* inside the game so it also shows in fullscreen; a slim line on the top edge */
-function setFps(on){fpsOn=on;try{localStorage.setItem('tokyo-slipstream-fps',on?'1':'0')}catch{}fpsBox.hidden=!on;document.querySelectorAll('[data-fps]').forEach(b=>{const sel=(b.dataset.fps==='1')===on;b.classList.toggle('selected',sel);b.setAttribute('aria-pressed',String(sel));});}
-document.querySelectorAll('[data-fps]').forEach(b=>b.addEventListener('click',()=>setFps(b.dataset.fps==='1')));setFps(fpsOn);
-let fpsN=0,fpsSum=0,fpsMax=0,fpsT=performance.now();
-/* Dev-only stage timings (shown on the FPS line once developer mode is unlocked): where each frame's
-   drawing time goes, so a slowdown on a real machine can be pinned to sky, road/ground, scenery, cars or blur. */
-let perfOn=false,perfT=0;const perfAcc={sky:0,road:0,build:0,scenery:0,cars:0,blur:0,hud:0};
-function perfMark(k){if(!perfOn)return;const n=performance.now();perfAcc[k]+=n-perfT;perfT=n;}
-function fpsTick(now,fdt){if(!fpsOn)return;fpsN++;fpsSum+=fdt;fpsMax=Math.max(fpsMax,fdt);if(now-fpsT>=500){fpsBox.textContent=`${Math.round(fpsN*1000/(now-fpsT))} fps · ${(fpsSum/fpsN).toFixed(1)} ms avg · ${fpsMax.toFixed(0)} ms worst · ${['LOW','MED','HIGH'][gfxQ]}${gfxSetting==='auto'?' auto':''}`+(perfOn?'\n'+Object.entries(perfAcc).map(([k,v])=>k+' '+(v/fpsN).toFixed(1)).join(' · ')+` · dpr ${DPR}`:'');if(perfOn&&fpsBox.style.whiteSpace!=='pre'){fpsBox.style.whiteSpace='pre';fpsBox.style.left='50%';fpsBox.style.transform='translateX(-50%)';}if(perfOn)for(const k in perfAcc)perfAcc[k]=0;fpsN=0;fpsSum=0;fpsMax=0;fpsT=now;}}
+// Short rolling windows keep the diagnostics cheap enough to leave on while driving.
+const betaStatsReadout=$('betaStatsReadout');
+const frameIntervals=[];
+let statsSince=performance.now(),gameWork=0,canvasMeshTris=0,cachedTrafficDraws=0;
+let pendingDriveInput=null,latestDriveInput=null;
+let perfT=0;
+const perfAcc={sim:0,sky:0,road:0,build:0,scenery:0,cars:0,blur:0,hud:0,warm:0};
+function perfMark(k){const now=performance.now();perfAcc[k]+=now-perfT;perfT=now;}
+function noteDriveInput(e){if(mode==='playing'&&keys.has(e.code))pendingDriveInput??=e.timeStamp;}
+window.addEventListener('keydown',e=>{if(!e.repeat&&gameKeys.includes(e.code))noteDriveInput(e);});
+window.addEventListener('pointerdown',e=>{const button=e.target.closest('[data-key]');if(mode==='playing'&&button&&keys.has(button.dataset.key))pendingDriveInput??=e.timeStamp;});
+document.addEventListener('visibilitychange',()=>{
+ frameIntervals.length=0;gameWork=0;statsSince=performance.now();
+ for(const k in perfAcc)perfAcc[k]=0;
+ pendingDriveInput=null;latestDriveInput=null;
+});
+function fpsTick(now,fdt){
+ if(document.hidden){for(const k in perfAcc)perfAcc[k]=0;return;}
+ if(fdt>0)frameIntervals.push(fdt);
+ gameWork+=frameWorkMs;
+ const period=now-statsSince,count=frameIntervals.length;
+ if(period<500||!count)return;
+ frameIntervals.sort((a,b)=>a-b);
+ const p95=frameIntervals[Math.ceil(count*.95)-1];
+ const mean=frameIntervals.reduce((sum,ms)=>sum+ms,0)/count;
+ const fixed=ms=>ms.toFixed(1);
+ const gl=VehicleModels.frameStats;
+ const gpuTime=gl.gpuMs!==null&&now-gl.gpuAt<1500?fixed(gl.gpuMs)+' ms · meshes':gl.timerSupported?'—':'N/A';
+ const input=mode==='playing'&&latestDriveInput&&now-latestDriveInput.at<3500?fixed(latestDriveInput.ms)+' ms':'—';
+ const triangleCount=canvasMeshTris+gl.canvasTris+gl.gpuTris;
+ const stages=keys=>keys.map(k=>k+' '+fixed(perfAcc[k]/count)).join(' · ');
+ betaStatsReadout.textContent=[
+  Math.round(1000/mean)+' FPS · '+fixed(mean)+' ms avg',
+  'p95 '+fixed(p95)+' · worst '+fixed(frameIntervals[count-1])+' ms',
+  'Input → sim '+input+' · RTT offline',
+  'Game JS '+fixed(gameWork/count)+' ms · '+Math.round(100*gameWork/period)+'% busy',
+  'System CPU / GPU % N/A',
+  'WebGL GPU '+gpuTime,
+  'Mesh tris '+triangleCount.toLocaleString('en-US')+' · GL '+gl.gpuTris.toLocaleString('en-US'),
+  'Traffic '+traffic.length+' · cached draws '+cachedTrafficDraws,
+  canvas.width+' × '+canvas.height+' · DPR '+DPR.toFixed(2)+' · '+['LOW','MED','HIGH'][gfxQ],
+  mode+' / '+activeView()+' / '+sceneNow()+' · '+(world/UNITS_PER_METRE).toFixed(0)+' m',
+  stages(['sim','road','scenery','cars']),
+  stages(['sky','build','blur','hud','warm'])
+ ].join('\n');
+ frameIntervals.length=0;gameWork=0;statsSince=now;
+ for(const k in perfAcc)perfAcc[k]=0;
+}
+
 let last=performance.now(),simulationLag=0,frameEma=16,slowFrames=0,fastFrames=0,autoDropped=false;function frame(now){const fdt=now-last;frameEma=lerp(frameEma,Math.min(100,fdt),.05);/* Auto quality only steps DOWN while driving (each switch resizes the canvas and rebuilds the sky, a visible hitch).
    Raising it back mid-run made it flip-flop on high-refresh screens: down on a busy bend, up on the next straight,
    down again on the next bend. It now steps up only in the menus/pause, if the last run had plenty of headroom. */
@@ -3857,9 +3873,13 @@ if(mode==='playing'&&gfxSetting==='auto'){if(frameEma>24){if(++slowFrames>120&&g
 else if(gfxSetting==='auto'&&mode!=='playing'&&!autoDropped&&fastFrames>1800&&gfxQ<2){gfxQ++;fastFrames=0;applyGraphics();}
 if(mode!=='playing'&&mode!=='paused')autoDropped=false;/* Each displayed frame advances physics by exactly the time that passed, in equal steps of at most 1/120 s. Fixed 1/60 s steps left some frames with no step and others with two on high-refresh screens, so fast steering looked like it skipped frames. *//* The next frame is requested first, and a frame that throws is caught: before, any error in
    update() or draw() stopped the loop for good and the game froze until a reload. */requestAnimationFrame(frame);const sdt=clamp(fdt/1000,0,.1),steps=Math.max(1,Math.ceil(sdt*120-1e-6));last=now;
- const workT0=performance.now(); try{if(sdt>0)for(let i=0;i<steps;i++)update(sdt/steps);}catch(err){logGameError('update',err);}
- physicsWatchdog();
- try{perfT=performance.now();draw();perfMark('hud');motionBlur();perfMark('blur');impWarm(mode==='playing'?1.2:6);if(mode==='lobby')updateLoadUI();}catch(err){logGameError('draw',err);/* drop any unbalanced save()s and transforms the failed draw left behind */try{if(ctx.reset)ctx.reset();else canvas.width=canvas.width;}catch{}}
+ const workT0=performance.now();
+ if(pendingDriveInput!==null){if(mode==='playing')latestDriveInput={at:workT0,ms:Math.max(0,workT0-pendingDriveInput)};pendingDriveInput=null;}
+ const simStart=performance.now();try{if(sdt>0)for(let i=0;i<steps;i++)update(sdt/steps);}catch(err){logGameError('update',err);}
+ physicsWatchdog();perfAcc.sim+=performance.now()-simStart;
+ canvasMeshTris=0;cachedTrafficDraws=0;VehicleModels.beginFrameStats();
+ try{perfT=performance.now();draw();perfMark('hud');motionBlur();perfMark('blur');VehicleModels.endFrameStats();impWarm(mode==='playing'?1.2:6);if(mode==='lobby')updateLoadUI();perfMark('warm');}catch(err){logGameError('draw',err);/* drop any unbalanced save()s and transforms the failed draw left behind */try{if(ctx.reset)ctx.reset();else canvas.width=canvas.width;}catch{}}
+ VehicleModels.endFrameStats();
  frameWorkMs=performance.now()-workT0;try{fpsTick(now,fdt);}catch{}}let frameWorkMs=0;requestAnimationFrame(frame);
 /* Physics watchdog: a NaN or infinite value (e.g. a divide by zero) would otherwise stick forever and
    leave the car frozen in place. Restore the last good state and log it. */
@@ -3902,7 +3922,7 @@ function updateMenuSummaries(){
  const set=(id,v)=>{const el=$(id);if(el)el.textContent=v;};
  try{set('garageSummary',currentCar().name);
   set('tuningSummary',`${Math.round(speedPct)}% speed · ${Math.round(brakeForce*100)}% brakes${easySteer?' · easy steering':''}`);
-  const opt=$('routeSelect').selectedOptions[0],mo=$('modeSelect').selectedOptions[0];set('settingsSummary',`${opt?opt.textContent:''} · ${atmosphere().label} · ${mo?mo.textContent:''}`);
+  set('settingsSummary',`Bayshore · ${atmosphere().label} · Free drive`);
   set('trafficSummary',`${trafficDensity}% · ${trafficDensity===0?'Empty':trafficDensity<31?'Light':trafficDensity<71?'Flow':'Heavy'} · drive ${driveSide}`);
   set('graphicsSummary',`${CAMERA_NAMES[camera]||camera} · ${gfxSetting==='auto'?'Auto · '+['Low','Med','High'][gfxQ]:['Low','Med','High'][+gfxSetting]} · ${musicStyle==='heavy'?'Heavy':'Calm'} music`);}catch{}
 }
