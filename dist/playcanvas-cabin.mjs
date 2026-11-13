@@ -1,5 +1,6 @@
 import * as pc from './vendor/playcanvas-2.24.1.min.mjs';
 import { Geometry, attach, material } from './playcanvas-world.mjs';
+import { palette } from './playcanvas-atmosphere.mjs';
 
 function texturedPanel(app, root, name, bounds, texture, flip = false) {
   const [left, bottom, width, height, z] = bounds;
@@ -98,7 +99,7 @@ function mirrorView(app, root, layer, skyLayer, options) {
   camera.addComponent('camera', {
     renderTarget: target, priority: -1, fov: options.fov, nearClip: .32, farClip: 360,
     layers: [skyLayer.id, pc.LAYERID_WORLD],
-    clearColor: new pc.Color(.83, .53, .46)
+    clearColor: new pc.Color(...palette.clear)
   });
   root.addChild(camera);
   camera.setLocalPosition(...options.origin);

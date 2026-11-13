@@ -45,8 +45,9 @@ export class Geometry {
   colors = [];
   indices = [];
 
-  polygon(points, color, normals, triangles) {
+  polygon(points, color, normals, triangles, uv) {
     const offset = this.positions.length / 3;
+    if (this.uvs) for (let i = 0; i < points.length; i++) this.uvs.push(...(uv ? uv[i] : [0, 0]));
     const tint = rgba(color);
     const a = new pc.Vec3(...points[0]);
     const normal = new pc.Vec3().cross(new pc.Vec3(...points[1]).sub(a), new pc.Vec3(...points[2]).sub(a)).normalize();
@@ -139,7 +140,7 @@ export class Geometry {
     mesh.setPositions(this.positions);
     mesh.setNormals(this.normals);
     mesh.setColors(this.colors);
-    if (uvs) mesh.setUvs(0, uvs);
+    if (uvs || this.uvs) mesh.setUvs(0, uvs || this.uvs);
     mesh.setIndices(this.indices);
     mesh.update(pc.PRIMITIVE_TRIANGLES);
     return mesh;
@@ -180,10 +181,13 @@ function band(geometry, from, to, left, right, height, color, step = 3) {
     const p = roadPose(distance, lateral);
     return [p.x, height, p.z];
   };
+  // UVs in metres along/across the road (texture repeats every 4 m), used by the asphalt texture.
+  const uv = (d, l) => [l / 4, d / 4];
   for (let i = 0; i < count; i++) {
     const near = from + (to - from) * i / count;
     const far = from + (to - from) * (i + 1) / count;
-    geometry.polygon([point(near, left), point(near, right), point(far, right), point(far, left)], color);
+    geometry.polygon([point(near, left), point(near, right), point(far, right), point(far, left)], color, undefined, undefined,
+      [uv(near, left), uv(near, right), uv(far, right), uv(far, left)]);
   }
 }
 
@@ -210,10 +214,10 @@ function palm(mesh, x, z, height, seed) {
   const spin = rng() * Math.PI * 2, leanX = (rng() - .5) * 1.4, leanZ = (rng() - .5) * 1.4;
   const trunk = [0, .36, .72, 1].map(t => [x + leanX * t * t, -.025 + height * t, z + leanZ * t * t]);
   for (let i = 1; i < trunk.length; i++) {
-    mesh.beam(trunk[i - 1], trunk[i], .125 - i * .014, i === 3 ? '#61523f' : '#775647');
+    mesh.beam(trunk[i - 1], trunk[i], .125 - i * .014, i === 3 ? '#7c6c56' : '#8c7b63');
   }
   const [cx, y, cz] = trunk.at(-1);
-  const colors = ['#526038', '#667045', '#3b5038', '#756f42'];
+  const colors = ['#3f7a34', '#4f8b3a', '#2f6531', '#6a8b3d'];
   for (let i = 0; i < 12; i++) {
     const angle = i / 12 * Math.PI * 2 + spin;
     const length = 2.1 + rng() * 1.8, rise = .51 + rng() * .59, drop = .58 + rng() * 1.15;
@@ -230,7 +234,7 @@ function palm(mesh, x, z, height, seed) {
         if (j === 0) blade.pop();
         if (j === 5) blade.splice(2, 1);
         mesh.polygon(blade, colors[(i + (side > 0 ? 1 : 0)) % colors.length]);
-        mesh.polygon(blade.reverse(), '#384433');
+        mesh.polygon(blade.reverse(), '#2c4a2a');
       }
     }
   }
@@ -239,21 +243,21 @@ function palm(mesh, x, z, height, seed) {
 function shadeTree(mesh, x, z, seed) {
   const rng = random(seed), h = 3.9 + rng() * 1.5, r = 2.6 + rng() * .8;
   const fork = [x + (rng() - .5) * .75, h * .62, z + (rng() - .5) * .6];
-  mesh.beam([x, -.08, z], fork, .18, '#59423e', 7);
+  mesh.beam([x, -.08, z], fork, .18, '#5c4b3d', 7);
   for (let i = 0; i < 7; i++) {
     const a = i * Math.PI * 2 / 7, reach = r * (.35 + rng() * .34);
     const cx = x + Math.sin(a) * reach, cz = z + Math.cos(a) * reach, y = h + rng() * 1.4;
-    mesh.beam(fork, [cx, y, cz], .08, '#61483d', 5);
+    mesh.beam(fork, [cx, y, cz], .08, '#5f4c3e', 5);
     mesh.ellipsoid(cx, y, cz, r * .63, r * .48, r * .61,
-      ['#465b40', '#5d6d43', '#59633a', '#74784a'][i % 4], 10, 6, true);
+      ['#3c6b35', '#4b7d3a', '#5b8b43', '#376030'][i % 4], 10, 6, true);
   }
-  mesh.ellipsoid(x, h + .86, z, r * .8, r * .53, r * .8, '#646c44', 10, 6, true);
+  mesh.ellipsoid(x, h + .86, z, r * .8, r * .53, r * .8, '#4e7f3c', 10, 6, true);
 }
 
 function building(mesh, windows, x, z, width, depth, floors, kind, seed, heading = 0) {
   const rng = random(seed), level = 3.04, height = floors * level;
-  const wall = ['#bfa99d', '#d4baa4', '#a89daa', '#b4a4a6', '#cab4aa'][Math.floor(rng() * 5)];
-  const palette = ['#b75d72', '#7aaf9e', '#dba26d'];
+  const wall = ['#ece0cb', '#f3e6d3', '#d7e4e2', '#f1d8cf', '#e3e8ee'][Math.floor(rng() * 5)];
+  const palette = ['#c4475a', '#2f8f86', '#e3a03c'];
   const buildingBox = (target, u, y, v, w, h, d, color, top = color) => {
     const c = Math.cos(heading), s = Math.sin(heading);
     target.box(x + c * u + s * v, y, z + c * v - s * u, w, h, d, color, top, heading);
@@ -269,21 +273,21 @@ function building(mesh, windows, x, z, width, depth, floors, kind, seed, heading
       point(width / 2, y + height), point(-width / 2, y + height)];
     windows.polygon(side * (face ? -1 : 1) > 0 ? points : points.reverse(), color);
   }
-  buildingBox(mesh, 0, -.08, 0, width, height, depth, wall, '#d6bcab');
-  buildingBox(mesh, 0, -.02, 0, width + .35, .28, depth + .35, '#716169');
-  buildingBox(mesh, 0, height - .19, 0, width + .46, .27, depth + .42, '#dfc2ac');
-  buildingBox(mesh, 0, height - .08, 0, width * .43, .86, depth * .55, '#b2a4a9');
+  buildingBox(mesh, 0, -.08, 0, width, height, depth, wall, '#ddd6ca');
+  buildingBox(mesh, 0, -.02, 0, width + .35, .28, depth + .35, '#86827c');
+  buildingBox(mesh, 0, height - .19, 0, width + .46, .27, depth + .42, '#f2ece2');
+  buildingBox(mesh, 0, height - .08, 0, width * .43, .86, depth * .55, '#c9c4bc');
   if (kind === 'grove') {
     for (const side of [-1, 1]) {
       const edge = side * (depth / 2 + .07);
-      buildingBox(mesh, 0, .55, edge, width - .48, 2.2, .15, '#493540');
+      buildingBox(mesh, 0, .55, edge, width - .48, 2.2, .15, '#383b3f');
       buildingBox(mesh, 0, 2.70, side * (depth / 2 + .57), width + .08, .25, 1.05, palette[seed % 3]);
-      buildingBox(mesh, 0, 2.56, side * (depth / 2 + 1.06), width + .08, .12, .11, '#e8b8a5');
+      buildingBox(mesh, 0, 2.56, side * (depth / 2 + 1.06), width + .08, .12, .11, '#f4efe6');
       for (let column = 0; column < 5; column++) {
         const u = width * (.16 * column - .32);
-        const color = column % 2 ? '#d29870' : '#b47b5b';
+        const color = column % 2 ? '#cdb898' : '#a8977c';
         pane(u, edge + side * .09, .76, width * .134, 1.58, side, false, color);
-        buildingBox(mesh, u, .72, edge + side * .12, .045, 1.68, .04, '#66525b');
+        buildingBox(mesh, u, .72, edge + side * .12, .045, 1.68, .04, '#45494d');
       }
     }
   }
@@ -291,21 +295,21 @@ function building(mesh, windows, x, z, width, depth, floors, kind, seed, heading
   const sideColumns = Math.max(2, Math.round(depth / 3.25));
   for (let floor = kind === 'grove' ? 1 : 0; floor < floors; floor++) {
     const y = floor * level + .78;
-    const glass = rng() < .28 ? '#925d65' : '#635166';
+    const glass = rng() < .28 ? '#5f7f97' : '#4b6a80';
     for (const side of [-1, 1]) {
       for (let col = 0; col < columns; col++) {
         const u = ((col + .5) / columns - .5) * width;
-        pane(u, side * (depth / 2 + .022), y, width / columns * .60, 1.31, side, false, rng() < .16 ? '#e4a27d' : glass);
+        pane(u, side * (depth / 2 + .022), y, width / columns * .60, 1.31, side, false, rng() < .16 ? '#b5cddc' : glass);
       }
       for (let col = 0; col < sideColumns; col++) {
         const v = ((col + .5) / sideColumns - .5) * depth;
-        pane(side * (width / 2 + .022), v, y, depth / sideColumns * .57, 1.31, side, true, rng() < .15 ? '#dea17e' : glass);
+        pane(side * (width / 2 + .022), v, y, depth / sideColumns * .57, 1.31, side, true, rng() < .15 ? '#b5cddc' : glass);
       }
       if (kind === 'condo') {
-        buildingBox(mesh, 0, y - .27, side * (depth / 2 + .40), width * .92, .19, .84, '#d0b5a7');
-        buildingBox(mesh, 0, y - .07, side * (depth / 2 + .78), width * .90, .47, .045, '#a68e91');
-        buildingBox(mesh, side * (width / 2 + .40), y - .27, 0, .84, .19, depth * .92, '#cdb1a2');
-        buildingBox(mesh, side * (width / 2 + .78), y - .07, 0, .045, .47, depth * .90, '#a68e91');
+        buildingBox(mesh, 0, y - .27, side * (depth / 2 + .40), width * .92, .19, .84, '#eeede8');
+        buildingBox(mesh, 0, y - .07, side * (depth / 2 + .78), width * .90, .47, .045, '#8fb3c6');
+        buildingBox(mesh, side * (width / 2 + .40), y - .27, 0, .84, .19, depth * .92, '#eeede8');
+        buildingBox(mesh, side * (width / 2 + .78), y - .07, 0, .045, .47, depth * .90, '#8fb3c6');
       }
     }
   }
@@ -317,17 +321,17 @@ function sailboat(mesh, x, z, length, heading, seed) {
   mesh.loft([-length * .49, -length * .32, length * .25, length * .51], [
     [length * .08, length * .106, -.19, .32], [length * .11, length * .15, -.23, .45],
     [length * .085, length * .125, -.19, .5], [.027, .035, -.07, .62]
-  ], seed % 4 === 0 ? '#494054' : '#e8c5ac', '#ebc8ab', point);
+  ], seed % 4 === 0 ? '#2b3e5d' : '#f3f3ef', '#ffffff', point);
   mesh.loft([-length * .21, length * .14], [[length * .077, length * .064, .34, .78],
-    [length * .065, length * .058, .43, .72]], '#b5a4a4', '#f0cbb1', point);
+    [length * .065, length * .058, .43, .72]], '#d9dad4', '#fbfbf8', point);
   const mast = length * .91;
-  mesh.beam(point(0, .43, .08), point(0, mast + .4, .08), .035, '#d7c0ab', 5);
-  mesh.beam(point(0, 1.02, .08), point(.14, 1.02, -length * .42), .027, '#c4a6a1', 5);
+  mesh.beam(point(0, .43, .08), point(0, mast + .4, .08), .035, '#cfd4d7', 5);
+  mesh.beam(point(0, 1.02, .08), point(.14, 1.02, -length * .42), .027, '#b8bdc1', 5);
   const mainsail = [point(0, mast + .36, .07), point(.14, 1.08, -length * .42), point(0, 1.08, .06)];
   const jib = [point(0, mast * .75, .13), point(0, .72, .15), point(-.16, .7, length * .46)];
   for (const face of [mainsail, jib]) {
-    mesh.polygon(face, '#efc5a3');
-    mesh.polygon([...face].reverse(), '#d9a78f');
+    mesh.polygon(face, '#fbfbf6');
+    mesh.polygon([...face].reverse(), '#e1e4e2');
   }
 }
 
@@ -335,19 +339,19 @@ function lamp(mesh, glow, pose, side) {
   const c = Math.cos(pose.heading), s = Math.sin(pose.heading);
   const p = (x, y, z) => [pose.x + c * x + s * z, y, pose.z - s * x + c * z];
   const points = [p(0, .013, 0), p(0, 5.7, 0), p(side * .22, 6.15, 0), p(side * 1.08, 6.2, 0)];
-  mesh.box(pose.x, .005, pose.z, .35, .18, .35, '#827b76');
-  for (let i = 1; i < points.length; i++) mesh.beam(points[i - 1], points[i], .045, '#4e464d', 5);
-  mesh.box(points.at(-1)[0], 6.12, points.at(-1)[2], .37, .13, .24, '#65545b', '#a58b80', pose.heading);
+  mesh.box(pose.x, .005, pose.z, .35, .18, .35, '#8f8d88');
+  for (let i = 1; i < points.length; i++) mesh.beam(points[i - 1], points[i], .045, '#4b5156', 5);
+  mesh.box(points.at(-1)[0], 6.12, points.at(-1)[2], .37, .13, .24, '#5b6065', '#9aa0a5', pose.heading);
   glow.box(points.at(-1)[0], 6.10, points.at(-1)[2], .28, .025, .19, '#eac39c', '#ffe2bc', pose.heading);
 }
 
 function promenade(mesh, start, end) {
   for (let s = start + 4; s < end; s += 4) {
     const a = roadPose(s, 16.8), b = roadPose(Math.min(s + 4, end), 16.8);
-    mesh.box(a.x, 0, a.z, .073, .97, .073, '#706870');
+    mesh.box(a.x, 0, a.z, .073, .97, .073, '#6b7277');
     if (s + 3 < end) {
       for (const height of [.43, .91]) {
-        mesh.beam([a.x, height, a.z], [b.x, height, b.z], .027, '#786a73', 4);
+        mesh.beam([a.x, height, a.z], [b.x, height, b.z], .027, '#6b7277', 4);
       }
     }
   }
@@ -357,11 +361,11 @@ export function buildWorld(app) {
   const device = app.graphicsDevice;
   const land = new Geometry(), water = new Geometry();
   const coast = 172.25;
-  land.box(-40, -.65, 0, (coast + 40) * 2, .62, 690, '#6c714e');
+  land.box(-40, -.65, 0, (coast + 40) * 2, .62, 690, '#6a8a48');
   water.box(676, -1.22, 0, 1008, .26, 2100, '#966876');
-  land.box(coast, -.96, 0, .8, 1.00, 690, '#b0a08b');
-  land.box(coast - 2, -.031, 0, 3.5, .037, 690, '#a3978e');
-  const surface = material(.06), asphalt = asphaltMaterial(), bay = waterMaterial(), glow = material(0, false);
+  land.box(coast, -.96, 0, .8, 1.00, 690, '#c2b8a3');
+  land.box(coast - 2, -.031, 0, 3.5, .037, 690, '#cfc8bb');
+  const surface = material(.06), asphalt = asphaltMaterial(device), bay = waterMaterial(), glow = material(0, false);
   attach(app, 'Ground and bay wall', [[land.mesh(device), surface]]);
   attach(app, 'Biscayne Bay', [[water.mesh(device), bay]]);
   let total = (land.indices.length + water.indices.length) / 3;
@@ -379,8 +383,8 @@ export function buildWorld(app) {
     building(skyline, skylineWindows, x, z, 12 + (i * 7) % 14, 15 + i % 6,
       floors, 'tower', i + 1900);
   }
-  skyline.box(0, -.98, -369, 334, 1.03, 80, '#82746f');
-  skyline.box(0, -.98, 369, 334, 1.03, 80, '#82746f');
+  skyline.box(0, -.98, -369, 334, 1.03, 80, '#9c9890');
+  skyline.box(0, -.98, 369, 334, 1.03, 80, '#9c9890');
   attach(app, 'Brickell skyline', [[skyline.mesh(device), surface], [skylineWindows.mesh(device), glow]]);
   total += (skyline.indices.length + skylineWindows.indices.length) / 3;
 
@@ -389,19 +393,20 @@ export function buildWorld(app) {
   for (let start = 0; start < lap; start += chunkSize) {
     const end = Math.min(start + chunkSize, lap);
     const road = new Geometry(), trim = new Geometry(), props = new Geometry(), windows = new Geometry();
-    band(road, start, end, -roadEdge, roadEdge, 0, '#545e61');
+    road.uvs = [];
+    band(road, start, end, -roadEdge, roadEdge, 0, '#4a4d52');
     for (const side of [-1, 1]) {
       const edges = (a, b) => [side * a, side * b].sort((x, y) => x - y);
-      band(trim, start, end, ...edges(7.15, roadEdge), .004, '#40343e');
-      band(trim, start, end, ...edges(roadEdge, roadEdge + .21), .135, '#c6a69c');
-      band(trim, start, end, ...edges(roadEdge + .21, roadEdge + 2.38), .113, '#9c827e');
-      band(trim, start, end, ...edges(roadEdge + .21, roadEdge + .29), .118, '#bea097');
-      riser(trim, start, end, side * roadEdge, 0, .135, '#8d5e66', side);
-      riser(trim, start, end, side * (roadEdge + .21), .113, .135, '#8d5e66', -side);
-      riser(trim, start, end, side * (roadEdge + 2.38), -.031, .113, '#78646a', -side);
+      band(trim, start, end, ...edges(7.15, roadEdge), .004, '#3c3e42');
+      band(trim, start, end, ...edges(roadEdge, roadEdge + .21), .135, '#d6d1c6');
+      band(trim, start, end, ...edges(roadEdge + .21, roadEdge + 2.38), .113, '#bdb7ab');
+      band(trim, start, end, ...edges(roadEdge + .21, roadEdge + .29), .118, '#dcd7cc');
+      riser(trim, start, end, side * roadEdge, 0, .135, '#a29d93', side);
+      riser(trim, start, end, side * (roadEdge + .21), .113, .135, '#a29d93', -side);
+      riser(trim, start, end, side * (roadEdge + 2.38), -.031, .113, '#8f8a82', -side);
       band(trim, start, end, ...edges(7.05, 7.16), .009, '#ecddc1');
       if (side > 0 && start > straight + turn && end < 2 * straight + turn) {
-        band(trim, start, end, 7.25, 7.69, .008, '#8f464b');
+        band(trim, start, end, 7.25, 7.69, .008, '#7d4a46');
       }
     }
     band(trim, start, end, -.22, -.11, .009, '#e1b657');
@@ -428,9 +433,9 @@ export function buildWorld(app) {
       if (i % 2 === 0) lamp(props, windows, roadPose(s + 4.5, -9.95), -1);
       if (coastSide && i % 3 === 0) {
         const bench = roadPose(s + 3, 12.6);
-        props.box(bench.x, -.025, bench.z, .66, .43, 1.52, '#53515a', '#967568', bench.heading);
+        props.box(bench.x, -.025, bench.z, .66, .43, 1.52, '#4e595e', '#8a6b4e', bench.heading);
         const back = roadPose(s + 3, 12.91);
-        props.box(back.x, .41, back.z, .085, .4, 1.52, '#74595b', '#8e736f', bench.heading);
+        props.box(back.x, .41, back.z, .085, .4, 1.52, '#8a6b4e', '#9c7b5c', bench.heading);
       }
     }
     for (let s = start + 11; s < end; s += 24) {
@@ -445,8 +450,10 @@ export function buildWorld(app) {
     }
     const surfaces = [[road, asphalt], [trim, surface], [props, surface], [windows, glow]];
     total += surfaces.reduce((sum, [shape]) => sum + shape.indices.length / 3, 0);
-    attach(app, 'Bayshore road chunk ' + start, surfaces.filter(([shape]) => shape.indices.length)
+    const chunk = attach(app, 'Bayshore road chunk ' + start, surfaces.filter(([shape]) => shape.indices.length)
       .map(([shape, mat]) => [shape.mesh(device), mat]));
+    chunk.render.castShadows = true;
+    chunk.render.receiveShadows = true;
   }
   return { triangles: total, water: bay };
 }

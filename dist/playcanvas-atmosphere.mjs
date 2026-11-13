@@ -1,5 +1,47 @@
 import * as pc from './vendor/playcanvas-2.24.1.min.mjs';
 
+/* Lighting presets. Clear day is the default; ?time=sunset brings back the dusk look.
+ * sun: direction toward the sun (world space, +Y up). All colours linear-ish sRGB triples. */
+export const PALETTES = {
+  day: {
+    sun: [.62, .70, .36], sunColor: [1, .96, .9], sunIntensity: 1.22,
+    ambient: [.36, .40, .47], fog: [.72, .82, .92], fogStart: 170, fogEnd: 760, clear: [.62, .76, .92],
+    skyZenith: [.20, .42, .78], skyHorizon: [.70, .82, .93], sunGlow: [1, .95, .82],
+    cloudLit: [1, 1, 1], cloudShade: [.58, .64, .74], cloudCover: .47,
+    waterDeep: [.04, .26, .38], waterShallow: [.13, .52, .58], waterSky: [.62, .78, .9], glitter: [1, .98, .92],
+    asphaltNear: [.20, .21, .23], asphaltFar: [.36, .39, .44]
+  },
+  sunset: {
+    sun: [.79, .085, -.62], sunColor: [1, .79, .65], sunIntensity: 1.33,
+    ambient: [.37, .30, .39], fog: [.80, .52, .47], fogStart: 130, fogEnd: 580, clear: [.83, .53, .46],
+    skyZenith: [.14, .14, .29], skyHorizon: [.98, .62, .44], sunGlow: [1, .76, .49],
+    cloudLit: [.98, .70, .55], cloudShade: [.42, .28, .42], cloudCover: .52,
+    waterDeep: [.12, .14, .26], waterShallow: [.42, .28, .40], waterSky: [.88, .55, .5], glitter: [1, .76, .5],
+    asphaltNear: [.14, .117, .185], asphaltFar: [.40, .27, .34]
+  }
+};
+export const timeOfDay = (() => {
+  try { return new URLSearchParams(location.search).get('time') === 'sunset' ? 'sunset' : 'day'; } catch { return 'day'; }
+})();
+export const palette = PALETTES[timeOfDay];
+const v3 = a => `vec3(${a.map(x => x.toFixed(4)).join(',')})`;
+const sunDir = (() => { const [x, y, z] = palette.sun, l = Math.hypot(x, y, z); return [x / l, y / l, z / l]; })();
+
+/* Point a directional light so it shines from the palette's sun direction. */
+export function aimSun(light) {
+  const from = new pc.Vec3(0, -1, 0), to = new pc.Vec3(-sunDir[0], -sunDir[1], -sunDir[2]);
+  const axis = new pc.Vec3().cross(from, to);
+  const angle = Math.acos(Math.max(-1, Math.min(1, from.dot(to)))) * 180 / Math.PI;
+  const q = new pc.Quat();
+  if (axis.length() < 1e-6) q.setFromEulerAngles(0, 0, 0); else q.setFromAxisAngle(axis.normalize(), angle);
+  light.setRotation(q);
+  light.light.color = new pc.Color(...palette.sunColor);
+  light.light.intensity = palette.sunIntensity;
+  // Cascaded sun shadows: cars, trees and buildings onto the road within ~110 m of the camera.
+  Object.assign(light.light, { castShadows: true, shadowDistance: 110, numCascades: 3, cascadeDistribution: .55,
+    shadowResolution: 2048, shadowBias: .25, normalOffsetBias: .06, shadowType: pc.SHADOW_PCF3_32F });
+}
+
 // World-space surface effects keep their position when the camera turns.
 function surfaceShader(name, fragmentGLSL) {
   return new pc.ShaderMaterial({
@@ -20,89 +62,139 @@ function surfaceShader(name, fragmentGLSL) {
   });
 }
 
+const NOISE = [
+  'float hash(vec2 p) { return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }',
+  'float noise(vec2 p) {',
+  '  vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f);',
+  '  return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.0),f.x),f.y);',
+  '}',
+  'float fbm(vec2 p) { float s=0.0, a=.5; for(int i=0;i<5;i++){ s+=a*noise(p); p=p*2.03+vec2(17.3,9.1); a*=.5; } return s; }'
+];
+
 export function buildAtmosphere(app, attach, Geometry) {
+  const P = palette;
   const sky = new Geometry();
   sky.box(0, -240, 0, 480, 480, 480, '#ffffff');
-  const skySurface = surfaceShader('Bayshore sunset', [
+  /* Clouds: a layer of fbm cumulus on a plane above the bay. Density sampled again one step toward the
+   * sun gives self-shadowing (lit tops and rims, grey bases); thicker cores are darker underneath. */
+  const skySurface = surfaceShader('Bayshore sky ' + timeOfDay, [
     'varying vec3 world;',
     'uniform vec3 view_position;',
-    'float hash(vec2 p) { return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }',
-    'float noise(vec2 p) {',
-    '  vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f);',
-    '  return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.0),f.x),f.y);',
-    '}',
+    'uniform float phase;',
+    ...NOISE,
+    'float cloud(vec2 p) { float n=fbm(p); return smoothstep(' + (1 - P.cloudCover).toFixed(3) + ', ' + (1.18 - P.cloudCover).toFixed(3) + ', n); }',
     'void main() {',
     '  vec3 d=normalize(world-view_position);',
     '  float h=max(d.y,0.0);',
-    '  vec3 gradient=mix(vec3(.98,.62,.44),vec3(.43,.25,.44),smoothstep(0.0,.42,h));',
-    '  gradient=mix(gradient,vec3(.14,.14,.29),smoothstep(.36,.87,h));',
-    '  vec3 sun=normalize(vec3(.79,.085,-.62));',
-    '  float toward=dot(d,sun);',
-    '  gradient=mix(gradient,vec3(1.0,.76,.49),pow(max(toward,0.0),18.0)*.75);',
-    '  gradient=mix(gradient,vec3(1.0,.91,.67),smoothstep(.9990,.9993,toward));',
-    '  vec2 p=d.xz/(.24+h)*vec2(5.0,7.8);',
-    '  float n=noise(p)*.74+noise(p*2.3+14.0)*.19+noise(p*4.8)*.07;',
-    '  float clouds=smoothstep(.54,.60,n)*smoothstep(.028,.13,h)*(1.0-smoothstep(.56,.91,h));',
-    '  vec3 cloudColor=mix(vec3(.93,.59,.46),vec3(.49,.31,.48),smoothstep(.45,.76,n));',
-    '  gl_FragColor=vec4(mix(gradient,cloudColor,clouds*.88),1.0);',
+    '  vec3 sun=normalize(' + v3(sunDir) + ');',
+    '  vec3 sky=mix(' + v3(P.skyHorizon) + ',' + v3(P.skyZenith) + ',pow(smoothstep(0.0,.75,h),.62));',
+    '  float toward=max(dot(d,sun),0.0);',
+    '  sky+=' + v3(P.sunGlow) + '*(pow(toward,8.0)*.22+pow(toward,64.0)*.35);',
+    '  sky=mix(sky,vec3(1.0,.98,.92),smoothstep(.99935,.99965,toward));',
+    '  // project onto the cloud deck; flatter angles see the deck stretched toward the horizon',
+    '  vec2 p=d.xz/(h+.065)*.85+vec2(phase*.004,phase*.0016);',
+    '  float c=cloud(p);',
+    '  float lit=cloud(p+sun.xz*.11);',
+    '  float core=smoothstep(.35,1.0,fbm(p*1.7+3.0))*c;',
+    '  float shade=clamp(.62+(c-lit)*1.8-core*.35,0.0,1.0);',
+    '  vec3 cloudColor=mix(' + v3(P.cloudShade) + ',' + v3(P.cloudLit) + ',shade);',
+    '  cloudColor+=' + v3(P.sunGlow) + '*pow(toward,6.0)*.25*(1.0-c);',
+    '  float fade=smoothstep(.0,.09,h);',
+    '  vec3 color=mix(sky,cloudColor,c*fade*.95);',
+    '  // horizon haze matches the fog colour so distant scenery dissolves into it',
+    '  color=mix(color,' + v3(P.fog) + ',(1.0-smoothstep(0.0,.12,h))*.85);',
+    '  if(d.y<0.0) color=' + v3(P.fog) + ';',
+    '  gl_FragColor=vec4(color,1.0);',
     '}'
   ].join('\n'));
+  skySurface.setParameter('phase', 0);
   skySurface.cull = pc.CULLFACE_FRONT;
   skySurface.depthWrite = false;
-  const skyEntity = attach(app, 'Sunset sky', [[sky.mesh(app.graphicsDevice), skySurface]]);
+  const skyEntity = attach(app, 'Sky', [[sky.mesh(app.graphicsDevice), skySurface]]);
   skyEntity.render.meshInstances[0].cull = false;
   // Keep the sky draw behind all geometry and within the camera's far plane.
   skyEntity.render.meshInstances[0].drawOrder = -1000;
   const skyLayer = new pc.Layer({ name: 'Bayshore sky', opaqueSortMode: pc.SORTMODE_MANUAL });
   app.scene.layers.insertOpaque(skyLayer, 0);
   skyEntity.render.layers = [skyLayer.id];
-  return { sky: skyEntity, layer: skyLayer };
+  app.scene.ambientLight = new pc.Color(...P.ambient);
+  app.scene.fog.color = new pc.Color(...P.fog);
+  app.scene.fog.start = P.fogStart;
+  app.scene.fog.end = P.fogEnd;
+  return { sky: skyEntity, layer: skyLayer, material: skySurface, palette: P, clearColor: new pc.Color(...P.clear) };
 }
 
-export function waterMaterial() {
-  const water = surfaceShader('Biscayne Bay water', [
+/* Biscayne Bay: layered ripples (three directional wave trains plus fine noise), sky reflection by
+ * Fresnel, sun glitter, darker deep water and lighter shallows near the sea wall (world.x ~ coast). */
+export function waterMaterial(coast = 172.25) {
+  const P = palette;
+  const water = surfaceShader('Biscayne Bay water ' + timeOfDay, [
     'varying vec3 world;',
     'uniform vec3 view_position;',
     'uniform float phase;',
+    ...NOISE,
     'void main() {',
     '  vec2 p=world.xz;',
-    '  vec3 d=normalize(world-view_position);',
-    '  float distanceToEye=length(world-view_position);',
-    '  float waveA=sin(p.x*.38+p.y*1.27+phase*.68);',
-    '  float waveB=sin(p.x*1.72-p.y*.36-phase*.91);',
-    '  float waveC=sin(p.x*.17-p.y*.71+phase*.41);',
-    '  float ripple=(waveA*.4+waveB*.27+waveC*.33)*(1.0-smoothstep(35.0,235.0,distanceToEye));',
-    '  float dusk=pow(1.0-abs(d.y),4.5);',
-    '  vec3 base=mix(vec3(.20,.24,.34),vec3(.65,.37,.45),dusk);',
-    '  float sun=pow(max(dot(d,normalize(vec3(.79,-.085,-.62))),0.0),14.0);',
-    '  base=mix(base,vec3(.96,.64,.43),sun*(.18+ripple*.1));',
-    '  base+=ripple*vec3(.09,.075,.076);',
-    '  gl_FragColor=vec4(mix(base,vec3(.86,.55,.50),smoothstep(145.0,580.0,distanceToEye)),1.0);',
+    '  vec3 toEye=view_position-world; float dist=length(toEye); vec3 v=toEye/dist;',
+    '  float t=phase;',
+    '  vec2 g=vec2(.0);',
+    '  g+=vec2(.38,1.27)*cos(p.x*.38+p.y*1.27+t*.9)*.35;',
+    '  g+=vec2(1.72,-.36)*cos(p.x*1.72-p.y*.36-t*1.3)*.16;',
+    '  g+=vec2(-.71,.17)*cos(-p.x*.71+p.y*.17+t*.55)*.45;',
+    '  g+=(vec2(noise(p*.9+t*.3),noise(p*.9+7.0-t*.3))-.5)*.9;',
+    '  float near=1.0-smoothstep(25.0,320.0,dist);',
+    '  vec3 n=normalize(vec3(-g.x*.22*near,1.0,-g.y*.22*near));',
+    '  float fres=.04+.96*pow(1.0-max(dot(n,v),0.0),5.0);',
+    '  float shore=1.0-smoothstep(0.0,38.0,world.x-' + coast.toFixed(2) + ');',
+    '  vec3 body=mix(' + v3(P.waterDeep) + ',' + v3(P.waterShallow) + ',shore*.75);',
+    '  body*=.92+.16*noise(p*.035);',
+    '  vec3 color=mix(body,' + v3(P.waterSky) + ',fres*.85);',
+    '  vec3 sun=normalize(' + v3(sunDir) + ');',
+    '  float spec=pow(max(dot(reflect(-v,n),sun),0.0),180.0);',
+    '  color+=' + v3(P.glitter) + '*spec*2.4;',
+    '  color+=vec3(.05)*smoothstep(.55,.9,noise(p*1.6+t*.6))*near;',
+    '  gl_FragColor=vec4(mix(color,' + v3(P.fog) + ',smoothstep(' + P.fogStart.toFixed(1) + ',' + P.fogEnd.toFixed(1) + ',dist)*.9),1.0);',
     '}'
   ].join('\n'));
   water.setParameter('phase', 0);
   return water;
 }
 
-export function asphaltMaterial() {
-  return surfaceShader('Bayshore asphalt', [
-    'varying vec3 world;',
-    'uniform vec3 view_position;',
-    'float hash(vec2 p) { return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }',
-    'void main() {',
-    '  vec2 p=world.xz;',
-    '  float dist=length(world-view_position);',
-    '  vec2 g=p*38.0;',
-    '  vec2 i=floor(g), f=fract(g); f=f*f*(3.0-2.0*f);',
-    '  float grain=(mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.0),f.x),f.y)-.5)*.055;',
-    '  grain*=1.0-smoothstep(.26,1.25,max(length(dFdx(g)),length(dFdy(g))));',
-    '  float wear=(sin(p.x*3.5)*sin(p.y*.067)*.008+sin(p.x*.13+p.y*.19)*.008);',
-    '  vec3 color=mix(vec3(.14,.117,.185),vec3(.32,.218,.30),smoothstep(1.0,65.0,dist));',
-    '  color+=vec3(grain+wear);',
-    '  color=mix(color,vec3(.49,.32,.38),smoothstep(58.0,265.0,dist)*.43);',
-    '  gl_FragColor=vec4(color,1.0);',
-    '}'
-  ].join('\n'));
+/* Asphalt: a lit standard material (so it takes sun shadows) with a tiled, mipmapped aggregate texture
+ * painted once on a canvas: fine stones, binder tone variation and faint tyre-polished patches. */
+export function asphaltMaterial(device) {
+  const P = palette, size = 512, c = document.createElement('canvas');
+  c.width = c.height = size;
+  const g = c.getContext('2d'), rgb = P.asphaltNear.map(v => Math.round(v * 255));
+  g.fillStyle = `rgb(${rgb})`;
+  g.fillRect(0, 0, size, size);
+  let seed = 7;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < 26; i++) {           // broad binder variation (tileable: wrap the blobs)
+    const x = rnd() * size, y = rnd() * size, r = 40 + rnd() * 110, k = (rnd() - .5) * 18;
+    for (const dx of [-size, 0, size]) for (const dy of [-size, 0, size]) {
+      const grd = g.createRadialGradient(x + dx, y + dy, 0, x + dx, y + dy, r);
+      grd.addColorStop(0, `rgba(${k > 0 ? '255,255,255' : '0,0,0'},${Math.abs(k) / 255})`);
+      grd.addColorStop(1, 'rgba(0,0,0,0)');
+      g.fillStyle = grd; g.fillRect(x + dx - r, y + dy - r, r * 2, r * 2);
+    }
+  }
+  for (let i = 0; i < 26000; i++) {        // aggregate stones
+    const v = rnd(), l = v < .5 ? 0 : 255, a = .05 + rnd() * .16, s2 = rnd() < .9 ? 1 : 2;
+    g.fillStyle = `rgba(${l},${l},${l},${a})`;
+    g.fillRect(Math.floor(rnd() * size), Math.floor(rnd() * size), s2, s2);
+  }
+  const tex = new pc.Texture(device, { name: 'Asphalt', format: pc.PIXELFORMAT_RGBA8, mipmaps: true,
+    minFilter: pc.FILTER_LINEAR_MIPMAP_LINEAR, magFilter: pc.FILTER_LINEAR, anisotropy: 8,
+    addressU: pc.ADDRESS_REPEAT, addressV: pc.ADDRESS_REPEAT });
+  tex.setSource(c);
+  const m = new pc.StandardMaterial();
+  m.diffuseMap = tex;
+  m.gloss = .3;
+  m.specular.set(.06, .06, .065);
+  m.useSkybox = false;
+  m.update();
+  return m;
 }
 
 export function contactMaterial() {
@@ -117,7 +209,7 @@ export function contactMaterial() {
     ].join('\n'),
     fragmentGLSL: [
       'varying vec2 offset;',
-      'void main() { gl_FragColor=vec4(.055,.033,.063,(1.0-smoothstep(.38,1.0,length(offset)))*.68); }'
+      'void main() { gl_FragColor=vec4(.04,.045,.05,(1.0-smoothstep(.38,1.0,length(offset)))*.62); }'
     ].join('\n')
   });
 }

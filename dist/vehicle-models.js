@@ -1809,7 +1809,8 @@ function miataMore(m,detail){const half=m.l/2,sec=m.section,[zF,zR]=wheelZ(m),st
   truck:{name:'Box truck',L:8.75,W:2.25,H:3.3,R:.48,ax:[1.3,5.2],truck:true}};
  const ring=(hw,y0,y1,z)=>[[-hw*.97,y0,z],[-hw,y0+.10,z],[-hw,y1-.07,z],[-hw*.93,y1,z],[hw*.93,y1,z],[hw,y1-.07,z],[hw,y0+.10,z],[hw*.97,y0,z]];
  const quad=(m,pts,mat,col)=>{patch(m,pts,mat,col);};
- const wheel=(m,x,z,R,w)=>{const n=8,v=[],s=Math.sign(x);for(const X of [x-w/2,x+w/2])for(let k=0;k<n;k++){const a=k/n*Math.PI*2;v.push([X,R+Math.sin(a)*R,z+Math.cos(a)*R]);}
+ const wheel=(m,x,z,R,w)=>{const st=m.parts.length;wheel0(m,x,z,R,w);for(const p of m.parts.slice(st))p.component='wheel';};/* tagged so 3D renderers can swap in their own wheel assemblies */
+ const wheel0=(m,x,z,R,w)=>{const n=8,v=[],s=Math.sign(x);for(const X of [x-w/2,x+w/2])for(let k=0;k<n;k++){const a=k/n*Math.PI*2;v.push([X,R+Math.sin(a)*R,z+Math.cos(a)*R]);}
   const f=[Array.from({length:n},(_,k)=>k).reverse(),Array.from({length:n},(_,k)=>n+k)];for(let k=0;k<n;k++)f.push([k,(k+1)%n,n+(k+1)%n,n+k]);solid(m,v,f,'trim',DARK);
   const hub=[];for(let k=0;k<n;k++){const a=k/n*Math.PI*2;hub.push([x+s*(w/2+.004),R+Math.sin(a)*R*.55,z+Math.cos(a)*R*.55]);}patch(m,s>0?hub:hub.reverse(),'trim','#8b9298');};
  function blocky(type,paint){const t=T[type],L=t.L,hw=t.W/2,half=L/2,m={id:'blk_'+type,variantId:'blk_'+type,name:t.name,l:L,w:t.W,h:t.H,paint,parts:[],blocky:true};
@@ -1999,7 +2000,7 @@ const RIDER_POSES={
 /* ===== END FLEET ===== */
 function build(id,paint='#b6c6ce',special=false,detail=2){
  const original=C[id];if(!original)return null;
- const ed=special?editions[id]:null,c={...original,...ed?.model};c.ax=c.ax.slice();c.roof=c.roof.slice();
+ const ed=special?(special==='clean'?{...editions[id],clean:true}:editions[id]):null,c={...original,...ed?.model};/* special 'clean': the edition with no lettering (v110 player car) */c.ax=c.ax.slice();c.roof=c.roof.slice();
  if(id==='porsche'&&!ed)return buildTurboS(paint,detail);
  if(id==='porsche'&&ed)return buildRennsport(ed,detail);
  if(id==='mustang')return buildGT500(paint,ed,detail);
@@ -2635,6 +2636,10 @@ function buildRennsport(ed,detail){
   wheelSet(m,{...wheel,side:s,x:s*.86,z:zR,R:.355,width:.32,rim:.2286,disc:.18,caliperA:PI/2+.25,slick:true},detail);
  }
 
+ // --- Lettering and stickers (plain block type; no crest or sponsor artwork). The 'clean' edition
+ // (v110 PlayCanvas player car) keeps only the blue door underline: no writing at all.
+ if(ed.clean){const blue2=blue;for(const s of [-1,1])decal.side(m,s,[[.95,.285],[-.05,.285],[-.05,.30],[.95,.30]],'accent',blue2,.0030);}
+ else{
  // --- Lettering and stickers (plain block type; no crest or sponsor artwork).
  const white='#f4f4ef',ink='#1b2027',navy='#163f80';
  for(const s of [-1,1]){
@@ -2664,6 +2669,7 @@ function buildRennsport(ed,detail){
  {const prof=[[-2.46,1.235],[-2.42,1.262],[-2.33,1.272],[-2.24,1.258],[-2.19,1.238]],wy=z=>profileAt(prof,z)+.004;
   livery.free(m,'PORSCHE',.12,([a,b])=>{const z=-2.325+b;return [a,wy(z),z];},white,{wide:1.75,weight:.15,gap:.45});
   if(detail>0)for(const s of [-1,1])livery.free(m,'RENNSPORT',.04,([a,b])=>[s*1.013,1.30+b,-2.30-s*a*(-1)*1],white,{wide:1.1,weight:.16});}
+ }
  // Tyre sidewall markings: two white arcs per tyre.
  if(detail>0)for(const [z,R,rim,w,x0]of [[zF,.34,.2286,.30,.845],[zR,.355,.2286,.32,.86]])for(const s of [-1,1]){const x=s*(x0+w*.508),r0=rim+(R-rim)*.42,r1=rim+(R-rim)*.56;
   for(const c of [0,PI]){const pts=[];const n=detail===0?6:14;for(let j=0;j<=n;j++){const a=c-.55+j/n*1.1;pts.push([x,R+Math.cos(a)*r1,z+Math.sin(a)*r1]);}for(let j=n;j>=0;j--){const a=c-.55+j/n*1.1;pts.push([x,R+Math.cos(a)*r0,z+Math.sin(a)*r0]);}patch(m,pts,'trim');const p=m.parts[m.parts.length-1];p.faces[0].color='#e9ebe8';p.component='wheel';}}

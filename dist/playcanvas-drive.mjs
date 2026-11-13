@@ -1,7 +1,8 @@
 import * as pc from './vendor/playcanvas-2.24.1.min.mjs';
 import { Geometry, attach, buildWorld, laneCenters, lap, material, roadEdge, roadPose, startDistance, wrap } from './playcanvas-world.mjs';
 import { buildCabin } from './playcanvas-cabin.mjs';
-import { buildAtmosphere, contactMaterial } from './playcanvas-atmosphere.mjs';
+import { aimSun, buildAtmosphere, contactMaterial } from './playcanvas-atmosphere.mjs';
+import { buildRennsport, poseRig, trafficRig, trafficStyle } from './playcanvas-vehicles.mjs';
 
 const degrees = 180 / Math.PI;
 const clamp = (value, min, max) => Math.max(min, Math.min(value, max));
@@ -38,11 +39,11 @@ function vehicleMesh(app, id, paint, detail, gloss) {
   return { meshes, triangles, width: model.bounds.max[0], length: model.bounds.max[2] * 2 };
 }
 
+// Player: GT3 R Rennsport rig (body on a CG pivot, four wheel assemblies). The cabin rides on the body.
 function buildPlayer(app, skyLayer) {
-  const model = vehicleMesh(app, 'porsche', '#d0d1d2', 1, .75);
-  const shell = attach(app, 'Porsche 911 Turbo S', model.meshes);
-  const cabin = buildCabin(app, shell, skyLayer);
-  return { ...model, shell, cabin };
+  const car = buildRennsport(app);
+  const cabin = buildCabin(app, car.body, skyLayer);
+  return { ...car, shell: car.body, cabin };
 }
 
 const trafficStyles = [
@@ -74,13 +75,14 @@ function boot() {
   app.root.addChild(camera);
   const sun = new pc.Entity('Sun');
   sun.addComponent('light', { type: 'directional', color: new pc.Color(1, .79, .65), intensity: 1.33 });
-  sun.setEulerAngles(30, -29, 20);
   app.root.addChild(sun);
-  const atmosphere = buildAtmosphere(app, attach, Geometry);
+  const atmosphere = buildAtmosphere(app, attach, Geometry);   // sets ambient, fog and sky for the time of day
+  aimSun(sun);
+  camera.camera.clearColor = atmosphere.clearColor;
   const world = buildWorld(app);
   const player = buildPlayer(app, atmosphere.layer);
   camera.camera.layers = [atmosphere.layer.id, pc.LAYERID_WORLD, player.cabin.layer.id];
-  const styles = trafficStyles.map(([type, paint]) => ({ type, ...vehicleMesh(app, 'blk_' + type, paint, 0, .43) }));
+  const styles = trafficStyles.map(([type, paint]) => trafficStyle(app, type, paint));
   const contactGeometry = new Geometry();
   const contact = Array.from({ length: 16 }, (_, i) => {
     const a = i * Math.PI / 8;
@@ -105,8 +107,9 @@ function boot() {
     const lane = (i + 2) % laneCenters.length;
     const direction = lane < 2 ? -1 : 1;
     const style = styles[i % styles.length];
+    const rig = trafficRig(app, style);
     return {
-      entity: attach(app, style.type, style.meshes), shadow: shadow('Traffic contact shadow', style.width, style.length),
+      rig, entity: rig.root, shadow: shadow('Traffic contact shadow', style.width, style.length),
       style, lane: laneCenters[lane], direction, speed: (direction > 0 ? 15 : 18) + (i % 4) * 1.7,
       start: wrap(startDistance + (direction > 0 ? 41 : 64) + i * 43)
     };
@@ -117,6 +120,7 @@ function boot() {
   let lastFrame = 0, lastHud = 0, inputAt = null, inputDelay = null, inputSamples = 0;
   let trafficCount = Number(byId('traffic').value);
   let pendingVisibilityChange = true;
+  let frameDt = 0, lastHeading = null, lastLateral = 0;
 
   function resize() {
     const scale = Number(byId('resolution').value) * window.devicePixelRatio;
@@ -150,6 +154,7 @@ function boot() {
     state.view = state.view === 'chase' ? 'cockpit' : 'chase';
     byId('camera').textContent = (state.view === 'chase' ? 'Chase' : 'Cockpit') + ' · C';
     for (const instance of player.shell.render.meshInstances) instance.visible = state.view === 'chase';
+    for (const wheel of player.wheels) wheel.mount.enabled = state.view === 'chase';
     player.cabin.root.enabled = state.view === 'cockpit';
     camera.camera.fov = state.view === 'cockpit' ? 65 : 58;
   }
@@ -207,7 +212,7 @@ function boot() {
   const chaseOffset = new pc.Vec3(), cockpitOffset = new pc.Vec3(), lookOffset = new pc.Vec3();
   function placeScene() {
     const p = roadPose(state.distance, state.lateral);
-    place(player.shell, p, -state.lateralVelocity * .026);
+    place(player.root, p, -state.lateralVelocity * .026);
     placeShadow(playerShadow, p);
     if (state.view === 'cockpit') player.cabin.update(state);
     if (state.view === 'cockpit') {
@@ -232,6 +237,8 @@ function boot() {
       if (!visible) continue;
       const pose = roadPose(car.distance, car.lane);
       place(car.entity, pose, car.direction > 0 ? 0 : Math.PI);
+      car.spin = ((car.spin || 0) + (state.mode === 'driving' ? frameDt : 0) * car.speed / car.style.wheels[0].geometry.R) % (Math.PI * 2);
+      poseRig(car.rig, { spin: car.spin });
       placeShadow(car.shadow, pose);
     }
     pendingVisibilityChange = false;
@@ -352,8 +359,19 @@ function boot() {
       }
     }
     lastFrame = now;
-    if (state.mode === 'driving') simulate(Math.min(.05, dt));
+    frameDt = Math.min(.05, dt);
+    if (state.mode === 'driving') simulate(frameDt);
+    {
+      // Placeholder rig motion from the prototype's state (Codex drives poseRig from the real model later).
+      const heading = roadPose(state.distance, state.lateral).heading;
+      const yawRate = lastHeading === null ? 0 : Math.atan2(Math.sin(heading - lastHeading), Math.cos(heading - lastHeading)) / Math.max(frameDt, 1e-3);
+      lastHeading = heading;
+      const lateralAccel = state.mode === 'driving' ? state.speed * yawRate + (state.lateralVelocity - lastLateral) / Math.max(frameDt, 1e-3) : 0;
+      lastLateral = state.lateralVelocity;
+      player.animate(state.mode === 'driving' ? frameDt : 1e-3, { speed: state.speed, steering: state.steering, lateralAccel });
+    }
     world.water.setParameter('phase', now * .001);
+    atmosphere.material.setParameter('phase', now * .001);
     placeScene();
     updateHud(now);
   });
