@@ -95,6 +95,29 @@ function boot() {
   let lastFrame = 0, lastHud = 0, inputAt = null, inputDelay = null, inputSamples = 0;
   let trafficCount = Number(byId('traffic').value);
   let activeTraffic = traffic.slice(0, trafficCount);
+  const tuneSlider = id => {
+    const input = byId(id);
+    const key = 'slipstream-playcanvas-' + id;
+    try {
+      const saved = localStorage.getItem(key);
+      if (saved !== null && Number.isFinite(Number(saved))) input.value = saved;
+    } catch {}
+    const update = () => {
+      byId(id + 'Value').value = input.value + '×';
+      try { localStorage.setItem(key, input.value); } catch {}
+    };
+    input.addEventListener('input', update);
+    update();
+    return input;
+  };
+  const steerResponse = tuneSlider('steerResponse');
+  const turnStrength = tuneSlider('turnStrength');
+  const drivingBar = document.querySelector('.driving');
+  const syncDrivingHeight = () => {
+    document.body.style.setProperty('--driving-height', drivingBar.offsetHeight + 'px');
+  };
+  new ResizeObserver(syncDrivingHeight).observe(drivingBar);
+  syncDrivingHeight();
 
   function resize() {
     const scale = Number(byId('resolution').value) * window.devicePixelRatio;
@@ -171,6 +194,7 @@ function boot() {
     }
     advanceVehicle(state, {
       steer: Number(isPressed('right')) - Number(isPressed('left')),
+      steerResponse: steerResponse.valueAsNumber, turnStrength: turnStrength.valueAsNumber,
       gas: isPressed('gas'), brake: isPressed('brake'), reverse: isPressed('reverse')
     }, player, activeTraffic, dt, world.obstacles(route.distance));
   }
@@ -244,7 +268,7 @@ function boot() {
   }
 
   window.addEventListener('keydown', event => {
-    if (event.ctrlKey || event.altKey || event.metaKey || event.target.closest?.('select')) return;
+    if (event.ctrlKey || event.altKey || event.metaKey || event.target.closest?.('select, input')) return;
     const action = driveKeys[event.code];
     if (action) {
       if (event.code === 'Space' && event.target.closest?.('button, a')) return;

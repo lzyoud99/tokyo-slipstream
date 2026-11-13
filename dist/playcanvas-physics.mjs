@@ -43,8 +43,9 @@ export function trafficPose(car) {
 
 function step(state, input, vehicle, traffic, obstacles, dt) {
   const speedBefore = state.speed;
-  state.steering = approach(state.steering, input.steer, 9, dt);
-  state.wheelAngle = approach(state.wheelAngle, -state.steering * STEERING_LOCK, 12, dt);
+  const response = input.steerResponse ?? 1;
+  state.steering = approach(state.steering, input.steer, 9 * response, dt);
+  state.wheelAngle = approach(state.wheelAngle, -state.steering * STEERING_LOCK, 12 * response, dt);
   const drive = input.gas && state.speed >= 0 ? 11.8 : input.reverse && !input.gas && state.speed <= 0 ? -6.7 : 0;
   state.speed = clamp(state.speed + drive * dt, -12, 61);
   const braking = input.brake || input.reverse && speedBefore > 0 || input.gas && speedBefore < 0;
@@ -53,7 +54,7 @@ function step(state, input, vehicle, traffic, obstacles, dt) {
   state.speed = Math.sign(state.speed) * Math.max(0, Math.abs(state.speed) - resistance * dt);
 
   const yawRate = state.speed * Math.tan(state.wheelAngle) / vehicle.wheelbase;
-  const gripLimit = TIRE_GRIP / Math.max(Math.abs(state.speed), 1);
+  const gripLimit = TIRE_GRIP * (input.turnStrength ?? 1) / Math.max(Math.abs(state.speed), 1);
   const turn = clamp(yawRate, -gripLimit, gripLimit) * dt;
   state.heading += turn;
   const forwardX = Math.sin(state.heading), forwardZ = Math.cos(state.heading);

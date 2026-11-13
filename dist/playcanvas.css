@@ -64,6 +64,10 @@ button:hover { background: #3c253d; }
 .speed output { font-size: 2rem; line-height: 1; font-weight: 700; font-variant-numeric: tabular-nums; min-width: 3ch; }
 .speed span, .keys, .controls label { color: #d5bdca; font-size: .82rem; }
 .controls { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; }
+.steering-tuning { display: flex; flex-wrap: wrap; gap: .35rem 1rem; }
+.steering-tuning label { display: grid; grid-template-columns: 1fr auto; gap: 0 .5rem; font-size: .82rem; }
+.steering-tuning output { color: #ffabc4; font-variant-numeric: tabular-nums; }
+.steering-tuning input { grid-column: 1 / -1; width: 100%; min-height: 22px; margin: 0; accent-color: #ee8ab0; }
 .keys { margin: 0 0 0 auto; }
 .touch { display: none; }
 @media (max-width: 650px) {
@@ -76,7 +80,7 @@ button:hover { background: #3c253d; }
 }
 @media (pointer: coarse) {
   .keys { display: none; }
-  .touch { display: flex; justify-content: space-between; gap: .25rem; bottom: 8.4rem; inset-inline: .5rem; pointer-events: none; }
+  .touch { display: flex; justify-content: space-between; gap: .25rem; bottom: calc(var(--driving-height, 8.4rem) + .65rem); inset-inline: .5rem; pointer-events: none; }
   .touch div { display: flex; gap: .3rem; }
   .touch button { min-height: 3rem; min-width: 3rem; touch-action: none; pointer-events: auto; }
 }
