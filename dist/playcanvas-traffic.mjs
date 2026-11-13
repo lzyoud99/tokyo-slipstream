@@ -108,7 +108,8 @@ const GLASS = '#14283a', RIM = '#5f7681', LAMP = '#d9544f', HEAD = '#eef4e2', PL
 export function buildV109Traffic(type, colorName) {
   const mesh = v109Mesh(type, colorName);
   const { L, hw } = mesh, half = L / U / 2;
-  const P = ([a, s, h]) => [s * S, h / U, a / U - half];
+  // Legacy +s = the car's right side; mirror so +X = left like every PlayCanvas rig.
+  const P = ([a, s, h]) => [-s * S, h / U, a / U - half];
   const groups = { paint: new Geometry(), trim: new Geometry(), glass: new Geometry(), light: new Geometry() };
   const decalOut = .007;
   for (const part of mesh.parts) {
@@ -145,12 +146,12 @@ export function buildV109Traffic(type, colorName) {
       }
       const outer = Math.max(ax.s1 * S, panel + .012), width = Math.min(.34, Math.max(.18, (ax.s1 - ax.s0) * S));
       wheelSpecs.push({ id: (z > 0 ? 'F' : 'R') + (side > 0 ? 'L' : 'R') + Math.round(z * 10), front: z > 0 && ax === mesh.axles.at(-1),
-        side, center: [side * (outer - width / 2), R, z], R, width });
+        side: -side, center: [-side * (outer - width / 2), R, z], R, width });
       if (mesh.arches.includes(ax)) {
         const ring = [];
         for (let j = 0; j < 16; j++) { const t = (j + .5) / 16 * Math.PI * 2; ring.push([Math.cos(t) * R * 1.13, Math.max(.002, R * 1.03 + Math.sin(t) * R * 1.13)]); }
-        const x = side * (panel + .004), pts = ring.map(([dz, y]) => [x, y, z + dz]);
-        groups.trim.polygon(side > 0 ? pts : [...pts].reverse(), '#090f13', pts.map(() => [side, 0, 0]));
+        const x = -side * (panel + .004), pts = ring.map(([dz, y]) => [x, y, z + dz]);
+        groups.trim.polygon(pts, '#090f13', pts.map(() => [-side, 0, 0]));
       }
     }
   }

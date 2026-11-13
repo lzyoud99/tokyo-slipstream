@@ -53,11 +53,15 @@ const KIND = {
 };
 
 /* Convert VehicleModels parts into one Geometry per material kind, skipping parts by predicate. */
-function partsToGeometry(source, model, skip = () => false, offset = [0, 0, 0], skipFace = null, singleSided = false) {
+export function partsToGeometry(source, model, skip = () => false, offset = [0, 0, 0], skipFace = null, singleSided = false) {
   const out = new Map();
   const all = source.faces(model);
   let k = 0;
   const [ox, oy, oz] = offset;
+  // Livery layers in the model sit 0.6-0.8 mm apart (panel, stripe, keyline, letter), below 16-bit depth
+  // precision at chase distance. Separate them in creation order (later decals drawn above earlier ones).
+  const accentParts = model.parts.filter(p => p.material === 'accent');
+  const accentRank = new Map(accentParts.map((p, i) => [p, i / Math.max(1, accentParts.length - 1)]));
   for (const part of model.parts) {
     const n = part.faces.length, skipped = skip(part);
     for (let j = 0; j < n; j++, k++) {
@@ -65,13 +69,36 @@ function partsToGeometry(source, model, skip = () => false, offset = [0, 0, 0], 
       const face = all[k];
       if (!face.triangles.length) continue;
       if (skipFace && skipFace(face)) continue;
+      if (globalThis.__onlyColor && face.color !== globalThis.__onlyColor) continue;   // dev: isolate one decal colour
       const kind = KIND[face.material] || 'trim';
-      if (!out.has(kind)) out.set(kind, new Geometry());
-      const g = out.get(kind);
-      const pts = face.points.map(p => [p[0] + ox, p[1] + oy, p[2] + oz]);
+      // Keep every mesh under 65,536 vertices (16-bit indices): start a new piece of the group when full.
+      let key = kind, piece = 0;
+      while (out.has(key) && out.get(key).positions.length / 3 > 60000) key = kind + '#' + (++piece);
+      if (!out.has(key)) out.set(key, new Geometry());
+      const g = out.get(key);
+      // VehicleModels uses +X = the car's RIGHT side; PlayCanvas rigs use +X = LEFT (seen from behind, -X is
+      // screen right). Mirror X on import so liveries read correctly and left-hand drive is on the left.
+      const pts = face.points.map(p => [-(p[0] + ox), p[1] + oy, p[2] + oz]);
+      let normals = face.vertexNormals.map(nm => [-nm[0], nm[1], nm[2]]);
+      // Livery decals (thin patches) sometimes carry inward normals and would be culled: face them out.
+      if (face.material === 'accent' || face.material === 'plate') {
+        // Decals are flat: use one Newell normal, pointed away from the car's centre, then lift the decal
+        // off the paint by its layer rank.
+        const c = pts.reduce((m, p) => [m[0] + p[0] / pts.length, m[1] + p[1] / pts.length, m[2] + p[2] / pts.length], [0, 0, 0]);
+        let n = [0, 0, 0];
+        for (let i = 0; i < pts.length; i++) { const A = pts[i], B = pts[(i + 1) % pts.length];
+          n[0] += (A[1] - B[1]) * (A[2] + B[2]); n[1] += (A[2] - B[2]) * (A[0] + B[0]); n[2] += (A[0] - B[0]) * (A[1] + B[1]); }
+        const nl = Math.hypot(...n);
+        if (nl < 1e-12) continue;
+        n = n.map(v => v / nl);
+        if (n[0] * c[0] + n[1] * (c[1] - .55) + n[2] * c[2] < 0) n = n.map(v => -v);
+        const push = .001 + (accentRank.get(part) ?? 0) * .004;
+        for (const p of pts) { p[0] += n[0] * push; p[1] += n[1] * push; p[2] += n[2] * push; }
+        normals = pts.map(() => n);
+      }
       const tint = source.material(model, face);
-      g.polygon(pts, tint, face.vertexNormals, face.triangles);
-      if (face.twoSided && !singleSided) g.polygon(pts, tint, face.vertexNormals.map(nm => nm.map(v => -v)), face.triangles);
+      g.polygon(pts, tint, normals, face.triangles);
+      if (face.twoSided && !singleSided) g.polygon(pts, tint, normals.map(nm => nm.map(v => -v)), face.triangles);
     }
   }
   return out;
@@ -82,7 +109,7 @@ function geometryMeshes(device, groups, twoSided = false) {
   let triangles = 0;
   for (const [kind, g] of groups) {
     if (!g.indices.length) continue;
-    meshes.push([g.mesh(device), surface(kind, twoSided)]);
+    meshes.push([g.mesh(device), surface(kind.split('#')[0], twoSided)]);
     triangles += g.indices.length / 3;
   }
   return { meshes, triangles };
@@ -270,7 +297,8 @@ export function poseRig(rig, pose) {
     rig.bodyPivot.setLocalEulerAngles((pose.pitch || 0) * DEG, 0, (pose.roll || 0) * DEG);
   }
   rig.wheels.forEach((w, i) => {
-    if (pose.steer !== undefined && w.front) w.steer = pose.steer;
+    // Visual lock is capped where the tyre still clears the arch and bumper (rig.maxSteer).
+    if (pose.steer !== undefined && w.front) w.steer = rig.maxSteer ? clamp(pose.steer, -rig.maxSteer, rig.maxSteer) : pose.steer;
     if (pose.travel !== undefined) w.travel = Array.isArray(pose.travel) ? pose.travel[i] : pose.travel;
     if (pose.spin !== undefined) w.angle = Array.isArray(pose.spin) ? pose.spin[i] : pose.spin;
     w.mount.setLocalPosition(w.center[0], w.center[1] + w.travel, w.center[2]);
@@ -346,9 +374,10 @@ function underGlass(source, model) {
   };
 }
 
-export function buildRennsport(app, { detail = 1, parent } = {}) {
+export function buildRennsport(app, { detail = 1, parent, livery = 'full' } = {}) {
   const source = globalThis.VehicleModels;
-  const model = source.get('porsche', null, 'clean', detail);
+  // Full Rennsport livery (race numbers and lettering). 'clean' is still available for a plain car.
+  const model = source.get('porsche', null, livery === 'clean' ? 'clean' : true, detail);
   const groups = partsToGeometry(source, model, part => part.component === 'wheel');
   const body = geometryMeshes(app.graphicsDevice, groups);
   // Cockpit shell: the same body with the window areas opened (inner surfaces are drawn from inside).
@@ -363,6 +392,7 @@ export function buildRennsport(app, { detail = 1, parent } = {}) {
       caliperA: w.front ? -2.05 : -2.15, colors: { caliper: '#c4232f', caliperFace: '#de3a43' } }
   }));
   const rig = makeRig(app, 'Porsche 911 GT3 R Rennsport', body, specs, RENNSPORT.cg, parent);
+  rig.maxSteer = RENNSPORT.limits.steer;
   const cockpitOuter = attach(app, 'Rennsport shell (cockpit view)', shellOuter.meshes, rig.bodyPivot);
   cockpitOuter.setLocalPosition(-RENNSPORT.cg[0], -RENNSPORT.cg[1], -RENNSPORT.cg[2]);
   cockpitOuter.enabled = false;

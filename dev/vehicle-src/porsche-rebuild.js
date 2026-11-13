@@ -443,25 +443,25 @@ function buildRennsport(ed,detail){
  for(const s of [-1,1]){
   // Race number on the red door panel: dark keyline under white figures.
   livery.side(m,s,'911',.36,.60,.30,ink,.0032,{wide:1.05,weight:.27,round:true,inset:.095});
-  livery.side(m,s,'911',.36,.60,.30,white,.0040,{wide:1.05,weight:.19,round:true,inset:.095});
+  livery.side(m,s,'911',.36,.60,.30,white,.0062,{wide:1.05,weight:.19,round:true,inset:.095});
   // Lower-door wordmark on a blue underline, and model sticker on the front wing.
   decal.side(m,s,[[.95,.285],[-.05,.285],[-.05,.30],[.95,.30]],'accent',blue,.0030);
-  livery.side(m,s,'PORSCHE',.45,.345,.062,white,.0036,{wide:1.45,weight:.16,gap:.42});
+  livery.side(m,s,'PORSCHE',.45,.345,.062,white,.0052,{wide:1.45,weight:.16,gap:.42});
   decal.side(m,s,roundRect(1.40,.69,.26,.075,.012).map(([z,y])=>[z,y]),'accent',white,.0030);
-  if(detail>0)livery.side(m,s,'GT3 R',1.40,.69,.042,navy,.0038,{wide:1.2,weight:.18});
+  if(detail>0)livery.side(m,s,'GT3 R',1.40,.69,.042,navy,.0054,{wide:1.2,weight:.18});
   // Rear-quarter script and a row of small contingency stickers behind the front arch.
-  if(detail>0)livery.side(m,s,'RENNSPORT',-1.86,.50,.05,ink,.0032,{wide:1.1,weight:.16});
+  if(detail>0)livery.side(m,s,'RENNSPORT',-1.86,.50,.05,ink,.0048,{wide:1.1,weight:.16});
   if(detail>0)for(const [z,y,w,c]of [[1.02,.47,.13,white],[1.02,.40,.13,ink],[1.02,.33,.13,'#e6c229']]){decal.side(m,s,roundRect(z,y,w,.05,.006),'accent',c,.0030);decal.side(m,s,[[z-w*.38,y-.007],[z+w*.38,y-.007],[z+w*.38,y+.007],[z-w*.38,y+.007]],'accent',c===ink?white:ink,.0036);}
   // Door-pillar driver name strip.
   decal.side(m,s,roundRect(-.20,.985,.30,.045,.008),'accent',white,.0030);
  }
  // Windscreen sun strip with the wordmark, read from the front.
  {const z0=Z(.30),z1=Z(.42);decal.top(m,[[-.53,z0],[.53,z0],[.545,z1],[-.545,z1]],'accent',ink,.0030);
-  livery.top(m,'PORSCHE',0,(z0+z1)/2,.075,white,[-1,0],[0,-1],.0038,{wide:1.6,weight:.15,gap:.42});}
+  livery.top(m,'PORSCHE',0,(z0+z1)/2,.075,white,[-1,0],[0,-1],.0054,{wide:1.6,weight:.15,gap:.42});}
  // Nose: small white roundel number board on the red hood band.
- decal.top(m,ellipse(0,2.17,.065,.05,20),'accent',white,.0030);livery.top(m,'911',0,2.17,.045,ink,[-1,0],[0,-1],.0038,{weight:.2,round:true,inset:.1});
+ decal.top(m,ellipse(0,2.17,.065,.05,20),'accent',white,.0030);livery.top(m,'911',0,2.17,.045,ink,[-1,0],[0,-1],.0054,{weight:.2,round:true,inset:.1});
  // Rear: wordmark under the light bar and a tow-point arrow.
- if(detail>0)livery.rear(m,'PORSCHE',0,.665,.042,ink,.0032,{wide:1.7,weight:.15,gap:.45});
+ if(detail>0)livery.rear(m,'PORSCHE',0,.665,.042,ink,.0048,{wide:1.7,weight:.15,gap:.45});
  decal.rear(m,[[.62,.52],[.70,.52],[.70,.50],[.74,.535],[.70,.57],[.70,.55],[.62,.55]],'accent','#e6c229',.0030);
  // Wing: big wordmark across the main plane (read from behind) and script on the end plates.
  {const prof=[[-2.46,1.235],[-2.42,1.262],[-2.33,1.272],[-2.24,1.258],[-2.19,1.238]],wy=z=>profileAt(prof,z)+.004;

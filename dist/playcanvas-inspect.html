@@ -12,22 +12,23 @@
 <script type="module">
 import * as pc from './vendor/playcanvas-2.24.1.min.mjs';
 import { buildRennsport, trafficStyle, trafficRig, poseRig } from './playcanvas-vehicles.mjs';
-const q = new URLSearchParams(location.search), car = q.get('car') || 'rennsport', view = q.get('view') || 'q3';
+const q = new URLSearchParams(location.search); if (q.get('only')) globalThis.__onlyColor = '#' + q.get('only');
+const car = q.get('car') || 'rennsport', view = q.get('view') || 'q3';
 const app = new pc.Application(document.getElementById('c'), { graphicsDeviceOptions: { antialias: true } });
 app.setCanvasFillMode(pc.FILLMODE_FILL_WINDOW); app.setCanvasResolution(pc.RESOLUTION_AUTO);
 app.scene.ambientLight = new pc.Color(.42, .44, .48);
 const sun = new pc.Entity(); sun.addComponent('light', { type: 'directional', color: new pc.Color(1, .97, .92), intensity: 1.25 });
 sun.setEulerAngles(48, 35, 0); app.root.addChild(sun);
-const rig = car === 'rennsport' ? buildRennsport(app) : trafficRig(app, trafficStyle(app, car, q.get('paint') || 'silver', 2));
+const rig = car === 'rennsport' ? buildRennsport(app, { detail: +(q.get('detail') || 2) }) : trafficRig(app, trafficStyle(app, car, q.get('paint') || 'silver', 2));
 const ground = new pc.Entity(); ground.addComponent('render', { type: 'plane' }); ground.setLocalScale(30, 1, 30);
 const gm = new pc.StandardMaterial(); gm.diffuse.set(.62, .64, .66); gm.update(); ground.render.material = gm; app.root.addChild(ground);
 poseRig(rig, { steer: +(q.get('steer') || 0), roll: +(q.get('roll') || 0), pitch: +(q.get('pitch') || 0), spin: +(q.get('spin') || 0), travel: +(q.get('travel') || 0) });
 const L = car === 'rennsport' ? 4.7 : (rig.style.length || 5), d = Math.max(5.5, L * 1.25);
-const cam = new pc.Entity(); cam.addComponent('camera', { clearColor: new pc.Color(.79, .81, .83), fov: +(q.get('fov') || 30), nearClip: .05, farClip: 200 });
+const cam = new pc.Entity(); cam.addComponent('camera', { clearColor: q.get('bg') === 'dark' ? new pc.Color(.05, .05, .08) : new pc.Color(.79, .81, .83), fov: +(q.get('fov') || 30), nearClip: .05, farClip: 200 });
 app.root.addChild(cam);
 const V = { side: [-d * 1.6, .7, 0], front: [0, .8, d * 1.6], rear: [0, .9, -d * 1.6], top: [0, d * 1.9, .001], q3: [-d, 1.6, d], q3r: [d, 1.6, -d],
-  wheel: [-2.6, .5, 2.4], wheelr: [-2.6, .5, -2.0], low: [-d * .9, .25, d * .5] }[view];
-cam.setPosition(...V); const target = view === 'wheel' ? [.85, .34, 1.42] : view === 'wheelr' ? [.86, .35, -1.08] : [0, .55, 0];
+  wheel: [-2.6, .5, 2.4], sidel: [d * 1.6, .7, 0], door: [-3.2, .7, .4], doorl: [3.2, .7, .4], num: [2.0, .62, .36], wheelr: [-2.6, .5, -2.0], low: [-d * .9, .25, d * .5] }[view];
+cam.setPosition(...V); const target = view === 'num' ? [.9, .6, .36] : view === 'wheel' ? [.85, .34, 1.42] : view === 'wheelr' ? [.86, .35, -1.08] : [0, .55, 0];
 cam.lookAt(...target);
 if (view === 'top') cam.setEulerAngles(-90, 0, 0);
 app.start();
