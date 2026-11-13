@@ -270,7 +270,7 @@ function boot() {
     place(player.root, p);
     placeShadow(playerShadow, p);
     poseRig(player, {
-      steer: state.wheelAngle, roll: -state.roll, pitch: state.pitch, heave: state.suspension,
+      steer: state.wheelAngle, roll: state.roll, pitch: state.pitch, heave: state.suspension,
       spin: player.wheels.map(wheel => (state.wheelTravel / wheel.radius) % (Math.PI * 2))
     });
     if (free.enabled) {

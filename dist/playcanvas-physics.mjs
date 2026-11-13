@@ -43,6 +43,7 @@ export function trafficPose(car) {
 
 function step(state, input, vehicle, traffic, obstacles, dt) {
   const speedBefore = state.speed;
+  const headingBefore = state.heading;
   const response = input.steerResponse ?? 1;
   state.steering = approach(state.steering, input.steer, 9 * response, dt);
   state.wheelAngle = approach(state.wheelAngle, -state.steering * STEERING_LOCK, 12 * response, dt);
@@ -104,8 +105,14 @@ function step(state, input, vehicle, traffic, obstacles, dt) {
   const traveled = (state.x - beforeX) * forwardX + (state.z - beforeZ) * forwardZ;
   state.wheelTravel += traveled;
   state.traveled += Math.abs(traveled);
-  const lateralAcceleration = state.speed * turn / dt;
-  const longitudinalAcceleration = (state.speed - speedBefore) / dt;
+  // Project the velocity change onto the car's current axes. A positive local
+  // X acceleration needs positive Z roll to move the top toward negative X.
+  const velocityBeforeX = Math.sin(headingBefore) * speedBefore;
+  const velocityBeforeZ = Math.cos(headingBefore) * speedBefore;
+  const accelerationX = (forwardX * state.speed - velocityBeforeX) / dt;
+  const accelerationZ = (forwardZ * state.speed - velocityBeforeZ) / dt;
+  const lateralAcceleration = accelerationX * forwardZ - accelerationZ * forwardX;
+  const longitudinalAcceleration = accelerationX * forwardX + accelerationZ * forwardZ;
   state.roll = approach(state.roll, clamp(lateralAcceleration * .009, -.115, .115), 7, dt);
   state.pitch = approach(state.pitch, clamp(-longitudinalAcceleration * .005, -.075, .11), 8, dt);
   state.suspension = approach(state.suspension, hit ? -.025 : 0, 11, dt);
