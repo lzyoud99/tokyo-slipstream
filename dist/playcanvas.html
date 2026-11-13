@@ -28,6 +28,7 @@
     <div class="speed"><output id="speed" aria-label="Speed">0</output><span>KM/H</span></div>
     <div class="controls" aria-label="Driving options">
       <button id="camera" type="button" aria-keyshortcuts="C">Chase · C</button>
+      <button id="freeCamera" type="button" aria-keyshortcuts="F" aria-pressed="false">Freecam · F</button>
       <button id="pause" type="button" aria-keyshortcuts="P">Pause · P</button>
       <button id="reset" type="button" aria-keyshortcuts="R">Reset · R</button>
       <button id="fullscreen" type="button">Fullscreen</button>
@@ -47,10 +48,11 @@
       </label>
     </div>
     <p class="keys">W / ↑ accelerate · A D / ← → steer · S / ↓ brake and reverse · Space brake</p>
+    <p class="freecam-keys" id="freeCameraHint" hidden>Move with WASD or the joystick. Drag to look. Q / E or ↓ / ↑ changes height.</p>
   </footer>
   <div class="touch" aria-label="Touch driving controls">
-    <div><button type="button" data-drive="left" aria-label="Steer left">←</button><button type="button" data-drive="right" aria-label="Steer right">→</button></div>
-    <div><button type="button" data-drive="reverse">Brake / R</button><button type="button" data-drive="gas">Gas</button></div>
+    <div id="driveStick" aria-label="Steering joystick"><span aria-hidden="true"></span></div>
+    <div class="touch-pedals"><button type="button" data-drive="reverse">Brake / R</button><button type="button" data-drive="gas">Gas</button></div>
   </div>
   <script src="./vehicle-models.js"></script>
   <script type="module" src="./playcanvas-drive.mjs"></script>

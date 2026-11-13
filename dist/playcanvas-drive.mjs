@@ -29,6 +29,11 @@ const driveKeys = {
   KeyW: 'gas', ArrowUp: 'gas', KeyS: 'reverse', ArrowDown: 'reverse', Space: 'brake',
   KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right'
 };
+const freeKeys = {
+  KeyW: 'freeForward', KeyS: 'freeBack', KeyA: 'freeLeft', KeyD: 'freeRight',
+  KeyQ: 'freeDown', KeyE: 'freeUp', ArrowDown: 'freeDown', ArrowUp: 'freeUp',
+  ShiftLeft: 'freeFast', ShiftRight: 'freeFast'
+};
 
 function boot() {
   const canvas = byId('scene');
@@ -90,6 +95,10 @@ function boot() {
     };
   });
   const keys = new Map(), touches = new Map(), pointers = new Map();
+  const free = { enabled: false, yaw: 0, pitch: 0, position: new pc.Vec3() };
+  const stick = { id: null, x: 0, y: 0 };
+  const joystick = byId('driveStick');
+  let lookDrag = null;
   const frameTimes = [];
   const cpuTimes = [];
   let lastFrame = 0, lastHud = 0, inputAt = null, inputDelay = null, inputSamples = 0;
@@ -130,12 +139,15 @@ function boot() {
     keys.clear();
     touches.clear();
     pointers.clear();
+    stick.id = null;
+    setStick(0, 0);
+    lookDrag = null;
     inputAt = null;
   }
 
   function setMode(mode) {
     state.mode = mode;
-    byId('startPanel').hidden = mode === 'driving';
+    byId('startPanel').hidden = free.enabled || mode === 'driving';
     byId('stateTitle').textContent = mode === 'paused' ? 'Drive paused' : 'Drive Bayshore';
     byId('start').textContent = mode === 'paused' ? 'Resume drive' : 'Start drive';
     byId('pause').textContent = mode === 'paused' ? 'Resume · P' : 'Pause · P';
@@ -143,6 +155,7 @@ function boot() {
   }
 
   function reset() {
+    if (free.enabled) toggleFreeCamera();
     Object.assign(state, initialVehicle(roadPose(startDistance, laneCenters[2])), { contactGrace: 0 });
     for (const car of traffic) {
       car.distance = car.start;
@@ -153,12 +166,54 @@ function boot() {
   }
 
   function changeCamera() {
+    if (free.enabled) { toggleFreeCamera(); return; }
     state.view = state.view === 'chase' ? 'cockpit' : 'chase';
     byId('camera').textContent = (state.view === 'chase' ? 'Chase' : 'Cockpit') + ' · C';
     // The shell stays visible from inside (its inner faces form the pillars, roof and doors); the cabin swaps
     // in the window-cut shell and enables the interior and the live mirror feeds.
     player.cabin.setView(state.view === 'cockpit');
     camera.camera.fov = state.view === 'cockpit' ? 65 : 58;
+  }
+
+  function toggleFreeCamera() {
+    clearInput();
+    free.enabled = !free.enabled;
+    byId('startPanel').hidden = free.enabled || state.mode === 'driving';
+    document.body.classList.toggle('freecam', free.enabled);
+    byId('freeCamera').setAttribute('aria-pressed', String(free.enabled));
+    byId('freeCameraHint').hidden = !free.enabled;
+    const pedals = document.querySelector('.touch-pedals');
+    pedals.querySelector('[data-drive=gas]').textContent = free.enabled ? '↑ Up' : 'Gas';
+    pedals.querySelector('[data-drive=reverse]').textContent = free.enabled ? '↓ Down' : 'Brake / R';
+    joystick.setAttribute('aria-label', free.enabled ? 'Free camera movement joystick' : 'Steering joystick');
+    if (free.enabled) {
+      free.position.copy(camera.getPosition());
+      const direction = camera.forward;
+      free.yaw = Math.atan2(direction.x, direction.z);
+      free.pitch = Math.asin(Math.max(-1, Math.min(1, direction.y)));
+      player.cabin.setView(false);
+      camera.camera.fov = 60;
+    } else {
+      player.cabin.setView(state.view === 'cockpit');
+      camera.camera.fov = state.view === 'cockpit' ? 65 : 58;
+    }
+  }
+
+  function setStick(x, y) {
+    stick.x = x;
+    stick.y = y;
+    joystick.style.setProperty('--stick-x', x * 28 + 'px');
+    joystick.style.setProperty('--stick-y', y * -28 + 'px');
+  }
+
+  function readStick(touch) {
+    const rect = joystick.getBoundingClientRect();
+    const radius = rect.width * .36;
+    const x = (touch.clientX - rect.left - rect.width / 2) / radius;
+    const y = (rect.top + rect.height / 2 - touch.clientY) / radius;
+    const length = Math.hypot(x, y);
+    const strength = Math.max(0, Math.min(1, (length - .08) / .92));
+    setStick(length ? x / length * strength : 0, length ? y / length * strength : 0);
   }
 
   const isPressed = key => {
@@ -193,13 +248,23 @@ function boot() {
       }
     }
     advanceVehicle(state, {
-      steer: Number(isPressed('right')) - Number(isPressed('left')),
+      steer: Math.max(-1, Math.min(1, Number(isPressed('right')) - Number(isPressed('left')) + stick.x)),
       steerResponse: steerResponse.valueAsNumber, turnStrength: turnStrength.valueAsNumber,
       gas: isPressed('gas'), brake: isPressed('brake'), reverse: isPressed('reverse')
     }, player, activeTraffic, dt, world.obstacles(route.distance));
   }
 
   const chaseOffset = new pc.Vec3(), cockpitOffset = new pc.Vec3(), lookOffset = new pc.Vec3();
+  function moveFreeCamera(dt) {
+    const forward = Number(isPressed('freeForward')) - Number(isPressed('freeBack')) + stick.y;
+    const sideways = Number(isPressed('freeRight')) - Number(isPressed('freeLeft')) + stick.x;
+    const vertical = Number(isPressed('freeUp') || isPressed('gas')) - Number(isPressed('freeDown') || isPressed('reverse'));
+    const step = (isPressed('freeFast') ? 66 : 24) * dt / Math.max(1, Math.hypot(forward, sideways, vertical));
+    const sin = Math.sin(free.yaw), cos = Math.cos(free.yaw);
+    free.position.x += (forward * sin - sideways * cos) * step;
+    free.position.z += (forward * cos + sideways * sin) * step;
+    free.position.y = Math.max(.25, Math.min(250, free.position.y + vertical * step));
+  }
   function placeScene() {
     const p = state;
     place(player.root, p);
@@ -208,8 +273,13 @@ function boot() {
       steer: state.wheelAngle, roll: -state.roll, pitch: state.pitch, heave: state.suspension,
       spin: player.wheels.map(wheel => (state.wheelTravel / wheel.radius) % (Math.PI * 2))
     });
-    if (state.view === 'cockpit') player.cabin.update({ ...state, speed: Math.abs(state.speed) });
-    if (state.view === 'cockpit') {
+    if (free.enabled) {
+      camera.setPosition(free.position);
+      const distance = Math.cos(free.pitch);
+      camera.lookAt(free.position.x + Math.sin(free.yaw) * distance, free.position.y + Math.sin(free.pitch),
+        free.position.z + Math.cos(free.yaw) * distance);
+    } else if (state.view === 'cockpit') {
+      player.cabin.update({ ...state, speed: Math.abs(state.speed) });
       cockpitOffset.copy(player.cabin.eye);
       player.body.getWorldTransform().transformPoint(cockpitOffset, cockpitOffset);
       camera.setPosition(cockpitOffset);
@@ -269,11 +339,16 @@ function boot() {
 
   window.addEventListener('keydown', event => {
     if (event.ctrlKey || event.altKey || event.metaKey || event.target.closest?.('select, input')) return;
-    const action = driveKeys[event.code];
+    if (event.code === 'KeyF' && !event.repeat) {
+      event.preventDefault();
+      toggleFreeCamera();
+      return;
+    }
+    const action = (free.enabled ? freeKeys : driveKeys)[event.code];
     if (action) {
       if (event.code === 'Space' && event.target.closest?.('button, a')) return;
       event.preventDefault();
-      if (state.mode === 'driving') {
+      if (free.enabled || state.mode === 'driving') {
         keys.set(event.code, action);
         if (!event.repeat) noteInput(event);
       }
@@ -289,9 +364,15 @@ function boot() {
   const touchControls = document.querySelector('.touch');
   touchControls.addEventListener('touchstart', event => {
     const button = event.target.closest('[data-drive]');
-    if (!button || state.mode !== 'driving') return;
+    if ((!button && !joystick.contains(event.target)) || (!free.enabled && state.mode !== 'driving')) return;
     event.preventDefault();
-    for (const touch of event.changedTouches) touches.set(touch.identifier, button.dataset.drive);
+    for (const touch of event.changedTouches) {
+      if (button) touches.set(touch.identifier, button.dataset.drive);
+      else if (stick.id === null) {
+        stick.id = touch.identifier;
+        readStick(touch);
+      }
+    }
     noteInput(event);
   }, { passive: false });
 
@@ -299,8 +380,19 @@ function boot() {
   // document's remaining touches instead of depending on button capture.
   for (const type of ['touchstart', 'touchmove', 'touchend', 'touchcancel']) {
     window.addEventListener(type, event => {
-      if (!touches.size) return;
+      if (!touches.size && stick.id === null) return;
       const live = new Set(Array.from(event.touches, touch => touch.identifier));
+      if (stick.id !== null) {
+        const canceled = type === 'touchcancel' && Array.from(event.changedTouches).some(touch => touch.identifier === stick.id);
+        if (!live.has(stick.id) || canceled) {
+          stick.id = null;
+          setStick(0, 0);
+          noteInput(event);
+        } else if (type === 'touchmove') {
+          const touch = Array.from(event.changedTouches).find(finger => finger.identifier === stick.id);
+          if (touch) readStick(touch);
+        }
+      }
       for (const id of touches.keys()) {
         if (!live.has(id) && touches.delete(id)) noteInput(event);
       }
@@ -316,7 +408,7 @@ function boot() {
     button.addEventListener('pointerdown', event => {
       if (event.pointerType === 'touch' || event.button !== 0) return;
       event.preventDefault();
-      if (state.mode !== 'driving') return;
+      if (!free.enabled && state.mode !== 'driving') return;
       try { button.setPointerCapture(event.pointerId); } catch {}
       pointers.set(event.pointerId, button.dataset.drive);
       noteInput(event);
@@ -331,6 +423,24 @@ function boot() {
     }, { capture: true });
   }
   window.addEventListener('blur', clearInput);
+  canvas.addEventListener('pointerdown', event => {
+    if (!free.enabled || lookDrag || event.button !== 0) return;
+    lookDrag = { id: event.pointerId, x: event.clientX, y: event.clientY };
+    try { canvas.setPointerCapture(event.pointerId); } catch {}
+  });
+  window.addEventListener('pointermove', event => {
+    if (!lookDrag || lookDrag.id !== event.pointerId) return;
+    if (event.pointerType === 'mouse' && !event.buttons) { lookDrag = null; return; }
+    free.yaw -= (event.clientX - lookDrag.x) * .005;
+    free.pitch = Math.max(-1.45, Math.min(1.45, free.pitch - (event.clientY - lookDrag.y) * .005));
+    lookDrag.x = event.clientX;
+    lookDrag.y = event.clientY;
+  });
+  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+    window.addEventListener(type, event => {
+      if (lookDrag?.id === event.pointerId) lookDrag = null;
+    }, { capture: true });
+  }
   window.addEventListener('pagehide', clearInput);
   screen.orientation?.addEventListener('change', clearInput);
   for (const button of document.querySelectorAll('.controls button, #start')) {
@@ -350,6 +460,7 @@ function boot() {
 
   byId('start').addEventListener('click', () => setMode('driving'));
   byId('camera').addEventListener('click', changeCamera);
+  byId('freeCamera').addEventListener('click', toggleFreeCamera);
   byId('pause').addEventListener('click', () => setMode(state.mode === 'driving' ? 'paused' : 'driving'));
   byId('reset').addEventListener('click', reset);
   byId('traffic').addEventListener('change', event => {
@@ -388,8 +499,10 @@ function boot() {
       }
     }
     lastFrame = now;
-    if (state.mode === 'driving') simulate(Math.min(.05, dt));
-    world.update(nearestRoad(state.x, state.z).distance);
+    if (free.enabled) moveFreeCamera(Math.min(.05, dt));
+    else if (state.mode === 'driving') simulate(Math.min(.05, dt));
+    const streamFrom = free.enabled ? free.position : state;
+    world.update(nearestRoad(streamFrom.x, streamFrom.z).distance);
     world.water.setParameter('phase', now * .001);
     atmosphere.material.setParameter('phase', now * .001);
     placeScene();
@@ -399,6 +512,8 @@ function boot() {
     globalThis.__bayshoreDebug = { app, player, camera, traffic };   // localhost-only inspection hook
     globalThis.__bayshoreBench = () => ({
       ...state, ...nearestRoad(state.x, state.z), trafficCount, inputSamples, frameTimes: [...frameTimes],
+      freeCamera: free.enabled, cameraX: camera.getPosition().x, cameraY: camera.getPosition().y,
+      cameraZ: camera.getPosition().z, cameraYaw: free.yaw,
       drawCalls: app.stats.drawCallCount, gpuMs: app.stats.gpuFrameTime,
       playerScreenX: camera.camera.worldToScreen(player.root.getPosition()).x
     });
