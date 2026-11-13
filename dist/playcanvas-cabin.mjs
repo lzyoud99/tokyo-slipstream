@@ -2,6 +2,17 @@ import * as pc from './vendor/playcanvas-2.24.1.min.mjs';
 import { Geometry, attach, material } from './playcanvas-world.mjs';
 import { palette } from './playcanvas-atmosphere.mjs';
 
+/* Interior surfaces: lit by the sun through the glass plus a soft fill (window bounce light), so dark
+ * carbon and alcantara still read. */
+const cabinCache = new Map();
+function cabinMaterial(gloss) {
+  if (cabinCache.has(gloss)) return cabinCache.get(gloss);
+  const m = new pc.StandardMaterial();
+  m.diffuseVertexColor = true; m.useSkybox = false; m.gloss = gloss; m.specular.set(.22, .22, .22);
+  m.emissiveVertexColor = true; m.emissive.set(.3, .32, .35);
+  m.update(); cabinCache.set(gloss, m); return m;
+}
+
 /* Porsche 911 GT3 R Rennsport cockpit, built inside the real exterior shell.
  *
  * In cockpit view the body shell stays visible: its inner surfaces are drawn a second time in dark trim
@@ -112,14 +123,14 @@ export function buildCabin(app, body, skyLayer, options = {}) {
     for (const [x, y, c] of [[-.05, -.21, '#3a7dff'], [0, -.205, '#ff6a2a'], [.05, -.21, '#3a7dff'], [-.05, -.265, '#ff3a5a'], [.05, -.265, '#5fd06a']]) {
       lit.ellipsoid(x, y, .006, .016, .016, .006, c, 12, 3); p.ellipsoid(x, y, .012, .011, .011, .008, '#15181b', 10, 3);
     }
-    const e = attach(app, 'Centre console', [[p.mesh(device), material(.35)], [lit.mesh(device), material(0, false)]], root);
-    e.setLocalPosition(.08, .86, .40); e.setLocalEulerAngles(-12, 14, 0);
+    const e = attach(app, 'Centre console', [[p.mesh(device), cabinMaterial(.45)], [lit.mesh(device), material(0, false)]], root);
+    e.setLocalPosition(.10, .70, .44); e.setLocalEulerAngles(-16, 18, 0);   // top at dash height, faces the driver
     e.render.layers = [layer.id];
-    g.box(.08, .48, .40, .17, .36, .16, CARBON2);                       // console base
+    g.box(.10, .30, .46, .17, .28, .14, CARBON2);                       // console base
   }
   // ----- Rear-view monitor: 16:9 screen on top of the dash, centre (reference photo 3).
   // ----- Steering column, race wheel (rectangular, flat top and bottom) with grips, keys, rotaries, paddles.
-  g.beam([.36, .82, .56], [.36, .89, .26], .028, '#30363c', 8);
+  g.beam([.36, .80, .56], [.36, .85, .28], .028, '#30363c', 8);
   const wheel = new pc.Entity('Race wheel');
   {
     // 992 GT3 R wheel (reference photos): carbon yoke, D-shaped grips with an open top, three large
@@ -145,17 +156,17 @@ export function buildCabin(app, body, skyLayer, options = {}) {
     }
     w.ellipsoid(-.03, -.04, .019, .013, .013, .006, '#e8c23a', 10, 3);   // small yellow rotary
     w.box(0, .012, .019, .022, .026, .004, '#b8963c');                  // crest plate (blank, no lettering)
-    const e = attach(app, 'Race wheel', [[w.mesh(device), material(.32)], [lit.mesh(device), material(0, false)]], wheel);
+    const e = attach(app, 'Race wheel', [[w.mesh(device), cabinMaterial(.5)], [lit.mesh(device), material(0, false)]], wheel);
     e.render.layers = [layer.id];
   }
   root.addChild(wheel);
-  wheel.setLocalPosition(.36, .90, .22);
+  wheel.setLocalPosition(.36, .86, .24);
   // ----- Main display on top of the dash behind the wheel: wide (~2.4:1), live.
   const disp = canvasTexture(device, 'Rennsport display', 600, 250);
   const dispEntity = attach(app, 'Dash display', [[panelMesh(device, .25, .104, false, true), screenMaterial(disp.tex)]], root);
-  dispEntity.setLocalPosition(.36, .99, .55); dispEntity.setLocalEulerAngles(-8, 180, 0);
+  dispEntity.setLocalPosition(.36, 1.01, .56); dispEntity.setLocalEulerAngles(-8, 180, 0);
   dispEntity.render.layers = [layer.id];
-  g.box(.36, .92, .565, .27, .14, .03, CARBON);                         // bezel
+  g.box(.36, .945, .588, .27, .13, .02, CARBON);                        // bezel (Geometry.box y = bottom)
   g.beam([.20, .86, .50], [.18, .94, .40], .03, '#111417', 8);           // driver air hose
   g.beam([.18, .94, .40], [.10, .95, .30], .03, '#111417', 8);
   // ----- Bucket seat, harness and roll cage.
@@ -178,16 +189,16 @@ export function buildCabin(app, body, skyLayer, options = {}) {
   // Door cards and window-net frame on the driver's side.
   for (const s of [-1, 1]) g.box(s * .71, .58, .18, .05, .42, .92, CARBON2, CARBON);
   // Rear-view screen unit on the roof at the top of the windscreen.
-  g.box(-.02, .95, .575, .175, .105, .025, '#101316');                // rear-view monitor housing
-  g.box(-.02, .88, .58, .03, .06, .03, CARBON);
+  g.box(-.02, .9, .575, .175, .105, .02, '#101316');                  // rear-view monitor housing (box y = bottom)
+  g.box(-.02, .85, .585, .03, .06, .03, CARBON);
 
-  const shellMat = material(.28);
+  const shellMat = cabinMaterial(.35);
   const shape = attach(app, 'Rennsport interior', [[g.mesh(device), shellMat]], root);
   shape.render.layers = [layer.id];
 
   // ----- Shell inner surfaces: the body meshes again with front faces culled, flat dark trim.
   const inner = new pc.StandardMaterial();
-  inner.diffuse.set(.085, .09, .1); inner.gloss = .2; inner.specular.set(.03, .03, .03);
+  inner.diffuse.set(.11, .115, .125); inner.emissive.set(.05, .052, .056); inner.gloss = .2; inner.specular.set(.03, .03, .03);
   inner.cull = pc.CULLFACE_FRONT; inner.useSkybox = false; inner.update();
   const innerShell = new pc.Entity('Shell interior');
   const isGlass = mi => mi.material && mi.material.gloss > .9 && mi.material.specular.r > .7;

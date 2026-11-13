@@ -228,7 +228,7 @@ function shadeTree(mesh, x, z, seed) {
 
 function building(mesh, windows, x, z, width, depth, floors, kind, seed, heading = 0) {
   const rng = random(seed), level = 3.04, height = floors * level;
-  const wall = ['#ece0cb', '#f3e6d3', '#d7e4e2', '#f1d8cf', '#e3e8ee'][Math.floor(rng() * 5)];
+  const wall = ['#f4cba6', '#aedbd2', '#f6e4a6', '#f2b9b1', '#cfe2f3'][Math.floor(rng() * 5)];
   const palette = ['#c4475a', '#2f8f86', '#e3a03c'];
   const buildingBox = (target, u, y, v, w, h, d, color, top = color) => {
     const c = Math.cos(heading), s = Math.sin(heading);
