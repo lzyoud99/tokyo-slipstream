@@ -3,6 +3,7 @@
 const $ = id => document.getElementById(id);
 const canvas = $('road');let ctx = canvas.getContext('2d', {alpha:false});// let: the mirrors briefly point it at their own small buffers
 const shell = $('gameShell'), keys = new Set();
+const analogTouchKeys = new Set();
 const clamp = (n,a,b)=>Math.max(a,Math.min(b,n)), lerp=(a,b,t)=>a+(b-a)*t;
 const rand=(a,b)=>a+Math.random()*(b-a), lanes=[-.75,-.25,.25,.75];
 // One world metre is 120 units: lane and body dimensions share the speed/distance scale.
@@ -128,7 +129,7 @@ function syncTuning(){try{document.documentElement.classList.toggle('loc-miami',
  document.querySelectorAll('[data-helmet]').forEach(b=>{b.classList.toggle('selected',b.dataset.helmet===helmetPaint);b.setAttribute('aria-pressed',String(b.dataset.helmet===helmetPaint));});
  document.querySelectorAll('[data-drive-side]').forEach(b=>{b.classList.toggle('selected',b.dataset.driveSide===driveSide);b.setAttribute('aria-pressed',String(b.dataset.driveSide===driveSide));});shell.dataset.driveSide=driveSide;
 }
-function setCamera(value){if(!CAMERA_VIEWS.includes(value))return;camera=value;if(value==='cockpit'&&mode==='playing')announce('FIRST PERSON',matchMedia('(pointer:coarse)').matches?'HOLD ◀ ▶ OR SWIPE THE VIEW TO LOOK AROUND':'HOLD Q / E TO LOOK LEFT / RIGHT',1.8);syncTuning();saveTuning();if(mode==='playing'){keys.clear();shell.focus({preventScroll:true});}}
+function setCamera(value){if(!CAMERA_VIEWS.includes(value))return;camera=value;if(value==='cockpit'&&mode==='playing')announce('FIRST PERSON',matchMedia('(pointer:coarse)').matches?'HOLD ◀ ▶ OR SWIPE THE VIEW TO LOOK AROUND':'HOLD Q / E TO LOOK LEFT / RIGHT',1.8);syncTuning();saveTuning();if(mode==='playing'){keys.clear();analogTouchKeys.clear();shell.focus({preventScroll:true});}}
 $('best').textContent=String(best).padStart(6,'0');
 document.querySelectorAll('.swatch').forEach(b=>{b.classList.toggle('selected',b.dataset.color===paint);b.setAttribute('aria-pressed',String(b.dataset.color===paint));});
 function resize(){const r=canvas.getBoundingClientRect();if(r.width<2||r.height<2)return;W=r.width;H=r.height;{const fs=!!document.fullscreenElement;if(!fs)windowedH=H;document.documentElement.style.setProperty('--ui-scale',fs?String(Math.max(1,Math.min(2.4,H/(windowedH||610)))):'1');}DPR=Math.min(window.devicePixelRatio||1,[1,1.5,2][typeof gfxQ==='number'?gfxQ:2]);canvas.width=Math.round(W*DPR);canvas.height=Math.round(H*DPR);ctx.setTransform(DPR,0,0,DPR,0,0);buildSky();}
@@ -3143,14 +3144,32 @@ function seedTraffic(lobby=false){
  candidates.sort((a,b)=>a.z-b.z).forEach(t=>addIndividualTraffic(t.z,t.lane));
 }
 function flightControlsActive(){return isRoadster()&&(rocketAltitude>0||!!attachment||keys.has('Space'));}
-function throttlePressed(){return keys.has('KeyW')||keys.has('ArrowUp')||(devOpt.autosteer&&autoGas&&mode==='playing');}
-function brakePressed(){return (devOpt.autosteer&&autoBrake&&mode==='playing')||keys.has('KeyS')||(!isRoadster()&&keys.has('Space'))||keys.has('ArrowDown');}
+function wasdPressed(code,analog){return keys.has(code)&&(!analog.replacesWasd||analogTouchKeys.has(code));}
+function sampleAnalog(now){
+ const previous=SlipstreamAnalog.current();
+ const current=SlipstreamAnalog.sample(now);
+ if(previous.replacesWasd&&!current.replacesWasd){
+  for(const code of ['KeyW','KeyA','KeyS','KeyD'])if(!analogTouchKeys.has(code))keys.delete(code);
+ }
+}
+function throttleInput(){
+ const analog=SlipstreamAnalog.current(),playing=mode==='playing';
+ if(keys.has('ArrowUp')||wasdPressed('KeyW',playing?analog:{})||(devOpt.autosteer&&autoGas&&playing))return 1;
+ return playing?analog.gas:0;
+}
+function brakeInput(){
+ const analog=SlipstreamAnalog.current(),playing=mode==='playing';
+ if(keys.has('ArrowDown')||(!isRoadster()&&keys.has('Space'))||wasdPressed('KeyS',playing?analog:{})||(devOpt.autosteer&&autoBrake&&playing))return 1;
+ return playing?analog.brake:0;
+}
+function throttlePressed(){return throttleInput()>0;}
+function brakePressed(){return brakeInput()>0;}
 function updateRocket(dt){
  if(!inTunnel())tunnelLayer=rocketAltitude>=5.9?'above':'out';else if(tunnelLayer==='out')tunnelLayer='inside';
  if(!isRoadster()){rocketAltitude=0;roadsterRoll=0;rocketStrafe=0;liftJets=false;turnJets=0;attachment='';return;}
  const wasAirborne=rocketAltitude>0,arrows=flightControlsActive(),liftRequested=keys.has('Space');
  const rolling=(keys.has('KeyE')||(arrows&&keys.has('ArrowRight'))?1:0)-(keys.has('KeyQ')||(arrows&&keys.has('ArrowLeft'))?1:0);
- const steeringJet=(keys.has('KeyD')?1:0)-(keys.has('KeyA')?1:0);
+ const pad=SlipstreamAnalog.current(),steeringJet=(Number(wasdPressed('KeyD',pad))-Number(wasdPressed('KeyA',pad)))||pad.steering;
  const turnRequested=attachment==='roof'?0:(rocketAltitude>.1||liftRequested)&&(rolling||steeringJet);
  liftJets=liftRequested&&boost>0;turnJets=boost>0?turnRequested:0;
  if(turnJets)roadsterRoll+=rolling*dt*2.4;
@@ -3289,19 +3308,19 @@ function resetDriveEffects(){viewYawS=0;viewRollS=0;roadAnglePrev=null;visYaw=0;
 function gearTops(){const c=currentCar(),stretch=Math.pow(Math.max(1,topSpeed/c.stockTop),.45);return c.gears.map(v=>v*stretch);}
 const SHIFT_UP=.80, KICKDOWN_LIMIT=.985;
 function drivePhysics(dt){
- const c=currentCar(),brake=brakePressed(),gas=throttlePressed();
+ const c=currentCar(),brake=brakeInput(),gas=throttleInput(),fullGas=gas>=.92;
  const boostRequested=gas&&!brake&&(keys.has('ShiftLeft')||keys.has('ShiftRight')||(devOpt.autosteer&&autoBoost&&mode==='playing'));
- throttle=lerp(throttle,gas&&!brake?1:0,Math.min(1,dt*14));boosting=boostRequested&&boost>0;
+ throttle=lerp(throttle,gas*(1-brake),Math.min(1,dt*14));boosting=boostRequested&&boost>0;
  if(!isRoadster()){if(boosting)boost=Math.max(0,boost-26*dt);else if(!boostRequested)boost=Math.min(100,boost+12*dt);}
  shiftTime=Math.max(0,shiftTime-dt);const tops=gearTops();let kicked=false;
- if(!gas){kickdownArmed=true;kickdownPull=false;}
- if(gas&&!brake&&!throttleHeld&&kickdownArmed){
+ if(gas<.10){kickdownArmed=true;kickdownPull=false;}
+ if(fullGas&&!brake&&!throttleHeld&&kickdownArmed){
   // Kickdown chooses the lowest gear whose redline can cover the current speed.
   const lowest=tops.findIndex(limit=>speed<=limit*KICKDOWN_LIMIT),target=lowest<0?tops.length-1:lowest;
   if(!c.electric&&target<gearIndex){gearIndex=target;shiftTime=.10;kicked=true;kickdownPull=true;}
   kickdownArmed=false;
  }
- throttleHeld=gas;
+ throttleHeld=fullGas;
  const limit=tops[gearIndex];
  if(!kicked&&speed>limit*(kickdownPull?.99:SHIFT_UP)&&gearIndex<tops.length-1&&shiftTime===0){gearIndex++;shiftTime=.09;kickdownPull=false;}else if(!kicked&&gearIndex>0&&speed<tops[gearIndex-1]*.45&&shiftTime===0){gearIndex--;shiftTime=.12;}
  // Higher gears lose torque at low RPM; kickdown puts the engine back in its power band.
@@ -3311,8 +3330,8 @@ function drivePhysics(dt){
  const before=speed/3.6,tune=Math.max(1,Math.pow(topSpeed/c.stockTop,3)),power=c.power*(c.electric?.95:.89)*tune*powerBand*(boosting&&!c.electric?1.20:1),drag=.5*1.225*c.drag*(isRoadster()?(aeroMode==='drag'?.62:aeroMode==='grip'?1.15:1):1)*before*before,rolling=before>.01?c.mass*9.81*.012:0;
  // Boost adds usable wheel force even when the normal engine is grip-limited.
  const ceiling=topSpeed*(boosting?1.15:1),limiter=clamp((ceiling-speed)/3,0,1),boostForce=boosting?(isRoadster()?35:5.5*Math.max(.5,atmosphere().grip)):0;
- const drive=gas&&!brake&&shiftTime===0?(Math.min(c.traction*(isRoadster()&&aeroMode==='grip'?1.28:1)*Math.max(isRoadster()&&aeroMode==='grip'?.9:0,atmosphere().grip),power/(c.mass*Math.max(c.electric?5:12,before)))+boostForce)*throttle*limiter*devOpt.accel:0;
- const decel=brake?c.brake*brakeForce*atmosphere().grip:(!gas&&before>0?(c.electric?1.6:.35)+before*.004:0);
+ const drive=gas&&brake<1&&shiftTime===0?(Math.min(c.traction*(isRoadster()&&aeroMode==='grip'?1.28:1)*Math.max(isRoadster()&&aeroMode==='grip'?.9:0,atmosphere().grip),power/(c.mass*Math.max(c.electric?5:12,before)))+boostForce)*throttle*limiter*devOpt.accel:0;
+ const decel=brake?brake*c.brake*brakeForce*atmosphere().grip:(!gas&&before>0?(c.electric?1.6:.35)+before*.004:0);
  // Let excess speed bleed off through drag after release instead of snapping to the base cap.
  speed=clamp((before+(drive-(drag+rolling)/c.mass-decel)*dt)*3.6,0,Math.max(ceiling,before*3.6));
  const targetRPM=c.electric?speed/650*c.redline:Math.max(c.idle,gas&&speed<12?1800+throttle*700:speed/tops[gearIndex]*c.redline);engineRPM=lerp(engineRPM,clamp(targetRPM,c.idle,c.redline),Math.min(1,dt*18));
@@ -3339,8 +3358,13 @@ function update(dt){scrapeClock-=dt;contactClock-=dt;
  elapsed+=dt;shake=Math.max(0,shake-dt*22);impact=Math.max(0,impact-dt*2);
  const frameX=playerX,frameSpeed=speed,frameAltitude=rocketAltitude,frameScore=score,framePasses=passes,frameCombo=combo,frameBestCombo=bestCombo;frameXForSoft=frameX;
   const travel=drivePhysics(dt);updateRocket(dt);let collision=null;
-  const flight=flightControlsActive(),manual=(keys.has('KeyD')||(!flight&&keys.has('ArrowRight'))?1:0)-(keys.has('KeyA')||(!flight&&keys.has('ArrowLeft'))?1:0),auto=devOpt.autosteer&&!flight&&!manual&&!exitTransition,input=auto?autoSteerCmd(dt):manual;
-  if(input){steerHold=Math.sign(steerHold)===Math.sign(input)?steerHold+Math.sign(input)*dt:Math.sign(input)*dt;}else steerHold=0;const rampT=Math.max(0,steerRamp)*.9,ramp=auto||rampT<.02?1:.35+.65*Math.min(1,Math.abs(steerHold)/rampT);const steerPower=Math.pow(steeringSensitivity,1.3);handling(dt,input*ramp,steerPower);cameraX=lerp(cameraX,playerX,1-Math.exp(-dt*8));
+  const flight=flightControlsActive(),analog=SlipstreamAnalog.current();
+  const left=wasdPressed('KeyA',analog)||(!flight&&keys.has('ArrowLeft'));
+  const right=wasdPressed('KeyD',analog)||(!flight&&keys.has('ArrowRight'));
+  const usingAnalog=analog.connected&&!left&&!right;
+  const manual=usingAnalog?analog.steering:Number(right)-Number(left);
+  const auto=devOpt.autosteer&&!flight&&!manual&&!exitTransition,input=auto?autoSteerCmd(dt):manual;
+  if(input){steerHold=Math.sign(steerHold)===Math.sign(input)?steerHold+Math.sign(input)*dt:Math.sign(input)*dt;}else steerHold=0;const rampT=Math.max(0,steerRamp)*.9,ramp=auto||usingAnalog||rampT<.02?1:.35+.65*Math.min(1,Math.abs(steerHold)/rampT);const steerPower=Math.pow(steeringSensitivity,1.3);handling(dt,input*ramp,steerPower);cameraX=lerp(cameraX,playerX,1-Math.exp(-dt*8));
   const roadProgress=world+travel+playerFront(),nearExit=exitWindow(roadProgress),exitSide=nearExit?.side||0,exitSplitProgress=nearExit?clamp((roadProgress-(nearExit.world-exitLead(nearExit)))/exitSpan(nearExit),0,1):1;
   if(nearExit&&input*exitSide>0&&playerX*exitSide>.48)exitSteeringIntent=nearExit.index;
   else if(nearExit&&input*exitSide<0&&playerX*exitSide<1.2)exitSteeringIntent=-1;
@@ -3430,13 +3454,13 @@ function updateLoadUI(){const btn=$('startBtn');if(!btn)return;const rem=loadRem
  btn.firstChild.textContent=ready?(gameMode==='track'?'START RACE ':gameMode==='police'?'START CHASE ':'LET’S DRIVE '):`LOADING ${pct}% `;}
 function start(){
  if(mode==='lobby'&&!loadReady())return;// still loading: the button shows the progress
-  resetDriveEffects();activeRoute=selectedRoute;crashScene=null;shell.classList.remove('crash-camera');canvas.setAttribute('aria-label','Highway with your car and traffic');$('crashShot').hidden=true;$('helpBtn').disabled=false;mode='playing';ended=false;speed=0;throttle=0;rocketAltitude=0;liftJets=false;turnJets=0;roadsterRoll=0;rocketStrafe=0;attachment='';engineRPM=currentCar().idle;gearIndex=0;shiftTime=0;playerX=-.25;cameraX=playerX;world=0;resetRoad();steering=0;elapsed=0;distance=0;score=0;passes=0;combo=1;comboLife=0;bestCombo=1;boost=100;boosting=false;shake=0;impact=0;spawnClock=1;particles=[];keys.clear();seedTraffic();
+  resetDriveEffects();activeRoute=selectedRoute;crashScene=null;shell.classList.remove('crash-camera');canvas.setAttribute('aria-label','Highway with your car and traffic');$('crashShot').hidden=true;$('helpBtn').disabled=false;mode='playing';ended=false;speed=0;throttle=0;rocketAltitude=0;liftJets=false;turnJets=0;roadsterRoll=0;rocketStrafe=0;attachment='';engineRPM=currentCar().idle;gearIndex=0;shiftTime=0;playerX=-.25;cameraX=playerX;world=0;resetRoad();steering=0;elapsed=0;distance=0;score=0;passes=0;combo=1;comboLife=0;bestCombo=1;boost=100;boosting=false;shake=0;impact=0;spawnClock=1;particles=[];keys.clear();analogTouchKeys.clear();seedTraffic();
  shell.classList.add('playing');$('lobby').hidden=true;$('carCaption').hidden=true;$('session').hidden=false;$('pauseBtn').hidden=false;$('pauseModal').hidden=true;$('crashModal').hidden=true;$('helpModal').hidden=true;$('combo').hidden=true;
  setSettingsLocked(true);syncTuning();announce('OWN THE HORIZON',isRoadster()?'W GAS / SPACE ↑ / RELEASE ↓ / ← → BANK':'HOLD W / ↑ OR GAS TO ACCELERATE.',3);startModeRun();updateHud();if(volumeOn)initAudio();shell.focus({preventScroll:true});
 }
 function saveBest(){const isBest=Math.floor(score)>best;if(isBest){best=Math.floor(score);try{localStorage.setItem('tokyo-slipstream-best',String(best));}catch{}$('best').textContent=String(best).padStart(6,'0');}return isBest;}
 function finish(crashed){
- if(ended)return;ended=true;$('crashShot').hidden=true;$('helpBtn').disabled=false;mode='crashed';syncMenu();boosting=false;liftJets=false;turnJets=0;keys.clear();shell.classList.remove('boosting');$('pauseBtn').hidden=true;$('announcement').classList.remove('show');$('combo').hidden=true;
+ if(ended)return;ended=true;$('crashShot').hidden=true;$('helpBtn').disabled=false;mode='crashed';syncMenu();boosting=false;liftJets=false;turnJets=0;keys.clear();analogTouchKeys.clear();shell.classList.remove('boosting');$('pauseBtn').hidden=true;$('announcement').classList.remove('show');$('combo').hidden=true;
  $('resultTitle').textContent=crashed?'THAT WAS CLOSE.':'NICE DRIVE OUT.';$('resultDesc').textContent=crashed?'A little too close. Find your line and go again.':'The highway is always here for one more run.';$('finalScore').textContent=Math.floor(score).toLocaleString();{const d=dispDist(distance).split(' ');$('finalDistance').innerHTML=d[0]+' <em>'+d[1]+'</em>';}$('finalCombo').textContent='×'+bestCombo;if(!modeResult&&crashed&&gameMode==='track')modeResult={title:'DNF.',desc:`Crashed at ${fmtTime(trackTime)}. The ghost keeps your best clean run.`};if(modeResult){$('resultTitle').textContent=modeResult.title;$('resultDesc').textContent=modeResult.desc;modeResult=null;}{const mh=$('modeHud');if(mh)mh.hidden=true;}$('newBest').hidden=!saveBest();$('crashModal').hidden=false;silenceEngine();setSettingsLocked(false);
  setTimeout(()=>$('retryBtn').focus({preventScroll:true}),100);
 }
@@ -3568,15 +3592,15 @@ let crashLean=0,crashFallSide=1,crashDropV=0;
 function crash(hit=null,barrier=0,lateral=0){crashLean=bikeLeanAngle;crashFallSide=Math.sign(bikeLeanAngle)||Math.sign(lateral)||(barrier?-barrier:1);
  if(mode!=='playing')return;
  crashScene=new window.CrashScene({widthFor:trafficBodyWidth,meshFor:t=>t.player?playerPlayMesh(unifiedPlayerMesh()):unifiedTrafficMesh(t)/* replay uses the same light mesh as driving, not the garage's full-detail one (up to 157k triangles) */,environment:{scene:sceneNow(),landscape:routeSettings().landscape,palette:skyPalette()},world,x:playerX,speed,lateral,altitude:rocketAltitude,car:currentCar(),model,paint:paints[paint],helmet:paints[helmetPaint],traffic,hit,barrier,roadAt,barrierProfile:{inner:ROAD_BARRIER.inner*VEHICLE.roadHalf/UNITS_PER_METRE,outer:ROAD_BARRIER.outer*VEHICLE.roadHalf/UNITS_PER_METRE,height:ROAD_BARRIER.height/UNITS_PER_METRE},tunnelProfile:TUNNEL_PROFILE.map(([x,y])=>[x*VEHICLE.roadHalf/UNITS_PER_METRE,y/UNITS_PER_METRE]),tunnelAt:position=>{if(routeSettings().landscape!=='tokyo')return false;const station=((position%720000)+720000)%720000;return station>560000&&station<615000;},day:atmosphere().day,wet:atmosphere().wet,grip:atmosphere().grip});
- shell.classList.add('crash-camera');canvas.setAttribute('aria-label','Slow-motion replay of the collision');mode='crashing';syncMenu();keys.clear();boosting=false;liftJets=false;turnJets=0;throttle=0;particles=[];shake=0;impact=0;
+ shell.classList.add('crash-camera');canvas.setAttribute('aria-label','Slow-motion replay of the collision');mode='crashing';syncMenu();keys.clear();analogTouchKeys.clear();boosting=false;liftJets=false;turnJets=0;throttle=0;particles=[];shake=0;impact=0;
  shell.classList.remove('boosting');$('pauseBtn').hidden=true;$('combo').hidden=true;$('announcement').classList.remove('show');$('crashModal').hidden=true;$('crashShot').hidden=false;$('helpBtn').disabled=true;
  silenceEngine();tone(48,.65,.18,'sawtooth');tone(180,.20,.06,'triangle');updateHud();shell.focus({preventScroll:true});
 }
-function garage(){clearModeRun();resetDriveEffects();exitTransition=null;activeRoute=selectedRoute;resetRoad();buildSky();crashScene=null;shell.classList.remove('crash-camera');canvas.setAttribute('aria-label','Highway with your car and traffic');$('crashShot').hidden=true;$('helpBtn').disabled=false;mode='lobby';speed=0;throttle=0;rocketAltitude=0;liftJets=false;turnJets=0;roadsterRoll=0;rocketStrafe=0;attachment='';engineRPM=currentCar().idle;playerX=-.25;cameraX=playerX;steering=0;boost=100;boosting=false;keys.clear();shell.classList.remove('playing','boosting');$('lobby').hidden=false;$('carCaption').hidden=false;$('session').hidden=true;$('pauseBtn').hidden=true;$('pauseModal').hidden=true;$('crashModal').hidden=true;$('combo').hidden=true;$('announcement').classList.remove('show');setSettingsLocked(false);syncTuning();updateHud();seedTraffic(true);silenceEngine();$('startBtn').focus({preventScroll:true});}
-function pause(){if(mode==='playing'){throttleHeld=false;kickdownArmed=true;mode='paused';keys.clear();boosting=false;liftJets=false;turnJets=0;setSettingsLocked(true);updateHud();$('pauseModal').hidden=false;silenceEngine();$('resumeBtn').focus({preventScroll:true});}else if(mode==='paused'&&$('helpModal').hidden){resume();}}
-function resume(){mode='playing';setSettingsLocked(true);syncMenu();keys.clear();$('pauseModal').hidden=true;if(volumeOn)initAudio();shell.focus({preventScroll:true});}
+function garage(){clearModeRun();resetDriveEffects();exitTransition=null;activeRoute=selectedRoute;resetRoad();buildSky();crashScene=null;shell.classList.remove('crash-camera');canvas.setAttribute('aria-label','Highway with your car and traffic');$('crashShot').hidden=true;$('helpBtn').disabled=false;mode='lobby';speed=0;throttle=0;rocketAltitude=0;liftJets=false;turnJets=0;roadsterRoll=0;rocketStrafe=0;attachment='';engineRPM=currentCar().idle;playerX=-.25;cameraX=playerX;steering=0;boost=100;boosting=false;keys.clear();analogTouchKeys.clear();shell.classList.remove('playing','boosting');$('lobby').hidden=false;$('carCaption').hidden=false;$('session').hidden=true;$('pauseBtn').hidden=true;$('pauseModal').hidden=true;$('crashModal').hidden=true;$('combo').hidden=true;$('announcement').classList.remove('show');setSettingsLocked(false);syncTuning();updateHud();seedTraffic(true);silenceEngine();$('startBtn').focus({preventScroll:true});}
+function pause(){if(mode==='playing'){throttleHeld=false;kickdownArmed=true;mode='paused';keys.clear();analogTouchKeys.clear();boosting=false;liftJets=false;turnJets=0;setSettingsLocked(true);updateHud();$('pauseModal').hidden=false;silenceEngine();$('resumeBtn').focus({preventScroll:true});}else if(mode==='paused'&&$('helpModal').hidden){resume();}}
+function resume(){mode='playing';setSettingsLocked(true);syncMenu();keys.clear();analogTouchKeys.clear();$('pauseModal').hidden=true;if(volumeOn)initAudio();shell.focus({preventScroll:true});}
 function setSettingsLocked(locked){document.querySelectorAll('[data-model]').forEach(b=>b.disabled=locked);document.querySelectorAll('.swatch').forEach(b=>{b.disabled=locked;});}
-function openHelp(){keys.clear();boosting=false;liftJets=false;turnJets=0;helpWasPlaying=mode==='playing';if(helpWasPlaying){mode='paused';keys.clear();silenceEngine();}$('helpModal').hidden=false;syncMenu();$('gotIt').focus({preventScroll:true});}
+function openHelp(){keys.clear();analogTouchKeys.clear();boosting=false;liftJets=false;turnJets=0;helpWasPlaying=mode==='playing';if(helpWasPlaying){mode='paused';keys.clear();analogTouchKeys.clear();silenceEngine();}$('helpModal').hidden=false;syncMenu();$('gotIt').focus({preventScroll:true});}
 function closeHelp(){$('helpModal').hidden=true;if(helpWasPlaying){mode='playing';helpWasPlaying=false;}else if(mode==='paused')$('resumeBtn').focus({preventScroll:true});else $('startBtn').focus({preventScroll:true});syncMenu();}
 // The engine synth is bundled into this page (as a Blob) so sound works when opened from disk, Live Share or any host.
 const ENGINE_WORKLET_SRC=`/* Combustion pulses, two exhaust banks and resonant pipes, rendered on the audio thread. */
@@ -3814,7 +3838,7 @@ document.querySelectorAll('[data-helmet]').forEach(b=>b.onclick=()=>{if(['playin
  canvas.addEventListener('pointerdown',e=>{if(mode!=='playing'||activeView()!=='cockpit')return;const r=canvas.getBoundingClientRect();if(e.clientY-r.top>r.height*.62)return;dragId=e.pointerId;dragX=e.clientX;canvas.setPointerCapture(e.pointerId);e.preventDefault();});
  canvas.addEventListener('pointermove',e=>{if(e.pointerId!==dragId)return;const r=canvas.getBoundingClientRect();lookDrag=clamp((e.clientX-dragX)/(r.width*.35),-1,1);e.preventDefault();});
  const end=e=>{if(e.pointerId!==dragId)return;dragId=null;lookDrag=0;};canvas.addEventListener('pointerup',end);canvas.addEventListener('pointercancel',end);canvas.addEventListener('lostpointercapture',()=>{dragId=null;lookDrag=0;});}
-document.querySelectorAll('[data-key]').forEach(b=>{b.addEventListener('pointerdown',e=>{e.preventDefault();b.setPointerCapture(e.pointerId);if(mode==='playing'||(mode==='lobby'&&b.dataset.key==='KeyW'&&$('helpModal').hidden)){keys.add(b.dataset.key);if(mode==='lobby')wakeGarageAudio();}});const clear=e=>{e.preventDefault();keys.delete(b.dataset.key);};b.addEventListener('pointerup',clear);b.addEventListener('pointercancel',clear);b.addEventListener('lostpointercapture',()=>keys.delete(b.dataset.key));});
+document.querySelectorAll('[data-key]').forEach(b=>{b.addEventListener('pointerdown',e=>{e.preventDefault();b.setPointerCapture(e.pointerId);if(mode==='playing'||(mode==='lobby'&&b.dataset.key==='KeyW'&&$('helpModal').hidden)){keys.add(b.dataset.key);analogTouchKeys.add(b.dataset.key);if(mode==='lobby')wakeGarageAudio();}});const clear=e=>{e.preventDefault();keys.delete(b.dataset.key);analogTouchKeys.delete(b.dataset.key);};b.addEventListener('pointerup',clear);b.addEventListener('pointercancel',clear);b.addEventListener('lostpointercapture',()=>{keys.delete(b.dataset.key);analogTouchKeys.delete(b.dataset.key);});});
  $('weatherSelect').addEventListener('change',()=>{weather=$('weatherSelect').value;try{localStorage.setItem('tokyo-slipstream-weather',weather);}catch{}buildSky();syncTuning();});
 $('aeroSelect').addEventListener('change',()=>{aeroMode=$('aeroSelect').value;try{localStorage.setItem('tokyo-slipstream-aero',aeroMode);}catch{}syncTuning();});
 const gameKeys=['KeyJ','KeyK','KeyQ','KeyE','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Space','ShiftLeft','ShiftRight','KeyW','KeyA','KeyS','KeyD'];
@@ -3834,7 +3858,7 @@ window.addEventListener('keydown',e=>{
  if(e.code==='KeyU'){e.preventDefault();setUnits(units==='mph'?'kmh':'mph');announce(units==='mph'?'MILES PER HOUR':'KILOMETRES PER HOUR','PRESS U TO SWITCH',1.2);}
  if(e.code==='KeyC'){e.preventDefault();setCamera(CAMERA_VIEWS[(CAMERA_VIEWS.indexOf(camera)+1)%CAMERA_VIEWS.length]);}
  if(e.code==='Enter'&&!['BUTTON','A'].includes(e.target.tagName)){if(mode==='lobby'||mode==='crashed')start();else if(mode==='paused'&&$('helpModal').hidden)resume();}
-});window.addEventListener('keyup',e=>keys.delete(e.code));window.addEventListener('blur',()=>{keys.clear();if(mode==='playing')pause();});document.addEventListener('visibilitychange',()=>{if(document.hidden){keys.clear();if(mode==='playing')pause();}});
+});window.addEventListener('keyup',e=>keys.delete(e.code));window.addEventListener('blur',()=>{keys.clear();analogTouchKeys.clear();if(mode==='playing')pause();});document.addEventListener('visibilitychange',()=>{if(document.hidden){keys.clear();analogTouchKeys.clear();if(mode==='playing')pause();}});
 // Keep keyboard focus inside dialogs and let every action work with Enter.
 document.addEventListener('keydown',e=>{if(e.key!=='Tab')return;const modal=[...document.querySelectorAll('.modal-shade')].find(x=>!x.hidden);if(!modal)return;const items=[...modal.querySelectorAll('button:not(:disabled)')];if(e.shiftKey&&document.activeElement===items[0]){e.preventDefault();items.at(-1).focus();}else if(!e.shiftKey&&document.activeElement===items.at(-1)){e.preventDefault();items[0].focus();}});
 function updateClock(){try{$('tokyoTime').textContent=new Intl.DateTimeFormat('en-GB',{timeZone:routeSettings().timeZone,hour:'2-digit',minute:'2-digit'}).format(new Date());}catch{}}
@@ -3857,7 +3881,7 @@ if(mode==='playing'&&gfxSetting==='auto'){if(frameEma>24){if(++slowFrames>120&&g
 else if(gfxSetting==='auto'&&mode!=='playing'&&!autoDropped&&fastFrames>1800&&gfxQ<2){gfxQ++;fastFrames=0;applyGraphics();}
 if(mode!=='playing'&&mode!=='paused')autoDropped=false;/* Each displayed frame advances physics by exactly the time that passed, in equal steps of at most 1/120 s. Fixed 1/60 s steps left some frames with no step and others with two on high-refresh screens, so fast steering looked like it skipped frames. *//* The next frame is requested first, and a frame that throws is caught: before, any error in
    update() or draw() stopped the loop for good and the game froze until a reload. */requestAnimationFrame(frame);const sdt=clamp(fdt/1000,0,.1),steps=Math.max(1,Math.ceil(sdt*120-1e-6));last=now;
- const workT0=performance.now(); try{if(sdt>0)for(let i=0;i<steps;i++)update(sdt/steps);}catch(err){logGameError('update',err);}
+ const workT0=performance.now(); try{sampleAnalog(now);if(sdt>0)for(let i=0;i<steps;i++)update(sdt/steps);}catch(err){logGameError('update',err);}
  physicsWatchdog();
  try{perfT=performance.now();draw();perfMark('hud');motionBlur();perfMark('blur');impWarm(mode==='playing'?1.2:6);if(mode==='lobby')updateLoadUI();}catch(err){logGameError('draw',err);/* drop any unbalanced save()s and transforms the failed draw left behind */try{if(ctx.reset)ctx.reset();else canvas.width=canvas.width;}catch{}}
  frameWorkMs=performance.now()-workT0;try{fpsTick(now,fdt);}catch{}}let frameWorkMs=0;requestAnimationFrame(frame);
