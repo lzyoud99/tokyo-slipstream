@@ -3,6 +3,8 @@ import { roadPose, nearestRoad } from './playcanvas-route.mjs';
 const clamp = (n, min, max) => Math.max(min, Math.min(max, n));
 const approach = (from, to, rate, dt) => from + (to - from) * (1 - Math.exp(-rate * dt));
 const MAX_STEP = 1 / 120;
+const STEERING_LOCK = .58;
+const TIRE_GRIP = 10.5;
 
 export function initialVehicle(pose) {
   return { ...pose, speed: 0, steering: 0, wheelAngle: 0, wheelTravel: 0,
@@ -41,9 +43,8 @@ export function trafficPose(car) {
 
 function step(state, input, vehicle, traffic, obstacles, dt) {
   const speedBefore = state.speed;
-  const steeringLimit = .58 / (1 + (Math.abs(state.speed) / 18) ** 1.6);
   state.steering = approach(state.steering, input.steer, 9, dt);
-  state.wheelAngle = approach(state.wheelAngle, -state.steering * steeringLimit, 12, dt);
+  state.wheelAngle = approach(state.wheelAngle, -state.steering * STEERING_LOCK, 12, dt);
   const drive = input.gas && state.speed >= 0 ? 11.8 : input.reverse && !input.gas && state.speed <= 0 ? -6.7 : 0;
   state.speed = clamp(state.speed + drive * dt, -12, 61);
   const braking = input.brake || input.reverse && speedBefore > 0 || input.gas && speedBefore < 0;
@@ -51,7 +52,9 @@ function step(state, input, vehicle, traffic, obstacles, dt) {
   const resistance = .48 + Math.abs(state.speed) * .035 + (braking ? 21 : 0);
   state.speed = Math.sign(state.speed) * Math.max(0, Math.abs(state.speed) - resistance * dt);
 
-  const turn = state.speed * Math.tan(state.wheelAngle) / vehicle.wheelbase * dt;
+  const yawRate = state.speed * Math.tan(state.wheelAngle) / vehicle.wheelbase;
+  const gripLimit = TIRE_GRIP / Math.max(Math.abs(state.speed), 1);
+  const turn = clamp(yawRate, -gripLimit, gripLimit) * dt;
   state.heading += turn;
   const forwardX = Math.sin(state.heading), forwardZ = Math.cos(state.heading);
   const beforeX = state.x, beforeZ = state.z;
