@@ -14,13 +14,14 @@ class CrashScene {
   const a=this.bodies[0],b=this.bodies.find(b=>b.source===o.hit);this.focus={x:a.x,z:a.z};
   if(b){a.damage=b.damage=clamp(Math.abs(o.speed-o.hit.speed)/250,.16,.65);this.impact(a,b,true);this.burst((a.x+b.x)*.5,(a.z+b.z)*.5,Math.abs(o.speed-o.hit.speed)/3.6);}
   else{a.damage=clamp(o.speed/400,.2,.7);const side=o.barrier||Math.sign(o.x)||1;this.wall(a,side,true);this.burst(a.x+side*a.w*.5,a.z,o.speed/5);}
+  this.focus={x:a.x,z:a.z};
  }
  road(z,lateral=0){const p=this.o.roadAt(this.origin+z*120);return (p.x-this.base.x-this.base.slope*z*120)/120+lateral;}
  body(t){
-  const length=(t.length||560)/120,w=(t.player?this.o.car.width:.29)*800/120,z=(t.z+(t.length||560)*.5-this.origin+this.o.world)/120;
-  const mass=t.mass||(t.type==='truck'?8500:t.type==='van'?2400:1550),bike=t.type==='bike';
+  const length=(t.length||560)/120,w=(t.player?this.o.car.width:(this.o.widthFor?.(t)||.29))*800/120,z=(t.z+(t.length||560)*.5-this.origin+this.o.world)/120;
+  const mass=t.mass||(t.type==='truck'?8500:t.type==='van'?2400:1550),bike=t.type==='bike',mesh=this.o.meshFor?.(t),height=mesh?mesh.h*length/mesh.l:bike?1.1:t.type==='truck'?2.25:t.type==='van'?1.84:1.25;
   const trafficColors={white:['#b6c5bf','#6f8988','#263b42'],dark:['#4e6c77','#263e4e','#142830'],red:['#a74e55','#5e2d3e','#281d27'],taxi:['#b9ad68','#6f6e49','#343729'],silver:['#c8d2c7','#82938c','#31444a'],blue:['#7fa5b7','#42667b','#1b303b']};
-  return {source:t,x:this.road(z,t.x*800/120),z,y:t.player?this.o.altitude:0,vx:t.player?this.o.lateral:0,vz:t.speed/3.6,vy:0,yaw:0,spin:0,roll:0,pitch:0,w,l:length,h:bike?1.1:t.type==='truck'?2.25:t.type==='van'?1.84:1.25,mass,inertia:mass*(w*w+length*length)/12,player:!!t.player,model:t.model||'',bike,helmet:t.player?this.o.helmet:['#455962','#2c414b','#172d38'],color:Array.isArray(t.color)?t.color:(trafficColors[t.color]||trafficColors.white),damage:0,hit:false};
+  return {mesh,source:t,x:this.road(z,t.x*800/120),z,y:t.player?this.o.altitude:0,/* a car crashing in mid-air falls fast enough to land well inside the slow-motion replay (0.6 s of crash time, about 3 s of slow-motion replay, from any height) */fallBoost:t.player&&this.o.altitude>.3?Math.max(1,2*this.o.altitude/9.81/.6/.6):1,vx:t.player?this.o.lateral:0,vz:t.speed/3.6,vy:0,yaw:0,spin:0,roll:0,pitch:0,rollV:0,pitchV:0,rest:0,w,l:length,h:height,mass,inertia:mass*(w*w+length*length)/12,player:!!t.player,model:t.model||'',bike,helmet:t.player?this.o.helmet:['#455962','#2c414b','#172d38'],color:Array.isArray(t.color)?t.color:(trafficColors[t.color]||trafficColors.white),damage:0,hit:false};
  }
  axes(b){return [[Math.cos(b.yaw),-Math.sin(b.yaw)],[Math.sin(b.yaw),Math.cos(b.yaw)]];}
  contact(a,b){
@@ -34,14 +35,18 @@ class CrashScene {
   const av=[a.vx+a.spin*ar[1],a.vz-a.spin*ar[0]],bv=[b.vx+b.spin*br[1],b.vz-b.spin*br[0]],closing=(bv[0]-av[0])*nx+(bv[1]-av[1])*nz;
   if(closing<0){const at=ar[1]*nx-ar[0]*nz,bt=br[1]*nx-br[0]*nz,j=-(1.06)*closing/(1/a.mass+1/b.mass+at*at/a.inertia+bt*bt/b.inertia);
    a.vx-=j*nx/a.mass;a.vz-=j*nz/a.mass;b.vx+=j*nx/b.mass;b.vz+=j*nz/b.mass;a.spin-=j*at/a.inertia;b.spin+=j*bt/b.inertia;
-   for(const v of [a,b]){v.hit=true;v.damage=Math.max(v.damage,clamp(-closing/110,.12,.65));v.vy=Math.min(3,-closing*.035);v.pitch=clamp(-closing*.002,-.22,.22);}
+   /* the impulse in each body's own frame: its sideways part trips the car into a roll (a hard one rolls it over),
+      its fore-aft part pitches it; harder hits lift it off the ground */
+   for(const [v,sg] of [[a,-1],[b,1]]){v.hit=true;v.damage=Math.max(v.damage,clamp(-closing/110,.12,.65));v.vy=Math.max(v.vy,Math.min(3.5,-closing*.035));
+    if(!v.bike){const cy=Math.cos(v.yaw),sy=Math.sin(v.yaw),dv=sg*j/v.mass,lat=dv*(nx*cy-nz*sy),lon=dv*(nx*sy+nz*cy),r=.85+Math.random()*.3;
+     v.rollV=clamp(v.rollV-lat*1.5*r-(Math.random()-.5)*Math.abs(lon)*.12,-11,11);v.pitchV=clamp(v.pitchV+lon*.04*r,-1.8,1.8);}else v.pitch=clamp(-closing*.002,-.22,.22);}
    if(!initial&&closing<-7)this.burst(px,pz,-closing*.5);
   }
   if(c&&c.penetration>.005){const push=(c.penetration-.005)*.75,inv=1/a.mass+1/b.mass;a.x-=nx*push/a.mass/inv;a.z-=nz*push/a.mass/inv;b.x+=nx*push/b.mass/inv;b.z+=nz*push/b.mass/inv;}
  }
  wall(b,side,initial=false){
-  const half=(Math.abs(Math.cos(b.yaw))*b.w+Math.abs(Math.sin(b.yaw))*b.l)*.5,limit=this.road(b.z,side*7.65)-side*half;
-  if(initial||side*(b.x-limit)>0){b.x=limit;const closing=b.vx*side;if(closing>0){b.vx=-b.vx*.22;b.vz*=.91;b.spin+=side*clamp(closing*.25,.3,2.5);b.roll=-side*.15;b.hit=true;b.damage=Math.max(b.damage,.2);if(closing>1.5)this.burst(b.x+side*half,b.z,closing*2);}}
+  const half=(Math.abs(Math.cos(b.yaw))*b.w+Math.abs(Math.sin(b.yaw))*b.l)*.5,limit=this.road(b.z,side*(this.o.barrierProfile?.inner??7.4666667))-side*half;
+  if(initial||side*(b.x-limit)>0){b.x=limit;const closing=b.vx*side;if(closing>0){b.vx=-b.vx*.22;b.vz*=.91;b.spin+=side*clamp(closing*.25,.3,2.5);if(!b.bike){b.rollV=clamp(b.rollV-side*clamp(closing*.9,.4,10),-11,11);if(closing>8)b.vy=Math.max(b.vy,Math.min(4,closing*.22));}else b.roll=-side*.15;b.hit=true;b.damage=Math.max(b.damage,.2);if(closing>1.5)this.burst(b.x+side*half,b.z,closing*2);}}
  }
  burst(x,z,energy){
   const a=this.bodies[0],amount=Math.round(clamp(energy,12,48));this.shocks++;
@@ -53,11 +58,19 @@ class CrashScene {
   if(this.age<12)for(let step=0;step<steps;step++){
    this.time+=h;
    for(const b of this.bodies){
-    const grip=this.o.grip;if(b.hit){const v=Math.hypot(b.vx,b.vz),drag=(4.8*grip+.014*v*v)*h,k=Math.max(0,1-drag/Math.max(v,.01));b.vx*=k;b.vz*=k;b.spin*=Math.exp(-h*1.3*grip);b.roll*=Math.exp(-h*3);b.pitch*=Math.exp(-h*2);
+    const grip=this.o.grip;if(b.hit){const v=Math.hypot(b.vx,b.vz),drag=(4.8*grip+.014*v*v)*h,k=Math.max(0,1-drag/Math.max(v,.01));b.vx*=k;b.vz*=k;b.spin*=Math.exp(-h*1.3*grip);if(b.bike){b.roll*=Math.exp(-h*3);b.pitch*=Math.exp(-h*2);}
      if(v>2&&this.marks.length<1200&&this.time-(b.lastMark||-1)>.045){this.marks.push({x:b.x,z:b.z,yaw:b.yaw,w:b.w});b.lastMark=this.time;}
     }
-    b.x+=b.vx*h;b.z+=b.vz*h;b.yaw+=b.spin*h;b.vy-=9.81*h;b.y+=b.vy*h;
-    if(b.y<0){b.y=0;b.vy=Math.abs(b.vy)>.7?-b.vy*.22:0;}
+    if(!b.bike){/* roll and pitch: free in the air; on the ground the car keeps rolling while it has the energy,
+      then settles on its wheels, side or roof (and on its wheels or roof in pitch) */
+     b.roll+=b.rollV*h;b.pitch+=b.pitchV*h;
+     if(b.y<=0){const PI=Math.PI,near=(x,step)=>Math.round(x/step)*step;
+      if(Math.abs(b.rollV)>3.2){b.rollV*=Math.exp(-h*2.8);}else{const side=Math.abs(Math.abs(((b.roll%PI)+PI)%PI)-PI/2)<.32,tgt=side?near(b.roll-PI/2,PI)+PI/2:near(b.roll,PI);b.rollV+=((tgt-b.roll)*28-b.rollV*7)*h;}
+      {const tgt=Math.abs(b.pitch)>2.2?near(b.pitch,PI):0;b.pitchV+=((tgt-b.pitch)*30-b.pitchV*8)*h;}}
+     const sr=Math.abs(Math.sin(b.roll)),cr=Math.cos(b.roll),sp=Math.abs(Math.sin(b.pitch)),cp=Math.cos(b.pitch);
+     b.rest=Math.max(b.w*.5*sr-Math.min(0,b.h*cr),b.l*.36*sp-Math.min(0,b.h*cp),0);}
+    b.x+=b.vx*h;b.z+=b.vz*h;b.yaw+=b.spin*h;b.vy-=9.81*(b.fallBoost||1)*h;b.y+=b.vy*h;
+    if(b.y<0){b.y=0;b.vy=Math.abs(b.vy)>.7?-b.vy*.22:0;b.fallBoost=1;}
     this.wall(b,-1);this.wall(b,1);
    }
    for(let i=0;i<this.bodies.length;i++)for(let j=i+1;j<this.bodies.length;j++)if((this.bodies[i].hit||this.bodies[j].hit)&&Math.hypot(this.bodies[i].x-this.bodies[j].x,this.bodies[i].z-this.bodies[j].z)<12)this.impact(this.bodies[i],this.bodies[j]);
@@ -66,13 +79,31 @@ class CrashScene {
   }
   const a=this.bodies[0];this.focus.x=mix(this.focus.x,a.x,1-Math.exp(-dt*8));this.focus.z=mix(this.focus.z,a.z,1-Math.exp(-dt*8));
  }
- project(p){const d=sub(p,this.eye),depth=dot(d,this.forward);if(depth<.3)return null;return {x:this.W*.5+dot(d,this.right)*this.focal/depth,y:this.H*.52-dot(d,this.up)*this.focal/depth,depth,scale:this.focal/depth};}
+ project(p){const d=sub(p,this.eye),rawDepth=dot(d,this.forward);if(rawDepth<.3-1e-6)return null;const depth=Math.max(.3,rawDepth);return {x:this.W*.5+dot(d,this.right)*this.focal/depth,y:this.H*.52-dot(d,this.up)*this.focal/depth,depth,scale:this.focal/depth};}
  face(points,color){
   let vertices=points.map(p=>{const d=sub(p,this.eye);return [dot(d,this.right),dot(d,this.up),dot(d,this.forward)];}),clipped=[];
   for(let i=0;i<vertices.length;i++){const a=vertices[i],b=vertices[(i+1)%vertices.length],inside=a[2]>=.3,next=b[2]>=.3;if(inside)clipped.push(a);if(inside!==next){const t=(.3-a[2])/(b[2]-a[2]);clipped.push(a.map((v,j)=>mix(v,b[j],t)));}}
-  if(clipped.length<3)return;const pp=clipped.map(p=>({x:this.W*.5+p[0]*this.focal/p[2],y:this.H*.52-p[1]*this.focal/p[2],depth:p[2]}));this.faces.push({pp,color,depth:pp.reduce((v,p)=>v+p.depth,0)/pp.length});
+  if(clipped.length<3)return;
+  const pp=clipped.map(p=>({x:this.W*.5+p[0]*this.focal/p[2],y:this.H*.52-p[1]*this.focal/p[2],depth:p[2]})),world=clipped.map(p=>this.eye.map((v,k)=>v+this.right[k]*p[0]+this.up[k]*p[1]+this.forward[k]*p[2]));
+  this.faces.push({pp,world,color,depth:pp.reduce((v,p)=>v+p.depth,0)/pp.length});
  }
  roadFace(a,b,l1,l2,color,height=0){this.face([[this.road(a,l1),height,a],[this.road(b,l1),height,b],[this.road(b,l2),height,b],[this.road(a,l2),height,a]],color);}
+ tunnelSection(a,b){
+  const profile=this.o.tunnelProfile;if(!profile)return;
+  const outer=profile.map(([x,y])=>[x+Math.sign(x)*.8,y+.54]);
+  const ribbon=(p,q,color)=>this.face([[this.road(a,p[0]),p[1],a],[this.road(b,p[0]),p[1],b],[this.road(b,q[0]),q[1],b],[this.road(a,q[0]),q[1],a]],color);
+  for(let i=0;i<profile.length-1;i++){ribbon(profile[i],profile[i+1],i===3?'#53646b':'#536565');ribbon(outer[i],outer[i+1],i===3?'#687a7c':'#7b8986');}
+  // Front/back rims close the concrete shell, including entrances and exits.
+  for(const z of [a,b])for(let i=0;i<profile.length-1;i++){const pts=[profile[i],profile[i+1],outer[i+1],outer[i]].map(([x,y])=>[this.road(z,x),y,z]);this.face(pts,'#7d8a88');}
+ }
+ // Rotate a rigid body about its centre instead of shearing its panels during an impact.
+ bodyTransform(b){
+  const pivot=(b.mesh?b.mesh.h*b.l/b.mesh.l:b.h)*.45,cr=Math.cos(b.roll),sr=Math.sin(b.roll),cp=Math.cos(b.pitch),sp=Math.sin(b.pitch),cy=Math.cos(b.yaw),sy=Math.sin(b.yaw);
+  const rotate=p=>{const y=p[1]-pivot,rx=p[0]*cr-y*sr,ry=p[0]*sr+y*cr,py=ry*cp+p[2]*sp,pz=p[2]*cp-ry*sp;return [rx*cy+pz*sy,pivot+py,-rx*sy+pz*cy];};
+  let lift=0;if(b.mesh&&(b.roll||b.pitch))for(const part of b.mesh.parts)for(const p of part.v)lift=Math.max(lift,-rotate([p[0]*b.w/b.mesh.w,p[1]*b.l/b.mesh.l,p[2]*b.l/b.mesh.l])[1]);
+  return p=>{const q=rotate(p);return [b.x+q[0],b.y+q[1]+lift,b.z+q[2]];};
+ }
+ bodyPoint(b,p){return this.bodyTransform(b)(p);}
  box(point,w,h,l,color,yaw=0){
   const c=Math.cos(yaw),s=Math.sin(yaw),[x,y,z]=point,pts=[];for(const yy of [0,h])for(const zz of [-l*.5,l*.5])for(const xx of [-w*.5,w*.5])pts.push([x+c*xx+s*zz,y+yy,z-s*xx+c*zz]);
   this.face([pts[0],pts[1],pts[3],pts[2]],color[2]);this.face([pts[4],pts[6],pts[7],pts[5]],color[0]);
@@ -135,26 +166,61 @@ class CrashScene {
   if(b.source.type==='truck'||b.source.type==='van')this.part(b,0,.8,-b.l*.1,b.w*.96,b.h-.8,b.l*.68,C);
   if(b.hit){this.part(b,b.w*.25,.84,b.l*.40,b.w*.23,.06,.48,['#0a1720','#0a1720','#0a1720']);}
  }
+ surroundings(){
+  const env=this.o.environment||{},scene=env.scene||'downtown',day=this.o.day,florida=env.landscape!=='tokyo',pal=env.palette||{};
+  if(['beach','causeway','bay','canal'].includes(scene))this.roadFace(this.focus.z-240,this.focus.z+260,florida?12:-160,florida?160:-12,day?'#397f97':'#193a56',-.15);
+  const start=Math.floor((this.origin/120+this.focus.z-180)/30),end=start+14;
+  for(let n=start;n<=end;n++)for(const side of [-1,1]){
+   if((scene==='beach'||scene==='causeway')&&side>0)continue;
+   const z=n*30-this.origin/120,seed=((Math.imul(n,2654435761)^(side>0?0x9e37:0))>>>0),x=this.road(z,side*(14+(seed%8)));
+   if(scene==='downtown'||scene==='bay'||n%3===0){const h=scene==='downtown'?12+seed%40:4+seed%6,col=day?['#b7b1a1','#8b919c','#727d93']:['#484763','#292d45','#181e35'];this.box([x,0,z],6+seed%4,h,8,col);for(let y=1;y<h;y+=2.2)for(let a=-2;a<3;a+=1.2)this.box([x+a,y,z-side*4.01],.48,.70,.025,day?['#839ba7','#839ba7','#839ba7']:['#d1b172','#d1b172','#d1b172']);}
+   else{this.box([x,0,z],.22,florida?6:3.5,.22,florida?['#7b6a4a','#594b39','#3d352b']:['#5a444c','#46333d','#2d2935']);if(florida){for(let k=0;k<7;k++){const a=k/7*Math.PI*2;this.face([[x,6,z],[x+Math.cos(a)*2.4,5.7,z+Math.sin(a)*2.4],[x+Math.cos(a+.3)*3.2,4.6,z+Math.sin(a+.3)*3.2]],day?'#3d745b':'#243c38');}}else{for(const [dx,dz] of [[0,0],[-1,0],[1,.3],[0,1]])this.box([x+dx,3.2,z+dz],1.7,1.3,1.5,day?['#dd91ab','#b86e93','#805373']:['#805379','#60405f','#3a3047']);}}
+  }
+ }
  flush(ctx){this.faces.sort((a,b)=>b.depth-a.depth);for(const f of this.faces){ctx.beginPath();f.pp.forEach((p,i)=>i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y));ctx.closePath();ctx.fillStyle=f.color;ctx.fill();}this.faces=[];}
+ sceneMesh(bodies){
+  const parts=[],normal=(v,i)=>norm(cross(sub(v[i[1]],v[i[0]]),sub(v[i[2]],v[i[0]])));
+  for(const face of this.faces){
+   let color=face.color;
+   // Contact marks blend with the actual road before entering the opaque depth pass.
+   if(/^#[0-9a-f]{8}$/i.test(color)){const alpha=parseInt(color.slice(7),16)/255,base=this.o.wet?'#253d48':'#303e46';color='#'+[1,3,5].map(i=>Math.round(parseInt(color.slice(i,i+2),16)*alpha+parseInt(base.slice(i,i+2),16)*(1-alpha)).toString(16).padStart(2,'0')).join('');}
+   const v=face.world,i=v.map((_,j)=>j);parts.push({v,faces:[{i,normal:normal(v,i),color,material:'environment',unlit:true}],material:'environment',twoSided:true});
+  }
+  for(const b of bodies){if(!b.mesh)continue;const transform=this.bodyTransform(b),place=p=>transform([p[0]*b.w/b.mesh.w,p[1]*b.l/b.mesh.l,p[2]*b.l/b.mesh.l]);
+   for(const part of b.mesh.parts){const v=part.v.map(place);parts.push({...part,v,faces:part.faces.map(f=>({...f,normal:normal(v,f.i),color:VehicleModels.material(b.mesh,f,b.hit)}))});}
+  }
+  return {id:'crash-world',paint:'#909d9e',parts};
+ }
  render(ctx,W,H){
   this.W=W;this.H=H;this.faces=[];const t=this.age,a=this.bodies[0],angle=-.65+Math.min(t,10)*.48,radius=18+Math.min(t,8)*.65,height=10+Math.sin(Math.min(t,8)*.28)*4;
-  this.eye=[this.focus.x+Math.sin(angle)*radius,height+Math.min(a.y,3),this.focus.z-Math.cos(angle)*radius];this.forward=norm(sub([this.focus.x,.65+a.y*.4,this.focus.z],this.eye));this.right=norm(cross([0,1,0],this.forward));this.up=cross(this.forward,this.right);this.focal=Math.min(W*.90,H*1.4);
+  const inTunnel=this.o.tunnelAt?.(this.origin+this.focus.z*120)&&a.y+(a.mesh?.h||a.h)<5.3;
+  if(inTunnel){const z=this.focus.z-Math.cos(angle)*8,lateral=this.focus.x-this.road(this.focus.z)+Math.sin(angle)*3;this.eye=[this.road(z,clamp(lateral,-6.65,6.65)),2.7+Math.min(a.y,1),z];}
+  else this.eye=[this.focus.x+Math.sin(angle)*radius,height+Math.min(a.y,3),this.focus.z-Math.cos(angle)*radius];
+  this.forward=norm(sub([this.focus.x,.65+a.y*.4,this.focus.z],this.eye));this.right=norm(cross([0,1,0],this.forward));this.up=cross(this.forward,this.right);this.focal=Math.min(W*.90,H*1.4);
   const day=this.o.day,g=ctx.createLinearGradient(0,0,0,H);g.addColorStop(0,day?'#849b9d':'#112733');g.addColorStop(1,day?'#536455':'#10252a');ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
   // Surrounding ground and road are generated from the same curve at the collision.
   const start=Math.floor((this.focus.z-220)/6)*6,end=this.focus.z+240;
   ctx.fillStyle=day?'#3b5144':'#17322e';ctx.fillRect(0,0,W,H);
   for(let z=start;z<end;z+=6){
-   const tunnel=this.o.tunnelAt?.(this.origin+z*120),wallHeight=tunnel?2.2:.56;
+   const tunnel=this.o.tunnelAt?.(this.origin+z*120),{inner:wallInner=7.4666667,outer:wallOuter=7.8,height:wallHeight=.3833333}=this.o.barrierProfile||{};
+   if(tunnel)this.tunnelSection(z,z+6);
    this.roadFace(z,z+6,-11.5,11.5,day?'#707b70':'#465653');this.roadFace(z,z+6,-7.15,7.15,this.o.wet?'#253d48':'#303e46',.005);
-   for(const side of [-1,1]){this.roadFace(z,z+6,side*6.65,side*6.77,'#c2c5ac',.012);this.roadFace(z,z+6,side*7.25,side*7.60,tunnel?'#a5b2a7':'#91a395',wallHeight);this.face([[this.road(z,side*7.25),0,z],[this.road(z+6,side*7.25),0,z+6],[this.road(z+6,side*7.25),wallHeight,z+6],[this.road(z,side*7.25),wallHeight,z]],tunnel?'#738582':'#4d6663');if(tunnel)this.roadFace(z,z+6,side*7.21,side*7.27,'#e4cf9c',1.05);}
+   for(const side of [-1,1]){
+    this.roadFace(z,z+6,side*6.65,side*6.77,'#c2c5ac',.012);this.roadFace(z,z+6,side*wallInner,side*wallOuter,tunnel?'#a5b2a7':'#91a395',wallHeight);
+    for(const edge of [wallInner,wallOuter])this.face([[this.road(z,side*edge),0,z],[this.road(z+6,side*edge),0,z+6],[this.road(z+6,side*edge),wallHeight,z+6],[this.road(z,side*edge),wallHeight,z]],tunnel?'#738582':'#4d6663');
+    for(const endZ of [z,z+6])this.face([[this.road(endZ,side*wallInner),0,endZ],[this.road(endZ,side*wallOuter),0,endZ],[this.road(endZ,side*wallOuter),wallHeight,endZ],[this.road(endZ,side*wallInner),wallHeight,endZ]],'#627976');
+    if(tunnel)this.roadFace(z,z+6,side*7.21,side*7.27,'#e4cf9c',1.05);
+   }
    for(const lane of [-3.333,0,3.333]){const station=this.origin/120+z,phase=((station%20)+20)%20;if(phase<8)this.roadFace(z,z+Math.min(6,8-phase),lane-.055,lane+.055,'#c6cbb5',.018);}
   }
   for(let station=Math.floor((this.origin/120+start)/40)*40;station<this.origin/120+end;station+=40){const z=station-this.origin/120;if(Math.abs(z-this.focus.z)>150)continue;for(const side of [-1,1]){const x=this.road(z,side*8.2);this.box([x,0,z],.35,.18,.65,['#84988b','#50665e','#334d45']);this.box([x,.18,z],.09,6.1,.09,['#6d8986','#3a5756','#294341']);this.box([x-side*.6,6.2,z],1.3,.09,.12,['#c9dfb9','#8faba1','#476260']);}}
+  this.surroundings();
   for(const m of this.marks){const c=Math.cos(m.yaw),s=Math.sin(m.yaw);for(const side of [-1,1]){const x=m.x+side*m.w*.4*c,z=m.z-side*m.w*.4*s;this.face([[x-.07,.025,z-.35],[x+.07,.025,z-.35],[x+.07,.025,z+.35],[x-.07,.025,z+.35]],'#101b2188');}}
-  this.flush(ctx);
-  for(const b of this.bodies)if(Math.abs(b.z-this.focus.z)<160)this.vehicle(b);
+  const ordered=this.bodies.filter(b=>Math.abs(b.z-this.focus.z)<160).sort((a,b)=>dot(sub([b.x,b.y,b.z],this.eye),this.forward)-dot(sub([a.x,a.y,a.z],this.eye),this.forward));
+  for(const b of ordered){if(!b.mesh){this.vehicle(b);continue;}const shadow=[];for(let i=0;i<16;i++){const a=i/16*Math.PI*2,x=Math.cos(a)*b.w*.58,z=Math.sin(a)*b.l*.52,c=Math.cos(b.yaw),s=Math.sin(b.yaw);shadow.push([b.x+x*c+z*s,.023,b.z-x*s+z*c]);}this.face(shadow,'#07111888');}
   for(const p of this.bits){if(p.spark)this.face([[p.x,p.y,p.z],[p.x-p.vx*.008,p.y+.025,p.z-p.vz*.008],[p.x+p.size,p.y+.04,p.z]],p.color);else this.box([p.x,p.y,p.z],p.size,.035,p.size*1.4,[p.color,p.color,'#17232b'],p.angle+this.time*7);}
-  this.flush(ctx);
+  // Scenery and cars share one depth buffer, so walls and tunnel roofs occlude cars.
+  const scene=this.sceneMesh(ordered);VehicleModels.draw(ctx,scene,p=>{const a=this.project(p);return a?[a.x,a.y]:null;},p=>dot(sub(p,this.eye),this.forward),{width:W,height:H});this.faces=[];
   // Rising dust is translucent and remains attached to each damaged body.
   for(const b of this.bodies.filter(b=>b.hit))for(let i=0;i<5;i++){const p=this.project([b.x+Math.sin(i*4+this.time)*.5,b.y+1+i*.4,b.z-b.l*.2-i*.35]);if(!p)continue;ctx.fillStyle=`rgba(144,155,153,${.10*(1-i/6)})`;ctx.beginPath();ctx.arc(p.x,p.y,p.scale*(.3+i*.12),0,Math.PI*2);ctx.fill();}
   if(t<.32){ctx.fillStyle=`rgba(255,218,184,${.14*(1-t/.32)})`;ctx.fillRect(0,0,W,H);}
