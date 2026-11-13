@@ -13,9 +13,11 @@ Branch `v110-beta`. Visual/model work only; driving, collisions, streaming and p
 | `dist/playcanvas-world.mjs` | shared | Codex: streaming/chunks/colliders. Claude: colours, water strips, far shore, boats |
 | `dist/playcanvas-drive.mjs` | Codex | Small visual hooks by Claude (marked): `buildCabin(..., {cockpitShell, cockpitOuter})`, `cabin.setView()`, `aimSun()`, sky phase, far clip 900, localhost `__bayshoreDebug` |
 | `dist/playcanvas-inspect.html` | Claude | Dev page: any vehicle from any angle, posed. `?car=rennsport|sedan|hatch|suv|kei|van|pickup|sport|bus|truck&view=side|front|rear|top|q3|q3r|wheel|wheelr|low&steer=&roll=&pitch=&spin=&travel=&fov=&paint=` |
-| `dist/vehicle-models.js` | shared | Added `get('porsche', null, 'clean', detail)` (Rennsport with no lettering) and tagged blocky traffic wheels `component: 'wheel'` |
+| `dist/vehicle-models.js` | shared | Added an optional `get('porsche', null, 'clean', detail)` (no lettering; not used by default) and tagged blocky traffic wheels `component: 'wheel'`. Livery letter layers lifted further apart (white numbers 6.2 mm, wordmarks 4.8–5.4 mm). |
 
 ## Coordinate conventions (all vehicles)
+
+**Axis note:** `VehicleModels` geometry uses +X = the car's *right*. The PlayCanvas rigs mirror X on import (`partsToGeometry`, and the v109 traffic port), so in every rig **+X is the car's left**. Without the mirror, the lettering read backwards and the left-hand-drive cockpit sat on the wrong side.
 
 - Units: metres. Origin: on the ground under the body; Rennsport uses its model origin (body length −2.378…+2.305 in Z).
 - +Z = forward, +Y = up, +X = the car's left (left-hand drive: driver sits at +X).
@@ -47,7 +49,11 @@ root                    world position + heading (set by the driving code)
 
 ## Rennsport (player)
 
-- Model: `VehicleModels.get('porsche', null, 'clean', detail)`: GT3 R Rennsport, clean livery (no lettering), detail 2 ≈ 121k triangles including wheels.
+- Model: `VehicleModels.get('porsche', null, true, 2)`: GT3 R Rennsport with its full v109 livery (911 race numbers with keyline, PORSCHE door wordmarks, GT3 R wing plates, RENNSPORT rear-quarter script, windscreen sun strip, nose number board, rear and wing wordmarks, contingency stickers, name strips). About 121k triangles including the wheels. `buildRennsport(app, { livery: 'clean' })` builds a version with no lettering.
+- **Use detail 2 for the player.** Detail 1 is the library's simplified model and drops parts of the lettering.
+- Livery rendering:
+  - Decals use one outward normal each and are lifted 1–5 mm off the paint in layer order, so they don't z-fight on 16-bit depth buffers.
+  - Meshes are split before 65,536 vertices.
 - Body bounds: X ±1.08, Y 0 … 1.36, Z −2.378 … +2.305 (length 4.68 incl. wing/splitter; body shell 4.45).
 - CG / body pivot: (0, 0.46, 0.12).
 - Wheel centres (measured from the tyre and rotor geometry; the tyre metadata `center` is 85 mm off, don't use it):
@@ -61,7 +67,7 @@ root                    world position + heading (set by the driving code)
 
   Wheelbase 2.507 m; track front 1.69 m, rear 1.72 m; rim 18-inch (0.2286 m radius).
 - Limits checked visually in the inspector:
-  - **Steering lock: 0.42 rad (24°) is clear of the bumper and arch.** At 0.52 rad the tyre's leading edge pokes through the front bumper corner. Your physics allows up to 0.58 rad at walking pace; please clamp the *visual* `steer` to ±0.42 (or tell me and I'll reshape the arch opening).
+  - **Steering lock: 0.42 rad (24°) is clear of the bumper and arch.** At 0.52 rad the tyre's leading edge pokes through the front bumper corner. `poseRig` now clamps the visual front-wheel angle to `rig.maxSteer` (0.42) on its own; your physics can keep its 0.58 rad for the turning radius.
   - Roll ±0.045 rad (2.6°), pitch ±0.025 rad, suspension travel ±0.045 m: no visible tyre/arch intersection.
 
 ## Traffic (v109 lineup)
@@ -83,7 +89,11 @@ Port of the legacy `carMesh`/`trafficModelFull` shapes with their window, lamp, 
 - Each traffic wheel is its own assembly (one merged mesh, one draw call; no caliper at traffic range). Front wheels are flagged `front: true` for steering.
 - Changes from v109: the box truck's box floor is raised to 1.03 m so it clears the wheels (the 2D version painted over the wheel tops), and the truck cab has a wheel arch. Wheels sit 12 mm proud of the body sides with dark arch wells behind them.
 - Colours: names from the legacy `TRAFFIC_COLORS` table (`trafficStyle(app, type, 'navy')`).
-- Far LOD: not built yet. The body is already 150–270 triangles; the wheels are the bulk at range. Suggested: drop to `detail: 0` wheels (10 sides, 5 spokes) beyond ~60 m, and hide the spin node beyond ~180 m. Silhouettes and wheel placement don't change.
+- Distance detail: `rig.lod(distance)` is called from the drive loop.
+  - **Within 60 m:** the full wheel.
+  - **60–180 m:** a 10-sided, 5-spoke wheel. It's a child of the spin node, so it still turns.
+  - **Beyond 180 m:** no wheel geometry; the arch wells keep the silhouette and wheel placement.
+  - The switch only toggles visibility. Never replace a render component's mesh instances: PlayCanvas destroys the old ones.
 
 ## Cockpit (Rennsport)
 
@@ -108,7 +118,7 @@ Port of the legacy `carMesh`/`trafficModelFull` shapes with their window, lamp, 
 
   Feeds are mirror-reversed. They refresh on alternate frames with a 200 m far clip, because each one re-renders the world and its shadow cascades.
 - Still to refine:
-  - **Race-wheel mesh:** the grips and yoke are still blocky beside the photos. Next pass: lofted grips and a chamfered plate.
+  - **Race-wheel mesh:** the plate is now chamfered and the grips round, but it still reads heavy at the cockpit camera's distance.
   - **Console:** key legends are blank.
   - **Gear and rpm:** the display shows a gear and rpm estimated from road speed. Feed `cabin.update({ gear, rpm })` from the drivetrain when it exists.
 
@@ -125,6 +135,11 @@ Port of the legacy `carMesh`/`trafficModelFull` shapes with their window, lamp, 
   - Shallowness is stored in the water strips' vertex colour (red = 1 at the sea wall, 0 offshore). It drives the shallows-to-deep colour and the lapping foam at the wall.
 - **Asphalt:** a lit standard material, so it takes shadows. Its tiled aggregate texture uses world UVs with a 4 m repeat.
 - **Far shore:** about 430 m across the bay, with a sand edge, land and downtown/Brickell towers per section.
+- **Buildings:**
+  - Pilasters, window sills and head bands, rooftop plant, and reflective sun-lit glass by day.
+  - Condo balconies have glass rails and top rails.
+  - Grove storefronts have striped slanted awnings, valances, sign bands and glass doors.
+- **Trees:** coconut palms with royal palms mixed in on the bay side, and broadleaf shade trees inland.
 
 ### Roadside placement offsets (lateral from the centreline; + = bay side, which is −X in world)
 
