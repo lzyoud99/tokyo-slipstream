@@ -2,14 +2,23 @@ import * as pc from './vendor/playcanvas-2.24.1.min.mjs';
 import { Geometry, attach, material } from './playcanvas-world.mjs';
 import { palette } from './playcanvas-atmosphere.mjs';
 
-function texturedPanel(app, root, name, bounds, texture, flip = false) {
-  const [left, bottom, width, height, z] = bounds;
-  const shape = new Geometry();
-  shape.polygon([[left, bottom, z], [left, bottom + height, z],
-    [left + width, bottom + height, z], [left + width, bottom, z]], '#ffffff');
-  const mesh = shape.mesh(app.graphicsDevice, flip ? [0, 0, 0, 1, 1, 1, 1, 0] : [1, 1, 1, 0, 0, 0, 0, 1]);
+/* Porsche 911 GT3 R Rennsport cockpit, built inside the real exterior shell.
+ *
+ * In cockpit view the body shell stays visible: its inner surfaces are drawn a second time in dark trim
+ * (front faces culled), so the pillars, roof, doors and window openings are exactly the exterior's, and the
+ * glass is swapped for a clear material. The dash, race wheel, column display, centre switch panel, seat,
+ * harness, roll cage and door cards are modelled inside it. Left-hand drive: the driver sits at +X.
+ *
+ * Coordinates are the car's model space (metres, +Z forward, +Y up, ground at 0), parented to the body so
+ * the cabin rolls and pitches with it. Exterior mirror feeds sit in the mirror housings' glass (z 0.488);
+ * the rear-view screen is mounted to the roof at the top of the windscreen.
+ */
+
+const CARBON = '#1d2126', CARBON2 = '#262b31', ALCANTARA = '#24272b', CAGE = '#d8d9d4', SEAT = '#16191c', RED = '#c4232f';
+
+function screenMaterial(texture) {
   const surface = new pc.ShaderMaterial({
-    uniqueName: 'Bayshore cockpit displays',
+    uniqueName: 'Rennsport screen',
     attributes: { aPosition: pc.SEMANTIC_POSITION, aUv: pc.SEMANTIC_TEXCOORD0 },
     vertexGLSL: [
       'attribute vec3 aPosition; attribute vec2 aUv;',
@@ -18,186 +27,234 @@ function texturedPanel(app, root, name, bounds, texture, flip = false) {
       'void main() { uv=aUv; gl_Position=matrix_viewProjection*matrix_model*vec4(aPosition,1.0); }'
     ].join('\n'),
     fragmentGLSL: [
-      'varying vec2 uv; uniform sampler2D screen;',
-      'void main() { gl_FragColor=vec4(texture2D(screen,uv).rgb,1.0); }'
+      'varying vec2 uv; uniform sampler2D screen; uniform float gain;',
+      'void main() { gl_FragColor=vec4(texture2D(screen,uv).rgb*gain,1.0); }'
     ].join('\n')
   });
   surface.setParameter('screen', texture);
-  return attach(app, name, [[mesh, surface]], root);
+  surface.setParameter('gain', 1);
+  return surface;
 }
 
-function dashboardTexture(device, name, paint, width = 512, height = 256) {
+/* A flat rectangle in its own local space (x right, y up, facing +Z toward the viewer), uvs flippable. */
+// Canvas textures have v=0 at the top; render-target textures at the bottom. Mirrors flip u.
+function panelMesh(device, w, h, flipU = false, flipV = false) {
+  const g = new Geometry();
+  g.polygon([[-w / 2, -h / 2, 0], [w / 2, -h / 2, 0], [w / 2, h / 2, 0], [-w / 2, h / 2, 0]], '#ffffff', [[0, 0, 1], [0, 0, 1], [0, 0, 1], [0, 0, 1]]);
+  const u0 = flipU ? 1 : 0, u1 = flipU ? 0 : 1, v0 = flipV ? 1 : 0, v1 = flipV ? 0 : 1;
+  return g.mesh(device, [u0, v0, u1, v0, u1, v1, u0, v1]);
+}
+
+function canvasTexture(device, name, w, h) {
   const canvas = document.createElement('canvas');
-  canvas.width = width;
-  canvas.height = height;
-  paint(canvas.getContext('2d'), width, height);
-  const tex = new pc.Texture(device, { name, format: pc.PIXELFORMAT_RGBA8 });
+  canvas.width = w; canvas.height = h;
+  const tex = new pc.Texture(device, { name, format: pc.PIXELFORMAT_RGBA8, mipmaps: false, minFilter: pc.FILTER_LINEAR, magFilter: pc.FILTER_LINEAR });
   tex.setSource(canvas);
-  return tex;
+  return { canvas, ctx: canvas.getContext('2d'), tex };
 }
 
-function paintGauges(c, w, h) {
-  c.fillStyle = '#101821';
-  c.fillRect(0, 0, w, h);
-  const labels = ['TEMP', 'OIL', 'RPM', 'BOOST', 'FUEL'];
-  const centers = [61, 151, 256, 361, 451];
-  for (let i = 0; i < centers.length; i++) {
-    const x = centers[i], y = 137, r = i === 2 ? 64 : 43;
-    c.lineWidth = 3;
-    c.strokeStyle = '#819399';
-    c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.stroke();
-    for (let j = 0; j <= 12; j++) {
-      const angle = (.76 + j * .124) * Math.PI;
-      c.strokeStyle = j > 9 && i === 2 ? '#ff6b65' : '#b5c3c2';
-      c.beginPath();
-      c.moveTo(x + Math.cos(angle) * (r - 7), y + Math.sin(angle) * (r - 7));
-      c.lineTo(x + Math.cos(angle) * (r - (j % 3 ? 12 : 19)), y + Math.sin(angle) * (r - (j % 3 ? 12 : 19)));
-      c.stroke();
-    }
-    c.fillStyle = '#c1cecf';
-    c.textAlign = 'center';
-    c.font = '16px system-ui';
-    c.fillText(labels[i], x, y + 28);
-    if (i !== 2) {
-      c.strokeStyle = '#df7774';
-      c.beginPath(); c.moveTo(x, y); c.lineTo(x + 16, y - 18); c.stroke();
+/* Dash display (reference layout): data grids left and right, a framed gear box in the centre, shift
+ * lights across the top. Numbers only (no lettering). */
+function paintDisplay(c, w, h, s) {
+  c.fillStyle = '#06090c'; c.fillRect(0, 0, w, h);
+  const shift = Math.max(0, Math.min(1, (s.rpm - 4500) / 4500));
+  for (let i = 0; i < 18; i++) {
+    const on = i / 18 < shift; c.fillStyle = on ? (i < 7 ? '#3ed16a' : i < 13 ? '#ffd23a' : '#ff3a3a') : '#161c22';
+    c.fillRect(30 + i * 30, 8, 24, 12);
+  }
+  c.strokeStyle = '#d7dde2'; c.lineWidth = 3; c.strokeRect(240, 34, 120, 130);
+  c.fillStyle = '#f5f7f8'; c.textAlign = 'center'; c.textBaseline = 'middle';
+  c.font = 'bold 118px system-ui, sans-serif'; c.fillText(s.gear === 0 ? 'N' : String(s.gear), 300, 102);
+  c.font = 'bold 34px system-ui, sans-serif'; c.fillText(String(s.kmh), 300, 196);
+  // left and right grids of boxed values
+  c.font = 'bold 22px system-ui, sans-serif';
+  const vals = [s.kmh, Math.round(s.rpm / 100) * 100, s.tyres[0], s.tyres[1], s.tyres[2], s.tyres[3]];
+  for (let r = 0; r < 4; r++) for (const [x0, i0] of [[12, 0], [372, 3]]) {
+    for (let k = 0; k < 2; k++) {
+      const x = x0 + k * 108, y = 34 + r * 52;
+      c.strokeStyle = r === 3 && k === 0 ? '#e9c23a' : '#4a5660'; c.lineWidth = 2; c.strokeRect(x, y, 100, 44);
+      c.fillStyle = '#e8edf0'; c.fillText(String(vals[(i0 + r + k) % vals.length]), x + 50, y + 23);
     }
   }
+  const d = s.delta; c.fillStyle = '#161c22'; c.fillRect(240, 220, 120, 12);
+  c.fillStyle = d < 0 ? '#3ed16a' : '#ff4a4a'; c.fillRect(d < 0 ? 300 + d * 60 : 300, 220, Math.abs(d) * 60, 12);
 }
 
-function paintNavigation(c, w, h) {
-  c.fillStyle = '#122932';
-  c.fillRect(0, 0, w, h);
-  c.fillStyle = '#97aca9';
-  c.font = '18px system-ui';
-  c.fillText('MIAMI / FLORIDA', 24, 31);
-  c.fillStyle = '#f7e6c7';
-  c.font = 'bold 28px system-ui';
-  c.fillText('South Bayshore Drive', 24, 76);
-  c.strokeStyle = '#35545b';
-  c.lineWidth = 3;
-  for (let y = 105; y < h; y += 25) {
-    c.beginPath(); c.moveTo(24, y + 15); c.lineTo(w - 20, y - 10); c.stroke();
-  }
-  c.strokeStyle = '#ed83aa';
-  c.lineWidth = 6;
-  c.beginPath(); c.moveTo(95, h); c.lineTo(184, 166); c.lineTo(277, 156); c.lineTo(332, 105); c.stroke();
-  c.fillStyle = '#f4f9e9';
-  c.beginPath(); c.arc(184, 166, 7, 0, Math.PI * 2); c.fill();
-}
-
-function mirrorView(app, root, layer, skyLayer, options) {
+export function buildCabin(app, body, skyLayer, options = {}) {
   const device = app.graphicsDevice;
-  const texture = new pc.Texture(device, {
-    name: options.name, width: options.width, height: options.height,
-    format: pc.PIXELFORMAT_RGBA8, mipmaps: false,
-    minFilter: pc.FILTER_LINEAR, magFilter: pc.FILTER_LINEAR,
-    addressU: pc.ADDRESS_CLAMP_TO_EDGE, addressV: pc.ADDRESS_CLAMP_TO_EDGE
-  });
-  const target = new pc.RenderTarget({ colorBuffer: texture, depth: true });
-  const camera = new pc.Entity(options.name);
-  camera.addComponent('camera', {
-    renderTarget: target, priority: -1, fov: options.fov, nearClip: .32, farClip: 360,
-    layers: [skyLayer.id, pc.LAYERID_WORLD],
-    clearColor: new pc.Color(...palette.clear)
-  });
-  root.addChild(camera);
-  camera.setLocalPosition(...options.origin);
-  camera.setLocalEulerAngles(0, options.yaw, 0);
-  const display = texturedPanel(app, root, options.name + ' glass', options.panel, texture, true);
-  display.render.layers = [layer.id];
-  return camera;
-}
-
-export function buildCabin(app, parent, skyLayer) {
-  const device = app.graphicsDevice;
-  const layer = new pc.Layer({ name: 'Porsche interior' });
+  const layer = new pc.Layer({ name: 'Rennsport interior' });
   app.scene.layers.insertOpaque(layer, app.scene.layers.layerList.length);
-  const root = new pc.Entity('Porsche cabin');
-  parent.addChild(root);
-  const geometry = new Geometry();
-  geometry.loft([.40, .61, .81, 1.13], [
-    [.84, .76, .46, .71], [.84, .80, .49, .80], [.79, .75, .49, .82], [.70, .64, .53, .74]
-  ], '#182027', '#29323a');
-  geometry.box(0, .637, .405, 1.58, .014, .024, '#757777');
-  geometry.ellipsoid(.34, .774, .64, .30, .158, .20, '#23292e', 20, 8);
-  geometry.box(.34, .766, .419, .567, .162, .031, '#10181f');
-  geometry.box(-.22, .673, .473, .405, .226, .044, '#151a20');
-  for (const x of [-.65, -.22, .77]) {
-    geometry.box(x, .622, .414, .12, .085, .034, '#10161b');
-    for (let i = 0; i < 4; i++) geometry.box(x, .639 + i * .015, .392, .109, .006, .014, '#555f63');
-  }
-  for (let i = 0; i < 7; i++) {
-    geometry.box(-.38 + i * .049, .574, .403, .031, .018, .022, i === 3 ? '#964f4c' : '#505b60');
-  }
-  for (const side of [-1, 1]) {
-    geometry.loft([-.24, .92], [[.031, .028, 1.28, 1.34], [.047, .037, .74, .84]],
-      '#1c252c', '#495157', (x, y, z) => [x + side * (.71 + z * .091), y, z]);
-    geometry.box(side * .84, .53, .30, .10, .27, 1.6, '#242c33', '#394149');
-  }
-  geometry.box(0, 1.37, -.23, 1.44, .056, .43, '#20272e');
-  geometry.box(-.05, 1.30, .49, .335, .094, .041, '#1b2229');
-  for (const side of [-1, 1]) {
-    geometry.box(side * .80, .938, .83, .228, .096, .047, '#222a31');
-  }
+  const root = new pc.Entity('Rennsport cockpit');
+  body.addChild(root);
+  const g = new Geometry();
+  const D = 1; // driver side (+X)
 
-  function interior(name, shape, parent = root) {
-    const entity = attach(app, name, [[shape.mesh(device), material(.26)]], parent);
-    entity.render.layers = [layer.id];
-    return entity;
-  }
-  interior('Dashboard, trim and pillars', geometry);
-  const gauges = dashboardTexture(device, 'Porsche instruments', paintGauges);
-  const nav = dashboardTexture(device, 'Bayshore navigation', paintNavigation);
-  texturedPanel(app, root, 'Instrument cluster', [.059, .771, .562, .155, .401], gauges).render.layers = [layer.id];
-  texturedPanel(app, root, 'Navigation display', [-.41, .691, .38, .175, .446], nav).render.layers = [layer.id];
-
-  const needleShape = new Geometry();
-  needleShape.box(0, -.002, 0, .003, .044, .003, '#e45457');
-  const needle = interior('Tachometer needle', needleShape);
-  needle.setLocalPosition(.34, .842, .398);
-
-  const rim = new Geometry();
-  const point = (a, b) => [
-    (.161 + .018 * Math.cos(b)) * Math.cos(a),
-    (.161 + .018 * Math.cos(b)) * Math.sin(a),
-    .018 * Math.sin(b)
-  ];
-  for (let i = 0; i < 40; i++) {
-    const a = i * Math.PI / 20, next = (i + 1) * Math.PI / 20;
-    for (let j = 0; j < 8; j++) {
-      const b = j * Math.PI / 4, top = (j + 1) * Math.PI / 4;
-      rim.polygon([point(a, b), point(next, b), point(next, top), point(a, top)],
-        j === 5 ? '#333c42' : '#1d2228');
+  // ----- Dash: carbon slab under the windscreen base (screen base z .87, y .86) with a hooded binnacle.
+  g.loft([.40, .52, .66, .80], [[.74, .72, .40, .80], [.74, .72, .42, .86], [.73, .70, .44, .87], [.70, .66, .46, .84]], CARBON, '#3b3f44'); // felt-covered top
+  g.box(0, .58, .52, .40, .30, .08, CARBON);                   // centre stack backing
+  // Footwell bulkhead and floor tub.
+  g.box(0, .20, -.05, 1.46, .05, 2.0, CARBON);
+  g.box(0, .25, .78, 1.40, .52, .05, CARBON);
+  // Transmission tunnel.
+  g.loft([-.95, .40], [[.14, .10, .24, .42], [.14, .10, .24, .48]], CARBON2, CARBON);
+  // ----- Centre console (reference): a near-vertical carbon tower right of the wheel with a 4 x 6 grid of
+  // backlit keys (blue, green and red borders), then rotaries (blue, red, green) and red push buttons.
+  {
+    const p = new Geometry(), lit = new Geometry();
+    p.box(0, -.15, -.01, .16, .34, .024, '#141719', '#1e2226');
+    const border = ['#3a7dff', '#3ed16a', '#ff4a3a', '#3a7dff'];
+    for (let r = 0; r < 6; r++) for (let c = 0; c < 4; c++) {
+      const x = -.054 + c * .036, y = .0 - r * .03, col = border[(r + c) % 4];
+      lit.box(x, y - .011, .004, .03, .022, .006, col);
+      p.box(x, y - .009, .0075, .024, .016, .003, '#1d2834');
+      lit.box(x, y - .004, .009, .012, .003, .001, '#cfe2f5');
     }
+    for (const [x, y, c] of [[-.05, -.21, '#3a7dff'], [0, -.205, '#ff6a2a'], [.05, -.21, '#3a7dff'], [-.05, -.265, '#ff3a5a'], [.05, -.265, '#5fd06a']]) {
+      lit.ellipsoid(x, y, .006, .016, .016, .006, c, 12, 3); p.ellipsoid(x, y, .012, .011, .011, .008, '#15181b', 10, 3);
+    }
+    const e = attach(app, 'Centre console', [[p.mesh(device), material(.35)], [lit.mesh(device), material(0, false)]], root);
+    e.setLocalPosition(.08, .86, .40); e.setLocalEulerAngles(-12, 14, 0);
+    e.render.layers = [layer.id];
+    g.box(.08, .48, .40, .17, .36, .16, CARBON2);                       // console base
   }
-  for (const side of [-1, 1]) {
-    rim.box(side * .092, -.034, -.003, .142, .041, .03, '#414951');
-    for (let i = 0; i < 3; i++) rim.box(side * (.069 + .021 * i), -.023, -.022, .012, .013, .01, '#92999a');
+  // ----- Rear-view monitor: 16:9 screen on top of the dash, centre (reference photo 3).
+  // ----- Steering column, race wheel (rectangular, flat top and bottom) with grips, keys, rotaries, paddles.
+  g.beam([.36, .82, .56], [.36, .89, .26], .028, '#30363c', 8);
+  const wheel = new pc.Entity('Race wheel');
+  {
+    // 992 GT3 R wheel (reference photos): carbon yoke, D-shaped grips with an open top, three large
+    // rotary rings (red, green, blue) in a triangle, two columns of coloured round keys at the sides.
+    const w = new Geometry(), lit = new Geometry();   // lit: backlit keys and rotary rings (unlit material)
+    w.loft([-.016, .016], [[.12, .12, -.075, .055], [.115, .115, -.07, .05]], CARBON2, CARBON,
+      (x, y, z) => [x, y, z]);                                                // centre plate
+    w.loft([-.012, .012], [[.07, .06, -.115, -.07], [.07, .06, -.11, -.07]], CARBON2, CARBON);   // lower chin
+    for (const s2 of [-1, 1]) {
+      // D-shaped grip: outer bow from the plate's top corner around to its lower corner.
+      const pts = [];
+      for (let i = 0; i <= 8; i++) { const t = -1.25 + i / 8 * 2.5; pts.push([s2 * (.118 + Math.cos(t) * .052), Math.sin(t) * .095 - .01, 0]); }
+      for (let i = 1; i < pts.length; i++) w.beam(pts[i - 1], pts[i], .019, ALCANTARA, 8);
+      w.box(s2 * .115, .0, -.03, .045, .07, .004, '#2c3137');              // shift paddles (carbon, behind the grips)
+      // side key columns: round buttons, coloured as in the photos
+      const cols = s2 < 0 ? ['#3aa0ff', '#5fd06a', '#ff4a3a', '#ff8a2a', '#b36ae0'] : ['#3aa0ff', '#5fd06a', '#ff4a3a', '#ff4a3a', '#b36ae0'];
+      cols.forEach((c, i) => lit.ellipsoid(s2 * .095, .04 - i * .022, .018, .0085, .0085, .004, c, 10, 3));
+    }
+    // three rotary rings: coloured bezel, dark knob
+    for (const [x, y, c] of [[-.042, .018, '#ff3a3a'], [.042, .018, '#3ed16a'], [.03, -.04, '#3a7dff']]) {
+      lit.ellipsoid(x, y, .017, .022, .022, .004, c, 16, 3);
+      w.ellipsoid(x, y, .021, .015, .015, .007, '#15181b', 12, 3);
+    }
+    w.ellipsoid(-.03, -.04, .019, .013, .013, .006, '#e8c23a', 10, 3);   // small yellow rotary
+    w.box(0, .012, .019, .022, .026, .004, '#b8963c');                  // crest plate (blank, no lettering)
+    const e = attach(app, 'Race wheel', [[w.mesh(device), material(.32)], [lit.mesh(device), material(0, false)]], wheel);
+    e.render.layers = [layer.id];
   }
-  rim.box(0, -.16, 0, .044, .115, .038, '#586064');
-  rim.ellipsoid(0, -.027, 0, .065, .047, .036, '#323a40', 16, 5);
-  rim.box(0, -.033, -.037, .012, .016, .004, '#a89767');
-  const wheel = interior('Three-spoke steering wheel', rim);
-  wheel.setLocalPosition(.34, .809, .164);
+  root.addChild(wheel);
+  wheel.setLocalPosition(.36, .90, .22);
+  // ----- Main display on top of the dash behind the wheel: wide (~2.4:1), live.
+  const disp = canvasTexture(device, 'Rennsport display', 600, 250);
+  const dispEntity = attach(app, 'Dash display', [[panelMesh(device, .25, .104, false, true), screenMaterial(disp.tex)]], root);
+  dispEntity.setLocalPosition(.36, .99, .55); dispEntity.setLocalEulerAngles(-8, 180, 0);
+  dispEntity.render.layers = [layer.id];
+  g.box(.36, .92, .565, .27, .14, .03, CARBON);                         // bezel
+  g.beam([.20, .86, .50], [.18, .94, .40], .03, '#111417', 8);           // driver air hose
+  g.beam([.18, .94, .40], [.10, .95, .30], .03, '#111417', 8);
+  // ----- Bucket seat, harness and roll cage.
+  g.loft([-.70, -.58, -.46], [[.22, .2, .22, .40], [.24, .21, .24, 1.02], [.22, .19, .30, 1.06]], SEAT, SEAT,
+    (x, y, z) => [x + D * .36, y, z - (y - .3) * .18]);
+  g.box(.36, .26, -.30, .44, .14, .52, SEAT);
+  for (const s of [-1, 1]) g.beam([.36 + s * .08, 1.0, -.62], [.36 + s * .07, .62, -.36], .018, RED, 5);
+  g.beam([.36, .42, -.20], [.36, .62, -.36], .016, RED, 5);
+  const cage = (a, b) => g.beam(a, b, .021, CAGE, 7);
+  for (const s of [-1, 1]) {
+    cage([s * .66, .30, -.86], [s * .58, 1.18, -.86]);                 // main hoop legs
+    cage([s * .68, .40, .76], [s * .60, 1.17, .30]);                   // A-pillar bars, inside the A-pillars
+    cage([s * .60, 1.17, .30], [s * .58, 1.18, -.86]);                 // roof rails
+    cage([s * .67, .38, .62], [s * .68, .62, -.66]);                   // door bars
+    cage([s * .68, .74, .60], [s * .67, .42, -.66]);
+  }
+  cage([-.58, 1.18, -.86], [.58, 1.18, -.86]);
+  cage([-.62, .40, -.86], [.58, 1.18, -.86]);
+  cage([-.62, 1.17, .30], [.62, 1.17, .30]);
+  // Door cards and window-net frame on the driver's side.
+  for (const s of [-1, 1]) g.box(s * .71, .58, .18, .05, .42, .92, CARBON2, CARBON);
+  // Rear-view screen unit on the roof at the top of the windscreen.
+  g.box(-.02, .95, .575, .175, .105, .025, '#101316');                // rear-view monitor housing
+  g.box(-.02, .88, .58, .03, .06, .03, CARBON);
 
-  mirrorView(app, root, layer, skyLayer, {
-    name: 'Rear-view mirror', width: 320, height: 80, fov: 23,
-    origin: [0, 1.25, -2.05], yaw: 0, panel: [-.208, 1.307, .316, .078, .464]
-  });
-  for (const side of [-1, 1]) {
-    mirrorView(app, root, layer, skyLayer, {
-      name: side > 0 ? 'Driver mirror' : 'Passenger mirror', width: 168, height: 65, fov: 31,
-      origin: [side * .98, .96, .32], yaw: side * 14, panel: [side * .80 - .105, .946, .210, .08, .802]
-    });
+  const shellMat = material(.28);
+  const shape = attach(app, 'Rennsport interior', [[g.mesh(device), shellMat]], root);
+  shape.render.layers = [layer.id];
+
+  // ----- Shell inner surfaces: the body meshes again with front faces culled, flat dark trim.
+  const inner = new pc.StandardMaterial();
+  inner.diffuse.set(.085, .09, .1); inner.gloss = .2; inner.specular.set(.03, .03, .03);
+  inner.cull = pc.CULLFACE_FRONT; inner.useSkybox = false; inner.update();
+  const innerShell = new pc.Entity('Shell interior');
+  const isGlass = mi => mi.material && mi.material.gloss > .9 && mi.material.specular.r > .7;
+  const shellMeshes = options.cockpitShell || body.render.meshInstances.filter(mi => !isGlass(mi)).map(mi => mi.mesh);
+  innerShell.addComponent('render', { meshInstances: shellMeshes.map(mesh => new pc.MeshInstance(mesh, inner)), castShadows: false });
+  root.addChild(innerShell);
+  // Body glass goes clear in cockpit view.
+  const clearGlass = new pc.StandardMaterial();
+  clearGlass.diffuse.set(.1, .14, .16); clearGlass.opacity = .14; clearGlass.blendType = pc.BLEND_NORMAL;
+  clearGlass.depthWrite = false; clearGlass.gloss = .95; clearGlass.specular.set(.5, .5, .5); clearGlass.useSkybox = false; clearGlass.update();
+  const glassInstances = body.render.meshInstances.filter(mi => mi.material && mi.material.gloss > .9 && mi.material.specular.r > .7);
+  const tinted = glassInstances.map(mi => mi.material);
+
+  // ----- Live mirror feeds. Side mirrors: in the housings' glass (outer mirrors, z .488, facing rearward).
+  const feeds = [];
+  function feed(name, w, h, fov, camPos, camYaw, panelPos, panelSize, panelYaw = 0) {
+    const texture = new pc.Texture(device, { name, width: w, height: h, format: pc.PIXELFORMAT_RGBA8, mipmaps: false,
+      minFilter: pc.FILTER_LINEAR, magFilter: pc.FILTER_LINEAR, addressU: pc.ADDRESS_CLAMP_TO_EDGE, addressV: pc.ADDRESS_CLAMP_TO_EDGE });
+    const target = new pc.RenderTarget({ colorBuffer: texture, depth: true });
+    const camera = new pc.Entity(name + ' camera');
+    camera.addComponent('camera', { renderTarget: target, priority: -1, fov, nearClip: .1, farClip: 380,
+      layers: [skyLayer.id, pc.LAYERID_WORLD], clearColor: new pc.Color(...palette.clear) });
+    root.addChild(camera);
+    camera.setLocalPosition(...camPos);
+    camera.setLocalEulerAngles(0, camYaw, 0);              // camera looks along -Z: yaw 0 looks rearward
+    const surf = screenMaterial(texture);
+    surf.setParameter('gain', .92);
+    const panelEntity = attach(app, name + ' glass', [[panelMesh(device, panelSize[0], panelSize[1], true), surf]], root);
+    panelEntity.setLocalPosition(...panelPos);
+    panelEntity.setLocalEulerAngles(0, 180 + panelYaw, 0);  // faces the driver (-Z)
+    panelEntity.render.layers = [layer.id];
+    feeds.push({ camera, panelEntity });
+    return camera;
   }
+  // Exterior mirrors (glass ~0.143 x 0.06 m at x ±0.794..0.937, y 0.96..1.02).
+  feed('Left mirror', 192, 80, 26, [.88, .99, .47], -12, [.8655, .99, .4845], [.143, .06], 6);
+  feed('Right mirror', 192, 80, 26, [-.88, .99, .47], 12, [-.8655, .99, .4845], [.143, .06], -6);
+  // Rear-view screen (fed by a rear camera above the wing mount), mirrored like a mirror.
+  feed('Rear view', 320, 180, 38, [0, 1.16, -2.0], 0, [-.02, .95, .561], [.16, .09]);
+
   root.enabled = false;
+  let lastPaint = 0, rpm = 900, gear = 1;
+  const eye = new pc.Vec3(.36, 1.075, -.30);
   return {
-    root, layer, eye: new pc.Vec3(.29, 1.123, -.34),
-    triangles: (geometry.indices.length + needleShape.indices.length + rim.indices.length) / 3 + 10,
+    root, layer, eye,
+    triangles: g.indices.length / 3 + 600,
+    setView(cockpit) {
+      root.enabled = cockpit;
+      if (options.cockpitOuter) {
+        // Swap the full exterior for the window-cut, single-sided shell while inside.
+        body.render.enabled = !cockpit;
+        options.cockpitOuter.enabled = cockpit;
+      } else glassInstances.forEach((mi, i) => { mi.material = cockpit ? clearGlass : tinted[i]; });
+    },
     update(state) {
-      wheel.setLocalEulerAngles(0, 0, state.steering * 34);
-      needle.setLocalEulerAngles(0, 0, 110 - state.speed * 3.55);
+      const steer = state.steering || 0;
+      wheel.setLocalEulerAngles(-18, 0, -steer * 90);
+      // Display: a plausible gear/rpm from road speed (the driving model can feed real values later).
+      const v = state.speed * 3.6, ratios = [0, 18, 34, 52, 72, 95, 125, 400];
+      gear = 1; while (gear < 7 && v > ratios[gear] * 1.05) gear++;
+      rpm = Math.max(1200, Math.min(9200, 3200 + (v - ratios[gear - 1]) / Math.max(1, ratios[gear] - ratios[gear - 1]) * 5800));
+      const now = performance.now();
+      if (now - lastPaint > 90) {
+        lastPaint = now;
+        paintDisplay(disp.ctx, 600, 250, { rpm, gear, kmh: Math.round(v), delta: Math.sin(now * .0003) * .4, tyres: [78, 81, 86, 88] });
+        disp.tex.upload();
+      }
     }
   };
 }

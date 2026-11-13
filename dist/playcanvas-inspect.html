@@ -18,7 +18,7 @@ app.setCanvasFillMode(pc.FILLMODE_FILL_WINDOW); app.setCanvasResolution(pc.RESOL
 app.scene.ambientLight = new pc.Color(.42, .44, .48);
 const sun = new pc.Entity(); sun.addComponent('light', { type: 'directional', color: new pc.Color(1, .97, .92), intensity: 1.25 });
 sun.setEulerAngles(48, 35, 0); app.root.addChild(sun);
-const rig = car === 'rennsport' ? buildRennsport(app) : trafficRig(app, trafficStyle(app, car, q.get('paint') || '#7b8ea3', 2));
+const rig = car === 'rennsport' ? buildRennsport(app) : trafficRig(app, trafficStyle(app, car, q.get('paint') || 'silver', 2));
 const ground = new pc.Entity(); ground.addComponent('render', { type: 'plane' }); ground.setLocalScale(30, 1, 30);
 const gm = new pc.StandardMaterial(); gm.diffuse.set(.62, .64, .66); gm.update(); ground.render.material = gm; app.root.addChild(ground);
 poseRig(rig, { steer: +(q.get('steer') || 0), roll: +(q.get('roll') || 0), pitch: +(q.get('pitch') || 0), spin: +(q.get('spin') || 0), travel: +(q.get('travel') || 0) });

@@ -1,5 +1,6 @@
 import * as pc from './vendor/playcanvas-2.24.1.min.mjs';
 import { Geometry, attach } from './playcanvas-world.mjs';
+import { buildV109Traffic } from './playcanvas-traffic.mjs';
 
 /* Vehicles for the PlayCanvas build: the player's Porsche 911 GT3 R Rennsport and the traffic.
  *
@@ -52,7 +53,7 @@ const KIND = {
 };
 
 /* Convert VehicleModels parts into one Geometry per material kind, skipping parts by predicate. */
-function partsToGeometry(source, model, skip = () => false, offset = [0, 0, 0]) {
+function partsToGeometry(source, model, skip = () => false, offset = [0, 0, 0], skipFace = null, singleSided = false) {
   const out = new Map();
   const all = source.faces(model);
   let k = 0;
@@ -63,13 +64,14 @@ function partsToGeometry(source, model, skip = () => false, offset = [0, 0, 0]) 
       if (skipped) continue;
       const face = all[k];
       if (!face.triangles.length) continue;
+      if (skipFace && skipFace(face)) continue;
       const kind = KIND[face.material] || 'trim';
       if (!out.has(kind)) out.set(kind, new Geometry());
       const g = out.get(kind);
       const pts = face.points.map(p => [p[0] + ox, p[1] + oy, p[2] + oz]);
       const tint = source.material(model, face);
       g.polygon(pts, tint, face.vertexNormals, face.triangles);
-      if (face.twoSided) g.polygon(pts, tint, face.vertexNormals.map(nm => nm.map(v => -v)), face.triangles);
+      if (face.twoSided && !singleSided) g.polygon(pts, tint, face.vertexNormals.map(nm => nm.map(v => -v)), face.triangles);
     }
   }
   return out;
@@ -307,61 +309,88 @@ export const RENNSPORT = {
   ],
   rim: .2286,                     // 18-inch centre-lock wheels
   cg: [0, .46, .12],              // body pivot: centre of gravity (between the axles, slightly rear-biased engine mass)
-  limits: { steer: .52, roll: .045, rollPerG: .035, pitch: .025, pitchPerG: .022, travel: .045 }
+  limits: { steer: .42, roll: .045, rollPerG: .035, pitch: .025, pitchPerG: .022, travel: .045 }
 };
+
+/* Faces of the body that lie under a window's glass (the model layers glass over a closed shell). Used to
+ * open the windows for the cockpit view's inner-shell pass. */
+function underGlass(source, model) {
+  const panes = [];
+  let k = 0;
+  const all = source.faces(model);
+  for (const part of model.parts) {
+    for (let j = 0; j < part.faces.length; j++, k++) {
+      if (part.material !== 'glass' || part.component === 'lamp') continue;
+      const f = all[k], pts = f.points;
+      if (pts.length < 3 || pts.every(p => p[1] < .8)) continue;
+      const n = f.normal, p0 = pts[0];
+      let u = [pts[1][0] - p0[0], pts[1][1] - p0[1], pts[1][2] - p0[2]];
+      const ul = Math.hypot(...u); if (!ul) continue; u = u.map(x => x / ul);
+      const v = [n[1] * u[2] - n[2] * u[1], n[2] * u[0] - n[0] * u[2], n[0] * u[1] - n[1] * u[0]];
+      const P2 = q => { const d = [q[0] - p0[0], q[1] - p0[1], q[2] - p0[2]]; return [d[0] * u[0] + d[1] * u[1] + d[2] * u[2], d[0] * v[0] + d[1] * v[1] + d[2] * v[2]]; };
+      const poly = pts.map(P2), mn = [0, 1, 2].map(i => Math.min(...pts.map(p => p[i])) - .05), mx = [0, 1, 2].map(i => Math.max(...pts.map(p => p[i])) + .05);
+      panes.push({ n, p0, P2, poly, mn, mx });
+    }
+  }
+  const inside = (poly, [x, y]) => { let c = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const [xi, yi] = poly[i], [xj, yj] = poly[j]; if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) c = !c; } return c; };
+  return face => {
+    if (face.material === 'glass') return true;
+    const c = face.points.reduce((m, p) => [m[0] + p[0] / face.points.length, m[1] + p[1] / face.points.length, m[2] + p[2] / face.points.length], [0, 0, 0]);
+    if (c[1] < .8) return false;
+    for (const g of panes) {
+      if (c[0] < g.mn[0] || c[0] > g.mx[0] || c[1] < g.mn[1] || c[1] > g.mx[1] || c[2] < g.mn[2] || c[2] > g.mx[2]) continue;
+      const d = (c[0] - g.p0[0]) * g.n[0] + (c[1] - g.p0[1]) * g.n[1] + (c[2] - g.p0[2]) * g.n[2];
+      if (Math.abs(d) < .045 && inside(g.poly, g.P2(c))) return true;
+    }
+    return false;
+  };
+}
 
 export function buildRennsport(app, { detail = 1, parent } = {}) {
   const source = globalThis.VehicleModels;
   const model = source.get('porsche', null, 'clean', detail);
   const groups = partsToGeometry(source, model, part => part.component === 'wheel');
   const body = geometryMeshes(app.graphicsDevice, groups);
+  // Cockpit shell: the same body with the window areas opened (inner surfaces are drawn from inside).
+  // Single-sided, so from inside only the inner pass (cabin) shows the shell; the outer pass still shows the
+  // hood, wings and mirror housings through the open windows.
+  const shellGroups = partsToGeometry(source, model, part => part.component === 'wheel', [0, 0, 0], underGlass(source, model), true);
+  const shellOuter = geometryMeshes(app.graphicsDevice, shellGroups);
+  const cockpitShell = shellOuter.meshes.map(([mesh]) => mesh);
   const specs = RENNSPORT.wheels.map(w => ({
     ...w,
     geometry: { R: w.R, width: w.width, rim: RENNSPORT.rim, disc: w.disc, spokes: 10, side: w.side, detail: 2,
       caliperA: w.front ? -2.05 : -2.15, colors: { caliper: '#c4232f', caliperFace: '#de3a43' } }
   }));
   const rig = makeRig(app, 'Porsche 911 GT3 R Rennsport', body, specs, RENNSPORT.cg, parent);
+  const cockpitOuter = attach(app, 'Rennsport shell (cockpit view)', shellOuter.meshes, rig.bodyPivot);
+  cockpitOuter.setLocalPosition(-RENNSPORT.cg[0], -RENNSPORT.cg[1], -RENNSPORT.cg[2]);
+  cockpitOuter.enabled = false;
   const b = model.bounds;
   return {
-    ...rig, model, bounds: b,
+    ...rig, model, bounds: b, cockpitShell, cockpitOuter,
     width: b.max[0], length: b.max[2] - b.min[2],
     animate: demoMotion(rig, RENNSPORT.limits)
   };
 }
 
 /* ---------------------------------------------------------------------------- traffic */
-/* Wheel positions of the v109 blocky lineup (VehicleModels 'blk_*'), from the same table. */
-const TRAFFIC_WHEELS = {
-  sedan: { L: 4.85, W: 1.84, R: .33, ax: [.95, 2.83] }, hatch: { L: 4.28, W: 1.80, R: .32, ax: [.88, 2.64] },
-  suv: { L: 4.65, W: 1.86, R: .37, ax: [.95, 2.69] }, van: { L: 5.15, W: 1.99, R: .36, ax: [1.0, 3.09] },
-  kei: { L: 3.40, W: 1.475, R: .29, ax: [.52, 2.46] }, pickup: { L: 5.89, W: 2.03, R: .42, ax: [1.0, 3.68] },
-  sport: { L: 4.40, W: 1.90, R: .34, ax: [1.0, 2.55] }, bus: { L: 12.0, W: 2.55, R: .50, ax: [2.7, 6.0], heavy: true },
-  truck: { L: 8.75, W: 2.25, R: .48, ax: [1.3, 5.2], heavy: true }
-};
-
-export function trafficStyle(app, type, paint, detail = 1) {
-  const source = globalThis.VehicleModels;
-  const model = source.get('blk_' + type, paint, false, 0);
-  const t = TRAFFIC_WHEELS[type];
-  const groups = partsToGeometry(source, model, part => part.component === 'wheel');
-  const body = geometryMeshes(app.graphicsDevice, groups);
-  const half = t.L / 2, hw = t.W / 2, width = t.heavy ? .30 : .22;
-  const wheels = [];
-  t.ax.forEach((d, axle) => {
-    for (const side of [1, -1]) {
-      const z = half - d;
-      wheels.push({ id: (axle ? 'R' : 'F') + (side > 0 ? 'L' : 'R'), front: axle === 0, side,
-        center: [side * (hw - .10), t.R, z],
-        geometry: { R: t.R, width, rim: t.R * (t.heavy ? .58 : .62), disc: t.R * .5, spokes: t.heavy ? 8 : 5, side, detail, merge: true, noCaliper: true,
-          colors: t.heavy ? { spoke: '#8d9399', spokeFace: '#a7adb2', barrel: '#5e646a', lip: '#9aa0a5', nut: '#5e646a' }
-            : { spoke: '#9aa1a7', spokeFace: '#b8bec3', barrel: '#30353a', lip: '#a9afb4', nut: '#7b8187' } } });
-    }
-  });
-  return { type, model, body, wheels, width: model.bounds.max[0], length: model.bounds.max[2] - model.bounds.min[2],
+/* The v109 Bayshore lineup (playcanvas-traffic.mjs port of the legacy parametric models), with each
+ * wheel as its own assembly (one merged mesh and one draw per wheel; no calipers at traffic range). */
+export function trafficStyle(app, type, colorName = 'white', detail = 1) {
+  const built = buildV109Traffic(type, colorName);
+  const heavy = type === 'truck' || type === 'bus';
+  const body = geometryMeshes(app.graphicsDevice, Object.entries(built.groups));
+  const wheels = built.wheels.map(w => ({ ...w,
+    geometry: { R: w.R, width: w.width, rim: w.R * (heavy ? .6 : .64), disc: w.R * .5, spokes: heavy ? 8 : 5, side: w.side,
+      detail, merge: true, noCaliper: true,
+      colors: heavy ? { spoke: '#a3a9ae', spokeFace: '#bcc2c6', barrel: '#585e63', lip: '#aeb4b8', nut: '#6c7277' }
+        : { spoke: '#a9b4b7', spokeFace: '#c3ccce', barrel: '#262d31', lip: '#b4bec1', nut: '#7f8a8e' } } }));
+  return { type, colorName, body, wheels, width: built.width, length: built.length, height: built.height,
     triangles: body.triangles };
 }
 
 export function trafficRig(app, style, name = style.type) {
-  const rig = makeRig(app, name, style.body, style.wheels, [0, style.model.h * .42, 0]);
+  const rig = makeRig(app, name, style.body, style.wheels, [0, style.height * .42, 0]);
   return { ...rig, style, spinAngle: 0 };
 }

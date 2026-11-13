@@ -13,15 +13,16 @@ const byId = id => document.getElementById(id);
 
 function buildPlayer(app, skyLayer) {
   const car = buildRennsport(app, { detail: 2 });
-  const cabin = buildCabin(app, car.body, skyLayer);
+  const cabin = buildCabin(app, car.body, skyLayer, { cockpitShell: car.cockpitShell, cockpitOuter: car.cockpitOuter });
   const axles = car.wheels.map(wheel => wheel.center[2]);
   return { ...car, cabin, wheelbase: Math.max(...axles) - Math.min(...axles) };
 }
 
+// v109 Bayshore lineup and colour mix (names from the legacy TRAFFIC_COLORS table).
 const trafficStyles = [
-  ['truck', '#bebcc1'], ['hatch', '#c9a04c'], ['suv', '#688b84'], ['sedan', '#617389'],
-  ['van', '#b3ac9e'], ['sport', '#af4e5b'], ['bus', '#9b8f83'], ['pickup', '#736777'],
-  ['kei', '#9b9b74'], ['sedan', '#bfbcb5'], ['suv', '#785653'], ['hatch', '#78949c']
+  ['truck', 'white'], ['hatch', 'mustard'], ['suv', 'teal'], ['sedan', 'navy'],
+  ['van', 'pearl'], ['sport', 'crimson'], ['bus', 'beige'], ['pickup', 'graphite'],
+  ['kei', 'mint'], ['sedan', 'silver'], ['suv', 'maroon'], ['hatch', 'sky']
 ];
 
 const driveKeys = {
@@ -130,9 +131,9 @@ function boot() {
   function changeCamera() {
     state.view = state.view === 'chase' ? 'cockpit' : 'chase';
     byId('camera').textContent = (state.view === 'chase' ? 'Chase' : 'Cockpit') + ' · C';
-    for (const instance of player.body.render.meshInstances) instance.visible = state.view === 'chase';
-    for (const wheel of player.wheels) wheel.mount.enabled = state.view === 'chase';
-    player.cabin.root.enabled = state.view === 'cockpit';
+    // The shell stays visible from inside (its inner faces form the pillars, roof and doors); the cabin swaps
+    // in the window-cut shell and enables the interior and the live mirror feeds.
+    player.cabin.setView(state.view === 'cockpit');
     camera.camera.fov = state.view === 'cockpit' ? 65 : 58;
   }
 
@@ -333,6 +334,7 @@ function boot() {
     updateHud(now);
   });
   if (location.hostname === '127.0.0.1' || location.hostname === 'localhost') {
+    globalThis.__bayshoreDebug = { app, player, camera, traffic };   // localhost-only inspection hook
     globalThis.__bayshoreBench = () => ({
       ...state, ...nearestRoad(state.x, state.z), trafficCount, inputSamples, frameTimes: [...frameTimes],
       drawCalls: app.stats.drawCallCount, gpuMs: app.stats.gpuFrameTime,
