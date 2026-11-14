@@ -6,6 +6,7 @@ import { buildCabin } from './playcanvas-cabin.mjs';
 import { aimSun, buildAtmosphere, contactMaterial } from './playcanvas-atmosphere.mjs';
 
 import { buildEffects } from './playcanvas-effects.mjs';
+import { buildAudio } from './playcanvas-audio.mjs';
 import { buildRennsport, poseRig, trafficRig, trafficStyle } from './playcanvas-vehicles.mjs';
 
 const degrees = 180 / Math.PI;
@@ -78,6 +79,7 @@ function boot() {
     return entity;
   }
   const effects = buildEffects(app);
+  const audio = buildAudio();
   const playerShadow = shadow('Player contact shadow', player.width, player.length);
 
   const state = {
@@ -394,6 +396,8 @@ function boot() {
     }
     if (event.repeat) return;
     if (event.code === 'KeyC') changeCamera();
+    if (event.code === 'KeyM') { audio.start(); audio.toggleMute(); showSound(); }
+    audio.start();
     if (event.code === 'KeyP') setMode(state.mode === 'driving' ? 'paused' : 'driving');
     if (event.code === 'KeyR') reset();
   });
@@ -513,7 +517,11 @@ function boot() {
     }
   });
 
-  byId('start').addEventListener('click', () => setMode('driving'));
+  byId('start').addEventListener('click', () => { audio.start(); setMode('driving'); });
+  const soundButton = byId('sound');
+  const showSound = () => { soundButton.textContent = (audio.muted ? 'Sound off' : 'Sound on') + ' · M'; soundButton.setAttribute('aria-pressed', String(!audio.muted)); };
+  soundButton.addEventListener('click', () => { audio.start(); audio.toggleMute(); showSound(); });
+  showSound();
   byId('camera').addEventListener('click', changeCamera);
   byId('freeCamera').addEventListener('click', toggleFreeCamera);
   byId('pause').addEventListener('click', () => setMode(state.mode === 'driving' ? 'paused' : 'driving'));
@@ -556,6 +564,7 @@ function boot() {
     lastFrame = now;
     if (free.enabled) moveFreeCamera(Math.min(.05, dt));
     else if (state.mode === 'driving') simulate(Math.min(.05, dt));
+    audio.update(state, isPressed('gas') || stick.y > .2, state.mode === 'driving' && !free.enabled);
     // Tyre effects: skid marks and smoke from sliding rear wheels (player and knocked traffic).
     {
       const fdt = Math.min(.05, dt), wheelAt = (b, lx, lz) => [b.x + lx * Math.cos(b.heading) + lz * Math.sin(b.heading), b.z - lx * Math.sin(b.heading) + lz * Math.cos(b.heading)];

@@ -336,6 +336,7 @@ function step(state, input, vehicle, traffic, scenery, dt) {
     for (const o of scenery) { const c = vehicleContact(a, o); if (c) resolve(a, { ...o, ...STATIC }, c); }
   }
   if (hit) {
+    if (biggest > 0) state.lastImpact = biggest;   // for the impact sound
     state.x = P.x; state.z = P.z;
     const nf = P.vx * fwx + P.vz * fwz, nl = P.vx * sdx + P.vz * sdz;
     state.speed = nf; state.vLat = nl;
