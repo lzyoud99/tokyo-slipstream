@@ -282,12 +282,34 @@ function step(state, input, vehicle, traffic, scenery, dt) {
     for (const other of traffic) if (other !== car && (other.dynamic || other.direction === car.direction))
       obstacle(other.distance, other.dynamic ? other.roadLat : other.lane, other.length, other.width, other.dynamic && !other.recover ? 0 : other.speed);
     if (car.stunned > 0) { car.stunned -= dt; target = Math.min(target, car.speed); }
+    // Stuck behind something (a wreck, a stopped player) for 1.5 s: change into the free adjacent lane of
+    // this direction, smoothly over ~2.5 s, if nothing is near in that lane.
+    if (car.laneTo === undefined || car.laneTo === null) {
+      car.blocked = target < car.cruise * .5 ? (car.blocked || 0) + dt : 0;
+      if (car.blocked > 1.5) {
+        const mine = laneCenters.filter(l => Math.sign(l) === Math.sign(car.lane) && Math.abs(l - car.lane) > 1);
+        for (const l of mine) {
+          const clear = traffic.every(o => o === car || Math.abs((o.dynamic ? o.roadLat : o.lane) - l) > 1.6 ||
+            ((o.distance - car.distance) * car.direction < -12 || (o.distance - car.distance) * car.direction > 25)) &&
+            !(Math.abs(playerRoad.lateral - l) < 1.9 && Math.abs(playerRoad.distance - car.distance) < 14);
+          if (clear) { car.laneFrom = car.lane; car.laneTo = l; car.laneT = 0; car.laneLen = Math.max(5, car.speed * 2.5); car.blocked = 0; break; }
+        }
+      }
+    } else {
+      car.laneT += Math.max(car.speed, 2) * dt / car.laneLen;          // progress with distance driven
+      const k = Math.min(1, car.laneT), e = k * k * (3 - 2 * k);
+      car.lane = car.laneFrom + (car.laneTo - car.laneFrom) * e;
+      if (k >= 1) { car.lane = car.laneTo; car.laneTo = null; }
+      target = Math.max(target, 2);                                    // crawl out around the obstacle
+    }
     const rate = target < car.speed ? 7.5 : 2.2;                       // brake firmly, accelerate gently
     car.braking = target < car.speed - .15;
     car.speed += Math.max(-rate * dt, Math.min(rate * dt, target - car.speed));
     const x = car.x, z = car.z;
     car.distance += car.speed * car.direction * dt;
     trafficPose(car);
+    // during a lane change the body points along its actual path
+    if (car.laneTo !== null && car.laneTo !== undefined && Math.hypot(car.x - x, car.z - z) > 1e-4) car.heading = Math.atan2(car.x - x, car.z - z);
     car.wheelTravel = (car.wheelTravel || 0) + Math.hypot(car.x - x, car.z - z);
   }
 
