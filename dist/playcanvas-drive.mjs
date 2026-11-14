@@ -182,6 +182,7 @@ function boot() {
     }
     world.update(startDistance, true);
     effects.clear();
+    player.repair?.();   // reset repairs the car (initialVehicle clears damage and alignment)
   }
 
   function changeCamera() {
@@ -567,6 +568,15 @@ function boot() {
     if (free.enabled) moveFreeCamera(Math.min(.05, dt));
     else if (state.mode === 'driving') simulate(Math.min(.05, dt));
     audio.update(state, isPressed('gas') || stick.y > .2, state.mode === 'driving' && !free.enabled);
+    // Crash damage: dents where the car was hit; heavy damage costs power, front hits bend the steering.
+    while (state.impacts?.length) {
+      const hit = state.impacts.shift(), dx = hit.x - state.x, dz = hit.z - state.z, h = state.heading;
+      const lx = dx * Math.cos(h) - dz * Math.sin(h), lz = dx * Math.sin(h) + dz * Math.cos(h);
+      player.dent?.(lx, lz, hit.j);
+      const k = Math.min(1, hit.j / 22000);
+      state.damage = Math.min(1, (state.damage || 0) + k * .25);
+      if (lz > 1.2) state.alignment = Math.max(-.035, Math.min(.035, (state.alignment || 0) + Math.sign(lx) * k * .012));
+    }
     // Tyre effects: skid marks and smoke from sliding rear wheels (player and knocked traffic).
     {
       const fdt = Math.min(.05, dt), wheelAt = (b, lx, lz) => [b.x + lx * Math.cos(b.heading) + lz * Math.sin(b.heading), b.z - lx * Math.sin(b.heading) + lz * Math.cos(b.heading)];

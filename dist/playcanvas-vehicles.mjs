@@ -422,6 +422,27 @@ export function buildRennsport(app, { detail = 1, parent, livery = 'full' } = {}
   const rig = makeRig(app, 'Porsche 911 GT3 R Rennsport', body, specs, RENNSPORT.cg, parent);
   rig.maxSteer = RENNSPORT.limits.steer;
   brakeLights(rig);
+  /* Crash damage: dent the body around an impact (rig space: lx, lz on the ground plane, j = impulse).
+   * Vertices within the dent radius are pushed in toward the car, most at the centre of the hit. */
+  const originals = new Map();
+  rig.dent = (lx, lz, j) => {
+    const k = Math.max(0, Math.min(1, j / 22000)), R = .3 + .55 * k, depth = .03 + .24 * k;
+    const ol = Math.hypot(lx, lz * .45) || 1, ox = lx / ol, oz = lz * .45 / ol;   // outward from the car's centre
+    for (const mi of rig.body.render.meshInstances) {
+      const mesh = mi.mesh, pos = [];
+      mesh.getPositions(pos);
+      if (!originals.has(mesh)) originals.set(mesh, pos.slice());
+      let changed = false;
+      for (let i = 0; i < pos.length; i += 3) {
+        const dx = pos[i] - lx, dy = (pos[i + 1] - .55) * .8, dz = pos[i + 2] - lz, d = Math.hypot(dx, dy, dz);
+        if (d >= R) continue;
+        const f = (1 - d / R) ** 2 * depth;
+        pos[i] -= ox * f; pos[i + 2] -= oz * f; pos[i + 1] -= f * .15; changed = true;
+      }
+      if (changed) { mesh.setPositions(pos); mesh.update(); }
+    }
+  };
+  rig.repair = () => { for (const [mesh, pos] of originals) { mesh.setPositions(pos); mesh.update(); } originals.clear(); };
   const cockpitOuter = attach(app, 'Rennsport shell (cockpit view)', shellOuter.meshes, rig.bodyPivot);
   cockpitOuter.setLocalPosition(-RENNSPORT.cg[0], -RENNSPORT.cg[1], -RENNSPORT.cg[2]);
   cockpitOuter.enabled = false;

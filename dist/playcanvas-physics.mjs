@@ -27,7 +27,7 @@ export function saveHandlingTuning() {
 }
 
 export function initialVehicle(pose) {
-  return { ...pose, speed: 0, vLat: 0, yawRate: 0, rearGrip: 1, spinning: false, sliding: 0, steering: 0, wheelAngle: 0, wheelTravel: 0,
+  return { ...pose, damage: 0, alignment: 0, impacts: [], speed: 0, vLat: 0, yawRate: 0, rearGrip: 1, spinning: false, sliding: 0, steering: 0, wheelAngle: 0, wheelTravel: 0,
     roll: 0, pitch: 0, suspension: 0, traveled: 0, contacts: 0, touching: false };
 }
 
@@ -37,6 +37,7 @@ export function initialVehicle(pose) {
  * (r.z J.x - r.x J.z) / I. Static obstacles (trees, buildings) have infinite mass. */
 const MASS = { player: 1300, sedan: 1500, hatch: 1250, suv: 2000, kei: 850, van: 2100, pickup: 2300, sport: 1400, bus: 12000, truck: 9000 };
 const RESTITUTION = .12, FRICTION = .45;
+const lastContact = [0, 0];
 function support(body, nx, nz) {
   const fx = Math.sin(body.heading), fz = Math.cos(body.heading), sx = fz, sz = -fx;
   const a = Math.sign(fx * nx + fz * nz) * body.length / 2, b = Math.sign(sx * nx + sz * nz) * body.width;
@@ -47,6 +48,7 @@ function resolve(a, b, contact) {
   const { nx, nz, overlap } = contact;
   const sa = support(a, -nx, -nz), sb = support(b, nx, nz);
   const cx = (a.x + sa[0] + b.x + sb[0]) / 2, cz = (a.z + sa[1] + b.z + sb[1]) / 2;
+  lastContact[0] = cx; lastContact[1] = cz;
   const rax = cx - a.x, raz = cz - a.z, rbx = cx - b.x, rbz = cz - b.z;
   const va = [a.vx + a.w * raz, a.vz - a.w * rax], vb = [b.vx + b.w * rbz, b.vz - b.w * rbx];
   const rvx = va[0] - vb[0], rvz = va[1] - vb[1], vn = rvx * nx + rvz * nz;
@@ -146,9 +148,9 @@ function step(state, input, vehicle, traffic, scenery, dt) {
   const transfer = clamp(-(state.longAccel || 0) * .45 / Lw_ / gN * .5, -.12, .15);   // tyres and springs soak up half
   const frontLoad = Math.max(.85, 1 + transfer / .48), rearLoad = Math.max(.85, 1 - transfer / .52);
   let u = state.speed, w = state.vLat || 0, r = state.yawRate || 0;
-  const delta = -state.steerAngle;                                   // front road-wheel angle, + toward +side
+  const delta = -state.steerAngle + (state.alignment || 0);           // front road-wheel angle, + toward +side (bent steering pulls)
   // Power-limited acceleration (~400 kW / 1300 kg): 1.2 g off the line, falling off with speed.
-  const drive = handbrake ? 0 : gas && speedBefore >= 0 ? Math.min(11.8, 360 / Math.max(Math.abs(speedBefore), 1)) * gas * Math.min(1, .45 + .55 * surf) : !gas && speedBefore <= 0 ? -6.7 * reverse : 0;
+  const drive = handbrake ? 0 : gas && speedBefore >= 0 ? Math.min(11.8, 360 / Math.max(Math.abs(speedBefore), 1)) * gas * Math.min(1, .45 + .55 * surf) * (1 - .35 * (state.damage || 0)) : !gas && speedBefore <= 0 ? -6.7 * reverse : 0;
   const braking = Math.max(Number(input.brake || 0), speedBefore > 0 ? reverse : speedBefore < 0 ? gas : 0);
   const fade = clamp((Math.abs(u) - 1.2) / 2.5, 0, 1);               // tyre model fades in above walking pace
   // v109 steering: the yaw rate the driver asks for, limited by grip (understeer at the limit).
@@ -332,12 +334,14 @@ function step(state, input, vehicle, traffic, scenery, dt) {
         car.speed = Math.max(0, car.vx * Math.sin(car.heading) + car.vz * Math.cos(car.heading));
         car.stunned = 1.2;
       }
+      if (j > 1500) (state.impacts ??= []).push({ x: lastContact[0], z: lastContact[1], j });
       biggest = Math.max(biggest, j); hit = any = true;
     }
     for (const o of scenery) {
       const c = vehicleContact(P, o);
       if (!c) continue;
       const j = resolve(P, { ...o, ...STATIC }, c);
+      if (j > 1500) (state.impacts ??= []).push({ x: lastContact[0], z: lastContact[1], j });
       biggest = Math.max(biggest, j); hit = any = true;
     }
     if (!any) break;
