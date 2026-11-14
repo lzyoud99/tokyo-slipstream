@@ -99,6 +99,9 @@ function boot() {
   const stick = { id: null, x: 0, y: 0 };
   const joystick = byId('driveStick');
   let lookDrag = null;
+  // Right mouse button held + move: change the view angle in chase and cockpit views. The view eases back
+  // to straight ahead about a second after the button is released.
+  const mouseLook = { yaw: 0, pitch: 0, drag: null, releasedAt: 0 };
   const frameTimes = [];
   const cpuTimes = [];
   let lastFrame = 0, lastHud = 0, inputAt = null, inputDelay = null, inputSamples = 0;
@@ -270,6 +273,10 @@ function boot() {
     free.position.y = Math.max(.25, Math.min(250, free.position.y + vertical * step));
   }
   function placeScene() {
+    if (!mouseLook.drag && (mouseLook.yaw || mouseLook.pitch) && performance.now() - mouseLook.releasedAt > 900) {
+      mouseLook.yaw *= .9; mouseLook.pitch *= .9;
+      if (Math.abs(mouseLook.yaw) < .002 && Math.abs(mouseLook.pitch) < .002) mouseLook.yaw = mouseLook.pitch = 0;
+    }
     // Depth precision: a 0.3 m near plane outside the car (facades and glass stop flickering); close inside.
     camera.camera.nearClip = state.view === 'cockpit' ? .05 : .3;
     const p = state;
@@ -296,10 +303,16 @@ function boot() {
       const nowRoll = performance.now(), rollDt = Math.min(.05, (nowRoll - (lastRollAt || nowRoll)) / 1000); lastRollAt = nowRoll;
       viewRoll += (state.roll * .6 - viewRoll) * (1 - Math.exp(-4 * rollDt));
       camera.rotateLocal(0, 0, -viewRoll * 180 / Math.PI);
+      // Right-drag looks around the cabin (head turn up to 150 degrees each way, up and down).
+      if (mouseLook.yaw || mouseLook.pitch) camera.rotateLocal(mouseLook.pitch * 50, mouseLook.yaw * 180 / Math.PI, 0);
     } else {
-      chaseOffset.set(p.x - Math.sin(p.heading) * 7.65, 3.15, p.z - Math.cos(p.heading) * 7.65);
+      // Right-drag orbits the chase camera around the car (yaw all the way round, pitch from low to high).
+      const yaw = p.heading + mouseLook.yaw, height = Math.max(.6, Math.min(9, 3.15 + mouseLook.pitch * 6));
+      chaseOffset.set(p.x - Math.sin(yaw) * 7.65, height, p.z - Math.cos(yaw) * 7.65);
       camera.setPosition(chaseOffset);
-      const target = { x: p.x + Math.sin(p.heading) * 12.5, z: p.z + Math.cos(p.heading) * 12.5 };
+      // Look past the car in the direction of view; when looking back at it, aim at the car itself.
+      const ahead = 12.5 * Math.max(0, Math.cos(mouseLook.yaw));
+      const target = { x: p.x + Math.sin(yaw) * ahead, z: p.z + Math.cos(yaw) * ahead };
       camera.lookAt(target.x, 1.17, target.z);
     }
     const eye = camera.getPosition();
@@ -433,12 +446,27 @@ function boot() {
     }, { capture: true });
   }
   window.addEventListener('blur', clearInput);
+  canvas.addEventListener('contextmenu', event => event.preventDefault());
   canvas.addEventListener('pointerdown', event => {
+    if (event.button === 2 && !free.enabled) {
+      mouseLook.drag = { id: event.pointerId, x: event.clientX, y: event.clientY };
+      try { canvas.setPointerCapture(event.pointerId); } catch {}
+      event.preventDefault();
+      return;
+    }
     if (!free.enabled || lookDrag || event.button !== 0) return;
     lookDrag = { id: event.pointerId, x: event.clientX, y: event.clientY };
     try { canvas.setPointerCapture(event.pointerId); } catch {}
   });
   window.addEventListener('pointermove', event => {
+    if (mouseLook.drag && mouseLook.drag.id === event.pointerId) {
+      if (!(event.buttons & 2)) { mouseLook.drag = null; mouseLook.releasedAt = performance.now(); return; }
+      // Move the mouse the way you want the view to turn: right turns the view right, up looks up.
+      mouseLook.yaw = Math.max(-2.6, Math.min(2.6, mouseLook.yaw - (event.clientX - mouseLook.drag.x) * .006));
+      mouseLook.pitch = Math.max(-.6, Math.min(.9, mouseLook.pitch - (event.clientY - mouseLook.drag.y) * .004));
+      mouseLook.drag.x = event.clientX; mouseLook.drag.y = event.clientY;
+      return;
+    }
     if (!lookDrag || lookDrag.id !== event.pointerId) return;
     if (event.pointerType === 'mouse' && !event.buttons) { lookDrag = null; return; }
     free.yaw -= (event.clientX - lookDrag.x) * .005;
@@ -449,6 +477,7 @@ function boot() {
   for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
     window.addEventListener(type, event => {
       if (lookDrag?.id === event.pointerId) lookDrag = null;
+      if (mouseLook.drag?.id === event.pointerId) { mouseLook.drag = null; mouseLook.releasedAt = performance.now(); }
     }, { capture: true });
   }
   window.addEventListener('pagehide', clearInput);

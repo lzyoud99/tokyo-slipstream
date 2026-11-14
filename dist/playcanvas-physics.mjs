@@ -97,7 +97,28 @@ function step(state, input, vehicle, traffic, obstacles, dt) {
   state.x += forwardX * state.speed * dt;
   state.z += forwardZ * state.speed * dt;
 
+  // Traffic drives like people: each car keeps its cruise speed, but brakes for whatever is in its path
+  // (the player or another car) to hold a ~1.4 s gap, stops if blocked, and pulls away gently afterwards.
+  const playerRoad = nearestRoad(state.x, state.z);
   for (const car of traffic) {
+    car.cruise ??= car.speed;
+    const half = car.length / 2;
+    let target = car.cruise;
+    // Measured along the road (distance and lane), so curves don't hide what is ahead.
+    const obstacle = (odist, olat, olen, owidth, ospeedAlong) => {
+      const ahead = (odist - car.distance) * car.direction, side = Math.abs(olat - car.lane);
+      if (ahead <= 0 || ahead > 70 || side > car.width + owidth + .4) return;
+      const gap = ahead - half - olen / 2;
+      const safe = Math.max(0, ospeedAlong) + (gap - 3) / 1.4;      // close the gap to 3 m over ~1.4 s
+      target = Math.min(target, Math.max(0, safe));
+    };
+    const pAlong = state.speed * Math.cos(state.heading - roadPose(playerRoad.distance).heading - (car.direction < 0 ? Math.PI : 0));
+    obstacle(playerRoad.distance, playerRoad.lateral, vehicle.length, vehicle.width, pAlong);
+    for (const other of traffic) if (other !== car && other.direction === car.direction)
+      obstacle(other.distance, other.lane, other.length, other.width, other.speed);
+    if (car.stunned > 0) { car.stunned -= dt; target = Math.min(target, car.speed); }
+    const rate = target < car.speed ? 7.5 : 2.2;                       // brake firmly, accelerate gently
+    car.speed += Math.max(-rate * dt, Math.min(rate * dt, target - car.speed));
     const x = car.x, z = car.z;
     car.distance += car.speed * car.direction * dt;
     trafficPose(car);
@@ -116,7 +137,14 @@ function step(state, input, vehicle, traffic, obstacles, dt) {
       const forwardNormal = forwardX * nx + forwardZ * nz;
       const otherSpeed = car.speed * (Math.sin(car.heading) * nx + Math.cos(car.heading) * nz);
       const closing = state.speed * forwardNormal - otherSpeed;
-      if (closing < 0) state.speed -= closing * forwardNormal;
+      if (closing < 0) state.speed -= closing * forwardNormal * .55;
+      // A traffic car that touches you loses speed too (it doesn't keep shoving): it drops to your speed
+      // along its direction, holds off for a moment, and the push is shared instead of all on you.
+      if (car.cruise !== undefined) {
+        const along = state.speed * (forwardX * Math.sin(car.heading) + forwardZ * Math.cos(car.heading));
+        car.speed = Math.max(0, Math.min(car.speed, along * .9));
+        car.stunned = 1.2;
+      }
       hit = corrected = true;
     }
     if (!corrected) break;

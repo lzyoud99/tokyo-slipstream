@@ -549,7 +549,7 @@ export function buildWorld(app) {
       for (let s = start + 2; s < end; s += 22) {
         const lot = Math.round(s / 22), seed = (Math.imul(lot, 2654435761) ^ 0x51ed) >>> 0;
         if (seed % 6 === 0) continue;
-        const depth = 10.7 + (seed >> 9) % 3 * 2, centre = 18 + ((seed >> 7) % 3) * .9 + depth / 2;
+        const depth = 20 + (seed >> 9) % 4 * 2.5, centre = 18 + ((seed >> 7) % 3) * .9 + depth / 2;   // deep slabs (20-27.5 m back from the street face)
         const p = roadPose(s + 9.35, -centre);
         glassTower(props, windows, p.x, p.z, 18.7, depth, 14 + seed % 13, seed, p.heading + Math.PI / 2, rails);   // glass face toward the road
         obstacle({ ...p }, 18.7 + 3.2, depth + 1.6);

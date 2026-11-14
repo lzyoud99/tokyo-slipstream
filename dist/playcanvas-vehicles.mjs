@@ -60,8 +60,19 @@ export function partsToGeometry(source, model, skip = () => false, offset = [0, 
   const [ox, oy, oz] = offset;
   // Livery layers in the model sit 0.6-0.8 mm apart (panel, stripe, keyline, letter), below 16-bit depth
   // precision at chase distance. Separate them in creation order (later decals drawn above earlier ones).
-  const accentParts = model.parts.filter(p => p.material === 'accent');
-  const accentRank = new Map(accentParts.map((p, i) => [p, i / Math.max(1, accentParts.length - 1)]));
+  // Every open (decal-like) part gets a layer: 1 + the highest layer of any earlier open part whose bounds
+  // overlap it. Each layer is lifted 1.2 mm, so stacked decals (paint > hood band > carbon > vents > text)
+  // always have clear depth between them, while non-overlapping decals stay close to the paint.
+  const bounds = p => { const mn = [1e9, 1e9, 1e9], mx = [-1e9, -1e9, -1e9]; for (const v of p.v) for (let i = 0; i < 3; i++) { if (v[i] < mn[i]) mn[i] = v[i]; if (v[i] > mx[i]) mx[i] = v[i]; } return [mn, mx]; };
+  const decalParts = model.parts.filter(p => !p.closed && p.material !== 'glass' && p.component !== 'wheel');
+  const layerOf = new Map(), placed = [];
+  for (const p of decalParts) {
+    const [mn, mx] = bounds(p); let layer = 1;
+    for (const q of placed) if (mn[0] <= q.mx[0] + .002 && mx[0] >= q.mn[0] - .002 && mn[1] <= q.mx[1] + .002 && mx[1] >= q.mn[1] - .002 && mn[2] <= q.mx[2] + .002 && mx[2] >= q.mn[2] - .002) layer = Math.max(layer, q.layer + 1);
+    layerOf.set(p, Math.min(layer, 12)); placed.push({ mn, mx, layer });
+  }
+  // Smooth per-vertex normals for glass, so a lifted window or lens stays one closed surface (no gaps).
+  const vnormal = new Map();
   for (const part of model.parts) {
     const n = part.faces.length, skipped = skip(part);
     for (let j = 0; j < n; j++, k++) {
@@ -81,14 +92,17 @@ export function partsToGeometry(source, model, skip = () => false, offset = [0, 
       const pts = face.points.map(p => [-(p[0] + ox), p[1] + oy, p[2] + oz]);
       let normals = face.vertexNormals.map(nm => [-nm[0], nm[1], nm[2]]);
       // Livery decals (thin patches) sometimes carry inward normals and would be culled: face them out.
-      // Car glass: lifted 5 mm off the body shell it is layered over, so the two never fight for depth.
-      if (face.material === 'glass') {
-        const c = pts.reduce((m, p) => [m[0] + p[0] / pts.length, m[1] + p[1] / pts.length, m[2] + p[2] / pts.length], [0, 0, 0]);
-        const n = normals.reduce((m, q) => [m[0] + q[0], m[1] + q[1], m[2] + q[2]], [0, 0, 0]), nl = Math.hypot(...n) || 1;
-        const sg = (n[0] * c[0] + n[1] * (c[1] - .55) + n[2] * c[2]) < 0 ? -1 : 1;
-        for (const p of pts) { p[0] += n[0] / nl * .005 * sg; p[1] += n[1] / nl * .005 * sg; p[2] += n[2] / nl * .005 * sg; }
+      // Car windows: lifted 5 mm along each vertex's smooth normal (shared vertices move together, so no gaps
+      // open between polygons). Lamp lenses are not moved at all.
+      if (face.material === 'glass' && part.component !== 'lamp') {
+        face.points.forEach((q, i) => {
+          const key = q.map(v => v.toFixed(4)).join(',');
+          let n = vnormal.get(key);
+          if (!n) { const raw = face.vertexNormals[i]; const l = Math.hypot(...raw) || 1; n = [-raw[0] / l, raw[1] / l, raw[2] / l]; vnormal.set(key, n); }
+          pts[i][0] += n[0] * .005; pts[i][1] += n[1] * .005; pts[i][2] += n[2] * .005;
+        });
       }
-      if (face.material === 'accent' || face.material === 'plate') {
+      if (layerOf.has(part)) {
         // Decals are flat: use one Newell normal, pointed away from the car's centre, then lift the decal
         // off the paint by its layer rank.
         const c = pts.reduce((m, p) => [m[0] + p[0] / pts.length, m[1] + p[1] / pts.length, m[2] + p[2] / pts.length], [0, 0, 0]);
@@ -99,7 +113,7 @@ export function partsToGeometry(source, model, skip = () => false, offset = [0, 
         if (nl < 1e-12) continue;
         n = n.map(v => v / nl);
         if (n[0] * c[0] + n[1] * (c[1] - .55) + n[2] * c[2] < 0) n = n.map(v => -v);
-        const push = .001 + (accentRank.get(part) ?? 0) * .004;
+        const push = layerOf.get(part) * .0012;
         for (const p of pts) { p[0] += n[0] * push; p[1] += n[1] * push; p[2] += n[2] * push; }
         normals = pts.map(() => n);
       }
