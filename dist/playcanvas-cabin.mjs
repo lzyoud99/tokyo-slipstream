@@ -75,7 +75,7 @@ function paintDisplay(c, w, h, s) {
   }
   c.strokeStyle = '#d7dde2'; c.lineWidth = 3; c.strokeRect(240, 34, 120, 130);
   c.fillStyle = '#f5f7f8'; c.textAlign = 'center'; c.textBaseline = 'middle';
-  c.font = 'bold 118px system-ui, sans-serif'; c.fillText(s.gear === 0 ? 'N' : String(s.gear), 300, 102);
+  c.font = 'bold 118px system-ui, sans-serif'; c.fillText(s.gear === 0 ? 'N' : s.gear < 0 ? 'R' : String(s.gear), 300, 102);
   c.font = 'bold 34px system-ui, sans-serif'; c.fillText(String(s.kmh), 300, 196);
   // left and right grids of boxed values
   c.font = 'bold 22px system-ui, sans-serif';
@@ -286,7 +286,7 @@ export function buildCabin(app, body, skyLayer, options = {}) {
   feed('Rear view', 320, 180, 38, [0, 1.16, -2.0], 0, [-.02, .95, .561], [.16, .09]);
 
   root.enabled = false;
-  let lastPaint = 0, rpm = 900, gear = 1, frame = 0;
+  let lastPaint = 0, rpm = 900, gear = 1, frame = 0, tyreHeat = [72, 72, 72, 72];
   const eye = new pc.Vec3(.36, 1.075, -.30);
   return {
     root, layer, eye,
@@ -309,10 +309,13 @@ export function buildCabin(app, body, skyLayer, options = {}) {
       const v = state.speed * 3.6, ratios = [0, 18, 34, 52, 72, 95, 125, 400];
       gear = 1; while (gear < 7 && v > ratios[gear] * 1.05) gear++;
       rpm = Math.max(1200, Math.min(9200, 3200 + (v - ratios[gear - 1]) / Math.max(1, ratios[gear] - ratios[gear - 1]) * 5800));
+      if (Number.isFinite(state.gear)) { gear = state.gear; rpm = state.rpm; }        // the physics' gearbox
+      // tyre temperatures: warm with speed, hot after slides, cool slowly
+      tyreHeat = tyreHeat.map((t, i) => t + ((72 + v * .05 + (state.sliding || 0) * (i > 1 ? 18 : 8)) - t) * Math.min(1, .016 * (state.sliding ? 2 : .4)));
       const now = performance.now();
       if (now - lastPaint > 90) {
         lastPaint = now;
-        paintDisplay(disp.ctx, 600, 250, { rpm, gear, kmh: Math.round(v), delta: Math.sin(now * .0003) * .4, tyres: [78, 81, 86, 88] });
+        paintDisplay(disp.ctx, 600, 250, { rpm, gear, kmh: Math.round(v), delta: Math.sin(now * .0003) * .4, tyres: tyreHeat.map(Math.round) });
         disp.tex.upload();
       }
     }

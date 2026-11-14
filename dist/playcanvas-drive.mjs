@@ -299,7 +299,7 @@ function boot() {
     placeShadow(playerShadow, p);
     poseRig(player, {
       steer: state.wheelAngle, roll: state.roll, pitch: state.pitch, heave: state.suspension,
-      spin: player.wheels.map(wheel => (state.wheelTravel / wheel.radius) % (Math.PI * 2))
+      spin: player.wheels.map(wheel => ((wheel.front ? state.wheelTravel : (state.rearTravel ?? state.wheelTravel)) / wheel.radius) % (Math.PI * 2))   // locked rears stop
     });
     if (free.enabled) {
       camera.setPosition(free.position);

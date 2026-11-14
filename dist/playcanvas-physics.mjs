@@ -136,11 +136,19 @@ function step(state, input, vehicle, traffic, scenery, dt) {
    * in a turn the rear comes round. Held, the engine can't drive the locked rear wheels.
    * Throttle in a slide spins the rear wheels and keeps the rear light (drift sustain, scaled by the drift
    * sensitivity); lift off and it grips. Spin sensitivity sets how much a stability aid limits rotation. */
-  const m = 1300, Iz = 1650, a = 1.305, b = 1.202, Lw = a + b, gN = 9.81;
-  const mu = 1.05 * TRACTION * (1 + .9 * snap), aMax = gN * mu;       // v109 grip (incl. its snappy settings)
+  const m = 1300, Iz = 1650, a = 1.305, b = 1.202, Lw = a + b, gN = 9.81, Lw_ = Lw;
+  // Aerodynamic downforce: a GT3 car's grip grows with the square of speed (about +35% at 200 km/h).
+  const vAbs = Math.hypot(state.speed, state.vLat || 0), aero = 1 + Math.min(.6, .35 * (vAbs / 55.6) ** 2);
+  // Surface under the car (previous step): asphalt 1, concrete sidewalk / promenade .9, grass .55.
+  const surf = state.surfaceGrip ?? 1;
+  const mu = 1.05 * TRACTION * (1 + .9 * snap), aMax = gN * mu * aero * surf;   // v109 grip (incl. its snappy settings)
+  // Longitudinal weight transfer (from last step's acceleration): braking loads the front, unloads the rear.
+  const transfer = clamp(-(state.longAccel || 0) * .45 / Lw_ / gN * .5, -.12, .15);   // tyres and springs soak up half
+  const frontLoad = Math.max(.85, 1 + transfer / .48), rearLoad = Math.max(.85, 1 - transfer / .52);
   let u = state.speed, w = state.vLat || 0, r = state.yawRate || 0;
   const delta = -state.steerAngle;                                   // front road-wheel angle, + toward +side
-  const drive = handbrake ? 0 : gas && speedBefore >= 0 ? 11.8 * gas : !gas && speedBefore <= 0 ? -6.7 * reverse : 0;
+  // Power-limited acceleration (~400 kW / 1300 kg): 1.2 g off the line, falling off with speed.
+  const drive = handbrake ? 0 : gas && speedBefore >= 0 ? Math.min(11.8, 360 / Math.max(Math.abs(speedBefore), 1)) * gas * Math.min(1, .45 + .55 * surf) : !gas && speedBefore <= 0 ? -6.7 * reverse : 0;
   const braking = Math.max(Number(input.brake || 0), speedBefore > 0 ? reverse : speedBefore < 0 ? gas : 0);
   const fade = clamp((Math.abs(u) - 1.2) / 2.5, 0, 1);               // tyre model fades in above walking pace
   // v109 steering: the yaw rate the driver asks for, limited by grip (understeer at the limit).
@@ -152,7 +160,7 @@ function step(state, input, vehicle, traffic, scenery, dt) {
   const vRy = w - b * r, alphaR = Math.atan2(vRy, Math.max(Math.abs(u), .5));
   let FxR = 0, FyR = 0, slideR = 0;
   if (handbrake && Math.hypot(u, vRy) > .3) {
-    const sp = Math.hypot(u, vRy), k = 1.0 * m * gN * a / Lw;        // locked tyre: sliding friction (~0.5 g of braking)
+    const sp = Math.hypot(u, vRy), k = 1.0 * surf * rearLoad * m * gN * a / Lw;   // locked tyre: sliding friction (~0.5 g of braking)
     FxR = -k * u / sp; FyR = -k * vRy / sp; slideR = 1;
     if (Math.abs(alphaR) > .12) state.drifting = true;                // the rear has come round: a drift
   } else {
@@ -161,12 +169,12 @@ function step(state, input, vehicle, traffic, scenery, dt) {
     if (state.drifting && (Math.abs(alphaR) < .07 || !gas)) state.driftEnd = (state.driftEnd || 0) + dt; else state.driftEnd = 0;
     if (state.driftEnd > .25) state.drifting = false;
     const sustain = state.drifting ? gas * D * 1.4 * clamp((Math.abs(alphaR) - .05) / .1, 0, 1) : 0;
-    const capR = 1.3 * aMax * m * a / Lw * Math.max(.15, 1 - sustain);
+    const capR = 1.3 * aMax * rearLoad * m * a / Lw * Math.max(.15, 1 - sustain);
     FyR = -capR * Math.tanh(alphaR / .06);
     slideR = state.drifting || Math.abs(betaNow) > .2 ? clamp((Math.abs(alphaR) - .06) / .12, 0, 1) : 0;
   }
   // front tyre: the lateral force that gives the requested yaw, within the front's grip
-  const capF = 1.05 * aMax * m * b / Lw;
+  const capF = 1.05 * aMax * frontLoad * m * b / Lw;
   const MzNeed = Iz * (rTarget - r) * 9 * (1 + 2 * snap) * .5;
   const FyF = clamp((MzNeed + b * FyR) / a, -capF, capF);
   if (fade > 0) {
@@ -178,11 +186,27 @@ function step(state, input, vehicle, traffic, scenery, dt) {
   const rKin = u / WHEELBASE_FEEL * Math.tan(delta);
   if (fade < 1) { r = r * fade + rKin * (1 - fade); w *= fade; }
   // brakes, rolling resistance and drag on speed along the car (v109 values)
-  const resistance = .48 + Math.abs(u) * .035 + braking * 21 * T.brakeForce;
+  // Brakes limited by tyre grip (ABS): ~1.5 g on slicks, more with downforce; the brake slider scales the
+  // pedal and the tyre limit. Engine braking when you lift off. Aero drag grows with speed squared.
+  const brakeDecel = Math.min(21 * T.brakeForce, gN * 1.5 * aero * surf * Math.min(1.25, Math.max(.6, T.brakeForce)));
+  const engineBrake = !gas && !handbrake && Math.abs(u) > 3 ? 1.1 * Math.min(1, Math.abs(u) / 20) : 0;
+  const offRoad = surf < .7 ? 2.2 : 0;                                // grass drags
+  const resistance = .48 + Math.abs(u) * .035 + u * u * .00035 + braking * brakeDecel + engineBrake + offRoad;
   u = Math.sign(u) * Math.max(0, Math.abs(u) - resistance * dt);
   if (handbrake && Math.abs(u) < .4 && Math.abs(w) < .4) { u = 0; w = 0; r *= .8; }   // held: the car stops
-  u = clamp(u, -12, 61);
+  u = clamp(u, -12, 80);
+  state.longAccel = (u - speedBefore) / dt;
   state.speed = u; state.vLat = w; state.yawRate = r;
+  // Sequential 6-speed: gear and rpm for the dash and the engine sound (shift points from the v109 car).
+  {
+    const tops = [80, 120, 156, 190, 225, 290], kmh = Math.abs(u) * 3.6;
+    let g = 0; while (g < 5 && kmh > tops[g] * .97) g++;
+    const lo = g ? tops[g - 1] * .97 : 0;
+    state.gear = u < -.5 ? -1 : kmh < 1 && !gas ? 0 : g + 1;
+    state.rpm = Math.round(state.gear <= 0 ? 1200 + gas * 2500 : 3800 + Math.min(1, (kmh - lo * .9) / (tops[g] - lo * .9)) * 5300);
+  }
+  // Locked rear wheels stop turning (the wheel visuals read this).
+  state.rearTravel = (state.rearTravel || 0) + (handbrake ? 0 : u * dt);
   state.heading += r * dt;
   const fwx = Math.sin(state.heading), fwz = Math.cos(state.heading), sdx = fwz, sdz = -fwx;
   const vf = u, vl = w;
@@ -320,6 +344,17 @@ function step(state, input, vehicle, traffic, scenery, dt) {
     state.yawRate = P.w;
   }
   const road = nearestRoad(state.x, state.z);
+  // Surface for the next step: road, kerb, sidewalk / promenade concrete, lawn (bay side 10.6-14 m).
+  {
+    const lat = road.lateral, al = Math.abs(lat);
+    state.surfaceGrip = al < 8.2 ? 1 : al < 10.6 ? .9 : lat > 0 && al < 14 ? .55 : lat > 0 ? .9 : .55;
+    // Crossing a kerb (8.2-8.41 m): a jolt through the suspension and a little speed.
+    const onKerb = al > 8.15 && al < 8.5;
+    if (onKerb && !state.onKerb && Math.hypot(state.speed, state.vLat) > 3) {
+      state.kerbKick = .05; state.speed *= .985; state.vLat *= .9;
+    }
+    state.onKerb = onKerb;
+  }
   // The waterfront is a physical boundary beyond the promenade. Steering stays free.
   if (road.lateral > 17.2 - vehicle.width) {
     const edge = roadPose(road.distance, 17.2 - vehicle.width);
@@ -348,7 +383,8 @@ function step(state, input, vehicle, traffic, scenery, dt) {
   const longitudinalAcceleration = accelerationX * forwardX + accelerationZ * forwardZ;
   state.roll = approach(state.roll, clamp(lateralAcceleration * .0065, -.075, .075), 6, dt);
   state.pitch = approach(state.pitch, clamp(-longitudinalAcceleration * .0028, -.05, .05), 5, dt);
-  state.suspension = approach(state.suspension, hit ? -.025 : 0, 11, dt);
+  state.kerbKick = Math.max(0, (state.kerbKick || 0) - dt * .4);
+  state.suspension = approach(state.suspension, (hit ? -.025 : 0) + (state.kerbKick > .035 ? .04 : 0) - (state.surfaceGrip < .7 ? .01 * Math.sin(state.traveled * 4) : 0), 11, dt);
 }
 
 export function advanceVehicle(state, input, vehicle, traffic, elapsed, scenery = []) {
