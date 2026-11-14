@@ -39,7 +39,9 @@ button:hover { background: #3c253d; }
   font-variant-numeric: tabular-nums;
 }
 .start {
-  top: 47%;
+  /* centred in the space above the control bar, and always on top of it (small screens) */
+  top: max(8.5rem, calc((100% - var(--driving-height, 8rem)) / 2));
+  z-index: 5;
   left: 50%;
   transform: translate(-50%, -50%);
   text-align: center;
