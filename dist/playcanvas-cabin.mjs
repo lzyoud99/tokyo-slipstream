@@ -192,8 +192,48 @@ export function buildCabin(app, body, skyLayer, options = {}) {
   cage([-.58, 1.18, -.86], [.58, 1.18, -.86]);
   cage([-.62, .40, -.86], [.58, 1.18, -.86]);
   cage([-.62, 1.17, .30], [.62, 1.17, .30]);
-  // Door cards and window-net frame on the driver's side.
-  for (const s of [-1, 1]) g.box(s * .71, .58, .18, .05, .42, .92, CARBON2, CARBON);
+  // Door cards: carbon panels with a red pull strap, a padded knee pad and a recessed handle.
+  for (const s of [-1, 1]) {
+    g.box(s * .71, .40, .18, .05, .60, .92, CARBON2, CARBON);
+    g.box(s * .685, .66, .05, .012, .05, .30, RED);                         // pull strap
+    g.box(s * .69, .74, .34, .02, .06, .12, '#3a3f45');                   // door release
+    g.box(s * .69, .45, .40, .03, .14, .30, ALCANTARA);                    // knee pad
+  }
+  // Window net in the driver's window opening (black webbing on a frame).
+  {
+    const x = .70, z0 = -.18, z1 = .32, y0 = .98, y1 = 1.16;
+    g.beam([x, y0, z0], [x, y0, z1], .007, '#111315', 4); g.beam([x, y1, z0], [x, y1, z1], .007, '#111315', 4);
+    for (let z = z0; z <= z1 + 1e-6; z += .062) g.beam([x, y0, z], [x, y1, z], .003, '#15181b', 3);
+    for (let y = y0 + .045; y < y1; y += .045) g.beam([x, y, z0], [x, y, z1], .003, '#15181b', 3);
+  }
+  // Roof lining and A-pillar trim.
+  g.box(0, 1.185, -.28, 1.18, .012, 1.12, '#2b2e33');
+  for (const s of [-1, 1]) g.beam([s * .66, .88, .80], [s * .58, 1.17, .32], .03, '#1c1f23', 6);
+  // Pedal box: brake and throttle pads, the plate they hang from, and a left footrest.
+  g.box(.36, .40, .66, .34, .22, .03, CARBON);
+  for (const [x, w, h] of [[.31, .11, .13], [.44, .06, .16]]) {
+    g.beam([x, .56, .66], [x, .34, .58], .012, '#8d949a', 5);
+    g.box(x, .28, .565, w, h, .02, '#2a2e33', '#9aa0a5');
+  }
+  g.box(.18, .24, .56, .10, .14, .02, '#2a2e33', '#9aa0a5');             // footrest
+  // Seat rails and mounts, lap belts and buckle.
+  for (const s of [-1, 1]) {
+    g.box(.36 + s * .17, .20, -.32, .03, .05, .58, '#7d848a');
+    g.box(.36 + s * .17, .25, -.08, .05, .04, .05, '#5b6167'); g.box(.36 + s * .17, .25, -.56, .05, .04, .05, '#5b6167');
+    g.beam([.36 + s * .2, .42, -.48], [.36 + s * .03, .46, -.18], .014, RED, 4);
+  }
+  g.box(.36, .44, -.19, .07, .05, .03, '#a7adb2');                       // harness buckle
+  // Sequential selector on the tunnel (neutral/reverse knob) beside the console.
+  g.beam([.12, .46, .14], [.13, .60, .10], .012, '#3a3f45', 6);
+  g.ellipsoid(.13, .62, .10, .028, .03, .028, '#c4232f', 10, 5, true);
+  // Fire extinguisher on the passenger floor with its bracket.
+  g.beam([-.20, .32, -.40], [-.20, .32, .06], .055, '#c4232f', 12);
+  g.ellipsoid(-.20, .32, .08, .055, .055, .03, '#a91f2a', 10, 4, true);
+  g.beam([-.20, .32, .09], [-.20, .36, .16], .015, '#2a2e33', 5);
+  for (const z of [-.30, -.04]) g.box(-.20, .24, z, .14, .04, .03, '#7d848a');
+  // Passenger floor plate and the bare tub behind the seats.
+  g.box(-.36, .21, -.10, .5, .02, 1.2, '#30353a');
+  g.box(0, .21, -1.05, 1.3, .55, .04, CARBON);
   // Rear-view screen unit on the roof at the top of the windscreen.
   g.box(-.02, .9, .575, .175, .105, .02, '#101316');                  // rear-view monitor housing (box y = bottom)
   g.box(-.02, .85, .585, .03, .06, .03, CARBON);

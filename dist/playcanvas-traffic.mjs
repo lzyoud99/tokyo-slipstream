@@ -110,7 +110,9 @@ export function buildV109Traffic(type, colorName) {
   const { L, hw } = mesh, half = L / U / 2;
   // Legacy +s = the car's right side; mirror so +X = left like every PlayCanvas rig.
   const P = ([a, s, h]) => [-s * S, h / U, a / U - half];
-  const groups = { paint: new Geometry(), trim: new Geometry(), glass: new Geometry(), light: new Geometry() };
+  // decal: dark details painted on a body face (grilles, wells, seams); glass, light and decal draw with a
+  // depth bias so they never fight the face under them, at any distance.
+  const groups = { paint: new Geometry(), trim: new Geometry(), glass: new Geometry(), light: new Geometry(), decal: new Geometry() };
   const decalOut = .007;
   for (const part of mesh.parts) {
     const pts = part.v.map(P), c = pts.reduce((m, p) => [m[0] + p[0] / pts.length, m[1] + p[1] / pts.length, m[2] + p[2] / pts.length], [0, 0, 0]);
@@ -151,7 +153,7 @@ export function buildV109Traffic(type, colorName) {
         const ring = [];
         for (let j = 0; j < 16; j++) { const t = (j + .5) / 16 * Math.PI * 2; ring.push([Math.cos(t) * R * 1.13, Math.max(.002, R * 1.03 + Math.sin(t) * R * 1.13)]); }
         const x = -side * (panel + .004), pts = ring.map(([dz, y]) => [x, y, z + dz]);
-        groups.trim.polygon(pts, '#090f13', pts.map(() => [-side, 0, 0]));
+        groups.decal.polygon(pts, '#090f13', pts.map(() => [-side, 0, 0]));
       }
     }
   }
@@ -165,7 +167,7 @@ function decorate(groups, mesh, part, n, fi, normal, out, P) {
   const lerp3 = (p, q, u) => [p[0] + (q[0] - p[0]) * u, p[1] + (q[1] - p[1]) * u, p[2] + (q[2] - p[2]) * u];
   const off = p => [p[0] + normal[0] * out, p[1] + normal[1] * out, p[2] + normal[2] * out];
   const inset = (u0, u1, w0, w1) => { const [p0, p1, p2, p3] = fi; const at = (u, w) => off(lerp3(lerp3(p0, p1, u), lerp3(p3, p2, u), w)); return [at(u0, w0), at(u1, w0), at(u1, w1), at(u0, w1)]; };
-  const quad = (pts, color, group = 'trim') => groups[group].polygon(pts, color, pts.map(() => normal));
+  const quad = (pts, color, group = 'decal') => groups[group].polygon(pts, color, pts.map(() => normal));
   const glass = q => { quad(q, GLASS, 'glass'); };
   const lamp = (...a) => quad(inset(...a), LAMP, 'light'), head = (...a) => quad(inset(...a), HEAD, 'light');
   if (k === 'cabin' || k === 'cab') {

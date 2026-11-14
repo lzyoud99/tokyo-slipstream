@@ -41,8 +41,11 @@ function surface(kind, twoSided = false) {
     case 'light':
       m.useLighting = false; m.diffuseVertexColor = false; m.diffuse.set(0, 0, 0);
       m.emissive.set(1, 1, 1); m.emissiveVertexColor = true; break;
+    case 'decal': set(.2, .05); break;                                                // details painted on a face
     default: set(.26, .07);                                                           // trim, grille, plastics
   }
+  // Surfaces that lie on another surface win the depth test cleanly (polygon offset toward the camera).
+  if (kind === 'decal' || kind === 'light' || kind === 'glass') { m.depthBias = -1; m.slopeDepthBias = -2; }
   m.update();
   materialCache.set(key, m);
   return m;

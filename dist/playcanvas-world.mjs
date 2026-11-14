@@ -282,7 +282,8 @@ function glassTower(mesh, windows, x, z, length, depth, floors, seed, heading = 
   for (let k = 1; k <= floors; k++) {
     const y = k * FH - .28;
     box(mesh, 0, y, -D / 2 - slab / 2 + .05, L + slab * 2, .28, slab, '#f7f7f4', '#e9ebea');
-    for (const su of [-1, 1]) box(mesh, su * (L / 2 + slab / 2), y, -D / 4, slab, .28, D / 2, '#f7f7f4', '#e9ebea');
+    // end slabs start where the front slab ends (no overlapping corner with identical top faces)
+    for (const su of [-1, 1]) box(mesh, su * (L / 2 + slab / 2), y + .001, -D / 4 + .05, slab - .002, .278, D / 2 - .1, '#f7f7f4', '#e9ebea');
     if (rails && k < floors) {
       box(rails, 0, y + .28, -D / 2 - slab + .05, L + slab * 2, 1.05, .04, '#bfe0e6');
       for (const su of [-1, 1]) box(rails, su * (L / 2 + slab - .05), y + .28, -D / 4, .04, 1.05, D / 2, '#bfe0e6');
@@ -436,6 +437,10 @@ export function buildWorld(app) {
   // Scenery: a soft self-lit fill (sky bounce) so white walls and balcony slabs read white like v109.
   const surface = material(.06); surface.emissiveVertexColor = true; surface.emissive.set(.32, .33, .35); surface.update();
   const asphalt = asphaltMaterial(device), bay = waterMaterial(), glow = material(0, false);   // windows: self-lit sky-tinted glass (v109 flat reflective panes)
+  // Windows, railings and road markings lie on other surfaces: bias them toward the camera so they never flicker.
+  for (const m of [glow, railGlass]) { m.depthBias = -1; m.slopeDepthBias = -2; m.update(); }
+  // Kerbs and road markings: the scenery material with the same bias (they sit millimetres above the road).
+  const markings = material(.06); markings.emissiveVertexColor = true; markings.emissive.set(.32, .33, .35); markings.depthBias = -1; markings.slopeDepthBias = -2; markings.update();
   const chunks = new Map();
   const active = { triangles: 0, water: bay, update, obstacles };
   let center = NaN;
@@ -555,7 +560,7 @@ export function buildWorld(app) {
         obstacle({ ...p }, 18.7 + 3.2, depth + 1.6);
       }
     }
-    const surfaces = [[road, asphalt], [trim, surface], [land, surface], [water, bay],
+    const surfaces = [[road, asphalt], [trim, markings], [land, surface], [water, bay],
       [windows, glow], [boats, surface], [rails, railGlass]];
     const triangles = surfaces.reduce((sum, [shape]) => sum + shape.indices.length / 3, 0);
     const meshes = surfaces.filter(([shape]) => shape.indices.length).map(([shape, mat]) => [shape.mesh(device), mat]);

@@ -5,6 +5,7 @@ import { advanceVehicle, handlingTuning, initialVehicle, saveHandlingTuning, tra
 import { buildCabin } from './playcanvas-cabin.mjs';
 import { aimSun, buildAtmosphere, contactMaterial } from './playcanvas-atmosphere.mjs';
 
+import { buildEffects } from './playcanvas-effects.mjs';
 import { buildRennsport, poseRig, trafficRig, trafficStyle } from './playcanvas-vehicles.mjs';
 
 const degrees = 180 / Math.PI;
@@ -76,6 +77,7 @@ function boot() {
     entity.setLocalScale(width * 1.30, 1, length * .58);
     return entity;
   }
+  const effects = buildEffects(app);
   const playerShadow = shadow('Player contact shadow', player.width, player.length);
 
   const state = {
@@ -177,6 +179,7 @@ function boot() {
       trafficPose(car);
     }
     world.update(startDistance, true);
+    effects.clear();
   }
 
   function changeCamera() {
@@ -553,6 +556,25 @@ function boot() {
     lastFrame = now;
     if (free.enabled) moveFreeCamera(Math.min(.05, dt));
     else if (state.mode === 'driving') simulate(Math.min(.05, dt));
+    // Tyre effects: skid marks and smoke from sliding rear wheels (player and knocked traffic).
+    {
+      const fdt = Math.min(.05, dt), wheelAt = (b, lx, lz) => [b.x + lx * Math.cos(b.heading) + lz * Math.sin(b.heading), b.z - lx * Math.sin(b.heading) + lz * Math.cos(b.heading)];
+      const sliding = state.mode === 'driving' && (state.sliding || 0) > 0 && Math.hypot(state.speed, state.vLat || 0) > 2;
+      for (const [k, lx] of [['pL', .86], ['pR', -.86]]) {
+        if (!sliding) { effects.end(k); continue; }
+        const [x, z] = wheelAt(state, lx, -1.082);
+        effects.emit(k, x, z, state.heading, .3, Math.min(1, state.sliding / 3), fdt);
+      }
+      for (const car of activeTraffic) {
+        for (const [side, lx] of [['L', car.width * .8], ['R', -car.width * .8]]) {
+          const k = 't' + car.index + side;
+          if (!car.dynamic || !car.sliding) { effects.end(k); continue; }
+          const [x, z] = wheelAt(car, lx, -car.length * .3);
+          effects.emit(k, x, z, car.heading, .24, .6, fdt);
+        }
+      }
+      effects.update(fdt);
+    }
     const streamFrom = free.enabled ? free.position : state;
     world.update(nearestRoad(streamFrom.x, streamFrom.z).distance);
     world.water.setParameter('phase', now * .001);
@@ -561,7 +583,7 @@ function boot() {
     updateHud(now);
   });
   if (location.hostname === '127.0.0.1' || location.hostname === 'localhost') {
-    globalThis.__bayshoreDebug = { app, player, camera, traffic, state, free };   // localhost-only inspection hook
+    globalThis.__bayshoreDebug = { app, player, camera, traffic, state, free, effects };   // localhost-only inspection hook
     globalThis.__bayshoreBench = () => ({
       ...state, ...nearestRoad(state.x, state.z), trafficCount, inputSamples, frameTimes: [...frameTimes],
       freeCamera: free.enabled, cameraX: camera.getPosition().x, cameraY: camera.getPosition().y,
