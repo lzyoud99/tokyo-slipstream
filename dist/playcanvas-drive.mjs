@@ -26,7 +26,7 @@ const trafficStyles = [
 ];
 
 const driveKeys = {
-  KeyW: 'gas', ArrowUp: 'gas', KeyS: 'reverse', ArrowDown: 'reverse', Space: 'brake',
+  KeyW: 'gas', ArrowUp: 'gas', KeyS: 'reverse', ArrowDown: 'reverse', Space: 'handbrake',
   KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right'
 };
 const freeKeys = {
@@ -114,15 +114,22 @@ function boot() {
     const rampFromS = s => s >= 0 ? -3 + 4 * s : -3 + 6 * s, sFromRamp = r => clampS(r >= -3 ? (r + 3) / 4 : (r + 3) / 6);
     const fmt = d => (d < 1 ? d.toFixed(2) : d.toFixed(1)).replace(/\.?0+$/, '');
     const sens = byId('steeringSlider'), ramp = byId('steerRampSlider'), brake = byId('brakeSlider');
+    const drift = byId('driftSlider'), spin = byId('spinSlider');
+    const word = v => v < .05 ? 'OFF' : v < .3 ? 'LOW' : v < .45 ? 'MILD' : v < .56 ? 'DEFAULT' : v < .8 ? 'LOOSE' : 'WILD';
     const show = () => {
       const d = T.steeringSensitivity / 10, r = sFromRamp(T.steerRamp);
       byId('steeringSettingValue').value = fmt(d) + '× · ' + (d < .3 ? 'VERY LOW' : d < .75 ? 'LOW' : d < 1.35 ? 'DEFAULT' : d < 3.5 ? 'HIGH' : 'EXTREME');
       byId('steerRampValue').value = fmt(Math.pow(10, -r)) + '× · ' + (r < -.6 ? 'EXTREME' : r < -.15 ? 'SNAPPIER' : r < .15 ? 'DEFAULT' : r < .6 ? 'SMOOTH' : 'GRADUAL');
+      byId('driftSettingValue').value = Math.round(T.driftSensitivity * 100) + '% · ' + word(T.driftSensitivity);
+      byId('spinSettingValue').value = Math.round(T.spinSensitivity * 100) + '% · ' + word(T.spinSensitivity);
       byId('brakeSettingValue').value = Math.round(T.brakeForce * 100) + '% · ' + (T.brakeForce < .8 ? 'SOFT' : T.brakeForce > 1.6 ? 'RACE' : 'STOCK');
     };
     sens.value = String(sFromSens(T.steeringSensitivity)); ramp.value = String(sFromRamp(T.steerRamp)); brake.value = String(T.brakeForce);
     sens.addEventListener('input', () => { T.steeringSensitivity = sensFromS(clampS(sens.valueAsNumber)); show(); saveHandlingTuning(); });
     ramp.addEventListener('input', () => { T.steerRamp = rampFromS(clampS(ramp.valueAsNumber)); show(); saveHandlingTuning(); });
+    drift.value = String(T.driftSensitivity); spin.value = String(T.spinSensitivity);
+    drift.addEventListener('input', () => { T.driftSensitivity = drift.valueAsNumber; show(); saveHandlingTuning(); });
+    spin.addEventListener('input', () => { T.spinSensitivity = spin.valueAsNumber; show(); saveHandlingTuning(); });
     brake.addEventListener('input', () => { T.brakeForce = brake.valueAsNumber; show(); saveHandlingTuning(); });
     show();
   }
@@ -164,6 +171,8 @@ function boot() {
     Object.assign(state, initialVehicle(roadPose(startDistance, laneCenters[2])), { contactGrace: 0 });
     for (const car of traffic) {
       car.distance = car.start;
+      car.dynamic = false; car.stunned = 0; car.sliding = 0; car.w = 0;
+      if (car.cruise !== undefined) car.speed = car.cruise;
       car.wheelTravel = 0;
       trafficPose(car);
     }
@@ -249,13 +258,16 @@ function boot() {
       const offset = car.distance - route.distance;
       if (Math.abs(offset) > 560) {
         car.distance -= Math.sign(offset) * 1120;
+        // A recycled car (wreck or not) re-enters as ordinary traffic in its lane.
+        car.dynamic = false; car.stunned = 0; car.sliding = 0; car.w = 0;
+        if (car.cruise !== undefined) car.speed = car.cruise;
         trafficPose(car);
       }
     }
     advanceVehicle(state, {
       steer: Math.max(-1, Math.min(1, Number(isPressed('right')) - Number(isPressed('left')) + stick.x)),
       gas: isPressed('gas') ? 1 : Math.max(0, stick.y),
-      brake: isPressed('brake'),
+      brake: isPressed('brake'), handbrake: isPressed('handbrake'),
       reverse: isPressed('reverse') ? 1 : Math.max(0, -stick.y)
     }, player, activeTraffic, dt, world.obstacles(route.distance));
   }
@@ -274,7 +286,7 @@ function boot() {
   }
   function placeScene() {
     if (!mouseLook.drag && (mouseLook.yaw || mouseLook.pitch) && performance.now() - mouseLook.releasedAt > 900) {
-      mouseLook.yaw *= .9; mouseLook.pitch *= .9;
+      mouseLook.yaw = Math.atan2(Math.sin(mouseLook.yaw), Math.cos(mouseLook.yaw)) * .9; mouseLook.pitch *= .9;
       if (Math.abs(mouseLook.yaw) < .002 && Math.abs(mouseLook.pitch) < .002) mouseLook.yaw = mouseLook.pitch = 0;
     }
     // Depth precision: a 0.3 m near plane outside the car (facades and glass stop flickering); close inside.
@@ -304,16 +316,17 @@ function boot() {
       viewRoll += (state.roll * .6 - viewRoll) * (1 - Math.exp(-4 * rollDt));
       camera.rotateLocal(0, 0, -viewRoll * 180 / Math.PI);
       // Right-drag looks around the cabin (head turn up to 150 degrees each way, up and down).
-      if (mouseLook.yaw || mouseLook.pitch) camera.rotateLocal(mouseLook.pitch * 50, mouseLook.yaw * 180 / Math.PI, 0);
+      if (mouseLook.yaw || mouseLook.pitch) { camera.rotateLocal(0, mouseLook.yaw * 180 / Math.PI, 0); camera.rotateLocal(mouseLook.pitch * 180 / Math.PI, 0, 0); }   // full turn, up and down
     } else {
-      // Right-drag orbits the chase camera around the car (yaw all the way round, pitch from low to high).
-      const yaw = p.heading + mouseLook.yaw, height = Math.max(.6, Math.min(9, 3.15 + mouseLook.pitch * 6));
-      chaseOffset.set(p.x - Math.sin(yaw) * 7.65, height, p.z - Math.cos(yaw) * 7.65);
+      // Right-drag orbits the chase camera all the way round the car, from below to straight overhead.
+      const yaw = p.heading + mouseLook.yaw, R = 7.9, elev = Math.max(-1.45, Math.min(1.5, .25 + mouseLook.pitch));
+      const height = Math.max(.3, 1.17 + Math.sin(elev) * R);
+      chaseOffset.set(p.x - Math.sin(yaw) * Math.cos(elev) * R, height, p.z - Math.cos(yaw) * Math.cos(elev) * R);
       camera.setPosition(chaseOffset);
-      // Look past the car in the direction of view; when looking back at it, aim at the car itself.
-      const ahead = 12.5 * Math.max(0, Math.cos(mouseLook.yaw));
+      // Look past the car in the direction of view; when looking back at it or from above, aim at the car.
+      const ahead = 12.5 * Math.max(0, Math.cos(mouseLook.yaw)) * Math.max(0, Math.cos(mouseLook.pitch * 1.6));
       const target = { x: p.x + Math.sin(yaw) * ahead, z: p.z + Math.cos(yaw) * ahead };
-      camera.lookAt(target.x, 1.17, target.z);
+      if (elev > 1.45) camera.lookAt(target.x, 1.17, target.z + .001); else camera.lookAt(target.x, 1.17, target.z);
     }
     const eye = camera.getPosition();
     atmosphere.sky.setPosition(eye.x, eye.y, eye.z);
@@ -462,8 +475,8 @@ function boot() {
     if (mouseLook.drag && mouseLook.drag.id === event.pointerId) {
       if (!(event.buttons & 2)) { mouseLook.drag = null; mouseLook.releasedAt = performance.now(); return; }
       // Move the mouse the way you want the view to turn: right turns the view right, up looks up.
-      mouseLook.yaw = Math.max(-2.6, Math.min(2.6, mouseLook.yaw - (event.clientX - mouseLook.drag.x) * .006));
-      mouseLook.pitch = Math.max(-.6, Math.min(.9, mouseLook.pitch - (event.clientY - mouseLook.drag.y) * .004));
+      mouseLook.yaw -= (event.clientX - mouseLook.drag.x) * .006;   // unlimited: keep turning to go all the way round
+      mouseLook.pitch = Math.max(-1.7, Math.min(1.5, mouseLook.pitch - (event.clientY - mouseLook.drag.y) * .005));
       mouseLook.drag.x = event.clientX; mouseLook.drag.y = event.clientY;
       return;
     }
