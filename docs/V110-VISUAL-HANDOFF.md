@@ -174,3 +174,42 @@ Measured here with SwiftShader software rendering, so frame times are about 100�
 - **Rennsport interior:** used the three photos supplied in chat. No dimensioned drawings, so dash and console sizes are estimated.
 - **Rennsport exterior:** no photos in the repo (`dev/refs` only has Ninja H2). The shape is the existing VehicleModels Rennsport, kept as it was; only the livery text was removed.
 - **Bayshore:** v109 itself is the reference. No street-level photo set.
+
+## Driving physics and effects (v110.7 – v110.15, Claude)
+
+These changes went into Codex's files (`playcanvas-physics.mjs`, `playcanvas-drive.mjs`) at the owner's request. Merge with care.
+
+**Player car** (`step()` in `playcanvas-physics.mjs`):
+- **Steering and front axle:** the v109 steering is kept: lock, sensitivity, ramp-up and the grip-limited yaw rate. The front axle supplies the lateral force that produces that yaw rate, within its grip, so the car understeers at the limit.
+- **Rear axle:** a real tyre, `capR = 1.3 × aMax × rear load × m·a/L`, `tanh(slip / 0.06)`. It has more capacity than the front ever needs, so the car never oversteers by itself.
+- **Handbrake (Space):** locks the rears. Sliding friction acts against the rear contact's motion: about 0.5 g of braking with no lateral grip. There is no drive while it's held, and the car stops if it's held.
+- **Drift:** `state.drifting` is set when the rear comes round under the handbrake or after an impact. Throttle keeps it going (scaled by `driftSensitivity`); lifting off or catching it ends it.
+- **Stability aid:** `spinSensitivity` allows a slip angle of `0.3 + 2.6·S` before pulling the yaw target back (strength `1 − S`).
+- **Speed and grip:**
+  - Downforce: `1 + 0.35 (v/55.6)²`, capped at +60%.
+  - Power-limited acceleration: `min(11.8, 360/v)` m/s².
+  - Drag: `0.48 + 0.035 v + 0.00035 v²`, plus engine braking.
+  - Brakes limited by grip: `min(21·brakeForce, 1.5 g × aero)`. Top speed is about 263 km/h.
+  - Mild longitudinal weight transfer (front and rear load factors no lower than 0.85).
+- **Surfaces:** road 1, concrete 0.9, lawn 0.55 with extra drag. Kerbs jolt the suspension.
+- **New state fields:** `vLat`, `yawRate`, `slipAngle`, `drifting`, `sliding` (for effects), `gear`, `rpm`, `rearTravel` (frozen while the rears are locked), `surfaceGrip`, `damage`, `alignment`, `impacts`, `lastImpact`.
+- **Tuning:** shared with the legacy page via `tokyo-slipstream-tuning`: `steeringSensitivity`, `steerRamp`, `brakeForce`, `driftSensitivity`, `spinSensitivity`.
+
+**Collisions:** 2D rigid-body impulses (`resolve()`): mass, yaw inertia, restitution 0.12, friction 0.45.
+- **Masses:** bus 12 t, truck 9 t, sedan 1.5 t, player 1.3 t. Scenery is immovable.
+- **Hard-hit traffic:** becomes `dynamic`, slides and spins to rest, waits 1.5 s, then `recover`s. It steers back into the nearest lane of its direction, turning round if needed, and rejoins traffic.
+- **Light bumps:** only slow a car in its lane.
+
+**Traffic AI:**
+- Cars brake for anything ahead in their lane, measured along the road, holding a ~1.4 s gap and stopping 3 m back.
+- After being blocked for 1.5 s, a car changes into a free adjacent lane of its direction.
+- `car.braking` drives the brake lights.
+
+**Damage (player):** impacts over 1500 N·s dent the body mesh at the contact point (`rig.dent`, reverted by `rig.repair` on reset). Heavy damage costs up to 35% power; front hits bend the steering by up to 0.035 rad.
+
+**Effects:**
+- `playcanvas-effects.mjs`: skid marks (700-quad ring buffer) and tyre smoke.
+- `playcanvas-audio.mjs`: Web Audio flat-six engine following the rpm, tyre squeal, wind and impacts. M mutes.
+- Brake lights: a per-car tail material, `rig.setBrake`.
+
+**Camera:** hold the right mouse button to orbit the chase camera 360°, from below to overhead, or to turn the cockpit view fully round. It eases back about a second after release.
