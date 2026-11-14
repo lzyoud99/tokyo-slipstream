@@ -1,4 +1,4 @@
-import { roadPose, nearestRoad } from './playcanvas-route.mjs';
+import { roadPose, nearestRoad, laneCenters } from './playcanvas-route.mjs';
 
 const clamp = (n, min, max) => Math.max(min, Math.min(max, n));
 const approach = (from, to, rate, dt) => from + (to - from) * (1 - Math.exp(-rate * dt));
@@ -126,69 +126,71 @@ function step(state, input, vehicle, traffic, scenery, dt) {
   state.wheelAngle = -state.steerAngle;                       // road-wheel angle for the rig (+ = left)
   const gas = Number(input.gas || 0), reverse = Number(input.reverse || 0), handbrake = !!input.handbrake;
   const D = clamp(T.driftSensitivity ?? .5, 0, 1), S = clamp(T.spinSensitivity ?? .5, 0, 1);
-  // ---- longitudinal (state.speed = speed along the car's heading)
-  const drive = state.spinning ? 0 : gas && speedBefore >= 0 ? 11.8 * gas : !gas && speedBefore <= 0 ? -6.7 * reverse : 0;
-  state.speed = clamp(state.speed + drive * dt, -12, 61);
+  /* ---- Tyre model (single-track "bicycle" model). Body frame: u forward, w lateral toward +side
+   * (the side a positive yaw rate turns to), r = d(heading)/dt. Each axle's tyres produce a lateral force
+   * that grows with slip angle and saturates at mu * load (tanh). The rear has more grip and stiffness than
+   * the front, so at the limit the nose runs wide (a stable track car): it never oversteers on its own.
+   * Below the limit the car follows the v109 steering exactly (same lock, sensitivity and ramp-up).
+   * Handbrake: the rear wheels lock. A locked tyre slides, so its force points against its sliding
+   * direction: it brakes the car (about 0.5 g, it stops if held) and it has no sideways grip of its own, so
+   * in a turn the rear comes round. Held, the engine can't drive the locked rear wheels.
+   * Throttle in a slide spins the rear wheels and keeps the rear light (drift sustain, scaled by the drift
+   * sensitivity); lift off and it grips. Spin sensitivity sets how much a stability aid limits rotation. */
+  const m = 1300, Iz = 1650, a = 1.305, b = 1.202, Lw = a + b, gN = 9.81;
+  const mu = 1.05 * TRACTION * (1 + .9 * snap), aMax = gN * mu;       // v109 grip (incl. its snappy settings)
+  let u = state.speed, w = state.vLat || 0, r = state.yawRate || 0;
+  const delta = -state.steerAngle;                                   // front road-wheel angle, + toward +side
+  const drive = handbrake ? 0 : gas && speedBefore >= 0 ? 11.8 * gas : !gas && speedBefore <= 0 ? -6.7 * reverse : 0;
   const braking = Math.max(Number(input.brake || 0), speedBefore > 0 ? reverse : speedBefore < 0 ? gas : 0);
-  const resistance = .48 + Math.abs(state.speed) * .035 + braking * 21 * T.brakeForce + (handbrake ? 5.5 : 0) + (state.spinning ? 7 : 0);
-  state.speed = Math.sign(state.speed) * Math.max(0, Math.abs(state.speed) - resistance * dt);
-
-  // ---- rear grip (1 = v109 handling). Drops with the handbrake, past the grip limit in hard turns, and with
-  // throttle mid-corner, each scaled by the drift sensitivity; recovers smoothly.
-  const mu = 1.05 * TRACTION * (1 + .9 * snap), aMax = 9.81 * mu;
-  const rRaw = state.speed / WHEELBASE_FEEL * Math.tan(-state.steerAngle);
-  let gripTarget = 1;
-  if (D > 0) {
-    if (handbrake && v > 3) gripTarget = Math.min(gripTarget, .5 - .38 * D);
-    // Turning too hard: held at the grip limit at speed long enough, the rear steps out.
-    const atLimit = Math.abs(v * rRaw) > aMax * 1.3 && v > 35 - 20 * D;
-    state.limitTime = atLimit ? (state.limitTime || 0) + dt : Math.max(0, (state.limitTime || 0) - 2 * dt);
-    const hold = (1 - D) * 3 + .25;
-    if (state.limitTime > hold) gripTarget = Math.min(gripTarget, clamp(.75 - (state.limitTime - hold) * (.4 + D), .25, 1));
-    // Power oversteer only above the middle of the drift slider (the default keeps the v109 feel).
-    if (D > .5 && gas > .5 && Math.abs(state.steering) > .55 && v > 6 && v < 30) gripTarget = Math.min(gripTarget, 1 - (D - .5) * 1.2 * gas * Math.abs(state.steering));
-  }
-  if (state.impactLoose > 0) { state.impactLoose -= dt; gripTarget = Math.min(gripTarget, .25); }
-  state.rearGrip = approach(state.rearGrip ?? 1, gripTarget, gripTarget < (state.rearGrip ?? 1) ? 14 : 3, dt);
-  const g = state.spinning ? .05 : state.rearGrip, loose = 1 - g;
-
-  // ---- yaw: v109 grip-limited response; when the rear is loose the car rotates further (oversteer) and
-  // keeps rotating into the slide unless you counter-steer.
-  const velAngle = Math.atan2(Math.sin(state.heading) * state.speed + Math.cos(state.heading) * (state.vLat || 0),
-    Math.cos(state.heading) * state.speed - Math.sin(state.heading) * (state.vLat || 0));
-  const speedTotal = Math.hypot(state.speed, state.vLat || 0);
-  let beta = speedTotal > 1 ? Math.atan2(Math.sin(state.heading - velAngle), Math.cos(state.heading - velAngle)) : 0;
-  if (state.speed < 0) beta = 0;
-  const clampR = aMax / Math.max(v, 4) * (1 + 1.2 * loose);
-  let r = clamp(rRaw * (1 + .7 * loose), -clampR, clampR);
-  if (state.spinning) {
-    state.yawRate *= Math.exp(-1.1 * dt);
-    state.yawRate -= Math.sign(state.yawRate) * Math.min(Math.abs(state.yawRate), 1.2 * dt);
+  const fade = clamp((Math.abs(u) - 1.2) / 2.5, 0, 1);               // tyre model fades in above walking pace
+  // v109 steering: the yaw rate the driver asks for, limited by grip (understeer at the limit).
+  let rTarget = clamp(u / WHEELBASE_FEEL * Math.tan(delta), -aMax / Math.max(Math.abs(u), 4), aMax / Math.max(Math.abs(u), 4));
+  // stability aid (spin sensitivity 0 = always catches the slide, 1 = off)
+  const betaNow = Math.abs(u) > 2 ? Math.atan2(w, Math.abs(u)) : 0, betaMax = .3 + 2.6 * S;
+  if (Math.abs(betaNow) > betaMax) rTarget += Math.sign(betaNow) * (Math.abs(betaNow) - betaMax) * 8 * (1 - S);
+  // rear tyre: real lateral grip with more capacity than the front needs (stable), or locked by the handbrake
+  const vRy = w - b * r, alphaR = Math.atan2(vRy, Math.max(Math.abs(u), .5));
+  let FxR = 0, FyR = 0, slideR = 0;
+  if (handbrake && Math.hypot(u, vRy) > .3) {
+    const sp = Math.hypot(u, vRy), k = 1.0 * m * gN * a / Lw;        // locked tyre: sliding friction (~0.5 g of braking)
+    FxR = -k * u / sp; FyR = -k * vRy / sp; slideR = 1;
+    if (Math.abs(alphaR) > .12) state.drifting = true;                // the rear has come round: a drift
   } else {
-    state.yawRate = approach(state.yawRate || 0, r, 9 * (1 + 2 * snap) * (1 - .75 * loose), dt);
-    state.yawRate += loose * Math.sin(beta) * Math.min(speedTotal, 30) * .11 * dt;   // the rear swings out
+    // A drift (started by the handbrake or a hit) is kept going by throttle, which spins the rear wheels;
+    // lifting off or catching the slide ends it. Normal cornering never starts one (stiff, grippy rear).
+    if (state.drifting && (Math.abs(alphaR) < .07 || !gas)) state.driftEnd = (state.driftEnd || 0) + dt; else state.driftEnd = 0;
+    if (state.driftEnd > .25) state.drifting = false;
+    const sustain = state.drifting ? gas * D * 1.4 * clamp((Math.abs(alphaR) - .05) / .1, 0, 1) : 0;
+    const capR = 1.3 * aMax * m * a / Lw * Math.max(.15, 1 - sustain);
+    FyR = -capR * Math.tanh(alphaR / .06);
+    slideR = state.drifting || Math.abs(betaNow) > .2 ? clamp((Math.abs(alphaR) - .06) / .12, 0, 1) : 0;
   }
-  state.heading += state.yawRate * dt;
-
-  // ---- lateral velocity: tyres pull the velocity toward the heading; with a loose rear they slide.
+  // front tyre: the lateral force that gives the requested yaw, within the front's grip
+  const capF = 1.05 * aMax * m * b / Lw;
+  const MzNeed = Iz * (rTarget - r) * 9 * (1 + 2 * snap) * .5;
+  const FyF = clamp((MzNeed + b * FyR) / a, -capF, capF);
+  if (fade > 0) {
+    u += ((m * drive + FxR) / m + w * r) * dt * fade + (1 - fade) * drive * dt;
+    w += ((FyF + FyR) / m - u * r) * dt * fade;
+    r += ((a * FyF - b * FyR) / Iz) * dt * fade;
+  } else u += drive * dt;
+  // walking pace: kinematic steering (no slip), as in v109
+  const rKin = u / WHEELBASE_FEEL * Math.tan(delta);
+  if (fade < 1) { r = r * fade + rKin * (1 - fade); w *= fade; }
+  // brakes, rolling resistance and drag on speed along the car (v109 values)
+  const resistance = .48 + Math.abs(u) * .035 + braking * 21 * T.brakeForce;
+  u = Math.sign(u) * Math.max(0, Math.abs(u) - resistance * dt);
+  if (handbrake && Math.abs(u) < .4 && Math.abs(w) < .4) { u = 0; w = 0; r *= .8; }   // held: the car stops
+  u = clamp(u, -12, 61);
+  state.speed = u; state.vLat = w; state.yawRate = r;
+  state.heading += r * dt;
   const fwx = Math.sin(state.heading), fwz = Math.cos(state.heading), sdx = fwz, sdz = -fwx;
-  let vx = Math.sin(headingBefore) * speedBefore + Math.cos(headingBefore) * (state.vLat || 0);
-  let vz = Math.cos(headingBefore) * speedBefore - Math.sin(headingBefore) * (state.vLat || 0);
-  // longitudinal change applied above along the new heading
-  let vf = vx * fwx + vz * fwz, vl = vx * sdx + vz * sdz;
-  vf += state.speed - speedBefore;
-  const latGrip = state.spinning ? .9 : 3 + 13 * g * g;
-  const vlBefore = vl;
-  vl *= Math.exp(-latGrip * dt);
-  // sliding sideways scrubs speed
-  if ((g < .9 || state.spinning) && Math.abs(vlBefore) > .5) vf -= Math.sign(vf) * Math.min(Math.abs(vf), Math.abs(vlBefore - vl) * .35);
-  state.speed = vf; state.vLat = vl;
-  // spin-out: the slide angle passes the spin limit (spin sensitivity 0 = never)
-  if (!state.spinning && S > 0 && speedTotal > 6 && Math.abs(beta) > 2.1 - 1.5 * S) state.spinning = true;
-  if (state.spinning && Math.hypot(vf, vl) < 2.5 && Math.abs(state.yawRate) < .8) { state.spinning = false; state.rearGrip = .6; }
-  state.sliding = Math.max(Math.abs(vl) - .8, handbrake && v > 3 ? 1 : 0, state.spinning ? 3 : 0);
+  const vf = u, vl = w;
+  const beta = Math.abs(u) > 2 ? Math.atan2(w, Math.abs(u)) : 0;
   state.slipAngle = beta;
-
+  state.spinning = Math.abs(beta) > 1.1 && Math.hypot(u, w) > 4;
+  // smoke and skid marks only for a real slide (not normal cornering)
+  state.sliding = Math.hypot(u, w) > 3 ? Math.max(slideR * 2, handbrake ? 1.5 : 0, state.spinning ? 3 : 0) : 0;
   const forwardX = fwx, forwardZ = fwz;
   state.x += (fwx * vf + sdx * vl) * dt;
   state.z += (fwz * vf + sdz * vl) * dt;
@@ -198,6 +200,26 @@ function step(state, input, vehicle, traffic, scenery, dt) {
   // Cars knocked out of their lane are free rigid bodies: they slide and spin to a stop and stay as wrecks.
   const playerRoad = nearestRoad(state.x, state.z);
   for (const car of traffic) {
+    if (car.dynamic && car.recover) {
+      // Recovering after a crash: drive slowly back into a lane of its own direction (turning around if it
+      // ended up facing the wrong way), then rejoin normal traffic.
+      const x = car.x, z = car.z, rd = nearestRoad(car.x, car.z);
+      const roadHeading = roadPose(rd.distance).heading + (car.direction < 0 ? Math.PI : 0);
+      const tp = roadPose(rd.distance + car.direction * 14, car.laneTarget);
+      const err = Math.atan2(Math.sin(Math.atan2(tp.x - car.x, tp.z - car.z) - car.heading), Math.cos(Math.atan2(tp.x - car.x, tp.z - car.z) - car.heading));
+      const want = Math.min(car.cruise ?? 12, 10) * clamp(1 - Math.abs(err) / 2.2, .3, 1);
+      car.speed += clamp(want - car.speed, -6 * dt, 2.2 * dt);
+      car.heading += clamp(err * 2.2, -car.speed / 5, car.speed / 5) * dt;
+      car.vx = Math.sin(car.heading) * car.speed; car.vz = Math.cos(car.heading) * car.speed; car.w = 0;
+      car.x += car.vx * dt; car.z += car.vz * dt;
+      car.distance = rd.distance; car.roadLat = rd.lateral; car.sliding = 0;
+      car.wheelTravel = (car.wheelTravel || 0) + Math.hypot(car.x - x, car.z - z);
+      const headingErr = Math.atan2(Math.sin(car.heading - roadHeading), Math.cos(car.heading - roadHeading));
+      if (Math.abs(headingErr) < .08 && Math.abs(rd.lateral - car.laneTarget) < .3) {
+        Object.assign(car, { dynamic: false, recover: false, lane: car.laneTarget, distance: rd.distance, stoppedFor: 0 });
+      }
+      continue;
+    }
     if (car.dynamic) {
       const x = car.x, z = car.z;
       const f = [Math.sin(car.heading), Math.cos(car.heading)], sd = [f[1], -f[0]];
@@ -211,6 +233,13 @@ function step(state, input, vehicle, traffic, scenery, dt) {
       car.sliding = Math.abs(cl) > 1 || Math.abs(car.w) > .6 ? 1 : 0;
       const rd = nearestRoad(car.x, car.z); car.distance = rd.distance; car.roadLat = rd.lateral;
       car.wheelTravel = (car.wheelTravel || 0) + Math.max(0, (car.x - x) * f[0] + (car.z - z) * f[1]);
+      // At rest for a moment: the driver collects themselves and drives back into a lane of their direction.
+      car.stoppedFor = Math.hypot(car.vx, car.vz) < .6 && Math.abs(car.w) < .15 ? (car.stoppedFor || 0) + dt : 0;
+      if (car.stoppedFor > 1.5) {
+        const lanes = laneCenters.filter(l => Math.sign(l) === Math.sign(car.lane || car.direction));
+        car.laneTarget = lanes.reduce((best, l) => Math.abs(l - rd.lateral) < Math.abs(best - rd.lateral) ? l : best, lanes[0]);
+        car.recover = true; car.speed = 0; car.stunned = 0;
+      }
       continue;
     }
     car.cruise ??= car.speed;
@@ -227,7 +256,7 @@ function step(state, input, vehicle, traffic, scenery, dt) {
     const pAlong = state.speed * Math.cos(state.heading - roadPose(playerRoad.distance).heading - (car.direction < 0 ? Math.PI : 0));
     obstacle(playerRoad.distance, playerRoad.lateral, vehicle.length, vehicle.width, pAlong);
     for (const other of traffic) if (other !== car && (other.dynamic || other.direction === car.direction))
-      obstacle(other.distance, other.dynamic ? other.roadLat : other.lane, other.length, other.width, other.dynamic ? 0 : other.speed);
+      obstacle(other.distance, other.dynamic ? other.roadLat : other.lane, other.length, other.width, other.dynamic && !other.recover ? 0 : other.speed);
     if (car.stunned > 0) { car.stunned -= dt; target = Math.min(target, car.speed); }
     const rate = target < car.speed ? 7.5 : 2.2;                       // brake firmly, accelerate gently
     car.speed += Math.max(-rate * dt, Math.min(rate * dt, target - car.speed));
@@ -250,6 +279,7 @@ function step(state, input, vehicle, traffic, scenery, dt) {
       bodyOf(car);
       const before = [car.vx, car.vz, car.w];
       const j = resolve(P, car, c);
+      if (car.recover && j > 300) { car.recover = false; car.stoppedFor = 0; }
       if (!car.dynamic && (j > 900 || Math.hypot(car.vx - before[0], car.vz - before[1]) > .8 || Math.abs(car.w) > .15)) car.dynamic = true;
       if (!car.dynamic) {   // a light bump: the car stays in its lane, slower
         car.speed = Math.max(0, car.vx * Math.sin(car.heading) + car.vz * Math.cos(car.heading));
@@ -275,6 +305,7 @@ function step(state, input, vehicle, traffic, scenery, dt) {
       if (!c) continue;
       bodyOf(b);
       const j = resolve(a, b, c);
+      if (j > 300) { a.recover = false; a.stoppedFor = 0; if (b.recover) { b.recover = false; b.stoppedFor = 0; } }
       if (j > 600) b.dynamic = true;
       else if (!b.dynamic) { b.speed = Math.max(0, b.vx * Math.sin(b.heading) + b.vz * Math.cos(b.heading)); b.stunned = 1.5; }
     }
@@ -284,11 +315,9 @@ function step(state, input, vehicle, traffic, scenery, dt) {
     state.x = P.x; state.z = P.z;
     const nf = P.vx * fwx + P.vz * fwz, nl = P.vx * sdx + P.vz * sdz;
     state.speed = nf; state.vLat = nl;
-    // A sharp hit loosens the rear for a moment, so the impulse's rotation carries through.
-    const dw = P.w - state.yawRate;
+    // A hit that kicks the car sideways or spins it puts it into a slide (the tyres then catch it or not).
+    if (Math.abs(P.w - state.yawRate) > .4 || Math.abs(nl) > 2.5) state.drifting = true;
     state.yawRate = P.w;
-    if (S > 0 && Math.abs(dw) > .35) state.impactLoose = Math.min(1.2, Math.abs(dw) * .5 * (.4 + S));
-    if (S > 0 && Math.abs(dw) > 2.6 - 1.8 * S) state.spinning = true;
   }
   const road = nearestRoad(state.x, state.z);
   // The waterfront is a physical boundary beyond the promenade. Steering stays free.

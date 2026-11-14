@@ -173,7 +173,7 @@ function boot() {
     Object.assign(state, initialVehicle(roadPose(startDistance, laneCenters[2])), { contactGrace: 0 });
     for (const car of traffic) {
       car.distance = car.start;
-      car.dynamic = false; car.stunned = 0; car.sliding = 0; car.w = 0;
+      car.dynamic = false; car.recover = false; car.stoppedFor = 0; car.stunned = 0; car.sliding = 0; car.w = 0;
       if (car.cruise !== undefined) car.speed = car.cruise;
       car.wheelTravel = 0;
       trafficPose(car);
@@ -262,7 +262,7 @@ function boot() {
       if (Math.abs(offset) > 560) {
         car.distance -= Math.sign(offset) * 1120;
         // A recycled car (wreck or not) re-enters as ordinary traffic in its lane.
-        car.dynamic = false; car.stunned = 0; car.sliding = 0; car.w = 0;
+        car.dynamic = false; car.recover = false; car.stoppedFor = 0; car.stunned = 0; car.sliding = 0; car.w = 0;
         if (car.cruise !== undefined) car.speed = car.cruise;
         trafficPose(car);
       }
