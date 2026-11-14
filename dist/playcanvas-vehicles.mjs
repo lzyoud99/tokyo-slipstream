@@ -39,19 +39,20 @@ function surface(kind, twoSided = false) {
     case 'satin': set(.48, .18); break;                                               // painted wheels, carbon
     case 'rubber': set(.18, .035); break;                                             // tyres
     case 'light':
+    case 'tail':
       m.useLighting = false; m.diffuseVertexColor = false; m.diffuse.set(0, 0, 0);
       m.emissive.set(1, 1, 1); m.emissiveVertexColor = true; break;
     case 'decal': set(.2, .05); break;                                                // details painted on a face
     default: set(.26, .07);                                                           // trim, grille, plastics
   }
   // Surfaces that lie on another surface win the depth test cleanly (polygon offset toward the camera).
-  if (kind === 'decal' || kind === 'light' || kind === 'glass') { m.depthBias = -1; m.slopeDepthBias = -2; }
+  if (kind === 'decal' || kind === 'light' || kind === 'tail' || kind === 'glass') { m.depthBias = -1; m.slopeDepthBias = -2; }
   m.update();
   materialCache.set(key, m);
   return m;
 }
 const KIND = {
-  paint: 'paint', accent: 'paint', glass: 'glass', head: 'light', tail: 'light', plate: 'light',
+  paint: 'paint', accent: 'paint', glass: 'glass', head: 'light', tail: 'tail', plate: 'light',
   metal: 'metal', wheel: 'satin', brake: 'metal', rubber: 'rubber'
 };
 
@@ -420,6 +421,7 @@ export function buildRennsport(app, { detail = 1, parent, livery = 'full' } = {}
   }));
   const rig = makeRig(app, 'Porsche 911 GT3 R Rennsport', body, specs, RENNSPORT.cg, parent);
   rig.maxSteer = RENNSPORT.limits.steer;
+  brakeLights(rig);
   const cockpitOuter = attach(app, 'Rennsport shell (cockpit view)', shellOuter.meshes, rig.bodyPivot);
   cockpitOuter.setLocalPosition(-RENNSPORT.cg[0], -RENNSPORT.cg[1], -RENNSPORT.cg[2]);
   cockpitOuter.enabled = false;
@@ -447,8 +449,19 @@ export function trafficStyle(app, type, colorName = 'white', detail = 1) {
     triangles: body.triangles };
 }
 
+/* Each car gets its own tail-lamp material so its brake lights can brighten on their own. */
+function brakeLights(rig) {
+  const tail = surface('tail');
+  const mine = tail.clone(); mine.update();
+  for (const mi of rig.body.render.meshInstances) if (mi.material === tail) mi.material = mine;
+  let on = null;
+  rig.setBrake = b => { if (b === on) return; on = b; if (b) mine.emissive.set(1.9, .55, .5); else mine.emissive.set(.72, .62, .62); mine.update(); };   // brighter, redder when braking
+  rig.setBrake(false);
+}
+
 export function trafficRig(app, style, name = style.type) {
   const rig = makeRig(app, name, style.body, style.wheels, [0, style.height * .42, 0]);
+  brakeLights(rig);
   // Distance detail for the wheels: full spokes up close, a 10-sided 5-spoke wheel beyond 60 m, and no
   // wheel geometry beyond 180 m (the body's arch wells keep the silhouette and wheel placement readable).
   const device = app.graphicsDevice;

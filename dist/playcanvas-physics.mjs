@@ -283,6 +283,7 @@ function step(state, input, vehicle, traffic, scenery, dt) {
       obstacle(other.distance, other.dynamic ? other.roadLat : other.lane, other.length, other.width, other.dynamic && !other.recover ? 0 : other.speed);
     if (car.stunned > 0) { car.stunned -= dt; target = Math.min(target, car.speed); }
     const rate = target < car.speed ? 7.5 : 2.2;                       // brake firmly, accelerate gently
+    car.braking = target < car.speed - .15;
     car.speed += Math.max(-rate * dt, Math.min(rate * dt, target - car.speed));
     const x = car.x, z = car.z;
     car.distance += car.speed * car.direction * dt;

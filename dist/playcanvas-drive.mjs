@@ -298,6 +298,7 @@ function boot() {
     camera.camera.nearClip = state.view === 'cockpit' ? .05 : .3;
     const p = state;
     place(player.root, p);
+    player.setBrake?.(state.mode === 'driving' && (isPressed('handbrake') || (isPressed('reverse') && state.speed > .5) || isPressed('brake')));
     placeShadow(playerShadow, p);
     poseRig(player, {
       steer: state.wheelAngle, roll: state.roll, pitch: state.pitch, heave: state.suspension,
@@ -345,6 +346,7 @@ function boot() {
       car.rig.lod?.(Math.hypot(pose.x - camera.getPosition().x, pose.z - camera.getPosition().z));   // wheel detail by distance (visual)
       poseRig(car.rig, { spin: car.rig.wheels.map(wheel => (car.wheelTravel / wheel.radius) % (Math.PI * 2)) });
       placeShadow(car.shadow, pose);
+      car.rig.setBrake?.(!!car.braking || !!car.dynamic);
     }
 
   }

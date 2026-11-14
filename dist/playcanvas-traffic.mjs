@@ -112,7 +112,7 @@ export function buildV109Traffic(type, colorName) {
   const P = ([a, s, h]) => [-s * S, h / U, a / U - half];
   // decal: dark details painted on a body face (grilles, wells, seams); glass, light and decal draw with a
   // depth bias so they never fight the face under them, at any distance.
-  const groups = { paint: new Geometry(), trim: new Geometry(), glass: new Geometry(), light: new Geometry(), decal: new Geometry() };
+  const groups = { paint: new Geometry(), trim: new Geometry(), glass: new Geometry(), light: new Geometry(), tail: new Geometry(), decal: new Geometry() };
   const decalOut = .007;
   for (const part of mesh.parts) {
     const pts = part.v.map(P), c = pts.reduce((m, p) => [m[0] + p[0] / pts.length, m[1] + p[1] / pts.length, m[2] + p[2] / pts.length], [0, 0, 0]);
@@ -169,9 +169,9 @@ function decorate(groups, mesh, part, n, fi, normal, out, P) {
   const inset = (u0, u1, w0, w1) => { const [p0, p1, p2, p3] = fi; const at = (u, w) => off(lerp3(lerp3(p0, p1, u), lerp3(p3, p2, u), w)); return [at(u0, w0), at(u1, w0), at(u1, w1), at(u0, w1)]; };
   const quad = (pts, color, group = 'decal') => groups[group].polygon(pts, color, pts.map(() => normal));
   const glass = q => { quad(q, GLASS, 'glass'); };
-  const lamp = (...a) => quad(inset(...a), LAMP, 'light'), head = (...a) => quad(inset(...a), HEAD, 'light');
+  const lamp = (...a) => quad(inset(...a), LAMP, 'tail'), head = (...a) => quad(inset(...a), HEAD, 'light');
   if (k === 'cabin' || k === 'cab') {
-    if (n === 'rear' && part.glassRear !== false) { glass(inset(.10, .90, .10, .86)); quad(inset(.36, .64, .88, .95), '#a8333a', 'light'); }
+    if (n === 'rear' && part.glassRear !== false) { glass(inset(.10, .90, .10, .86)); quad(inset(.36, .64, .88, .95), '#a8333a', 'tail'); }
     else if (n === 'rear') glass(inset(.16, .84, .30, .80));
     else if (n === 'front') glass(inset(.08, .92, .06, .88));
     if (n === 'left' || n === 'right') {
