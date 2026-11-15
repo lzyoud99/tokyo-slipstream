@@ -287,6 +287,7 @@ function boot() {
   }
 
   const chaseOffset = new pc.Vec3(), cockpitOffset = new pc.Vec3(), lookOffset = new pc.Vec3();
+  const occlusionTarget = new pc.Vec3();
   let chaseDistance = 7.9, cockpitFov = 76;
   function zoomCamera(scale) {
     if (state.view === 'cockpit') {
@@ -364,6 +365,12 @@ function boot() {
       if (elev > 1.45) camera.lookAt(target.x, 1.17, target.z + .001); else camera.lookAt(target.x, 1.17, target.z);
     }
     const eye = camera.getPosition();
+    if (state.view === 'chase' && !free.enabled) {
+      occlusionTarget.set(p.x, .75 + (p.suspension || 0), p.z);
+      world.updateBuildingVisibility(eye, occlusionTarget);
+    } else {
+      world.updateBuildingVisibility();
+    }
     atmosphere.sky.setPosition(eye.x, eye.y, eye.z);
     for (let i = 0; i < traffic.length; i++) {
       const car = traffic[i];

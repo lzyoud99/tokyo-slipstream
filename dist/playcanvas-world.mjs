@@ -429,6 +429,28 @@ function promenade(mesh, start, end) {
   }
 }
 
+function crossesBuilding(from, to, b) {
+  // Clip the camera-to-car segment against the building's oriented bounding box.
+  const fx = from.x - b.x, fz = from.z - b.z;
+  const tx = to.x - b.x, tz = to.z - b.z;
+  const start = [fx * b.cos - fz * b.sin, from.y, fx * b.sin + fz * b.cos];
+  const end = [tx * b.cos - tz * b.sin, to.y, tx * b.sin + tz * b.cos];
+  let enter = 0, exit = 1;
+  for (let axis = 0; axis < 3; axis++) {
+    const delta = end[axis] - start[axis];
+    if (Math.abs(delta) < 1e-6) {
+      if (start[axis] < b.min[axis] || start[axis] > b.max[axis]) return false;
+      continue;
+    }
+    const a = (b.min[axis] - start[axis]) / delta;
+    const z = (b.max[axis] - start[axis]) / delta;
+    enter = Math.max(enter, Math.min(a, z));
+    exit = Math.min(exit, Math.max(a, z));
+    if (enter > exit) return false;
+  }
+  return enter < 1 && exit > 0;
+}
+
 export function buildWorld(app) {
   const device = app.graphicsDevice;
   // Windows: glossy and sun-lit by day (reflective glass), self-lit after dark.
@@ -442,13 +464,14 @@ export function buildWorld(app) {
   // Kerbs and road markings: the scenery material with the same bias (they sit millimetres above the road).
   const markings = material(.06); markings.emissiveVertexColor = true; markings.emissive.set(.32, .33, .35); markings.depthBias = -1; markings.slopeDepthBias = -2; markings.update();
   const chunks = new Map();
-  const active = { triangles: 0, water: bay, update, obstacles };
+  const active = { triangles: 0, water: bay, update, obstacles, updateBuildingVisibility };
+  const occludedBuildings = new Set();
   let center = NaN;
 
   function create(index) {
     const start = index * chunkSize, end = start + chunkSize;
     const land = new Geometry(), water = new Geometry(), boats = new Geometry();
-    const colliders = [];
+    const colliders = [], buildings = [];
     function obstacle(p, width, length) {
       colliders.push({ ...p, width: width / 2, length, speed: 0 });
     }
@@ -492,7 +515,7 @@ export function buildWorld(app) {
       const p = roadPose(start + 44, 55 + modulo(index * 29, 120));
       motorYacht(boats, p.x, p.z, 9 + modulo(index * 5, 9), p.heading + (modulo(index, 2) ? .3 : -2.6), index);
     }
-    const road = new Geometry(), trim = new Geometry(), props = new Geometry(), windows = new Geometry(), rails = new Geometry();
+    const road = new Geometry(), trim = new Geometry(), props = new Geometry(), windows = new Geometry();
     road.uvs = [];
     band(road, start, end, -roadEdge, roadEdge, 0, '#4a4d52');
     for (const side of [-1, 1]) {
@@ -522,6 +545,15 @@ export function buildWorld(app) {
       band(trim, start + 10.8, start + 11.05, -6.95, -.35, .012, '#dfcfb9', 1);
     }
 
+    function addBuilding(p, heading, width, front, back, height, build) {
+      const walls = new Geometry(), glass = new Geometry(), balconies = new Geometry();
+      build(walls, glass, balconies, heading);
+      buildings.push({
+        x: p.x, z: p.z, cos: Math.cos(heading), sin: Math.sin(heading),
+        min: [-width / 2, -.08, front], max: [width / 2, height, back],
+        surfaces: [[walls, surface], [glass, glow], [balconies, railGlass]]
+      });
+    }
     const grove = modulo(index + 3, 17) < 4;   // v109 Bayshore mix: about a quarter low-rise Grove shops, the rest glass condos
     promenade(props, start, end);
     for (let s = start + 5; s < end; s += 13.5) {
@@ -546,7 +578,8 @@ export function buildWorld(app) {
         const p = roadPose(s, -21), floors = 3 + modulo(Math.floor(s / 24), 3);
         const width = 14.4 + modulo(s, 5), length = 13 + modulo(s, 3);
         p.heading += Math.PI / 2;
-        building(props, windows, p.x, p.z, width, length, floors, 'grove', Math.round(s), p.heading);
+        addBuilding(p, p.heading, width + .46, -length / 2 - 1.28, length / 2 + 1.28, floors * 3.04 + 1,
+          (walls, glass, _rails, heading) => building(walls, glass, p.x, p.z, width, length, floors, 'grove', Math.round(s), heading));
         obstacle(p, width, length);
       }
     } else {
@@ -556,20 +589,48 @@ export function buildWorld(app) {
         if (seed % 6 === 0) continue;
         const depth = 20 + (seed >> 9) % 4 * 2.5, centre = 18 + ((seed >> 7) % 3) * .9 + depth / 2;   // deep slabs (20-27.5 m back from the street face)
         const p = roadPose(s + 9.35, -centre);
-        glassTower(props, windows, p.x, p.z, 18.7, depth, 14 + seed % 13, seed, p.heading + Math.PI / 2, rails);   // glass face toward the road
+        const floors = 14 + seed % 13;
+        addBuilding(p, p.heading + Math.PI / 2, 21.9, -depth / 2 - 1.6, depth / 2, floors * 3.3 + 2.2,
+          (walls, glass, balconies, heading) => glassTower(walls, glass, p.x, p.z, 18.7, depth, floors, seed, heading, balconies));
         obstacle({ ...p }, 18.7 + 3.2, depth + 1.6);
       }
     }
     const surfaces = [[road, asphalt], [trim, markings], [land, surface], [water, bay],
-      [windows, glow], [boats, surface], [rails, railGlass]];
-    const triangles = surfaces.reduce((sum, [shape]) => sum + shape.indices.length / 3, 0);
+      [windows, glow], [boats, surface]];
+    let triangles = surfaces.reduce((sum, [shape]) => sum + shape.indices.length / 3, props.indices.length / 3);
     const meshes = surfaces.filter(([shape]) => shape.indices.length).map(([shape, mat]) => [shape.mesh(device), mat]);
     const entity = attach(app, 'Bayshore section ' + index, meshes);
     entity.render.receiveShadows = true;
     const scenery = attach(app, 'Roadside geometry', [[props.mesh(device), surface]], entity);
     scenery.render.castShadows = true;
     scenery.render.receiveShadows = true;
-    return { triangles: triangles + props.indices.length / 3, entity, colliders };
+    for (const b of buildings) {
+      const meshes = b.surfaces.filter(([shape]) => shape.indices.length).map(([shape, mat]) => {
+        triangles += shape.indices.length / 3;
+        return [shape.mesh(device), mat];
+      });
+      b.entity = attach(app, 'Roadside building', meshes, entity);
+      b.entity.render.castShadows = true;
+      b.entity.render.receiveShadows = true;
+      for (const mesh of b.entity.render.meshInstances) mesh.castShadow = mesh.material === surface;
+      delete b.surfaces;
+    }
+    return { triangles, entity, colliders, buildings };
+  }
+
+  function updateBuildingVisibility(from, to) {
+    if (!from && !occludedBuildings.size) return;
+    for (const chunk of chunks.values()) {
+      for (const b of chunk.buildings) {
+        const radius = Math.max(Math.abs(b.min[2]), b.max[2]) + b.max[0] + 16;
+        const blocked = !!from && Math.abs(to.x - b.x) <= radius && Math.abs(to.z - b.z) <= radius &&
+          crossesBuilding(from, to, b);
+        if (blocked === occludedBuildings.has(b)) continue;
+        b.entity.enabled = !blocked;
+        if (blocked) occludedBuildings.add(b);
+        else occludedBuildings.delete(b);
+      }
+    }
   }
 
   function obstacles(distance) {
@@ -583,6 +644,7 @@ export function buildWorld(app) {
       center = next;
       for (const [index, chunk] of chunks) {
         if (Math.abs(index - center) <= 8) continue;
+        for (const building of chunk.buildings) occludedBuildings.delete(building);
         chunk.entity.destroy();
         active.triangles -= chunk.triangles;
         chunks.delete(index);
