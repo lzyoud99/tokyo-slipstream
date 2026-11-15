@@ -9,7 +9,7 @@ function cabinMaterial(gloss) {
   if (cabinCache.has(gloss)) return cabinCache.get(gloss);
   const m = new pc.StandardMaterial();
   m.diffuseVertexColor = true; m.useSkybox = false; m.gloss = gloss; m.specular.set(.22, .22, .22);
-  m.emissiveVertexColor = true; m.emissive.set(.14, .145, .15);
+  m.emissiveVertexColor = true; m.emissive.set(.2, .185, .17);   // warm fill light through the glass
   m.update(); cabinCache.set(gloss, m); return m;
 }
 
@@ -116,30 +116,82 @@ function paintInfotainment(c, w, h) {
   c.fillStyle = '#d9dde1'; c.font = '13px system-ui, sans-serif'; c.fillText('Detailed configuration in the instrument cluster', 360, 205);
 }
 
+
+/* Planar UVs from position and normal (dominant axis), in metres x scale: lets plain box/loft geometry
+ * carry the carbon weave and alcantara grain textures. */
+function planarUV(geo, scale) {
+  const uv = [], P = geo.positions, N = geo.normals;
+  for (let i = 0; i < P.length; i += 3) {
+    const ax = Math.abs(N[i]), ay = Math.abs(N[i + 1]), az = Math.abs(N[i + 2]);
+    if (ax >= ay && ax >= az) uv.push(P[i + 2] * scale, P[i + 1] * scale);
+    else if (ay >= az) uv.push(P[i] * scale, P[i + 2] * scale);
+    else uv.push(P[i] * scale, P[i + 1] * scale);
+  }
+  geo.uvs = uv;
+}
+function canvasTex(device, name, size, paint) {
+  const c = document.createElement('canvas'); c.width = c.height = size; paint(c.getContext('2d'), size);
+  const t = new pc.Texture(device, { name, format: pc.PIXELFORMAT_RGBA8, mipmaps: true, minFilter: pc.FILTER_LINEAR_MIPMAP_LINEAR,
+    magFilter: pc.FILTER_LINEAR, addressU: pc.ADDRESS_REPEAT, addressV: pc.ADDRESS_REPEAT, anisotropy: 4 });
+  t.setSource(c); return t;
+}
+let carbonMat = null, alcMat = null;
+// 2x2 twill carbon weave, clear-coated (multiplies the vertex colour).
+function carbonMaterial(device) {
+  if (carbonMat) return carbonMat;
+  const tex = canvasTex(device, 'Carbon weave', 128, (c, n) => {
+    const t = n / 8;
+    for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) {
+      const horiz = ((x + y) >> 1) % 2 === 0;
+      const g = c.createLinearGradient(x * t, y * t, horiz ? x * t : (x + 1) * t, horiz ? (y + 1) * t : y * t);
+      g.addColorStop(0, '#b4b8be'); g.addColorStop(.5, '#e2e5ea'); g.addColorStop(1, '#a6abb1');
+      c.fillStyle = g; c.fillRect(x * t, y * t, t, t);
+    }
+  });
+  const m = new pc.StandardMaterial();
+  m.diffuseMap = tex; m.diffuseVertexColor = true; m.useSkybox = false;
+  m.gloss = .82; m.specular.set(.35, .35, .38); m.clearCoat = .6; m.clearCoatGloss = .9;
+  m.emissive.set(.1, .1, .11); m.emissiveVertexColor = true; m.update();
+  return carbonMat = m;
+}
+// Alcantara: soft matte suede with a fine fibre grain.
+function alcantaraMaterial(device) {
+  if (alcMat) return alcMat;
+  const tex = canvasTex(device, 'Alcantara', 128, (c, n) => {
+    c.fillStyle = '#d8d8d8'; c.fillRect(0, 0, n, n);
+    for (let i = 0; i < 2600; i++) { const v = 170 + Math.random() * 85 | 0; c.fillStyle = `rgb(${v},${v},${v})`; c.fillRect(Math.random() * n, Math.random() * n, 1 + Math.random() * 2, 1); }
+  });
+  const m = new pc.StandardMaterial();
+  m.diffuseMap = tex; m.diffuseVertexColor = true; m.useSkybox = false;
+  m.gloss = .12; m.specular.set(.03, .03, .03); m.sheen?.set?.(.2, .2, .22);
+  m.emissive.set(.22, .2, .19); m.emissiveVertexColor = true; m.update();
+  return alcMat = m;
+}
+
 export function buildCabin(app, body, skyLayer, options = {}) {
   const device = app.graphicsDevice;
   const layer = new pc.Layer({ name: 'Rennsport interior' });
   app.scene.layers.insertOpaque(layer, app.scene.layers.layerList.length);
   const root = new pc.Entity('Rennsport cockpit');
   body.addChild(root);
-  const g = new Geometry();
+  const g = new Geometry(), cf = new Geometry(), alc = new Geometry(), lit = new Geometry();   // misc / carbon / alcantara / self-lit
   const D = 1; // driver side (+X)
 
   /* ---------------- Road 911 GT3 RS interior (reference photo): dark alcantara and carbon, red stitching. */
-  const ALC = '#2a2c30', ALC2 = '#323539', CF = '#24272b', CFL = '#3a3e43', STITCH = '#b8262f', ALU = '#9aa0a6', BLACK = '#121417';
+  const ALC = '#3b3d42', ALC2 = '#46494e', CF = '#30343a', CFL = '#4a4f56', STITCH = '#d0202c', ALU = '#9aa0a6', BLACK = '#121417';
   // Dash: long soft alcantara top from door to door, front face toward the cabin.
-  g.loft([.40, .50, .64, .82], [[.76, .74, .46, .80], [.76, .74, .46, .88], [.75, .72, .48, .905], [.72, .68, .52, .87]], ALC, ALC2);
-  for (const z of [.405, .41]) g.beam([-.74, .795, z], [.74, .795, z], .003, STITCH, 3);       // stitched seam along the dash
+  alc.loft([.40, .50, .64, .82], [[.76, .74, .46, .80], [.76, .74, .46, .88], [.75, .72, .48, .905], [.72, .68, .52, .87]], ALC, ALC2);
+  for (const z of [.405, .41]) g.beam([-.74, .795, z], [.74, .795, z], .006, STITCH, 3);       // stitched seam along the dash
   // Instrument hood over the cluster in front of the driver (curved cowl).
   for (let i = 0; i < 10; i++) {
     const a0 = Math.PI * (i / 10), a1 = Math.PI * ((i + 1) / 10), R = .23;
     const p = (an, z) => [.36 + Math.cos(an) * R, .84 + Math.sin(an) * .085, z];
-    g.polygon([p(a0, .47), p(a1, .47), p(a1, .64), p(a0, .64)], ALC);
-    g.polygon([p(a0, .64), p(a1, .64), p(a1, .47), p(a0, .47)], ALC);
+    alc.polygon([p(a0, .47), p(a1, .47), p(a1, .64), p(a0, .64)], ALC);
+    alc.polygon([p(a0, .64), p(a1, .64), p(a1, .47), p(a0, .47)], ALC);
   }
   g.box(.36, .79, .44, .47, .02, .09, BLACK);                                                  // hood shelf
   // Carbon trim strip across the passenger side of the dash, with the switch row beneath it.
-  g.box(-.30, .71, .392, .82, .025, .02, CFL, '#4a4f55');
+  cf.box(-.30, .71, .392, .82, .025, .02, CFL, '#4a4f55');
   for (let i = 0; i < 6; i++) g.box(-.20 + i * .055, .672, .392, .04, .022, .02, '#2e3236', '#5b6168');
   // Air vents: driver's outer vent and a pair under the screen, with horizontal slats.
   const vent = (x, y, z, w, h) => { g.box(x, y, z + .005, w, h, .02, BLACK); for (let k = 1; k < 5; k++) g.box(x, y + h * k / 5, z - .004, w * .94, .006, .012, '#3a3f45'); };
@@ -150,16 +202,16 @@ export function buildCabin(app, body, skyLayer, options = {}) {
   g.beam([-.02, .905, .66], [-.02, .975, .64], .045, BLACK, 16);
   g.ellipsoid(-.02, .975, .638, .042, .042, .006, '#e8eaec', 16, 3);
   // Centre console: tall tunnel with carbon sides, gear selector in an alcantara boot, buttons.
-  g.loft([-.40, .10, .44], [[.15, .13, .22, .58], [.15, .13, .22, .60], [.15, .12, .30, .64]], CF, ALC2);
-  for (const sx of [-1, 1]) g.box(sx * .151, .30, .02, .006, .26, .8, CFL);
+  cf.loft([-.40, .10, .44], [[.15, .13, .22, .58], [.15, .13, .22, .60], [.15, .12, .30, .64]], CF, ALC2);
+  for (const sx of [-1, 1]) cf.box(sx * .151, .30, .02, .006, .26, .8, CFL);
   g.box(0, .601, .06, .19, .006, .22, '#1c1f22');                                              // trim plate
-  g.loft([.02, .10], [[.05, .028, .605, .68], [.05, .028, .605, .68]], ALC, ALC);              // boot
+  alc.loft([.02, .10], [[.05, .028, .605, .68], [.05, .028, .605, .68]], ALC, ALC);              // boot
   g.beam([0, .66, .06], [0, .74, .05], .012, BLACK, 8);
   g.ellipsoid(0, .765, .05, .032, .04, .036, '#2b2e32', 12, 6, true);                         // selector knob
   for (let i = 0; i < 4; i++) g.box(-.06 + i * .04, .601, .2, .028, .012, .03, '#2e3236', '#6a7076');
   g.box(0, .601, -.12, .12, .006, .07, '#1b1d20');                                            // phone tray
   // Pedals (aluminium) and footrest.
-  g.box(.36, .40, .66, .34, .22, .03, CF);
+  cf.box(.36, .40, .66, .34, .22, .03, CF);
   for (const [x, w, h] of [[.31, .11, .13], [.45, .06, .16]]) {
     g.beam([x, .56, .66], [x, .34, .58], .012, ALU, 5);
     g.box(x, .28, .565, w, h, .02, '#555b61', ALU);
@@ -168,19 +220,19 @@ export function buildCabin(app, body, skyLayer, options = {}) {
   // Floor and carpets, transmission tunnel base, rear bulkhead.
   g.box(0, .20, -.05, 1.46, .03, 2.0, '#1d1f22');
   g.box(.36, .225, .30, .5, .01, .5, '#26292c'); g.box(-.36, .225, .30, .5, .01, .5, '#26292c');
-  g.box(0, .21, -1.05, 1.3, .55, .04, CF);
+  cf.box(0, .21, -1.05, 1.3, .55, .04, CF);
   // Steering column shroud.
   g.beam([.36, .72, .55], [.36, .76, .36], .045, BLACK, 10);
   // Doors: alcantara cards with red stitch lines, carbon pull handle, armrest, window switches, speaker.
   for (const s2 of [-1, 1]) {
     const x = s2 * .71;
-    g.box(x, .36, .10, .05, .64, 1.0, ALC, ALC2);
-    g.box(x - s2 * .03, .66, -.02, .06, .05, .44, ALC2);                                      // armrest
-    g.beam([x - s2 * .03, .815, .34], [x - s2 * .03, .815, -.34], .003, STITCH, 3);
-    g.beam([x - s2 * .03, .74, .34], [x - s2 * .03, .60, -.30], .003, STITCH, 3);
+    alc.box(x, .36, .10, .05, .64, 1.0, ALC, ALC2);
+    alc.box(x - s2 * .03, .66, -.02, .06, .05, .44, ALC2);                                      // armrest
+    g.beam([x - s2 * .03, .815, .34], [x - s2 * .03, .815, -.34], .006, STITCH, 3);
+    g.beam([x - s2 * .03, .74, .34], [x - s2 * .03, .60, -.30], .006, STITCH, 3);
     // carbon pull handle: a curved loop
     const hp = []; for (let k = 0; k <= 6; k++) { const t = k / 6; hp.push([x - s2 * (.035 + Math.sin(t * Math.PI) * .03), .70 + t * .12, .18 - t * .05]); }
-    for (let k = 1; k < hp.length; k++) g.beam(hp[k - 1], hp[k], .012, CFL, 6);
+    for (let k = 1; k < hp.length; k++) cf.beam(hp[k - 1], hp[k], .012, CFL, 6);
     for (let k = 0; k < 2; k++) g.box(x - s2 * .03, .71, .05 + k * .05, .012, .012, .03, '#3a3f45');
     g.box(x - s2 * .026, .44, .40, .02, .16, .16, '#1a1c1f');                                  // speaker grille
   }
@@ -188,17 +240,18 @@ export function buildCabin(app, body, skyLayer, options = {}) {
   for (const sx of [.36, -.36]) {
     g.loft([-.70, -.58, -.46], [[.24, .21, .24, .42], [.26, .23, .26, 1.04], [.24, .2, .32, 1.08]], '#17191c', '#1d2023',
       (x, y, z) => [x + sx, y, z - (y - .3) * .18]);
-    g.box(sx, .26, -.30, .48, .14, .54, '#17191c', ALC);
-    for (const b2 of [-1, 1]) g.box(sx + b2 * .2, .38, -.30, .07, .1, .5, '#1f2225', ALC2);   // cushion bolsters
-    g.beam([sx - .09, .41, -.06], [sx - .09, .41, -.54], .003, STITCH, 3); g.beam([sx + .09, .41, -.06], [sx + .09, .41, -.54], .003, STITCH, 3);
+    alc.box(sx, .26, -.30, .48, .14, .54, '#17191c', ALC);
+    for (const b2 of [-1, 1]) alc.box(sx + b2 * .2, .38, -.30, .07, .1, .5, '#1f2225', ALC2);   // cushion bolsters
+    g.beam([sx - .09, .41, -.06], [sx - .09, .41, -.54], .006, STITCH, 3); g.beam([sx + .09, .41, -.06], [sx + .09, .41, -.54], .006, STITCH, 3);
     const bx = sx + (sx > 0 ? .22 : -.22);
-    g.beam([bx, 1.0, -.66], [sx - Math.sign(sx) * .12, .45, -.22], .016, '#1a1b1d', 4);        // 3-point belt
+    g.beam([bx, 1.0, -.66], [sx - Math.sign(sx) * .12, .45, -.22], .018, '#c41e2a', 4);        // red 3-point belts (RS option)
+    g.box(sx - Math.sign(sx) * .12, .43, -.24, .05, .03, .03, '#b9bec3');                           // buckle
   }
   // Roof lining, A-pillar trim, sun visors.
-  g.box(0, 1.185, -.28, 1.18, .012, 1.12, '#2b2e33');
+  alc.box(0, 1.185, -.28, 1.18, .012, 1.12, '#55585d');                                         // roof lining
   for (const s2 of [-1, 1]) {
-    g.beam([s2 * .66, .88, .80], [s2 * .58, 1.17, .32], .035, ALC, 6);
-    g.box(s2 * .33, 1.16, .30, .34, .02, .16, ALC2);
+    alc.beam([s2 * .66, .88, .80], [s2 * .58, 1.17, .32], .035, ALC, 6);
+    alc.box(s2 * .33, 1.16, .30, .34, .02, .16, ALC2);
   }
   // Rear-view mirror on the windscreen: mount and housing (its glass shows the live rear feed).
   g.beam([0, 1.19, .40], [0, 1.15, .44], .012, BLACK, 6);
@@ -218,6 +271,8 @@ export function buildCabin(app, body, skyLayer, options = {}) {
     }
     // red stitching around the rim's inner edge
     for (let i = 0; i < 48; i++) { const a0 = i / 48 * Math.PI * 2, a1 = (i + 1) / 48 * Math.PI * 2; w.beam([(R - r0 * .9) * Math.cos(a0), (R - r0 * .9) * Math.sin(a0), -.004], [(R - r0 * .9) * Math.cos(a1), (R - r0 * .9) * Math.sin(a1), -.004], .0025, STITCH, 3); }
+    // red 12 o'clock centre marker on the rim (RS)
+    for (let i = -2; i < 2; i++) { const a0 = Math.PI / 2 + i * .035, a1 = a0 + .035; w.beam([R * Math.cos(a0), R * Math.sin(a0), 0], [R * Math.cos(a1), R * Math.sin(a1), 0], r0 * 1.08, '#d0202c', 8); }
     // spokes: left and right with button pads, bottom vertical
     for (const sx of [-1, 1]) {
       w.beam([sx * .03, -.03, -.004], [sx * .17, -.03, -.004], .018, '#1c1f22', 8);             // horizontal spoke
@@ -232,7 +287,8 @@ export function buildCabin(app, body, skyLayer, options = {}) {
     w.ellipsoid(0, .004, -.05, .016, .019, .003, '#8e1d22', 10, 3);
     w.ellipsoid(.085, -.1, -.02, .022, .022, .012, '#2b2e32', 14, 4, true);                     // drive-mode dial
     lit.ellipsoid(.085, -.1, -.033, .017, .017, .002, '#c9cfd4', 14, 2);
-    const e = attach(app, 'GT3 RS wheel', [[w.mesh(device), cabinMaterial(.35)], [lit.mesh(device), material(0, false)]], wheel);
+    planarUV(w, 14);
+    const e = attach(app, 'GT3 RS wheel', [[w.mesh(device), alcantaraMaterial(device)], [lit.mesh(device), material(0, false)]], wheel);
     e.render.layers = [layer.id];
   }
   root.addChild(wheel);
@@ -248,13 +304,38 @@ export function buildCabin(app, body, skyLayer, options = {}) {
   infoEntity.render.layers = [layer.id];
   g.box(-.06, .772, .402, .33, .132, .016, BLACK);                                              // screen bezel
   paintInfotainment(info.ctx, 620, 230); info.tex.upload();
+
+  // ---- RS details: red fabric door-pull straps, silver vent surrounds, backlit switch icons, lit selector.
+  for (const s2 of [-1, 1]) {
+    const x = s2 * .675;
+    g.box(x, .58, .26, .012, .025, .16, '#c41e2a', '#d8323c');                                   // red pull strap
+    g.box(x, .565, .19, .014, .045, .02, '#8a9096');
+  }
+  for (const [vx, vy, vw, vh] of [[.64, .70, .12, .08], [-.14, .62, .12, .05], [.02, .62, .12, .05], [-.64, .70, .12, .08]]) {
+    g.box(vx, vy - .006, .388, vw + .014, .006, .012, '#b9bec3'); g.box(vx, vy + vh, .388, vw + .014, .006, .012, '#b9bec3');
+  }
+  for (let i = 0; i < 6; i++) lit.box(-.20 + i * .055, .681, .380, .012, .004, .002, ['#ffffff', '#ffb02e', '#ffffff', '#ffffff', '#3ac06a', '#ffffff'][i]);
+  lit.box(0, .772, .052, .022, .006, .004, '#f2c94c');                                           // selector position light
+  for (let i = 0; i < 4; i++) lit.box(-.06 + i * .04, .614, .2, .01, .003, .01, '#e8ecef');
+  lit.ellipsoid(-.02, .975, .632, .002, .028, .001, '#f2c94c', 4, 2);                            // chrono hand
+  {
+    const badge = canvasTexture(device, 'GT3 RS badge', 256, 64);
+    badge.ctx.fillStyle = '#16181b'; badge.ctx.fillRect(0, 0, 256, 64);
+    badge.ctx.fillStyle = '#f2d32c'; badge.ctx.font = 'bold italic 44px system-ui, sans-serif'; badge.ctx.textAlign = 'center'; badge.ctx.textBaseline = 'middle';
+    badge.ctx.fillText('GT3 RS', 128, 34); badge.tex.upload();
+    const e = attach(app, 'Console badge', [[panelMesh(device, .09, .0225, false, true), screenMaterial(badge.tex)]], root);
+    e.setLocalPosition(0, .604, -.07); e.setLocalEulerAngles(-90, 180, 0); e.render.layers = [layer.id];
+  }
+
   const shellMat = cabinMaterial(.35);
-  const shape = attach(app, 'Rennsport interior', [[g.mesh(device), shellMat]], root);
+  planarUV(cf, 26); planarUV(alc, 18);
+  const shape = attach(app, 'Rennsport interior', [[g.mesh(device), shellMat], [cf.mesh(device), carbonMaterial(device)],
+    [alc.mesh(device), alcantaraMaterial(device)], [lit.mesh(device), material(0, false)]], root);
   shape.render.layers = [layer.id];
 
   // ----- Shell inner surfaces: the body meshes again with front faces culled, flat dark trim.
   const inner = new pc.StandardMaterial();
-  inner.diffuse.set(.11, .115, .125); inner.emissive.set(.05, .052, .056); inner.gloss = .2; inner.specular.set(.03, .03, .03);
+  inner.diffuse.set(.2, .2, .21); inner.emissive.set(.09, .085, .08);   // charcoal alcantara trim inner.gloss = .2; inner.specular.set(.03, .03, .03);
   inner.cull = pc.CULLFACE_FRONT; inner.useSkybox = false; inner.update();
   const innerShell = new pc.Entity('Shell interior');
   const isGlass = mi => mi.material && mi.material.gloss > .9 && mi.material.specular.r > .7;
