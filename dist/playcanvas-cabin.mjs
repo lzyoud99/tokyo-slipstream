@@ -502,7 +502,7 @@ export function buildCabin(app, body, skyLayer, options = {}) {
       feeds.forEach(f => { f.camera.camera.enabled = frame % 2 === 0; });
       // The steering wheel turns with the road wheels' actual angle at a fixed 10:1 ratio (0.42 rad = 240 deg).
       const turn = Number.isFinite(state.wheelTurn) ? state.wheelTurn : (state.steering || 0) * .2;
-      wheel.setLocalEulerAngles(-22, 0, -turn * 10 * 180 / Math.PI);
+      wheel.setLocalEulerAngles(-22, 0, turn * 10 * 180 / Math.PI);
       // Display: a plausible gear/rpm from road speed (the driving model can feed real values later).
       const v = state.speed * 3.6, ratios = [0, 18, 34, 52, 72, 95, 125, 400];
       gear = 1; while (gear < 7 && v > ratios[gear] * 1.05) gear++;

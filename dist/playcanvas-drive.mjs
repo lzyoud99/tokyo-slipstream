@@ -585,18 +585,41 @@ function boot() {
     activeTraffic = traffic.slice(0, trafficCount);
   });
   byId('resolution').addEventListener('change', resize);
-  const fullscreen = byId('fullscreen');
-  fullscreen.hidden = !document.fullscreenEnabled;
-  fullscreen.addEventListener('click', async () => {
+  const fullscreenButtons = [byId('fullscreen'), byId('startFullscreen')];
+  const fullscreenFallback = byId('fullscreenFallback');
+  function syncFullscreen() {
+    const active = Boolean(document.fullscreenElement);
+    for (const button of fullscreenButtons) {
+      button.textContent = active ? 'Exit fullscreen' : 'Fullscreen';
+      button.setAttribute('aria-pressed', String(active));
+    }
+    if (active) fullscreenFallback.hidden = true;
+  }
+  async function toggleFullscreen() {
+    function showFullscreenFallback() {
+      if (window.self !== window.top) fullscreenFallback.hidden = false;
+      else for (const button of fullscreenButtons) button.textContent = 'Fullscreen unavailable';
+    }
+    if (!fullscreenFallback.hidden || (!document.fullscreenEnabled && window.self !== window.top)) {
+      // Open synchronously within the click so popup policies can honor the gesture.
+      window.open(fullscreenFallback.href, '_blank', 'noopener');
+      fullscreenFallback.hidden = false;
+      return;
+    }
+    if (!document.fullscreenEnabled) {
+      showFullscreenFallback();
+      return;
+    }
     try {
       if (document.fullscreenElement) await document.exitFullscreen();
       else await document.documentElement.requestFullscreen();
     } catch {
-      fullscreen.textContent = 'Fullscreen unavailable';
+      showFullscreenFallback();
     }
-  });
+  }
+  for (const button of fullscreenButtons) button.addEventListener('click', toggleFullscreen);
   document.addEventListener('fullscreenchange', () => {
-    fullscreen.textContent = document.fullscreenElement ? 'Exit fullscreen' : 'Fullscreen';
+    syncFullscreen();
     resize();
   });
   new ResizeObserver(resize).observe(canvas);
@@ -618,7 +641,8 @@ function boot() {
     lastFrame = now;
     if (free.enabled) moveFreeCamera(Math.min(.05, dt));
     else if (state.mode === 'driving') simulate(Math.min(.05, dt));
-    audio.update(state, isPressed('gas') || stick.y > .2, state.mode === 'driving' && !free.enabled);
+    audio.update(state, isPressed('gas') ? 1 : Math.max(0, stick.y), state.mode === 'driving' && !free.enabled,
+      state.view === 'cockpit' && !free.enabled);
     // Crash damage: dents where the car was hit; heavy damage costs power, front hits bend the steering.
     while (state.impacts?.length) {
       const hit = state.impacts.shift(), dx = hit.x - state.x, dz = hit.z - state.z, h = state.heading;
