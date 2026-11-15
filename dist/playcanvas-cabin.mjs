@@ -184,7 +184,7 @@ export function buildCabin(app, body, skyLayer, options = {}) {
   const D = 1; // driver side (+X)
 
   /* ---------------- Road 911 GT3 RS interior (reference photo): dark alcantara and carbon, red stitching. */
-  const ALC = '#2f424b', ALC2 = '#3a515b', CF = '#24343c', CFL = '#34474f', STITCH = '#8fa0a8', ALU = '#a8b2b6', BLACK = '#0d161b', TRIM = '#bac3c7';
+  const ALC = '#35525e', ALC2 = '#426371', CF = '#28414b', CFL = '#3b5965', STITCH = '#348fe9', ALU = '#a8b2b6', BLACK = '#0d161b', TRIM = '#bac3c7', ACCENT = '#348fe9';
   // Dash: long soft alcantara top from door to door, front face toward the cabin.
   alc.loft([.40, .50, .64, .82], [[.76, .74, .46, .80], [.76, .74, .46, .88], [.75, .72, .48, .905], [.72, .68, .52, .87]], ALC, ALC2);
   for (const z of [.405, .41]) g.beam([-.74, .795, z], [.74, .795, z], .006, STITCH, 3);       // stitched seam along the dash
@@ -247,10 +247,12 @@ export function buildCabin(app, body, skyLayer, options = {}) {
     g.loft([-.70, -.58, -.46], [[.24, .21, .24, .42], [.26, .23, .26, 1.04], [.24, .2, .32, 1.08]], '#162026', '#1d2930',
       (x, y, z) => [x + sx, y, z - (y - .3) * .18]);
     alc.box(sx, .26, -.30, .48, .14, .54, '#17191c', ALC);
+    alc.box(sx, .336, -.30, .16, .006, .46, '#1f4a66', '#2a5f80');                                 // blue centre insert
+    g.box(sx, .78, -.585, .17, .44, .01, '#1f4a66', '#2a5f80');                                  // blue backrest insert
     for (const b2 of [-1, 1]) alc.box(sx + b2 * .2, .38, -.30, .07, .1, .5, '#1f2225', ALC2);   // cushion bolsters
     g.beam([sx - .09, .41, -.06], [sx - .09, .41, -.54], .006, STITCH, 3); g.beam([sx + .09, .41, -.06], [sx + .09, .41, -.54], .006, STITCH, 3);
     const bx = sx + (sx > 0 ? .22 : -.22);
-    g.beam([bx, 1.0, -.66], [sx - Math.sign(sx) * .12, .45, -.22], .018, '#2b3a41', 4);        // 3-point belts
+    g.beam([bx, 1.0, -.66], [sx - Math.sign(sx) * .12, .45, -.22], .018, ACCENT, 4);        // 3-point belts in the Rennsport blue
     g.box(sx - Math.sign(sx) * .12, .43, -.24, .05, .03, .03, '#b9bec3');                           // buckle
   }
   // Roof lining, A-pillar trim, sun visors.
@@ -261,7 +263,6 @@ export function buildCabin(app, body, skyLayer, options = {}) {
   }
   // Rear-view mirror on the windscreen: mount and housing (its glass shows the live rear feed).
   g.beam([0, 1.19, .40], [0, 1.15, .44], .012, BLACK, 6);
-  g.box(0, 1.105, .445, .27, .075, .03, BLACK);
 
   // Steering wheel (round, alcantara rim, three spokes, crest hub, drive-mode dial, paddles).
   const wheel = new pc.Entity('GT3 RS wheel');
@@ -278,7 +279,7 @@ export function buildCabin(app, body, skyLayer, options = {}) {
     // red stitching around the rim's inner edge
     for (let i = 0; i < 48; i++) { const a0 = i / 48 * Math.PI * 2, a1 = (i + 1) / 48 * Math.PI * 2; w.beam([(R - r0 * .9) * Math.cos(a0), (R - r0 * .9) * Math.sin(a0), -.004], [(R - r0 * .9) * Math.cos(a1), (R - r0 * .9) * Math.sin(a1), -.004], .0025, STITCH, 3); }
     // red 12 o'clock centre marker on the rim (RS)
-    for (let i = -2; i < 2; i++) { const a0 = Math.PI / 2 + i * .035, a1 = a0 + .035; w.beam([R * Math.cos(a0), R * Math.sin(a0), 0], [R * Math.cos(a1), R * Math.sin(a1), 0], r0 * 1.08, '#121b20', 8); }
+    for (let i = -2; i < 2; i++) { const a0 = Math.PI / 2 + i * .035, a1 = a0 + .035; w.beam([R * Math.cos(a0), R * Math.sin(a0), 0], [R * Math.cos(a1), R * Math.sin(a1), 0], r0 * 1.08, ACCENT, 8); }
     // spokes: left and right with button pads, bottom vertical
     for (const sx of [-1, 1]) {
       w.beam([sx * .03, -.03, -.004], [sx * .17, -.03, -.004], .022, '#a8b2b6', 8);             // silver spoke
@@ -338,7 +339,7 @@ export function buildCabin(app, body, skyLayer, options = {}) {
   // ---- RS details: red fabric door-pull straps, silver vent surrounds, backlit switch icons, lit selector.
   for (const s2 of [-1, 1]) {
     const x = s2 * .675;
-    g.box(x, .58, .26, .012, .025, .16, '#3a4c55', '#4a5e67');                                   // pull strap
+    g.box(x, .58, .26, .012, .025, .16, ACCENT, '#5aa6f0');                                   // pull strap
     g.box(x, .565, .19, .014, .045, .02, '#8a9096');
   }
   for (const [vx, vy, vw, vh] of [[.64, .70, .12, .08], [-.14, .62, .12, .05], [.02, .62, .12, .05], [-.64, .70, .12, .08]]) {
@@ -352,7 +353,7 @@ export function buildCabin(app, body, skyLayer, options = {}) {
   // ---- Reference-photo details (v110.18).
   for (const s2 of [-1, 1]) {
     const xi = s2 * .683;                                                                         // door card inner face
-    g.box(xi, .43, .03, .006, .2, .6, '#26363e', '#2f434c');                                     // door insert
+    g.box(xi, .43, .03, .006, .2, .6, '#1f4a66', '#2a5f80');                                     // door insert
     g.beam([xi - s2 * .004, .535, .33], [xi - s2 * .004, .535, -.27], .004, STITCH, 3);            // stitched edge
     g.beam([xi - s2 * .004, .325, .33], [xi - s2 * .004, .325, -.27], .004, STITCH, 3);
     // map pocket with a net across it
@@ -367,6 +368,9 @@ export function buildCabin(app, body, skyLayer, options = {}) {
     g.box(s2 * .64, .232, .08, .07, .008, .82, '#9ca2a8', '#c3c8cd');
     lit.box(s2 * .64, .237, .08, .004, .002, .4, '#d8dde2');
   }
+  // ambient lighting in the Rennsport blue: under the dash lip and along both door cards
+  lit.box(0, .742, .392, 1.3, .004, .004, '#4da3ff');
+  for (const s2 of [-1, 1]) lit.box(s2 * .682, .6, .05, .003, .004, .62, '#4da3ff');
   // console: brushed silver surround around the selector, cupholder, hazard switch
   for (const [x, z, w2, d2] of [[0, -.012, .15, .012], [0, .132, .15, .012], [-.069, .06, .012, .156], [.069, .06, .012, .156]])
     g.box(x, .607, z, w2, .006, d2, '#b9bec3', '#dfe3e6');
@@ -431,11 +435,33 @@ export function buildCabin(app, body, skyLayer, options = {}) {
     feeds.push({ camera, panelEntity });
     return camera;
   }
-  // Exterior mirrors (glass ~0.143 x 0.06 m at x ±0.794..0.937, y 0.96..1.02).
-  feed('Left mirror', 192, 80, 26, [.88, .99, .47], -12, [.8655, .99, .4845], [.143, .06], 6);
-  feed('Right mirror', 192, 80, 26, [-.88, .99, .47], 12, [-.8655, .99, .4845], [.143, .06], -6);
-  // Rear-view screen (fed by a rear camera above the wing mount), mirrored like a mirror.
-  feed('Rear view', 320, 90, 30, [0, 1.12, -.9], 0, [0, 1.1425, .4285], [.25, .062]);   // interior mirror on the windscreen
+  // v109-style digital mirrors: the door-mirror cameras feed two screens on the dash ends and the rear
+  // camera feeds a wide screen at the top of the windscreen, each in a silver bezel with a small label.
+  const bezel = (entity, w, h, label) => {
+    const bz = new Geometry();
+    bz.box(0, 0, -.008, w + .026, h + .026, .012, TRIM, '#dfe4e7');        // silver frame
+    bz.box(0, 0, -.003, w + .008, h + .008, .004, '#05090c');               // black glass edge
+    const e = attach(app, label + ' bezel', [[bz.mesh(device), cabinMaterial(.7)]], entity);
+    e.render.layers = [layer.id];
+    const t = canvasTexture(device, label + ' label', 64, 32);
+    t.ctx.fillStyle = '#05090c'; t.ctx.fillRect(0, 0, 64, 32); t.ctx.fillStyle = '#9fb3bb'; t.ctx.font = 'bold 18px Arial, sans-serif';
+    t.ctx.textAlign = 'center'; t.ctx.textBaseline = 'middle'; t.ctx.fillText(label, 32, 17); t.tex.upload();
+    const le = attach(app, label + ' tag', [[panelMesh(device, .036, .018, false, true), screenMaterial(t.tex)]], entity);
+    le.setLocalPosition(0, -h / 2 - .004, .001); le.render.layers = [layer.id];
+  };
+  const mirrorScreen = (name, label, cam, camYaw, pos, yaw, pitch) => {
+    const W2 = .2, H2 = .085;
+    feed(name, 256, 108, 34, cam, camYaw, pos, [W2, H2], yaw);
+    const pe = feeds[feeds.length - 1].panelEntity;
+    pe.setLocalEulerAngles(pitch, 180 + yaw, 0);
+    bezel(pe, W2, H2, label);
+    // stalk down to the dash top
+    g.beam([pos[0], pos[1] - H2 / 2 - .01, pos[2] + .01], [pos[0], .80, pos[2] + .03], .014, BLACK, 6);
+  };
+  mirrorScreen('Left mirror', 'L', [.88, .99, .47], -12, [.62, .885, .43], 26, -6);
+  mirrorScreen('Right mirror', 'R', [-.88, .99, .47], 12, [-.56, .885, .43], -40, -6);
+  feed('Rear view', 352, 96, 32, [0, 1.12, -.9], 0, [0, 1.12, .43], [.31, .084]);
+  bezel(feeds[feeds.length - 1].panelEntity, .31, .084, 'REAR');
 
   root.enabled = false;
   let lastPaint = 0, rpm = 900, gear = 1, frame = 0, tyreHeat = [72, 72, 72, 72], lapTime = 0, lapClock = 0, odometer = 0;

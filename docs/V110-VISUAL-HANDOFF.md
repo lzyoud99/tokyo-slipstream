@@ -235,3 +235,9 @@ At the owner's request ("do it in the old style, but with 3d structure"), the ca
 - Round dark rim with three silver spokes and a slate hub. The wheel sits at y 0.735, so the gauges show above the rim.
 - The centre screen is the v109 teal route card: destination, road, and a live gear and speed readout.
 - A 2 × 4 button grid sits on the console; the first button is lit red.
+
+### v110.20: colour and v109 digital mirrors
+
+- Brighter teal trim, plus v109's Rennsport accent blue (`#348fe9`) on the stitching, belts, pull straps, the 12 o'clock wheel marker, and the seat and door inserts. Blue ambient light strips run under the dash lip and along the door cards.
+- The mirrors now work like v109's digital mirrors. The door-mirror cameras feed two screens (0.2 × 0.085 m) on stalks at the dash ends, angled toward the driver and labelled L and R. The rear camera feeds a wide screen (0.31 × 0.084 m) at the top of the windscreen, labelled REAR. All three have silver bezels.
+- The exterior mirror housings show their normal glass again.
