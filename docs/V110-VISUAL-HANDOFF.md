@@ -241,3 +241,7 @@ At the owner's request ("do it in the old style, but with 3d structure"), the ca
 - Brighter teal trim, plus v109's Rennsport accent blue (`#348fe9`) on the stitching, belts, pull straps, the 12 o'clock wheel marker, and the seat and door inserts. Blue ambient light strips run under the dash lip and along the door cards.
 - The mirrors now work like v109's digital mirrors. The door-mirror cameras feed two screens (0.2 × 0.085 m) on stalks at the dash ends, angled toward the driver and labelled L and R. The rear camera feeds a wide screen (0.31 × 0.084 m) at the top of the windscreen, labelled REAR. All three have silver bezels.
 - The exterior mirror housings show their normal glass again.
+
+### v110.21: realistic mirrors
+
+The v110.20 digital mirror screens are removed. The door-mirror feeds are back on the exterior housings and fill the real glass: the panel is an ellipse matching the model's mirror glass (0.143 × 0.06 m, from `doorMirror` in `vehicle-models.js`: semi-axes w·0.42 × h·0.38), centred at x ±0.8655, y 0.99, with the panel 0.6 mm proud of the glass at z 0.4845 and slightly oversized (0.146 × 0.062 m). The interior mirror is a rounded-rectangle mirror body (0.27 × 0.072 m) with a framed housing and a roof stalk, and the rear feed fills its whole face. `shapedPanel()` builds both shapes, with UVs spanning the shape so the feed covers the glass edge to edge.

@@ -56,6 +56,21 @@ function panelMesh(device, w, h, flipU = false, flipV = false) {
   return g.mesh(device, [u0, v0, u1, v0, u1, v1, u0, v1]);
 }
 
+/* A flat panel shaped like the real mirror glass, facing +Z: an ellipse (door mirrors) or a rounded
+ * rectangle (interior mirror). UVs span the shape's bounds, so the live feed fills the whole glass. */
+function shapedPanel(device, w, h, shape, flipU = true) {
+  const pts = [], N = 40;
+  if (shape === 'ellipse') for (let i = 0; i < N; i++) { const a = i / N * Math.PI * 2; pts.push([Math.cos(a) * w / 2, Math.sin(a) * h / 2]); }
+  else {
+    const r = Math.min(h / 2, w * .2), q = 8;
+    for (const [cx, cy, a0] of [[w / 2 - r, -h / 2 + r, -Math.PI / 2], [w / 2 - r, h / 2 - r, 0], [-w / 2 + r, h / 2 - r, Math.PI / 2], [-w / 2 + r, -h / 2 + r, Math.PI]])
+      for (let k = 0; k <= q; k++) { const a = a0 + k / q * Math.PI / 2; pts.push([cx + Math.cos(a) * r, cy + Math.sin(a) * r]); }
+  }
+  const g = new Geometry(), uv = [];
+  g.polygon(pts.map(([x, y]) => [x, y, 0]), '#ffffff', pts.map(() => [0, 0, 1]));
+  for (const [x, y] of pts) { const u = x / w + .5; uv.push(flipU ? 1 - u : u, y / h + .5); }
+  return g.mesh(device, uv);
+}
 function canvasTexture(device, name, w, h) {
   const canvas = document.createElement('canvas');
   canvas.width = w; canvas.height = h;
@@ -416,7 +431,7 @@ export function buildCabin(app, body, skyLayer, options = {}) {
 
   // ----- Live mirror feeds. Side mirrors: in the housings' glass (outer mirrors, z .488, facing rearward).
   const feeds = [];
-  function feed(name, w, h, fov, camPos, camYaw, panelPos, panelSize, panelYaw = 0) {
+  function feed(name, w, h, fov, camPos, camYaw, panelPos, panelSize, panelYaw = 0, shape = null) {
     const texture = new pc.Texture(device, { name, width: w, height: h, format: pc.PIXELFORMAT_RGBA8, mipmaps: false,
       minFilter: pc.FILTER_LINEAR, magFilter: pc.FILTER_LINEAR, addressU: pc.ADDRESS_CLAMP_TO_EDGE, addressV: pc.ADDRESS_CLAMP_TO_EDGE });
     const target = new pc.RenderTarget({ colorBuffer: texture, depth: true });
@@ -428,40 +443,37 @@ export function buildCabin(app, body, skyLayer, options = {}) {
     camera.setLocalEulerAngles(0, camYaw, 0);              // camera looks along -Z: yaw 0 looks rearward
     const surf = screenMaterial(texture);
     surf.setParameter('gain', .92);
-    const panelEntity = attach(app, name + ' glass', [[panelMesh(device, panelSize[0], panelSize[1], true), surf]], root);
+    const panelEntity = attach(app, name + ' glass', [[shape ? shapedPanel(device, panelSize[0], panelSize[1], shape) : panelMesh(device, panelSize[0], panelSize[1], true), surf]], root);
     panelEntity.setLocalPosition(...panelPos);
     panelEntity.setLocalEulerAngles(0, 180 + panelYaw, 0);  // faces the driver (-Z)
     panelEntity.render.layers = [layer.id];
     feeds.push({ camera, panelEntity });
     return camera;
   }
-  // v109-style digital mirrors: the door-mirror cameras feed two screens on the dash ends and the rear
-  // camera feeds a wide screen at the top of the windscreen, each in a silver bezel with a small label.
-  const bezel = (entity, w, h, label) => {
-    const bz = new Geometry();
-    bz.box(0, 0, -.008, w + .026, h + .026, .012, TRIM, '#dfe4e7');        // silver frame
-    bz.box(0, 0, -.003, w + .008, h + .008, .004, '#05090c');               // black glass edge
-    const e = attach(app, label + ' bezel', [[bz.mesh(device), cabinMaterial(.7)]], entity);
-    e.render.layers = [layer.id];
-    const t = canvasTexture(device, label + ' label', 64, 32);
-    t.ctx.fillStyle = '#05090c'; t.ctx.fillRect(0, 0, 64, 32); t.ctx.fillStyle = '#9fb3bb'; t.ctx.font = 'bold 18px Arial, sans-serif';
-    t.ctx.textAlign = 'center'; t.ctx.textBaseline = 'middle'; t.ctx.fillText(label, 32, 17); t.tex.upload();
-    const le = attach(app, label + ' tag', [[panelMesh(device, .036, .018, false, true), screenMaterial(t.tex)]], entity);
-    le.setLocalPosition(0, -h / 2 - .004, .001); le.render.layers = [layer.id];
-  };
-  const mirrorScreen = (name, label, cam, camYaw, pos, yaw, pitch) => {
-    const W2 = .2, H2 = .085;
-    feed(name, 256, 108, 34, cam, camYaw, pos, [W2, H2], yaw);
-    const pe = feeds[feeds.length - 1].panelEntity;
-    pe.setLocalEulerAngles(pitch, 180 + yaw, 0);
-    bezel(pe, W2, H2, label);
-    // stalk down to the dash top
-    g.beam([pos[0], pos[1] - H2 / 2 - .01, pos[2] + .01], [pos[0], .80, pos[2] + .03], .014, BLACK, 6);
-  };
-  mirrorScreen('Left mirror', 'L', [.88, .99, .47], -12, [.62, .885, .43], 26, -6);
-  mirrorScreen('Right mirror', 'R', [-.88, .99, .47], 12, [-.56, .885, .43], -40, -6);
-  feed('Rear view', 352, 96, 32, [0, 1.12, -.9], 0, [0, 1.12, .43], [.31, .084]);
-  bezel(feeds[feeds.length - 1].panelEntity, .31, .084, 'REAR');
+  // Door mirrors: the live feed fills the real elliptical glass of each exterior housing (the model's
+  // glass is an ellipse 0.143 x 0.06 m centred at x ±0.8655, y 0.99, on the housing's rear face at z ~0.4855).
+  // The feed sits 0.6 mm proud of the glass, slightly oversized so no glass rim shows.
+  feed('Left mirror', 240, 100, 22, [.88, .99, .47], -14, [.8655, .99, .4845], [.146, .062], 6, 'ellipse');
+  feed('Right mirror', 240, 100, 22, [-.88, .99, .47], 14, [-.8655, .99, .4845], [.146, .062], -6, 'ellipse');
+  // Interior mirror: a rounded mirror body on a stalk from the roof, the rear feed filling its whole face.
+  {
+    const MW = .27, MH = .072, pos = [0, 1.115, .435];
+    feed('Rear view', 324, 86, 26, [0, 1.12, -.9], 0, pos, [MW, MH], 0, 'rounded');
+    const housing = new Geometry(), N = 24;
+    // a shallow rounded shell behind the glass (rim 6 mm, depth 3 cm, tapering toward the windscreen)
+    const ring = (w, h, z) => { const r = Math.min(h / 2, w * .2), pts = [];
+      for (const [cx, cy, a0] of [[w / 2 - r, -h / 2 + r, -Math.PI / 2], [w / 2 - r, h / 2 - r, 0], [-w / 2 + r, h / 2 - r, Math.PI / 2], [-w / 2 + r, -h / 2 + r, Math.PI]])
+        for (let k = 0; k <= 5; k++) { const a = a0 + k / 5 * Math.PI / 2; pts.push([pos[0] + cx + Math.cos(a) * r, pos[1] + cy + Math.sin(a) * r, z]); }
+      return pts; };
+    const r0 = ring(MW + .012, MH + .012, pos[2] - .002), r1 = ring(MW + .004, MH + .002, pos[2] + .03);
+    for (let i = 0; i < r0.length; i++) { const j = (i + 1) % r0.length; housing.polygon([r0[i], r0[j], r1[j], r1[i]], '#141b20'); housing.polygon([r1[i], r1[j], r0[j], r0[i]], '#141b20'); }
+    const rg = ring(MW - .001, MH - .001, pos[2] - .002);                              // front frame around the glass
+    for (let i = 0; i < r0.length; i++) { const j = (i + 1) % r0.length; housing.polygon([rg[i], rg[j], r0[j], r0[i]], '#1b2328'); housing.polygon([r0[i], r0[j], rg[j], rg[i]], '#1b2328'); }
+    housing.polygon(r1, '#141b20'); housing.polygon(r1.slice().reverse(), '#141b20');
+    housing.beam([0, 1.19, .41], [0, 1.13, .46], .012, '#141b20', 6);                 // stalk to the roof
+    const he = attach(app, 'Rear-view mirror housing', [[housing.mesh(device), cabinMaterial(.5)]], root);
+    he.render.layers = [layer.id];
+  }
 
   root.enabled = false;
   let lastPaint = 0, rpm = 900, gear = 1, frame = 0, tyreHeat = [72, 72, 72, 72], lapTime = 0, lapClock = 0, odometer = 0;
