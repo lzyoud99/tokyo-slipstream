@@ -9,7 +9,7 @@ function cabinMaterial(gloss) {
   if (cabinCache.has(gloss)) return cabinCache.get(gloss);
   const m = new pc.StandardMaterial();
   m.diffuseVertexColor = true; m.useSkybox = false; m.gloss = gloss; m.specular.set(.22, .22, .22);
-  m.emissiveVertexColor = true; m.emissive.set(.3, .32, .35);
+  m.emissiveVertexColor = true; m.emissive.set(.14, .145, .15);
   m.update(); cabinCache.set(gloss, m); return m;
 }
 
@@ -64,31 +64,56 @@ function canvasTexture(device, name, w, h) {
   return { canvas, ctx: canvas.getContext('2d'), tex };
 }
 
-/* Dash display (reference layout): data grids left and right, a framed gear box in the centre, shift
- * lights across the top. Numbers only (no lettering). */
+/* GT3 RS instrument cluster: tyre panel left, round rev counter with speed and gear in the centre,
+ * lap timer right (layout of the reference photo). */
 function paintDisplay(c, w, h, s) {
-  c.fillStyle = '#06090c'; c.fillRect(0, 0, w, h);
-  const shift = Math.max(0, Math.min(1, (s.rpm - 4500) / 4500));
-  for (let i = 0; i < 18; i++) {
-    const on = i / 18 < shift; c.fillStyle = on ? (i < 7 ? '#3ed16a' : i < 13 ? '#ffd23a' : '#ff3a3a') : '#161c22';
-    c.fillRect(30 + i * 30, 8, 24, 12);
+  c.fillStyle = '#05070a'; c.fillRect(0, 0, w, h);
+  const cx = w / 2, cy = h / 2 + 6, R = 112;
+  // rev counter: 0-10 (x1000 rpm), red zone from 9
+  c.lineWidth = 3; c.strokeStyle = '#3a4048'; c.beginPath(); c.arc(cx, cy, R, 0, Math.PI * 2); c.stroke();
+  const ang = r => Math.PI * (.75 + 1.5 * r / 10);
+  c.strokeStyle = '#b8262f'; c.lineWidth = 10; c.beginPath(); c.arc(cx, cy, R - 10, ang(9), ang(10)); c.stroke();
+  c.fillStyle = '#e8ecef'; c.font = '20px system-ui, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+  for (let i = 0; i <= 10; i++) {
+    const a = ang(i); c.strokeStyle = '#d9dde1'; c.lineWidth = 3; c.beginPath();
+    c.moveTo(cx + Math.cos(a) * (R - 4), cy + Math.sin(a) * (R - 4)); c.lineTo(cx + Math.cos(a) * (R - 18), cy + Math.sin(a) * (R - 18)); c.stroke();
+    c.fillText(String(i), cx + Math.cos(a) * (R - 34), cy + Math.sin(a) * (R - 34));
   }
-  c.strokeStyle = '#d7dde2'; c.lineWidth = 3; c.strokeRect(240, 34, 120, 130);
-  c.fillStyle = '#f5f7f8'; c.textAlign = 'center'; c.textBaseline = 'middle';
-  c.font = 'bold 118px system-ui, sans-serif'; c.fillText(s.gear === 0 ? 'N' : s.gear < 0 ? 'R' : String(s.gear), 300, 102);
-  c.font = 'bold 34px system-ui, sans-serif'; c.fillText(String(s.kmh), 300, 196);
-  // left and right grids of boxed values
-  c.font = 'bold 22px system-ui, sans-serif';
-  const vals = [s.kmh, Math.round(s.rpm / 100) * 100, s.tyres[0], s.tyres[1], s.tyres[2], s.tyres[3]];
-  for (let r = 0; r < 4; r++) for (const [x0, i0] of [[12, 0], [372, 3]]) {
-    for (let k = 0; k < 2; k++) {
-      const x = x0 + k * 108, y = 34 + r * 52;
-      c.strokeStyle = r === 3 && k === 0 ? '#e9c23a' : '#4a5660'; c.lineWidth = 2; c.strokeRect(x, y, 100, 44);
-      c.fillStyle = '#e8edf0'; c.fillText(String(vals[(i0 + r + k) % vals.length]), x + 50, y + 23);
-    }
-  }
-  const d = s.delta; c.fillStyle = '#161c22'; c.fillRect(240, 220, 120, 12);
-  c.fillStyle = d < 0 ? '#3ed16a' : '#ff4a4a'; c.fillRect(d < 0 ? 300 + d * 60 : 300, 220, Math.abs(d) * 60, 12);
+  const na = ang(Math.min(10, s.rpm / 1000));
+  c.strokeStyle = '#f2c94c'; c.lineWidth = 4; c.beginPath(); c.moveTo(cx + Math.cos(na) * 30, cy + Math.sin(na) * 30); c.lineTo(cx + Math.cos(na) * (R - 8), cy + Math.sin(na) * (R - 8)); c.stroke();
+  c.fillStyle = '#ffffff'; c.font = 'bold 44px system-ui, sans-serif'; c.fillText(String(s.kmh), cx, cy - 4);
+  c.font = '15px system-ui, sans-serif'; c.fillStyle = '#9aa3ab'; c.fillText('km/h', cx, cy + 24);
+  c.fillStyle = '#f2c94c'; c.font = 'bold 26px system-ui, sans-serif'; c.fillText(s.gear === 0 ? 'N' : s.gear < 0 ? 'R' : String(s.gear), cx + 52, cy + 52);
+  // left: car outline with tyre temperatures
+  c.strokeStyle = '#7d8790'; c.lineWidth = 2; c.strokeRect(108, 72, 44, 96);
+  c.font = '15px system-ui, sans-serif'; c.fillStyle = '#d9dde1';
+  [[80, 92], [180, 92], [80, 150], [180, 150]].forEach(([x, y], i) => c.fillText(s.tyres[i] + '°C', x, y));
+  c.fillStyle = '#9aa3ab'; c.fillText('tyres', 130, 200);
+  // right: lap timer
+  c.textAlign = 'left'; c.fillStyle = '#d9dde1'; c.font = '22px system-ui, sans-serif';
+  const t = s.lap, m = Math.floor(t / 60), sec = (t % 60).toFixed(2).padStart(5, '0');
+  c.fillText(m + ':' + sec, 560, 100);
+  c.strokeStyle = '#3a4048'; c.strokeRect(556, 120, 120, 30); c.fillStyle = '#9aa3ab'; c.font = '15px system-ui, sans-serif'; c.fillText('Lap', 600, 136);
+  c.fillText(Math.round(s.rpm) + ' rpm', 560, 190);
+}
+
+/* Central touchscreen: drive-mode menu (as in the reference). */
+function paintInfotainment(c, w, h) {
+  c.fillStyle = '#0a0e14'; c.fillRect(0, 0, w, h);
+  c.fillStyle = '#121a24'; c.fillRect(0, 0, 54, h);
+  for (let i = 0; i < 5; i++) { c.fillStyle = ['#3a8fe0', '#7d8a96', '#e0503a', '#3ac06a', '#7d8a96'][i]; c.fillRect(20, 30 + i * 38, 14, 14); }
+  c.font = '15px system-ui, sans-serif'; c.textBaseline = 'middle';
+  ['Drive', 'Assistance', 'Trip', 'Comfort'].forEach((t, i) => { c.fillStyle = i ? '#8a96a2' : '#5aa8ff'; c.fillText(t, 80 + i * 92, 22); });
+  c.fillStyle = '#5aa8ff'; c.fillRect(76, 32, 50, 2);
+  [['Drive mode', 'Normal'], ['Sports exhaust', 'Sport'], ['Start/Stop', 'Track'], ['Chassis', '']].forEach(([a, b], i) => {
+    const y = 66 + i * 40; c.fillStyle = i === 0 ? '#16324f' : '#0f151d'; c.fillRect(70, y - 16, 170, 32);
+    c.fillStyle = '#d9dde1'; c.fillText(a, 80, y);
+    if (b) { c.fillText(b, 260, y); c.strokeStyle = '#8a96a2'; c.beginPath(); c.arc(330, y, 7, 0, Math.PI * 2); c.stroke(); if (i === 2) { c.fillStyle = '#5aa8ff'; c.beginPath(); c.arc(330, y, 4, 0, Math.PI * 2); c.fill(); } }
+  });
+  // car graphic
+  c.fillStyle = '#1b4f8a'; c.beginPath(); c.ellipse(480, 120, 90, 36, -.15, 0, Math.PI * 2); c.fill();
+  c.fillStyle = '#5aa8ff'; c.beginPath(); c.ellipse(470, 108, 46, 16, -.15, 0, Math.PI * 2); c.fill();
+  c.fillStyle = '#d9dde1'; c.font = '13px system-ui, sans-serif'; c.fillText('Detailed configuration in the instrument cluster', 360, 205);
 }
 
 export function buildCabin(app, body, skyLayer, options = {}) {
@@ -100,144 +125,129 @@ export function buildCabin(app, body, skyLayer, options = {}) {
   const g = new Geometry();
   const D = 1; // driver side (+X)
 
-  // ----- Dash: carbon slab under the windscreen base (screen base z .87, y .86) with a hooded binnacle.
-  g.loft([.40, .52, .66, .80], [[.74, .72, .40, .80], [.74, .72, .42, .86], [.73, .70, .44, .87], [.70, .66, .46, .84]], CARBON, '#3b3f44'); // felt-covered top
-  g.box(0, .58, .52, .40, .30, .08, CARBON);                   // centre stack backing
-  // Footwell bulkhead and floor tub.
-  g.box(0, .20, -.05, 1.46, .05, 2.0, CARBON);
-  g.box(0, .25, .78, 1.40, .52, .05, CARBON);
-  // Transmission tunnel.
-  g.loft([-.95, .40], [[.14, .10, .24, .42], [.14, .10, .24, .48]], CARBON2, CARBON);
-  // ----- Centre console (reference): a near-vertical carbon tower right of the wheel with a 4 x 6 grid of
-  // backlit keys (blue, green and red borders), then rotaries (blue, red, green) and red push buttons.
-  {
-    const p = new Geometry(), lit = new Geometry();
-    p.box(0, -.15, -.01, .16, .34, .024, '#141719', '#1e2226');
-    const border = ['#3a7dff', '#3ed16a', '#ff4a3a', '#3a7dff'];
-    for (let r = 0; r < 6; r++) for (let c = 0; c < 4; c++) {
-      const x = -.054 + c * .036, y = .0 - r * .03, col = border[(r + c) % 4];
-      lit.box(x, y - .011, .004, .03, .022, .006, col);
-      p.box(x, y - .009, .0075, .024, .016, .003, '#1d2834');
-      lit.box(x, y - .004, .009, .012, .003, .001, '#cfe2f5');
-    }
-    for (const [x, y, c] of [[-.05, -.21, '#3a7dff'], [0, -.205, '#ff6a2a'], [.05, -.21, '#3a7dff'], [-.05, -.265, '#ff3a5a'], [.05, -.265, '#5fd06a']]) {
-      lit.ellipsoid(x, y, .006, .016, .016, .006, c, 12, 3); p.ellipsoid(x, y, .012, .011, .011, .008, '#15181b', 10, 3);
-    }
-    const e = attach(app, 'Centre console', [[p.mesh(device), cabinMaterial(.45)], [lit.mesh(device), material(0, false)]], root);
-    e.setLocalPosition(.10, .70, .44); e.setLocalEulerAngles(-16, 18, 0);   // top at dash height, faces the driver
-    e.render.layers = [layer.id];
-    g.box(.10, .30, .46, .17, .28, .14, CARBON2);                       // console base
+  /* ---------------- Road 911 GT3 RS interior (reference photo): dark alcantara and carbon, red stitching. */
+  const ALC = '#2a2c30', ALC2 = '#323539', CF = '#24272b', CFL = '#3a3e43', STITCH = '#b8262f', ALU = '#9aa0a6', BLACK = '#121417';
+  // Dash: long soft alcantara top from door to door, front face toward the cabin.
+  g.loft([.40, .50, .64, .82], [[.76, .74, .46, .80], [.76, .74, .46, .88], [.75, .72, .48, .905], [.72, .68, .52, .87]], ALC, ALC2);
+  for (const z of [.405, .41]) g.beam([-.74, .795, z], [.74, .795, z], .003, STITCH, 3);       // stitched seam along the dash
+  // Instrument hood over the cluster in front of the driver (curved cowl).
+  for (let i = 0; i < 10; i++) {
+    const a0 = Math.PI * (i / 10), a1 = Math.PI * ((i + 1) / 10), R = .23;
+    const p = (an, z) => [.36 + Math.cos(an) * R, .84 + Math.sin(an) * .085, z];
+    g.polygon([p(a0, .47), p(a1, .47), p(a1, .64), p(a0, .64)], ALC);
+    g.polygon([p(a0, .64), p(a1, .64), p(a1, .47), p(a0, .47)], ALC);
   }
-  // ----- Rear-view monitor: 16:9 screen on top of the dash, centre (reference photo 3).
-  // ----- Steering column, race wheel (rectangular, flat top and bottom) with grips, keys, rotaries, paddles.
-  g.beam([.36, .80, .56], [.36, .85, .28], .028, '#30363c', 8);
-  const wheel = new pc.Entity('Race wheel');
+  g.box(.36, .79, .44, .47, .02, .09, BLACK);                                                  // hood shelf
+  // Carbon trim strip across the passenger side of the dash, with the switch row beneath it.
+  g.box(-.30, .71, .392, .82, .025, .02, CFL, '#4a4f55');
+  for (let i = 0; i < 6; i++) g.box(-.20 + i * .055, .672, .392, .04, .022, .02, '#2e3236', '#5b6168');
+  // Air vents: driver's outer vent and a pair under the screen, with horizontal slats.
+  const vent = (x, y, z, w, h) => { g.box(x, y, z + .005, w, h, .02, BLACK); for (let k = 1; k < 5; k++) g.box(x, y + h * k / 5, z - .004, w * .94, .006, .012, '#3a3f45'); };
+  vent(.64, .70, .40, .12, .08); vent(-.14, .62, .40, .12, .05); vent(.02, .62, .40, .12, .05);
+  // Glovebox seam and passenger dash vent.
+  g.box(-.42, .55, .398, .38, .004, .01, BLACK); vent(-.64, .70, .40, .12, .08);
+  // Sport Chrono clock on the dash top.
+  g.beam([-.02, .905, .66], [-.02, .975, .64], .045, BLACK, 16);
+  g.ellipsoid(-.02, .975, .638, .042, .042, .006, '#e8eaec', 16, 3);
+  // Centre console: tall tunnel with carbon sides, gear selector in an alcantara boot, buttons.
+  g.loft([-.40, .10, .44], [[.15, .13, .22, .58], [.15, .13, .22, .60], [.15, .12, .30, .64]], CF, ALC2);
+  for (const sx of [-1, 1]) g.box(sx * .151, .30, .02, .006, .26, .8, CFL);
+  g.box(0, .601, .06, .19, .006, .22, '#1c1f22');                                              // trim plate
+  g.loft([.02, .10], [[.05, .028, .605, .68], [.05, .028, .605, .68]], ALC, ALC);              // boot
+  g.beam([0, .66, .06], [0, .74, .05], .012, BLACK, 8);
+  g.ellipsoid(0, .765, .05, .032, .04, .036, '#2b2e32', 12, 6, true);                         // selector knob
+  for (let i = 0; i < 4; i++) g.box(-.06 + i * .04, .601, .2, .028, .012, .03, '#2e3236', '#6a7076');
+  g.box(0, .601, -.12, .12, .006, .07, '#1b1d20');                                            // phone tray
+  // Pedals (aluminium) and footrest.
+  g.box(.36, .40, .66, .34, .22, .03, CF);
+  for (const [x, w, h] of [[.31, .11, .13], [.45, .06, .16]]) {
+    g.beam([x, .56, .66], [x, .34, .58], .012, ALU, 5);
+    g.box(x, .28, .565, w, h, .02, '#555b61', ALU);
+  }
+  g.box(.18, .24, .56, .10, .14, .02, '#555b61', ALU);
+  // Floor and carpets, transmission tunnel base, rear bulkhead.
+  g.box(0, .20, -.05, 1.46, .03, 2.0, '#1d1f22');
+  g.box(.36, .225, .30, .5, .01, .5, '#26292c'); g.box(-.36, .225, .30, .5, .01, .5, '#26292c');
+  g.box(0, .21, -1.05, 1.3, .55, .04, CF);
+  // Steering column shroud.
+  g.beam([.36, .72, .55], [.36, .76, .36], .045, BLACK, 10);
+  // Doors: alcantara cards with red stitch lines, carbon pull handle, armrest, window switches, speaker.
+  for (const s2 of [-1, 1]) {
+    const x = s2 * .71;
+    g.box(x, .36, .10, .05, .64, 1.0, ALC, ALC2);
+    g.box(x - s2 * .03, .66, -.02, .06, .05, .44, ALC2);                                      // armrest
+    g.beam([x - s2 * .03, .815, .34], [x - s2 * .03, .815, -.34], .003, STITCH, 3);
+    g.beam([x - s2 * .03, .74, .34], [x - s2 * .03, .60, -.30], .003, STITCH, 3);
+    // carbon pull handle: a curved loop
+    const hp = []; for (let k = 0; k <= 6; k++) { const t = k / 6; hp.push([x - s2 * (.035 + Math.sin(t * Math.PI) * .03), .70 + t * .12, .18 - t * .05]); }
+    for (let k = 1; k < hp.length; k++) g.beam(hp[k - 1], hp[k], .012, CFL, 6);
+    for (let k = 0; k < 2; k++) g.box(x - s2 * .03, .71, .05 + k * .05, .012, .012, .03, '#3a3f45');
+    g.box(x - s2 * .026, .44, .40, .02, .16, .16, '#1a1c1f');                                  // speaker grille
+  }
+  // Sport bucket seats (driver and passenger): shell, bolsters, alcantara centre with red stitching, belts.
+  for (const sx of [.36, -.36]) {
+    g.loft([-.70, -.58, -.46], [[.24, .21, .24, .42], [.26, .23, .26, 1.04], [.24, .2, .32, 1.08]], '#17191c', '#1d2023',
+      (x, y, z) => [x + sx, y, z - (y - .3) * .18]);
+    g.box(sx, .26, -.30, .48, .14, .54, '#17191c', ALC);
+    for (const b2 of [-1, 1]) g.box(sx + b2 * .2, .38, -.30, .07, .1, .5, '#1f2225', ALC2);   // cushion bolsters
+    g.beam([sx - .09, .41, -.06], [sx - .09, .41, -.54], .003, STITCH, 3); g.beam([sx + .09, .41, -.06], [sx + .09, .41, -.54], .003, STITCH, 3);
+    const bx = sx + (sx > 0 ? .22 : -.22);
+    g.beam([bx, 1.0, -.66], [sx - Math.sign(sx) * .12, .45, -.22], .016, '#1a1b1d', 4);        // 3-point belt
+  }
+  // Roof lining, A-pillar trim, sun visors.
+  g.box(0, 1.185, -.28, 1.18, .012, 1.12, '#2b2e33');
+  for (const s2 of [-1, 1]) {
+    g.beam([s2 * .66, .88, .80], [s2 * .58, 1.17, .32], .035, ALC, 6);
+    g.box(s2 * .33, 1.16, .30, .34, .02, .16, ALC2);
+  }
+  // Rear-view mirror on the windscreen: mount and housing (its glass shows the live rear feed).
+  g.beam([0, 1.19, .40], [0, 1.15, .44], .012, BLACK, 6);
+  g.box(0, 1.105, .445, .27, .075, .03, BLACK);
+
+  // Steering wheel (round, alcantara rim, three spokes, crest hub, drive-mode dial, paddles).
+  const wheel = new pc.Entity('GT3 RS wheel');
   {
-    // 992 GT3 R wheel (reference photos): carbon yoke, D-shaped grips with an open top, three large
-    // rotary rings (red, green, blue) in a triangle, two columns of coloured round keys at the sides.
-    const w = new Geometry(), lit = new Geometry();   // lit: backlit keys and rotary rings (unlit material)
-    // Centre plate with chamfered corners (octagonal outline, extruded), carbon.
-    {
-      const o = [[-.12, -.05], [-.095, -.075], [.095, -.075], [.12, -.05], [.12, .035], [.10, .055], [-.10, .055], [-.12, .035]];
-      const f = o.map(([x, y]) => [x, y, .016]), b = o.map(([x, y]) => [x, y, -.016]);
-      w.polygon(f, CARBON2); w.polygon([...b].reverse(), CARBON);
-      for (let i = 0; i < o.length; i++) { const j = (i + 1) % o.length; w.polygon([b[i], b[j], f[j], f[i]], CARBON); }
+    const w = new Geometry(), lit = new Geometry(), R = .175, r0 = .017;
+    for (let i = 0; i < 48; i++) {
+      const a0 = i / 48 * Math.PI * 2, a1 = (i + 1) / 48 * Math.PI * 2;
+      for (let j = 0; j < 8; j++) {
+        const b0 = j / 8 * Math.PI * 2, b1 = (j + 1) / 8 * Math.PI * 2;
+        const P = (a, b) => [(R + r0 * Math.cos(b)) * Math.cos(a), (R + r0 * Math.cos(b)) * Math.sin(a), r0 * Math.sin(b)];
+        w.polygon([P(a0, b0), P(a1, b0), P(a1, b1), P(a0, b1)], ALC);
+      }
     }
-    w.loft([-.012, .012], [[.07, .06, -.115, -.07], [.07, .06, -.11, -.07]], CARBON2, CARBON);   // lower chin
-    for (const s2 of [-1, 1]) {
-      // D-shaped grip: outer bow from the plate's top corner around to its lower corner.
-      const pts = [];
-      for (let i = 0; i <= 8; i++) { const t = -1.25 + i / 8 * 2.5; pts.push([s2 * (.118 + Math.cos(t) * .052), Math.sin(t) * .095 - .01, 0]); }
-      for (let i = 1; i < pts.length; i++) w.beam(pts[i - 1], pts[i], .018, ALCANTARA, 12);
-      for (const q of pts.slice(1, -1)) w.ellipsoid(q[0], q[1], q[2], .018, .018, .018, ALCANTARA, 10, 5, true);   // smooth joints
-      w.box(s2 * .115, .0, -.03, .045, .07, .004, '#2c3137');              // shift paddles (carbon, behind the grips)
-      // side key columns: round buttons, coloured as in the photos
-      const cols = s2 < 0 ? ['#3aa0ff', '#5fd06a', '#ff4a3a', '#ff8a2a', '#b36ae0'] : ['#3aa0ff', '#5fd06a', '#ff4a3a', '#ff4a3a', '#b36ae0'];
-      cols.forEach((c, i) => lit.ellipsoid(s2 * .095, .04 - i * .022, .018, .0085, .0085, .004, c, 10, 3));
+    // red stitching around the rim's inner edge
+    for (let i = 0; i < 48; i++) { const a0 = i / 48 * Math.PI * 2, a1 = (i + 1) / 48 * Math.PI * 2; w.beam([(R - r0 * .9) * Math.cos(a0), (R - r0 * .9) * Math.sin(a0), -.004], [(R - r0 * .9) * Math.cos(a1), (R - r0 * .9) * Math.sin(a1), -.004], .0025, STITCH, 3); }
+    // spokes: left and right with button pads, bottom vertical
+    for (const sx of [-1, 1]) {
+      w.beam([sx * .03, -.03, -.004], [sx * .17, -.03, -.004], .018, '#1c1f22', 8);             // horizontal spoke
+      w.box(sx * .12, -.035, -.006, .11, .06, .02, '#1c1f22', '#2a2d31');
+      for (let k = 0; k < 3; k++) w.box(sx * (.095 + k * .022), -.012, -.018, .016, .012, .006, '#3b4045', '#6d7379');
+      w.ellipsoid(sx * .155, -.02, -.017, .012, .012, .006, '#3b4045', 10, 3);
+      w.box(sx * .15, .02, .02, .05, .07, .006, ALU);                                           // shift paddles
     }
-    // three rotary rings: coloured bezel, dark knob
-    for (const [x, y, c] of [[-.042, .018, '#ff3a3a'], [.042, .018, '#3ed16a'], [.03, -.04, '#3a7dff']]) {
-      lit.ellipsoid(x, y, .017, .022, .022, .004, c, 16, 3);
-      w.ellipsoid(x, y, .021, .015, .015, .007, '#15181b', 12, 3);
-    }
-    w.ellipsoid(-.03, -.04, .019, .013, .013, .006, '#e8c23a', 10, 3);   // small yellow rotary
-    w.box(0, .012, .019, .022, .026, .004, '#b8963c');                  // crest plate (blank, no lettering)
-    const e = attach(app, 'Race wheel', [[w.mesh(device), cabinMaterial(.5)], [lit.mesh(device), material(0, false)]], wheel);
+    w.box(0, -.18, -.004, .05, .12, .024, '#1c1f22', '#25282c');                               // bottom spoke
+    w.ellipsoid(0, 0, -.022, .075, .075, .025, '#1d2023', 20, 6, true);                         // airbag hub
+    w.ellipsoid(0, .004, -.046, .026, .03, .004, '#b48a32', 12, 3);                             // crest (gold)
+    w.ellipsoid(0, .004, -.05, .016, .019, .003, '#8e1d22', 10, 3);
+    w.ellipsoid(.085, -.1, -.02, .022, .022, .012, '#2b2e32', 14, 4, true);                     // drive-mode dial
+    lit.ellipsoid(.085, -.1, -.033, .017, .017, .002, '#c9cfd4', 14, 2);
+    const e = attach(app, 'GT3 RS wheel', [[w.mesh(device), cabinMaterial(.35)], [lit.mesh(device), material(0, false)]], wheel);
     e.render.layers = [layer.id];
   }
   root.addChild(wheel);
-  wheel.setLocalPosition(.36, .86, .24);
-  // ----- Main display on top of the dash behind the wheel: wide (~2.4:1), live.
-  const disp = canvasTexture(device, 'Rennsport display', 600, 250);
-  const dispEntity = attach(app, 'Dash display', [[panelMesh(device, .25, .104, false, true), screenMaterial(disp.tex)]], root);
-  dispEntity.setLocalPosition(.36, 1.01, .56); dispEntity.setLocalEulerAngles(-8, 180, 0);
+  wheel.setLocalPosition(.36, .775, .30);
+  // Instrument cluster (curved, behind the wheel) and central touchscreen, both live.
+  const disp = canvasTexture(device, 'GT3 RS cluster', 760, 260);
+  const dispEntity = attach(app, 'Instrument cluster', [[panelMesh(device, .34, .116, false, true), screenMaterial(disp.tex)]], root);
+  dispEntity.setLocalPosition(.36, .858, .405); dispEntity.setLocalEulerAngles(-18, 180, 0);   // in the cowl's open edge, facing the driver
   dispEntity.render.layers = [layer.id];
-  g.box(.36, .945, .588, .27, .13, .02, CARBON);                        // bezel (Geometry.box y = bottom)
-  g.beam([.20, .86, .50], [.18, .94, .40], .03, '#111417', 8);           // driver air hose
-  g.beam([.18, .94, .40], [.10, .95, .30], .03, '#111417', 8);
-  // ----- Bucket seat, harness and roll cage.
-  g.loft([-.70, -.58, -.46], [[.22, .2, .22, .40], [.24, .21, .24, 1.02], [.22, .19, .30, 1.06]], SEAT, SEAT,
-    (x, y, z) => [x + D * .36, y, z - (y - .3) * .18]);
-  g.box(.36, .26, -.30, .44, .14, .52, SEAT);
-  for (const s of [-1, 1]) g.beam([.36 + s * .08, 1.0, -.62], [.36 + s * .07, .62, -.36], .018, RED, 5);
-  g.beam([.36, .42, -.20], [.36, .62, -.36], .016, RED, 5);
-  const cage = (a, b) => g.beam(a, b, .021, CAGE, 7);
-  for (const s of [-1, 1]) {
-    cage([s * .66, .30, -.86], [s * .58, 1.18, -.86]);                 // main hoop legs
-    cage([s * .68, .40, .76], [s * .60, 1.17, .30]);                   // A-pillar bars, inside the A-pillars
-    cage([s * .60, 1.17, .30], [s * .58, 1.18, -.86]);                 // roof rails
-    cage([s * .67, .38, .62], [s * .68, .62, -.66]);                   // door bars
-    cage([s * .68, .74, .60], [s * .67, .42, -.66]);
-  }
-  cage([-.58, 1.18, -.86], [.58, 1.18, -.86]);
-  cage([-.62, .40, -.86], [.58, 1.18, -.86]);
-  cage([-.62, 1.17, .30], [.62, 1.17, .30]);
-  // Door cards: carbon panels with a red pull strap, a padded knee pad and a recessed handle.
-  for (const s of [-1, 1]) {
-    g.box(s * .71, .40, .18, .05, .60, .92, CARBON2, CARBON);
-    g.box(s * .685, .66, .05, .012, .05, .30, RED);                         // pull strap
-    g.box(s * .69, .74, .34, .02, .06, .12, '#3a3f45');                   // door release
-    g.box(s * .69, .45, .40, .03, .14, .30, ALCANTARA);                    // knee pad
-  }
-  // Window net in the driver's window opening (black webbing on a frame).
-  {
-    const x = .70, z0 = -.18, z1 = .32, y0 = .98, y1 = 1.16;
-    g.beam([x, y0, z0], [x, y0, z1], .007, '#111315', 4); g.beam([x, y1, z0], [x, y1, z1], .007, '#111315', 4);
-    for (let z = z0; z <= z1 + 1e-6; z += .062) g.beam([x, y0, z], [x, y1, z], .003, '#15181b', 3);
-    for (let y = y0 + .045; y < y1; y += .045) g.beam([x, y, z0], [x, y, z1], .003, '#15181b', 3);
-  }
-  // Roof lining and A-pillar trim.
-  g.box(0, 1.185, -.28, 1.18, .012, 1.12, '#2b2e33');
-  for (const s of [-1, 1]) g.beam([s * .66, .88, .80], [s * .58, 1.17, .32], .03, '#1c1f23', 6);
-  // Pedal box: brake and throttle pads, the plate they hang from, and a left footrest.
-  g.box(.36, .40, .66, .34, .22, .03, CARBON);
-  for (const [x, w, h] of [[.31, .11, .13], [.44, .06, .16]]) {
-    g.beam([x, .56, .66], [x, .34, .58], .012, '#8d949a', 5);
-    g.box(x, .28, .565, w, h, .02, '#2a2e33', '#9aa0a5');
-  }
-  g.box(.18, .24, .56, .10, .14, .02, '#2a2e33', '#9aa0a5');             // footrest
-  // Seat rails and mounts, lap belts and buckle.
-  for (const s of [-1, 1]) {
-    g.box(.36 + s * .17, .20, -.32, .03, .05, .58, '#7d848a');
-    g.box(.36 + s * .17, .25, -.08, .05, .04, .05, '#5b6167'); g.box(.36 + s * .17, .25, -.56, .05, .04, .05, '#5b6167');
-    g.beam([.36 + s * .2, .42, -.48], [.36 + s * .03, .46, -.18], .014, RED, 4);
-  }
-  g.box(.36, .44, -.19, .07, .05, .03, '#a7adb2');                       // harness buckle
-  // Sequential selector on the tunnel (neutral/reverse knob) beside the console.
-  g.beam([.12, .46, .14], [.13, .60, .10], .012, '#3a3f45', 6);
-  g.ellipsoid(.13, .62, .10, .028, .03, .028, '#c4232f', 10, 5, true);
-  // Fire extinguisher on the passenger floor with its bracket.
-  g.beam([-.20, .32, -.40], [-.20, .32, .06], .055, '#c4232f', 12);
-  g.ellipsoid(-.20, .32, .08, .055, .055, .03, '#a91f2a', 10, 4, true);
-  g.beam([-.20, .32, .09], [-.20, .36, .16], .015, '#2a2e33', 5);
-  for (const z of [-.30, -.04]) g.box(-.20, .24, z, .14, .04, .03, '#7d848a');
-  // Passenger floor plate and the bare tub behind the seats.
-  g.box(-.36, .21, -.10, .5, .02, 1.2, '#30353a');
-  g.box(0, .21, -1.05, 1.3, .55, .04, CARBON);
-  // Rear-view screen unit on the roof at the top of the windscreen.
-  g.box(-.02, .9, .575, .175, .105, .02, '#101316');                  // rear-view monitor housing (box y = bottom)
-  g.box(-.02, .85, .585, .03, .06, .03, CARBON);
-
+  const info = canvasTexture(device, 'GT3 RS touchscreen', 620, 230);
+  const infoEntity = attach(app, 'Touchscreen', [[panelMesh(device, .31, .115, false, true), screenMaterial(info.tex)]], root);
+  infoEntity.setLocalPosition(-.06, .836, .389); infoEntity.setLocalEulerAngles(0, 180, 0);
+  infoEntity.render.layers = [layer.id];
+  g.box(-.06, .772, .402, .33, .132, .016, BLACK);                                              // screen bezel
+  paintInfotainment(info.ctx, 620, 230); info.tex.upload();
   const shellMat = cabinMaterial(.35);
   const shape = attach(app, 'Rennsport interior', [[g.mesh(device), shellMat]], root);
   shape.render.layers = [layer.id];
@@ -283,10 +293,10 @@ export function buildCabin(app, body, skyLayer, options = {}) {
   feed('Left mirror', 192, 80, 26, [.88, .99, .47], -12, [.8655, .99, .4845], [.143, .06], 6);
   feed('Right mirror', 192, 80, 26, [-.88, .99, .47], 12, [-.8655, .99, .4845], [.143, .06], -6);
   // Rear-view screen (fed by a rear camera above the wing mount), mirrored like a mirror.
-  feed('Rear view', 320, 180, 38, [0, 1.16, -2.0], 0, [-.02, .95, .561], [.16, .09]);
+  feed('Rear view', 320, 90, 30, [0, 1.12, -.9], 0, [0, 1.1425, .4285], [.25, .062]);   // interior mirror on the windscreen
 
   root.enabled = false;
-  let lastPaint = 0, rpm = 900, gear = 1, frame = 0, tyreHeat = [72, 72, 72, 72];
+  let lastPaint = 0, rpm = 900, gear = 1, frame = 0, tyreHeat = [72, 72, 72, 72], lapTime = 0, lapClock = 0;
   const eye = new pc.Vec3(.36, 1.075, -.30);
   return {
     root, layer, eye,
@@ -304,7 +314,7 @@ export function buildCabin(app, body, skyLayer, options = {}) {
       frame++;
       feeds.forEach(f => { f.camera.camera.enabled = frame % 2 === 0; });
       const steer = state.steering || 0;
-      wheel.setLocalEulerAngles(-18, 0, -steer * 90);
+      wheel.setLocalEulerAngles(-22, 0, -steer * 90);
       // Display: a plausible gear/rpm from road speed (the driving model can feed real values later).
       const v = state.speed * 3.6, ratios = [0, 18, 34, 52, 72, 95, 125, 400];
       gear = 1; while (gear < 7 && v > ratios[gear] * 1.05) gear++;
@@ -315,7 +325,8 @@ export function buildCabin(app, body, skyLayer, options = {}) {
       const now = performance.now();
       if (now - lastPaint > 90) {
         lastPaint = now;
-        paintDisplay(disp.ctx, 600, 250, { rpm, gear, kmh: Math.round(v), delta: Math.sin(now * .0003) * .4, tyres: tyreHeat.map(Math.round) });
+        lapTime += (now - (lapClock || now)) / 1000; lapClock = now;
+        paintDisplay(disp.ctx, 760, 260, { rpm, gear, kmh: Math.round(Math.abs(v)), lap: lapTime, tyres: tyreHeat.map(Math.round) });
         disp.tex.upload();
       }
     }

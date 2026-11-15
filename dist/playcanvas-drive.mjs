@@ -192,7 +192,7 @@ function boot() {
     // The shell stays visible from inside (its inner faces form the pillars, roof and doors); the cabin swaps
     // in the window-cut shell and enables the interior and the live mirror feeds.
     player.cabin.setView(state.view === 'cockpit');
-    camera.camera.fov = state.view === 'cockpit' ? 65 : 58;
+    camera.camera.fov = state.view === 'cockpit' ? 76 : 58;
   }
 
   function toggleFreeCamera() {
@@ -215,7 +215,7 @@ function boot() {
       camera.camera.fov = 60;
     } else {
       player.cabin.setView(state.view === 'cockpit');
-      camera.camera.fov = state.view === 'cockpit' ? 65 : 58;
+      camera.camera.fov = state.view === 'cockpit' ? 76 : 58;
     }
   }
 

@@ -213,3 +213,16 @@ These changes went into Codex's files (`playcanvas-physics.mjs`, `playcanvas-dri
 - Brake lights: a per-car tail material, `rig.setBrake`.
 
 **Camera:** hold the right mouse button to orbit the chase camera 360°, from below to overhead, or to turn the cockpit view fully round. It eases back about a second after release.
+
+## Cockpit: road GT3 RS (v110.16)
+
+The race interior is replaced by a road 911 GT3 RS cockpit, built from the owner's reference photo:
+- Dark alcantara dash with red stitching and a hooded, curved instrument cluster. The cluster is live: round rev counter with speed, gear and red zone, tyre temperatures and a lap timer.
+- Central touchscreen showing the drive-mode menu.
+- Carbon trim strip, air vents, a switch row and the Sport Chrono clock.
+- Round three-spoke alcantara wheel with button pads, crest hub, drive-mode dial and paddles.
+- Centre console with a short selector in an alcantara boot.
+- Alcantara door cards with red stitching and carbon pull loops.
+- Sport bucket seats with 3-point belts, and aluminium pedals.
+- Windscreen-mounted rear-view mirror: its live feed comes from a camera at (0, 1.12, −0.9) and shows on the mirror glass at (0, 1.1425, 0.4285).
+- Cockpit field of view is 76°.
