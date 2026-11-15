@@ -320,8 +320,11 @@ export function buildCabin(app, body, skyLayer, options = {}) {
     const e = attach(app, 'GT3 RS wheel', [[w.mesh(device), alcantaraMaterial(device)], [lit.mesh(device), material(0, false)]], wheel);
     e.render.layers = [layer.id];
   }
-  root.addChild(wheel);
-  wheel.setLocalPosition(.36, .735, .29);
+  const steeringColumn = new pc.Entity('Steering column');
+  root.addChild(steeringColumn);
+  steeringColumn.setLocalPosition(.36, .735, .29);
+  steeringColumn.setLocalEulerAngles(-22, 0, 0);
+  steeringColumn.addChild(wheel);
   // Instrument cluster (curved, behind the wheel) and central touchscreen, both live.
   const disp = canvasTexture(device, 'GT3 RS cluster', 760, 260);
   const dispEntity = attach(app, 'Instrument cluster', [[panelMesh(device, .40, .137, false, true), screenMaterial(disp.tex)]], root);
@@ -502,7 +505,7 @@ export function buildCabin(app, body, skyLayer, options = {}) {
       feeds.forEach(f => { f.camera.camera.enabled = frame % 2 === 0; });
       // The steering wheel turns with the road wheels' actual angle at a fixed 10:1 ratio (0.42 rad = 240 deg).
       const turn = Number.isFinite(state.wheelTurn) ? state.wheelTurn : (state.steering || 0) * .2;
-      wheel.setLocalEulerAngles(-22, 0, turn * 10 * 180 / Math.PI);
+      wheel.setLocalEulerAngles(0, 0, turn * 10 * 180 / Math.PI);
       // Display: a plausible gear/rpm from road speed (the driving model can feed real values later).
       const v = state.speed * 3.6, ratios = [0, 18, 34, 52, 72, 95, 125, 400];
       gear = 1; while (gear < 7 && v > ratios[gear] * 1.05) gear++;
