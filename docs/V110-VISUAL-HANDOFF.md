@@ -245,3 +245,11 @@ At the owner's request ("do it in the old style, but with 3d structure"), the ca
 ### v110.21: realistic mirrors
 
 The v110.20 digital mirror screens are removed. The door-mirror feeds are back on the exterior housings and fill the real glass: the panel is an ellipse matching the model's mirror glass (0.143 × 0.06 m, from `doorMirror` in `vehicle-models.js`: semi-axes w·0.42 × h·0.38), centred at x ±0.8655, y 0.99, with the panel 0.6 mm proud of the glass at z 0.4845 and slightly oversized (0.146 × 0.062 m). The interior mirror is a rounded-rectangle mirror body (0.27 × 0.072 m) with a framed housing and a roof stalk, and the rear feed fills its whole face. `shapedPanel()` builds both shapes, with UVs spanning the shape so the feed covers the glass edge to edge.
+
+### v110.22: bigger mirrors, gloss-black cabin, steering and tilt from real motion
+
+- **Mirrors:** `enlargeMirrors()` in `playcanvas-vehicles.mjs` scales the player car's door-mirror parts (housing, glass and stalk) by 1.5 about their door edge and lifts them 35 mm. It works on a copy of the cached model, so traffic Porsches are unchanged. The scaled glass ellipses are passed to `buildCabin` as `mirrorGlass` (one small marked edit in `playcanvas-drive.mjs`), so the live feeds fill the new glass exactly. Both mirrors now clear the door line from the driver's seat.
+- **Cabin:** gloss-black trim (specular about 0.55, gloss about 0.8, low fill light) for contrast with the road. The blue accents, gauges and screens are unchanged.
+- **Steering visuals** (`state.wheelTurn`, in `playcanvas-physics.mjs`): the front wheels point along the front axle's actual velocity, −atan2(vLat + 0.52·L·yawRate, |u|), above walking pace. Below it they follow the steering input. So they show the real turn angle, and countersteer in a slide. The cockpit steering wheel turns 10:1 with that angle.
+- **Roll:** driven by speed × yaw rate, so the body leans when the car actually turns rather than when the key is pressed. During contacts the full lateral acceleration is still used.
+- **Chase camera:** trails the car's heading (rate 3.5, at most 1.2 rad behind) instead of being locked to it, so the car visibly turns in and leans, as in v109. It snaps back on reset.

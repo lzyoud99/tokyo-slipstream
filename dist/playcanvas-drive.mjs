@@ -15,7 +15,7 @@ const byId = id => document.getElementById(id);
 
 function buildPlayer(app, skyLayer) {
   const car = buildRennsport(app, { detail: 2 });
-  const cabin = buildCabin(app, car.body, skyLayer, { cockpitShell: car.cockpitShell, cockpitOuter: car.cockpitOuter });
+  const cabin = buildCabin(app, car.body, skyLayer, { cockpitShell: car.cockpitShell, cockpitOuter: car.cockpitOuter, mirrorGlass: car.mirrorGlass });   // Claude: enlarged mirror glass for the live feeds
   const axles = car.wheels.map(wheel => wheel.center[2]);
   return { ...car, cabin, wheelbase: Math.max(...axles) - Math.min(...axles) };
 }
@@ -171,6 +171,7 @@ function boot() {
   }
 
   function reset() {
+    chaseYaw = null;   // Claude: snap the trailing chase camera
     if (free.enabled) toggleFreeCamera();
     Object.assign(state, initialVehicle(roadPose(startDistance, laneCenters[2])), { contactGrace: 0 });
     for (const car of traffic) {
@@ -279,7 +280,7 @@ function boot() {
   }
 
   const chaseOffset = new pc.Vec3(), cockpitOffset = new pc.Vec3(), lookOffset = new pc.Vec3();
-  let viewRoll = 0, lastRollAt = 0;
+  let viewRoll = 0, lastRollAt = 0, chaseYaw = null, lastChaseAt = 0;   // Claude: chaseYaw trails the heading (v109 feel)
   function moveFreeCamera(dt) {
     const forward = Number(isPressed('freeForward')) - Number(isPressed('freeBack')) + stick.y;
     const sideways = Number(isPressed('freeRight')) - Number(isPressed('freeLeft')) + stick.x;
@@ -326,7 +327,13 @@ function boot() {
       if (mouseLook.yaw || mouseLook.pitch) { camera.rotateLocal(0, mouseLook.yaw * 180 / Math.PI, 0); camera.rotateLocal(mouseLook.pitch * 180 / Math.PI, 0, 0); }   // full turn, up and down
     } else {
       // Right-drag orbits the chase camera all the way round the car, from below to straight overhead.
-      const yaw = p.heading + mouseLook.yaw, R = 7.9, elev = Math.max(-1.45, Math.min(1.5, .25 + mouseLook.pitch));
+      // Claude: the camera trails the car's heading (rate 3.5) instead of being locked to it, so the car visibly
+      // turns in and leans into corners as in v109, where the view stays with the road. Snaps after a reset.
+      const nowC = performance.now(), cdt = Math.min(.1, (nowC - (lastChaseAt || nowC)) / 1000); lastChaseAt = nowC;
+      if (chaseYaw === null || cdt === 0) chaseYaw = p.heading;
+      const dYaw = Math.atan2(Math.sin(p.heading - chaseYaw), Math.cos(p.heading - chaseYaw));
+      chaseYaw = Math.abs(dYaw) > 1.2 ? p.heading - Math.sign(dYaw) * 1.2 : chaseYaw + dYaw * (1 - Math.exp(-3.5 * cdt));
+      const yaw = chaseYaw + mouseLook.yaw, R = 7.9, elev = Math.max(-1.45, Math.min(1.5, .25 + mouseLook.pitch));
       const height = Math.max(.3, 1.17 + Math.sin(elev) * R);
       chaseOffset.set(p.x - Math.sin(yaw) * Math.cos(elev) * R, height, p.z - Math.cos(yaw) * Math.cos(elev) * R);
       camera.setPosition(chaseOffset);

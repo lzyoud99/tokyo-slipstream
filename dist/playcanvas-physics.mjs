@@ -199,6 +199,15 @@ function step(state, input, vehicle, traffic, scenery, dt) {
   u = clamp(u, -12, 80);
   state.longAccel = (u - speedBefore) / dt;
   state.speed = u; state.vLat = w; state.yawRate = r;
+  // Visual steering follows the car's actual motion, not the key: the front wheels point along the front
+  // axle's velocity (lateral velocity + a x yaw rate), which is the real turn angle and gives countersteer in a
+  // slide. Below walking pace (no meaningful motion) they follow the steering input as when parking.
+  {
+    const a = (vehicle.wheelbase || 2.5) * .52, moving = clamp((Math.abs(u) - 1) / 3, 0, 1);
+    const actual = Math.abs(u) > .3 ? -Math.atan2(w + a * r, Math.abs(u)) * Math.sign(u) : 0;   // steerAngle sign (+steer gives -yaw)
+    state.wheelTurn = clamp(state.steerAngle * (1 - moving) + actual * moving, -.55, .55);
+    state.wheelAngle = -state.wheelTurn;                      // road-wheel angle for the rig (+ = left)
+  }
   // Sequential 6-speed: gear and rpm for the dash and the engine sound (shift points from the v109 car).
   {
     const tops = [80, 120, 156, 190, 225, 290], kmh = Math.abs(u) * 3.6;
@@ -409,7 +418,10 @@ function step(state, input, vehicle, traffic, scenery, dt) {
   // v109 body motion: roll from cornering load (capped 0.075 rad), pitch from braking/acceleration (0.05).
   const lateralAcceleration = accelerationX * forwardZ - accelerationZ * forwardX;      // Codex's projection (sign verified)
   const longitudinalAcceleration = accelerationX * forwardX + accelerationZ * forwardZ;
-  state.roll = approach(state.roll, clamp(lateralAcceleration * .0065, -.075, .075), 6, dt);
+  // Roll only once the car is actually turning: speed x yaw rate (v109's load), not the instantaneous
+  // lateral acceleration, which jumps the moment the front tyres load up. Contacts use the full value.
+  const rollLoad = hit ? lateralAcceleration : state.speed * state.yawRate;
+  state.roll = approach(state.roll, clamp(rollLoad * .0065, -.075, .075), 6, dt);
   state.pitch = approach(state.pitch, clamp(-longitudinalAcceleration * .0028, -.05, .05), 5, dt);
   state.kerbKick = Math.max(0, (state.kerbKick || 0) - dt * .4);
   state.suspension = approach(state.suspension, (hit ? -.025 : 0) + (state.kerbKick > .035 ? .04 : 0) - (state.surfaceGrip < .7 ? .01 * Math.sin(state.traveled * 4) : 0), 11, dt);

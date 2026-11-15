@@ -8,8 +8,8 @@ const cabinCache = new Map();
 function cabinMaterial(gloss) {
   if (cabinCache.has(gloss)) return cabinCache.get(gloss);
   const m = new pc.StandardMaterial();
-  m.diffuseVertexColor = true; m.useSkybox = false; m.gloss = gloss; m.specular.set(.22, .22, .22);
-  m.emissiveVertexColor = true; m.emissive.set(.17, .19, .2);   // warm fill light through the glass
+  m.diffuseVertexColor = true; m.useSkybox = false; m.gloss = Math.max(gloss, .78); m.specular.set(.55, .56, .58);   // gloss black: sharp highlights
+  m.emissiveVertexColor = true; m.emissive.set(.07, .075, .08);   // low fill so blacks stay deep
   m.update(); cabinCache.set(gloss, m); return m;
 }
 
@@ -184,8 +184,8 @@ function alcantaraMaterial(device) {
   });
   const m = new pc.StandardMaterial();
   m.diffuseMap = tex; m.diffuseVertexColor = true; m.useSkybox = false;
-  m.gloss = .12; m.specular.set(.03, .03, .03); m.sheen?.set?.(.2, .2, .22);
-  m.emissive.set(.22, .2, .19); m.emissiveVertexColor = true; m.update();
+  m.gloss = .8; m.specular.set(.5, .52, .55);
+  m.emissive.set(.07, .075, .08); m.emissiveVertexColor = true; m.update();
   return alcMat = m;
 }
 
@@ -199,7 +199,7 @@ export function buildCabin(app, body, skyLayer, options = {}) {
   const D = 1; // driver side (+X)
 
   /* ---------------- Road 911 GT3 RS interior (reference photo): dark alcantara and carbon, red stitching. */
-  const ALC = '#35525e', ALC2 = '#426371', CF = '#28414b', CFL = '#3b5965', STITCH = '#348fe9', ALU = '#a8b2b6', BLACK = '#0d161b', TRIM = '#bac3c7', ACCENT = '#348fe9';
+  const ALC = '#141618', ALC2 = '#1c1f22', CF = '#0f1113', CFL = '#24272b', STITCH = '#348fe9', ALU = '#a8b2b6', BLACK = '#0d161b', TRIM = '#bac3c7', ACCENT = '#348fe9';
   // Dash: long soft alcantara top from door to door, front face toward the cabin.
   alc.loft([.40, .50, .64, .82], [[.76, .74, .46, .80], [.76, .74, .46, .88], [.75, .72, .48, .905], [.72, .68, .52, .87]], ALC, ALC2);
   for (const z of [.405, .41]) g.beam([-.74, .795, z], [.74, .795, z], .006, STITCH, 3);       // stitched seam along the dash
@@ -259,7 +259,7 @@ export function buildCabin(app, body, skyLayer, options = {}) {
   }
   // Sport bucket seats (driver and passenger): shell, bolsters, alcantara centre with red stitching, belts.
   for (const sx of [.36, -.36]) {
-    g.loft([-.70, -.58, -.46], [[.24, .21, .24, .42], [.26, .23, .26, 1.04], [.24, .2, .32, 1.08]], '#162026', '#1d2930',
+    g.loft([-.70, -.58, -.46], [[.24, .21, .24, .42], [.26, .23, .26, 1.04], [.24, .2, .32, 1.08]], '#0e1012', '#16191c',
       (x, y, z) => [x + sx, y, z - (y - .3) * .18]);
     alc.box(sx, .26, -.30, .48, .14, .54, '#17191c', ALC);
     alc.box(sx, .336, -.30, .16, .006, .46, '#1f4a66', '#2a5f80');                                 // blue centre insert
@@ -415,7 +415,7 @@ export function buildCabin(app, body, skyLayer, options = {}) {
 
   // ----- Shell inner surfaces: the body meshes again with front faces culled, flat dark trim.
   const inner = new pc.StandardMaterial();
-  inner.diffuse.set(.16, .21, .24); inner.emissive.set(.07, .085, .09);   // charcoal alcantara trim inner.gloss = .2; inner.specular.set(.03, .03, .03);
+  inner.diffuse.set(.035, .037, .04); inner.emissive.set(.025, .027, .03); inner.gloss = .82; inner.specular.set(.5, .52, .55);   // gloss-black shell trim
   inner.cull = pc.CULLFACE_FRONT; inner.useSkybox = false; inner.update();
   const innerShell = new pc.Entity('Shell interior');
   const isGlass = mi => mi.material && mi.material.gloss > .9 && mi.material.specular.r > .7;
@@ -453,8 +453,14 @@ export function buildCabin(app, body, skyLayer, options = {}) {
   // Door mirrors: the live feed fills the real elliptical glass of each exterior housing (the model's
   // glass is an ellipse 0.143 x 0.06 m centred at x ±0.8655, y 0.99, on the housing's rear face at z ~0.4855).
   // The feed sits 0.6 mm proud of the glass, slightly oversized so no glass rim shows.
-  feed('Left mirror', 240, 100, 22, [.88, .99, .47], -14, [.8655, .99, .4845], [.146, .062], 6, 'ellipse');
-  feed('Right mirror', 240, 100, 22, [-.88, .99, .47], 14, [-.8655, .99, .4845], [.146, .062], -6, 'ellipse');
+  const glassSpec = options.mirrorGlass && options.mirrorGlass.length === 2 ? options.mirrorGlass
+    : [{ side: 1, center: [.8655, .99, .4855], w: .143, h: .06 }, { side: -1, center: [-.8655, .99, .4855], w: .143, h: .06 }];
+  for (const m of glassSpec) {
+    const [cx, cy, cz] = m.center, sd = Math.sign(cx);
+    // just proud of the glass (which the importer lifts 5 mm rearward), a hair oversized so no glass rim shows
+    feed(sd > 0 ? 'Left mirror' : 'Right mirror', 288, 120, 24, [cx + sd * .02, cy, cz - .02], -sd * 14,
+      [cx, cy, cz - .0065], [m.w * 1.03, m.h * 1.04], sd * 6, 'ellipse');
+  }
   // Interior mirror: a rounded mirror body on a stalk from the roof, the rear feed filling its whole face.
   {
     const MW = .27, MH = .072, pos = [0, 1.115, .435];
@@ -493,8 +499,9 @@ export function buildCabin(app, body, skyLayer, options = {}) {
       // Mirrors refresh on alternate frames (each re-renders the world and its shadow cascades).
       frame++;
       feeds.forEach(f => { f.camera.camera.enabled = frame % 2 === 0; });
-      const steer = state.steering || 0;
-      wheel.setLocalEulerAngles(-22, 0, -steer * 90);
+      // The steering wheel turns with the road wheels' actual angle at a fixed 10:1 ratio (0.42 rad = 240 deg).
+      const turn = Number.isFinite(state.wheelTurn) ? state.wheelTurn : (state.steering || 0) * .2;
+      wheel.setLocalEulerAngles(-22, 0, -turn * 10 * 180 / Math.PI);
       // Display: a plausible gear/rpm from road speed (the driving model can feed real values later).
       const v = state.speed * 3.6, ratios = [0, 18, 34, 52, 72, 95, 125, 400];
       gear = 1; while (gear < 7 && v > ratios[gear] * 1.05) gear++;

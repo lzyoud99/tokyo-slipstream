@@ -399,10 +399,38 @@ function underGlass(source, model) {
   };
 }
 
+/* Bigger door mirrors for playability: the player car's mirror housings, glass and stalks are scaled up
+ * about their inner (door) edge and lifted a little, on a copy of the cached model (traffic shares it).
+ * Records each mirror glass ellipse (cabin coordinates: X mirrored, +X = the car's left) so the cockpit's
+ * live feeds can fill it exactly. */
+export const MIRROR_SCALE = 1.5, MIRROR_LIFT = .035;
+function enlargeMirrors(model) {
+  const parts = model.parts.map(p => p.component === 'mirror' ? { ...p, v: p.v.map(q => q.slice()) } : p);
+  const glass = [];
+  for (const side of [-1, 1]) {
+    const mine = parts.filter(p => p.component === 'mirror' && Math.sign(p.v.reduce((a, q) => a + q[0], 0)) === side);
+    if (!mine.length) continue;
+    const pts = mine.flatMap(p => p.v), ax = side * Math.min(...pts.map(q => Math.abs(q[0])));
+    const ay = Math.min(...pts.map(q => q[1])), az = pts.reduce((a, q) => a + q[2], 0) / pts.length;
+    const seen = new Set();
+    for (const p of mine) for (const q of p.v) {
+      if (seen.has(q)) continue; seen.add(q);
+      q[0] = ax + (q[0] - ax) * MIRROR_SCALE; q[1] = ay + (q[1] - ay) * MIRROR_SCALE + MIRROR_LIFT; q[2] = az + (q[2] - az) * MIRROR_SCALE;
+    }
+    const g = mine.find(p => p.material === 'glass');
+    if (g) {
+      const xs = g.v.map(q => q[0]), ys = g.v.map(q => q[1]), zs = g.v.map(q => q[2]);
+      const mid = v => (Math.min(...v) + Math.max(...v)) / 2;
+      glass.push({ side: -side, center: [-mid(xs), mid(ys), mid(zs)], w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) });
+    }
+  }
+  return { ...model, parts, mirrorGlass: glass, _faces: null, _triangles: null, _gpuData: null, _vbo: null, _glow: null, _shadeCache: null };
+}
+
 export function buildRennsport(app, { detail = 1, parent, livery = 'full' } = {}) {
   const source = globalThis.VehicleModels;
   // Full Rennsport livery (race numbers and lettering). 'clean' is still available for a plain car.
-  const model = source.get('porsche', null, livery === 'clean' ? 'clean' : true, detail);
+  const model = enlargeMirrors(source.get('porsche', null, livery === 'clean' ? 'clean' : true, detail));
   // Windows and windscreen stay plain shiny black: livery decals lying on the glass are left out.
   const onGlass = underGlass(source, model);
   const groups = partsToGeometry(source, model, part => part.component === 'wheel', [0, 0, 0],
@@ -448,7 +476,7 @@ export function buildRennsport(app, { detail = 1, parent, livery = 'full' } = {}
   cockpitOuter.enabled = false;
   const b = model.bounds;
   return {
-    ...rig, model, bounds: b, cockpitShell, cockpitOuter,
+    ...rig, model, bounds: b, cockpitShell, cockpitOuter, mirrorGlass: model.mirrorGlass,
     width: b.max[0], length: b.max[2] - b.min[2],
     animate: demoMotion(rig, RENNSPORT.limits)
   };
