@@ -64,37 +64,71 @@ function canvasTexture(device, name, w, h) {
   return { canvas, ctx: canvas.getContext('2d'), tex };
 }
 
-/* GT3 RS instrument cluster: tyre panel left, round rev counter with speed and gear in the centre,
- * lap timer right (layout of the reference photo). */
+/* GT3 RS instrument cluster: five round dials as in the 992 (range/temperature, analog speedometer,
+ * central rev counter with gear and shift lights, tyre monitor, lap timer and clock). */
 function paintDisplay(c, w, h, s) {
-  c.fillStyle = '#05070a'; c.fillRect(0, 0, w, h);
-  const cx = w / 2, cy = h / 2 + 6, R = 112;
-  // rev counter: 0-10 (x1000 rpm), red zone from 9
-  c.lineWidth = 3; c.strokeStyle = '#3a4048'; c.beginPath(); c.arc(cx, cy, R, 0, Math.PI * 2); c.stroke();
-  const ang = r => Math.PI * (.75 + 1.5 * r / 10);
-  c.strokeStyle = '#b8262f'; c.lineWidth = 10; c.beginPath(); c.arc(cx, cy, R - 10, ang(9), ang(10)); c.stroke();
-  c.fillStyle = '#e8ecef'; c.font = '20px system-ui, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
-  for (let i = 0; i <= 10; i++) {
-    const a = ang(i); c.strokeStyle = '#d9dde1'; c.lineWidth = 3; c.beginPath();
-    c.moveTo(cx + Math.cos(a) * (R - 4), cy + Math.sin(a) * (R - 4)); c.lineTo(cx + Math.cos(a) * (R - 18), cy + Math.sin(a) * (R - 18)); c.stroke();
-    c.fillText(String(i), cx + Math.cos(a) * (R - 34), cy + Math.sin(a) * (R - 34));
+  c.fillStyle = '#04060a'; c.fillRect(0, 0, w, h);
+  const cy = 136, TAU = Math.PI * 2;
+  c.textAlign = 'center'; c.textBaseline = 'middle';
+  const bezel = (x, R, col = '#4a525b') => {
+    const gr = c.createRadialGradient(x, cy, R * .2, x, cy, R); gr.addColorStop(0, '#0d1218'); gr.addColorStop(1, '#070a0e');
+    c.fillStyle = gr; c.beginPath(); c.arc(x, cy, R, 0, TAU); c.fill();
+    c.lineWidth = 3; c.strokeStyle = col; c.beginPath(); c.arc(x, cy, R, 0, TAU); c.stroke();
+  };
+  const font = (px, bold) => (c.font = (bold ? 'bold ' : '') + px + 'px system-ui, sans-serif');
+  const scale = (x, R, max, step, label, val, redFrom, a0 = .75, sweep = 1.5) => {
+    const ang = v => Math.PI * (a0 + sweep * v / max);
+    if (redFrom != null) { c.strokeStyle = '#c8202c'; c.lineWidth = 7; c.beginPath(); c.arc(x, cy, R - 8, ang(redFrom), ang(max)); c.stroke(); }
+    for (let v = 0; v <= max + 1e-6; v += step / 2) {
+      const major = Math.abs(v / step - Math.round(v / step)) < 1e-6, a = ang(v), r1 = R - 4, r2 = R - (major ? 16 : 10);
+      c.strokeStyle = redFrom != null && v >= redFrom ? '#ff5a5a' : '#d9dde1'; c.lineWidth = major ? 2.5 : 1.5;
+      c.beginPath(); c.moveTo(x + Math.cos(a) * r1, cy + Math.sin(a) * r1); c.lineTo(x + Math.cos(a) * r2, cy + Math.sin(a) * r2); c.stroke();
+      if (major && label) { c.fillStyle = '#e8ecef'; c.fillText(label(v), x + Math.cos(a) * (R - 28), cy + Math.sin(a) * (R - 28)); }
+    }
+    const na = ang(Math.max(0, Math.min(max, val)));
+    c.strokeStyle = '#ff3b30'; c.lineWidth = 3.5; c.beginPath();
+    c.moveTo(x + Math.cos(na) * (R * .18), cy + Math.sin(na) * (R * .18)); c.lineTo(x + Math.cos(na) * (R - 6), cy + Math.sin(na) * (R - 6)); c.stroke();
+    c.fillStyle = '#2a3038'; c.beginPath(); c.arc(x, cy, R * .14, 0, TAU); c.fill();
+  };
+  // 1: range and outside temperature
+  bezel(68, 60); font(13); c.fillStyle = '#9aa3ab'; c.fillText('RANGE', 68, cy - 30);
+  font(22, true); c.fillStyle = '#e8ecef'; c.fillText(Math.max(0, 612 - Math.floor(s.dist || 0)) + ' km', 68, cy - 6);
+  c.strokeStyle = '#2f363e'; c.lineWidth = 1; c.beginPath(); c.moveTo(34, cy + 14); c.lineTo(102, cy + 14); c.stroke();
+  font(18); c.fillStyle = '#d9dde1'; c.fillText('27°C', 68, cy + 34);
+  c.fillStyle = '#f2a33a'; c.fillRect(44, cy + 50, 48 * Math.max(.1, 1 - (s.dist || 0) / 612), 4); c.strokeStyle = '#4a525b'; c.strokeRect(44, cy + 50, 48, 4);
+  // 2: analog speedometer, 0-320 km/h
+  bezel(204, 68); font(11); scale(204, 68, 320, 40, v => String(v), s.kmh, null);
+  font(16, true); c.fillStyle = '#ffffff'; c.fillText(String(s.kmh), 204, cy + 34); font(10); c.fillStyle = '#9aa3ab'; c.fillText('km/h', 204, cy + 48);
+  // 3: rev counter, 0-10 x1000 rpm, red line 9000, gear and speed in the centre, shift lights over the top
+  bezel(380, 104, '#5a636c'); font(18); scale(380, 104, 10, 1, v => String(v), s.rpm / 1000, 9);
+  c.fillStyle = '#05080c'; c.beginPath(); c.arc(380, cy, 40, 0, TAU); c.fill();
+  font(46, true); c.fillStyle = s.rpm > 8600 ? '#ff3b30' : '#ffffff'; c.fillText(s.gear === 0 ? 'N' : s.gear < 0 ? 'R' : String(s.gear), 380, cy - 2);
+  font(16, true); c.fillStyle = '#e8ecef'; c.fillText(s.kmh + ' km/h', 380, cy + 64); font(11); c.fillStyle = '#9aa3ab'; c.fillText('x1000 /min', 380, cy + 82);
+  for (let i = 0; i < 10; i++) {
+    const on = s.rpm > 6500 + i * 250, col = i < 4 ? '#3ac06a' : i < 8 ? '#f2c94c' : '#ff3b30';
+    c.fillStyle = on ? (s.rpm > 8800 && Math.floor(performance.now() / 80) % 2 ? '#3a8fe0' : col) : '#161b21';
+    c.beginPath(); c.arc(380 - 54 + i * 12, cy - 66, 4, 0, TAU); c.fill();
   }
-  const na = ang(Math.min(10, s.rpm / 1000));
-  c.strokeStyle = '#f2c94c'; c.lineWidth = 4; c.beginPath(); c.moveTo(cx + Math.cos(na) * 30, cy + Math.sin(na) * 30); c.lineTo(cx + Math.cos(na) * (R - 8), cy + Math.sin(na) * (R - 8)); c.stroke();
-  c.fillStyle = '#ffffff'; c.font = 'bold 44px system-ui, sans-serif'; c.fillText(String(s.kmh), cx, cy - 4);
-  c.font = '15px system-ui, sans-serif'; c.fillStyle = '#9aa3ab'; c.fillText('km/h', cx, cy + 24);
-  c.fillStyle = '#f2c94c'; c.font = 'bold 26px system-ui, sans-serif'; c.fillText(s.gear === 0 ? 'N' : s.gear < 0 ? 'R' : String(s.gear), cx + 52, cy + 52);
-  // left: car outline with tyre temperatures
-  c.strokeStyle = '#7d8790'; c.lineWidth = 2; c.strokeRect(108, 72, 44, 96);
-  c.font = '15px system-ui, sans-serif'; c.fillStyle = '#d9dde1';
-  [[80, 92], [180, 92], [80, 150], [180, 150]].forEach(([x, y], i) => c.fillText(s.tyres[i] + '°C', x, y));
-  c.fillStyle = '#9aa3ab'; c.fillText('tyres', 130, 200);
-  // right: lap timer
-  c.textAlign = 'left'; c.fillStyle = '#d9dde1'; c.font = '22px system-ui, sans-serif';
-  const t = s.lap, m = Math.floor(t / 60), sec = (t % 60).toFixed(2).padStart(5, '0');
-  c.fillText(m + ':' + sec, 560, 100);
-  c.strokeStyle = '#3a4048'; c.strokeRect(556, 120, 120, 30); c.fillStyle = '#9aa3ab'; c.font = '15px system-ui, sans-serif'; c.fillText('Lap', 600, 136);
-  c.fillText(Math.round(s.rpm) + ' rpm', 560, 190);
+  // 4: tyre monitor, the ring turns red when the tyres overheat
+  const hot = Math.max(...s.tyres) > 105;
+  bezel(556, 68, hot ? '#e0303a' : '#4a525b'); font(11); c.fillStyle = hot ? '#ff6a6a' : '#9aa3ab'; c.fillText(hot ? 'TYRES HOT' : 'TYRE TEMP', 556, cy - 50);
+  c.strokeStyle = '#7d8790'; c.lineWidth = 2; c.strokeRect(544, cy - 30, 24, 54);
+  [[-30, -20], [30, -20], [-30, 16], [30, 16]].forEach(([dx, dy], i) => {
+    const t = s.tyres[i], col = t > 105 ? '#ff5a4a' : t > 75 ? '#3ac06a' : '#5aa8ff';
+    c.fillStyle = col; c.fillRect(556 + dx * .55 - 4, cy + dy - 8, 8, 16);
+    font(13, true); c.fillStyle = '#e8ecef'; c.fillText(String(t), 556 + dx * 1.35, cy + dy);
+  });
+  font(10); c.fillStyle = '#9aa3ab'; c.fillText('°C', 556, cy + 44);
+  // 5: lap timer and clock
+  bezel(692, 60); font(12); c.fillStyle = '#9aa3ab'; c.fillText('LAP', 692, cy - 32);
+  const t = s.lap, m = Math.floor(t / 60), sec = (t % 60).toFixed(1).padStart(4, '0');
+  font(21, true); c.fillStyle = '#f2c94c'; c.fillText(m + ':' + sec, 692, cy - 8);
+  const d = new Date(); font(17); c.fillStyle = '#d9dde1';
+  c.fillText(String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'), 692, cy + 24);
+  font(10); c.fillStyle = '#7d8790'; c.fillText(Math.round(s.rpm) + ' rpm', 692, cy + 42);
+  // cowl glare across the top
+  const gl = c.createLinearGradient(0, 0, 0, 40); gl.addColorStop(0, 'rgba(255,255,255,.06)'); gl.addColorStop(1, 'rgba(255,255,255,0)');
+  c.fillStyle = gl; c.fillRect(0, 0, w, 40);
 }
 
 /* Central touchscreen: drive-mode menu (as in the reference). */
@@ -287,6 +321,14 @@ export function buildCabin(app, body, skyLayer, options = {}) {
     w.ellipsoid(0, .004, -.05, .016, .019, .003, '#8e1d22', 10, 3);
     w.ellipsoid(.085, -.1, -.02, .022, .022, .012, '#2b2e32', 14, 4, true);                     // drive-mode dial
     lit.ellipsoid(.085, -.1, -.033, .017, .017, .002, '#c9cfd4', 14, 2);
+    w.ellipsoid(-.085, -.1, -.02, .016, .016, .01, '#2b2e32', 12, 3, true);                     // Sport Response button
+    lit.ellipsoid(-.085, -.1, -.031, .012, .012, .002, '#e0303a', 12, 2);
+    for (const sx of [-1, 1]) {
+      w.ellipsoid(sx * .055, -.075, -.024, .01, .01, .006, '#2b2e32', 10, 3, true);
+      lit.ellipsoid(sx * .055, -.075, -.031, .006, .006, .002, sx > 0 ? '#3a8fe0' : '#e8ecef', 8, 2);
+      w.beam([sx * .075, -.052, -.02], [sx * .165, -.052, -.02], .003, ALU, 4);                  // silver spoke accent
+    }
+    w.box(0, -.15, -.018, .01, .07, .004, ALU);
     planarUV(w, 14);
     const e = attach(app, 'GT3 RS wheel', [[w.mesh(device), alcantaraMaterial(device)], [lit.mesh(device), material(0, false)]], wheel);
     e.render.layers = [layer.id];
@@ -325,6 +367,45 @@ export function buildCabin(app, body, skyLayer, options = {}) {
     badge.ctx.fillText('GT3 RS', 128, 34); badge.tex.upload();
     const e = attach(app, 'Console badge', [[panelMesh(device, .09, .0225, false, true), screenMaterial(badge.tex)]], root);
     e.setLocalPosition(0, .604, -.07); e.setLocalEulerAngles(-90, 180, 0); e.render.layers = [layer.id];
+  }
+
+  // ---- Reference-photo details (v110.18).
+  for (const s2 of [-1, 1]) {
+    const xi = s2 * .683;                                                                         // door card inner face
+    g.box(xi, .43, .03, .006, .2, .6, '#5c1519', '#74202a');                                     // deep red door insert
+    g.beam([xi - s2 * .004, .535, .33], [xi - s2 * .004, .535, -.27], .004, STITCH, 3);            // stitched edge
+    g.beam([xi - s2 * .004, .325, .33], [xi - s2 * .004, .325, -.27], .004, STITCH, 3);
+    // map pocket with a net across it
+    g.box(xi - s2 * .025, .21, .12, .05, .006, .44, BLACK); g.box(xi - s2 * .05, .26, .12, .006, .1, .44, '#1a1c1f');
+    for (let k = 0; k <= 10; k++) g.beam([xi - s2 * .045, .215, -.10 + k * .044], [xi - s2 * .045, .305, -.10 + k * .044 + .02], .003, '#2a2d31', 3);
+    for (let k = 0; k < 3; k++) g.beam([xi - s2 * .046, .23 + k * .03, -.1], [xi - s2 * .046, .23 + k * .03, .34], .003, '#2a2d31', 3);
+    g.box(xi - s2 * .046, .31, .12, .006, .012, .46, '#25282c');                                   // pocket lip
+    // red interior door release next to the armrest, lit window switches
+    g.box(xi - s2 * .01, .74, .30, .014, .03, .06, '#c41e2a', '#e0303a');
+    for (let k = 0; k < 2; k++) lit.box(s2 * .652, .716, .05 + k * .05, .004, .003, .016, '#e8ecef');
+    // brushed sill plate
+    g.box(s2 * .64, .232, .08, .07, .008, .82, '#9ca2a8', '#c3c8cd');
+    lit.box(s2 * .64, .237, .08, .004, .002, .4, '#d8dde2');
+  }
+  // console: brushed silver surround around the selector, cupholder, hazard switch
+  for (const [x, z, w2, d2] of [[0, -.012, .15, .012], [0, .132, .15, .012], [-.069, .06, .012, .156], [.069, .06, .012, .156]])
+    g.box(x, .607, z, w2, .006, d2, '#b9bec3', '#dfe3e6');
+  g.ellipsoid(0, .604, -.20, .042, .003, .042, '#0b0c0e', 18, 2);
+  for (let i = 0; i < 18; i++) { const a0 = i / 18 * Math.PI * 2, a1 = (i + 1) / 18 * Math.PI * 2;
+    g.beam([Math.cos(a0) * .045, .606, -.2 + Math.sin(a0) * .045], [Math.cos(a1) * .045, .606, -.2 + Math.sin(a1) * .045], .004, '#a7adb3', 3); }
+  g.box(-.06, .70, .395, .03, .018, .012, '#2b2e32'); lit.box(-.06, .70, .388, .014, .009, .002, '#ff3b30');
+  // pedal grips and the RS footrest studs
+  for (const [x, w2, h2] of [[.31, .11, .13], [.45, .06, .16]])
+    for (let k = -2; k <= 2; k++) g.box(x, .28 + k * h2 / 6, .553, w2 * .82, .009, .004, '#141618');
+  for (let k = 0; k < 3; k++) g.ellipsoid(.18, .2 + k * .045, .548, .008, .008, .004, '#1a1c1f', 8, 2);
+  // overhead console: map lights and SOS
+  g.box(0, 1.172, .33, .2, .026, .13, '#202327', '#2a2d31');
+  for (const x of [-.06, .06]) { g.box(x, 1.158, .33, .05, .004, .05, '#d9dde1'); }
+  lit.box(0, 1.158, .37, .022, .003, .014, '#ff3b30');
+  // dash-top tweeters and A-pillar grab detail
+  for (const s2 of [-1, 1]) {
+    g.ellipsoid(s2 * .6, .815, .7, .045, .004, .03, '#1a1c1f', 14, 2);
+    for (let k = -2; k <= 2; k++) g.box(s2 * .6 + k * .016, .819, .7, .004, .002, .04, '#33373c');
   }
 
   const shellMat = cabinMaterial(.35);
@@ -377,7 +458,7 @@ export function buildCabin(app, body, skyLayer, options = {}) {
   feed('Rear view', 320, 90, 30, [0, 1.12, -.9], 0, [0, 1.1425, .4285], [.25, .062]);   // interior mirror on the windscreen
 
   root.enabled = false;
-  let lastPaint = 0, rpm = 900, gear = 1, frame = 0, tyreHeat = [72, 72, 72, 72], lapTime = 0, lapClock = 0;
+  let lastPaint = 0, rpm = 900, gear = 1, frame = 0, tyreHeat = [72, 72, 72, 72], lapTime = 0, lapClock = 0, odometer = 0;
   const eye = new pc.Vec3(.36, 1.075, -.30);
   return {
     root, layer, eye,
@@ -406,8 +487,9 @@ export function buildCabin(app, body, skyLayer, options = {}) {
       const now = performance.now();
       if (now - lastPaint > 90) {
         lastPaint = now;
-        lapTime += (now - (lapClock || now)) / 1000; lapClock = now;
-        paintDisplay(disp.ctx, 760, 260, { rpm, gear, kmh: Math.round(Math.abs(v)), lap: lapTime, tyres: tyreHeat.map(Math.round) });
+        const dtp = (now - (lapClock || now)) / 1000; lapTime += dtp; lapClock = now;
+        odometer += Math.abs(state.speed) * dtp / 1000;                                   // km, for the range readout
+        paintDisplay(disp.ctx, 760, 260, { rpm, gear, kmh: Math.round(Math.abs(v)), lap: lapTime, tyres: tyreHeat.map(Math.round), dist: odometer });
         disp.tex.upload();
       }
     }
