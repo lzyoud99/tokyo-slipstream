@@ -99,6 +99,7 @@ function boot() {
     };
   });
   const keys = new Map(), touches = new Map(), pointers = new Map();
+  let pinch = null;
   const free = { enabled: false, yaw: 0, pitch: 0, position: new pc.Vec3() };
   const stick = { id: null, x: 0, y: 0 };
   const joystick = byId('driveStick');
@@ -152,6 +153,7 @@ function boot() {
   }
 
   function clearInput() {
+    pinch = null;
     keys.clear();
     touches.clear();
     pointers.clear();
@@ -188,12 +190,13 @@ function boot() {
 
   function changeCamera() {
     if (free.enabled) { toggleFreeCamera(); return; }
+    pinch = null;
     state.view = state.view === 'chase' ? 'cockpit' : 'chase';
     byId('camera').textContent = (state.view === 'chase' ? 'Chase' : 'Cockpit') + ' · C';
     // The shell stays visible from inside (its inner faces form the pillars, roof and doors); the cabin swaps
     // in the window-cut shell and enables the interior and the live mirror feeds.
     player.cabin.setView(state.view === 'cockpit');
-    camera.camera.fov = state.view === 'cockpit' ? 76 : 58;
+    camera.camera.fov = state.view === 'cockpit' ? cockpitFov : 58;
   }
 
   function toggleFreeCamera() {
@@ -216,7 +219,7 @@ function boot() {
       camera.camera.fov = 60;
     } else {
       player.cabin.setView(state.view === 'cockpit');
-      camera.camera.fov = state.view === 'cockpit' ? 76 : 58;
+      camera.camera.fov = state.view === 'cockpit' ? cockpitFov : 58;
     }
   }
 
@@ -280,6 +283,15 @@ function boot() {
   }
 
   const chaseOffset = new pc.Vec3(), cockpitOffset = new pc.Vec3(), lookOffset = new pc.Vec3();
+  let chaseDistance = 7.9, cockpitFov = 76;
+  function zoomCamera(scale) {
+    if (state.view === 'cockpit') {
+      cockpitFov = Math.max(42, Math.min(98, cockpitFov * scale));
+      camera.camera.fov = cockpitFov;
+    } else {
+      chaseDistance = Math.max(4.5, Math.min(16, chaseDistance * scale));
+    }
+  }
   let viewRoll = 0, lastRollAt = 0, chaseYaw = null, lastChaseAt = 0;   // Claude: chaseYaw trails the heading (v109 feel)
   function moveFreeCamera(dt) {
     const forward = Number(isPressed('freeForward')) - Number(isPressed('freeBack')) + stick.y;
@@ -333,7 +345,7 @@ function boot() {
       if (chaseYaw === null || cdt === 0) chaseYaw = p.heading;
       const dYaw = Math.atan2(Math.sin(p.heading - chaseYaw), Math.cos(p.heading - chaseYaw));
       chaseYaw = Math.abs(dYaw) > 1.2 ? p.heading - Math.sign(dYaw) * 1.2 : chaseYaw + dYaw * (1 - Math.exp(-3.5 * cdt));
-      const yaw = chaseYaw + mouseLook.yaw, R = 7.9, elev = Math.max(-1.45, Math.min(1.5, .25 + mouseLook.pitch));
+      const yaw = chaseYaw + mouseLook.yaw, R = chaseDistance, elev = Math.max(-1.45, Math.min(1.5, .25 + mouseLook.pitch));
       const height = Math.max(.3, 1.17 + Math.sin(elev) * R);
       chaseOffset.set(p.x - Math.sin(yaw) * Math.cos(elev) * R, height, p.z - Math.cos(yaw) * Math.cos(elev) * R);
       camera.setPosition(chaseOffset);
@@ -477,6 +489,28 @@ function boot() {
   }
   window.addEventListener('blur', clearInput);
   canvas.addEventListener('contextmenu', event => event.preventDefault());
+  canvas.addEventListener('wheel', event => {
+    if (free.enabled || event.deltaY === 0) return;
+    event.preventDefault();
+    const pixels = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? canvas.clientHeight : 1);
+    zoomCamera(Math.exp(Math.max(-.25, Math.min(.25, pixels * .0015))));
+  }, { passive: false });
+  for (const type of ['touchstart', 'touchmove', 'touchend', 'touchcancel']) {
+    canvas.addEventListener(type, event => {
+      if (free.enabled || event.targetTouches.length !== 2 || type === 'touchcancel') {
+        pinch = null;
+        return;
+      }
+      const [a, b] = Array.from(event.targetTouches).sort((left, right) => left.identifier - right.identifier);
+      const distance = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+      if (type === 'touchmove' && distance >= 8 && pinch?.distance >= 8 &&
+          pinch.a === a.identifier && pinch.b === b.identifier && pinch.view === state.view) {
+        event.preventDefault();
+        zoomCamera(pinch.distance / distance);
+      }
+      pinch = { a: a.identifier, b: b.identifier, distance, view: state.view };
+    }, { passive: false });
+  }
   canvas.addEventListener('pointerdown', event => {
     if (event.button === 2 && !free.enabled) {
       mouseLook.drag = { id: event.pointerId, x: event.clientX, y: event.clientY };
@@ -615,7 +649,7 @@ function boot() {
     globalThis.__bayshoreBench = () => ({
       ...state, ...nearestRoad(state.x, state.z), trafficCount, inputSamples, frameTimes: [...frameTimes],
       freeCamera: free.enabled, cameraX: camera.getPosition().x, cameraY: camera.getPosition().y,
-      cameraZ: camera.getPosition().z, cameraYaw: free.yaw,
+      cameraZ: camera.getPosition().z, cameraYaw: free.yaw, cameraFov: camera.camera.fov,
       drawCalls: app.stats.drawCallCount, gpuMs: app.stats.gpuFrameTime,
       playerScreenX: camera.camera.worldToScreen(player.root.getPosition()).x
     });
