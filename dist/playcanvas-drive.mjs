@@ -29,7 +29,8 @@ const trafficStyles = [
 
 const driveKeys = {
   KeyW: 'gas', ArrowUp: 'gas', KeyS: 'reverse', ArrowDown: 'reverse', Space: 'handbrake',
-  KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right'
+  KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right',
+  KeyQ: 'lookLeft', KeyE: 'lookRight'
 };
 const freeKeys = {
   KeyW: 'freeForward', KeyS: 'freeBack', KeyA: 'freeLeft', KeyD: 'freeRight',
@@ -107,6 +108,7 @@ function boot() {
   // Right mouse button held + move: change the view angle in chase and cockpit views. The view eases back
   // to straight ahead about a second after the button is released.
   const mouseLook = { yaw: 0, pitch: 0, drag: null, releasedAt: 0 };
+  let cockpitLookYaw = 0;
   const frameTimes = [];
   const cpuTimes = [];
   let lastFrame = 0, lastHud = 0, inputAt = null, inputDelay = null, inputSamples = 0;
@@ -191,6 +193,8 @@ function boot() {
   function changeCamera() {
     if (free.enabled) { toggleFreeCamera(); return; }
     pinch = null;
+    keys.delete('KeyQ');
+    keys.delete('KeyE');
     state.view = state.view === 'chase' ? 'cockpit' : 'chase';
     byId('camera').textContent = (state.view === 'chase' ? 'Chase' : 'Cockpit') + ' · C';
     // The shell stays visible from inside (its inner faces form the pillars, roof and doors); the cabin swaps
@@ -303,7 +307,11 @@ function boot() {
     free.position.z += (forward * cos + sideways * sin) * step;
     free.position.y = Math.max(.25, Math.min(250, free.position.y + vertical * step));
   }
-  function placeScene() {
+  function placeScene(dt = 0) {
+    const cockpitActive = state.view === 'cockpit' && !free.enabled;
+    const lookDirection = Number(isPressed('lookLeft')) - Number(isPressed('lookRight'));
+    const lookTarget = cockpitActive && !mouseLook.drag ? lookDirection * 75 : 0;
+    cockpitLookYaw += (lookTarget - cockpitLookYaw) * (1 - Math.exp(-3 * Math.min(dt, .05)));
     if (!mouseLook.drag && (mouseLook.yaw || mouseLook.pitch) && performance.now() - mouseLook.releasedAt > 900) {
       mouseLook.yaw = Math.atan2(Math.sin(mouseLook.yaw), Math.cos(mouseLook.yaw)) * .9; mouseLook.pitch *= .9;
       if (Math.abs(mouseLook.yaw) < .002 && Math.abs(mouseLook.pitch) < .002) mouseLook.yaw = mouseLook.pitch = 0;
@@ -337,6 +345,7 @@ function boot() {
       camera.rotateLocal(0, 0, -viewRoll * 180 / Math.PI);
       // Right-drag looks around the cabin (head turn up to 150 degrees each way, up and down).
       if (mouseLook.yaw || mouseLook.pitch) { camera.rotateLocal(0, mouseLook.yaw * 180 / Math.PI, 0); camera.rotateLocal(mouseLook.pitch * 180 / Math.PI, 0, 0); }   // full turn, up and down
+      if (Math.abs(cockpitLookYaw) > .01) camera.rotateLocal(0, cockpitLookYaw, 0);
     } else {
       // Right-drag orbits the chase camera all the way round the car, from below to straight overhead.
       // Claude: the camera trails the car's heading (rate 3.5) instead of being locked to it, so the car visibly
@@ -408,6 +417,7 @@ function boot() {
       return;
     }
     const action = (free.enabled ? freeKeys : driveKeys)[event.code];
+    if (!free.enabled && state.view !== 'cockpit' && (action === 'lookLeft' || action === 'lookRight')) return;
     if (action) {
       if (event.code === 'Space' && event.target.closest?.('button, a')) return;
       event.preventDefault();
@@ -641,7 +651,7 @@ function boot() {
     world.update(nearestRoad(streamFrom.x, streamFrom.z).distance);
     world.water.setParameter('phase', now * .001);
     atmosphere.material.setParameter('phase', now * .001);
-    placeScene();
+    placeScene(dt);
     updateHud(now);
   });
   if (location.hostname === '127.0.0.1' || location.hostname === 'localhost') {

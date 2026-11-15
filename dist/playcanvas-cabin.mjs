@@ -464,7 +464,8 @@ export function buildCabin(app, body, skyLayer, options = {}) {
   // Interior mirror: a rounded mirror body on a stalk from the roof, the rear feed filling its whole face.
   {
     const MW = .27, MH = .072, pos = [0, 1.115, .435];
-    feed('Rear view', 324, 86, 26, [0, 1.12, -.9], 0, pos, [MW, MH], 0, 'rounded');
+    // The digital camera sits behind the rear wing, which otherwise blocks the upper half of the feed.
+    feed('Rear view', 324, 86, 26, [0, 1.12, -2.65], 0, pos, [MW, MH], 0, 'rounded');
     const housing = new Geometry(), N = 24;
     // a shallow rounded shell behind the glass (rim 6 mm, depth 3 cm, tapering toward the windscreen)
     const ring = (w, h, z) => { const r = Math.min(h / 2, w * .2), pts = [];
