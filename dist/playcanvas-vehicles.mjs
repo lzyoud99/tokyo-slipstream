@@ -492,13 +492,23 @@ export function cockpitFit(model) {
   // windscreen: forward-facing glass that reaches up to the roof; its lowest point is the dash line
   for (const p of model.parts) {
     if (p.material !== 'glass' || p.component === 'lamp' || p.component === 'mirror') continue;
+    if (Math.max(...p.v.map(v => v[1])) < roof - .25) continue;        // the windscreen part reaches the roof line
     for (const f of p.faces) {
       const n = f.normal || [0, 0, 0], pts = f.i.map(i => p.v[i]);
-      if (n[2] < .35 || Math.max(...pts.map(v => v[1])) < roof - .2) continue;
+      if (n[2] < .3 || n[1] < .1) continue;                             // its faces look forward and up
       for (const v of pts) if (v[1] > .55 && v[1] < wsY && Math.abs(v[0]) < halfW * .7) { wsY = v[1]; wsZ = v[2]; }
     }
   }
-  if (!Number.isFinite(wsY)) { wsY = roof * .68; wsZ = 0; }
+  if (!Number.isFinite(wsY) || roof - wsY < .15) {
+    // convertibles (windscreen frame only) and odd glass: lowest forward-and-up facing glass point
+    wsY = Infinity;
+    for (const p of model.parts) {
+      if (p.material !== 'glass' || p.component === 'lamp' || p.component === 'mirror') continue;
+      for (const f of p.faces) { const n = f.normal || [0, 0, 0]; if (n[2] < .3 || n[1] < .15) continue;
+        for (const i of f.i) { const v = p.v[i]; if (v[1] > .6 && v[1] < wsY) { wsY = v[1]; wsZ = v[2]; } } }
+    }
+    if (!Number.isFinite(wsY)) { wsY = roof * .68; wsZ = 0; }
+  }
   return { roof, wsY, wsZ, halfW };
 }
 
@@ -574,7 +584,18 @@ export function buildCar(app, { id = 'rennsport', paint = 'silver', special = fa
   // Cockpit shell: the same body with the window areas opened (inner surfaces are drawn from inside).
   // Single-sided, so from inside only the inner pass (cabin) shows the shell; the outer pass still shows the
   // hood, wings and mirror housings through the open windows.
-  const shellGroups = partsToGeometry(source, model, skipPart, [0, 0, 0], underGlass(source, model), true);
+  // Open-top cars (the MX-5): the model is closed over the cockpit (the 2D renderer never needed it open), so in
+  // the cockpit view the deck over the cabin opening is cut away as well.
+  const fit0 = cockpitFit(model), glassCut = underGlass(source, model);
+  const openTop = ['miata'].includes(modelId);
+  const deck = face => {
+    if (!openTop) return false;
+    const n = face.normal, c = face.points.reduce((m, p) => [m[0] + p[0] / face.points.length, m[1] + p[1] / face.points.length, m[2] + p[2] / face.points.length], [0, 0, 0]);
+    // the deck over the opening, and any solid the 2D-era model kept inside the cabin volume
+    return (n[1] > .55 && c[1] > .6 && Math.abs(c[0]) < fit0.halfW * .82 || c[1] > .4 && Math.abs(c[0]) < fit0.halfW * .74)
+      && c[2] < fit0.wsZ + .05 && c[2] > fit0.wsZ - 1.85;
+  };
+  const shellGroups = partsToGeometry(source, model, skipPart, [0, 0, 0], face => glassCut(face) || deck(face), true);
   const shellOuter = geometryMeshes(app.graphicsDevice, shellGroups);
   const cockpitShell = shellOuter.meshes.map(([mesh]) => mesh);
   const offroad = ['g63', 'raptor', 'rsq8'].includes(modelId), measured = rennsport ? RENNSPORT.wheels : measureWheels(model);
@@ -632,7 +653,7 @@ export function buildCar(app, { id = 'rennsport', paint = 'silver', special = fa
   const b = model.bounds;
   return {
     ...rig, model, bounds: b, cockpitShell, cockpitOuter, mirrorGlass: model.mirrorGlass, carId: id, entry, special: !rennsport && edition === true,
-    fit: cockpitFit(model), mass: rennsport ? undefined : entry.mass, perf: rennsport ? null : performance(entry),
+    fit: cockpitFit(model), openTop, mass: rennsport ? undefined : entry.mass, perf: rennsport ? null : performance(entry),
     width: b.max[0], length: b.max[2] - b.min[2],
     animate: demoMotion(rig, RENNSPORT.limits)
   };

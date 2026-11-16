@@ -75,7 +75,8 @@ function buildPlayer(app, skyLayer) {
   const car = buildCar(app, { ...choice, detail: 2 });
   if (car.bike) return { ...car, cabin: bikeView(app, car), wheelbase: Math.abs(car.wheels[0].center[2] - car.wheels[1].center[2]) };
   const cabin = buildCabin(app, car.body, skyLayer, { cockpitShell: car.cockpitShell, cockpitOuter: car.cockpitOuter, mirrorGlass: car.mirrorGlass,
-    fit: car.carId === 'rennsport' ? null : car.fit });   // Claude: enlarged mirror glass for the live feeds; cockpit fitted to the car
+    fit: car.carId === 'rennsport' ? null : car.fit, openTop: car.openTop,
+    v109: car.carId === 'rennsport' ? null : { model: car.carId, special: !!car.special } });   // Claude: each car's own v109 interior   // Claude: enlarged mirror glass for the live feeds; cockpit fitted to the car
   const axles = car.wheels.map(wheel => wheel.center[2]);
   return { ...car, cabin, wheelbase: Math.max(...axles) - Math.min(...axles) };
 }
@@ -151,7 +152,7 @@ function boot() {
     return entity;
   }
   const effects = buildEffects(app);
-  const audio = buildAudio(engineFor(player.carId, player.special));   // Claude: each car's own engine
+  const audio = buildAudio(engineFor(player.carId, player.special));   // Claude: each car's own v109 engine (verbatim)
   const playerShadow = shadow('Player contact shadow', player.width, player.length);
 
   const state = {
@@ -405,7 +406,7 @@ function boot() {
       camera.lookAt(free.position.x + Math.sin(free.yaw) * distance, free.position.y + Math.sin(free.pitch),
         free.position.z + Math.cos(free.yaw) * distance);
     } else if (state.view === 'cockpit') {
-      player.cabin.update({ ...state, speed: Math.abs(state.speed) });
+      player.cabin.update({ ...state, speed: Math.abs(state.speed), gas: isPressed('gas'), brake: isPressed('brake') || isPressed('handbrake') });
       cockpitOffset.copy(player.cabin.eye);
       player.body.getWorldTransform().transformPoint(cockpitOffset, cockpitOffset);
       camera.setPosition(cockpitOffset);
@@ -721,7 +722,7 @@ function boot() {
     if (free.enabled) moveFreeCamera(Math.min(.05, dt));
     else if (state.mode === 'driving') simulate(Math.min(.05, dt));
     audio.update(state, isPressed('gas') ? 1 : Math.max(0, stick.y), state.mode === 'driving' && !free.enabled,
-      state.view === 'cockpit' && !free.enabled);
+      state.view === 'cockpit' && !free.enabled, isPressed('brake') || isPressed('handbrake') || (isPressed('reverse') && state.speed > .5));
     // Crash damage: dents where the car was hit; heavy damage costs power, front hits bend the steering.
     while (state.impacts?.length) {
       const hit = state.impacts.shift(), dx = hit.x - state.x, dz = hit.z - state.z, h = state.heading;

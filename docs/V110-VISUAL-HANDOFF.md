@@ -304,3 +304,35 @@ The v110.20 digital mirror screens are removed. The door-mirror feeds are back o
   - Exhaust darkness and level come from the profile, plus rasp, turbo whistle, supercharger whine and the cross-plane V8 lope.
   - Special editions keep their own engines: the Hellcat edition is "Toretto", the Raptor edition is RaptorTrax, the MX-5 edition is the LS swap, and the Corvette edition is the C8.R.
   - The Roadster is electric: only a motor whine.
+
+### v110.25: v109 engine sounds verbatim, v109 interiors per car, no scaling
+
+**Engine sound.** `playcanvas-engine109.mjs` is generated from `game.js` and copies the following byte for byte: the AudioWorklet engine (`ENGINE_WORKLET_SRC`), the `ENGINES` profiles, the `CARS` table (gears, idle, redline, sound model) and the legacy signal chain (32 Hz high-pass, 145 Hz body peak, throttle low-pass, compressor, master gain 1). `makeGearbox()` is v109 `drivePhysics()`'s gearbox (gear choice, kickdown, shift cut, engineRPM), run from v110's road speed, so each car revs and shifts exactly as in v109. `updateAudio()`'s parameter writes are reproduced, including the Batmobile turbine and "deep" flags. `playcanvas-audio.mjs` keeps only the tyre, wind and impact layers; the v110 synth engine is gone.
+
+**Interiors.** `playcanvas-cockpit109.mjs` is generated from `game.js` and contains every car's interior palette (`INTERIORS`), its layout (`COCKPITS`: wheel, vent and shifter style, plus the cluster and centre-stack painters), the bespoke cockpits (911 default; Mustang, Corvette and AMG reference; Revuelto; Tesla) and their helpers. The only edits:
+- the 2D steering wheels are stubbed out;
+- the 911 and Tesla inline wheels are removed;
+- the mirrors are stubbed out.
+
+The code runs in a `with` sandbox whose globals are supplied per paint. In `playcanvas-cabin.mjs`, `v109Kit()`:
+- paints the car's v109 cockpit at 1600×900 about 10 times a second;
+- crops its cluster and centre stack (`CROPS` per family) onto 3D panels at the crop's own aspect ratio;
+- feeds the 3D cabin the car's palette (dash, hood, pillar, door, trim, accent, console, wheel, spoke, hub, stitch, seat and seat trim) and its styles:
+  - vents: rect, round, turbine or slim;
+  - shifter: auto, gated, ball, wood, rotary or toggles;
+  - wheel: three, two, four, flat-bottom, wood, drilled, square or yoke.
+
+Additional details:
+- **Jesko:** the SmartCluster screen is painted with v109's own `cpGlass`, `cpSweep` and `cpText` calls on a panel on the wheel.
+- **Bespoke cars:** palettes for the cars without an `INTERIORS` entry are read off their painters (`BESPOKE`).
+- **Rennsport:** unchanged; `v109` and `fit` are null.
+
+**No scaling.** The cabin is placed rigidly: it is lifted to the car's windscreen base and slid along to it (reference: the Rennsport at y 0.861, z 0.870 by `cockpitFit`).
+- On wider cars the door cards, pillars and sills move out to the doors (`outward`). Only the plain dash, roof-lining and floor panels widen (`widen`).
+- The roof lining, visors, overhead console and mirror drop under low roofs (`lower`).
+- The steering column and wheel are in body space, unscaled.
+- On v109 cars the wheel sits 4.5 cm lower so the binnacle shows above the rim. The Jesko and Tesla have no binnacle, so they keep the standard height.
+
+**Windscreen detection** (`cockpitFit`): the windscreen is a glass part that reaches the roof line, using its forward- and upward-facing faces. Convertibles fall back to the lowest forward- and upward-facing glass point.
+
+**Open tops (MX-5):** the 2D-era model is closed over the cockpit. In the cockpit view the deck and any solid inside the cabin volume are cut from the shell, and there is no roof lining. The seat is moved 0.24 m forward (`SEAT_FWD`) to clear the folded top.
