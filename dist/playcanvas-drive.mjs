@@ -6,9 +6,10 @@ import { buildCabin } from './playcanvas-cabin.mjs';
 import { aimSun, buildAtmosphere, contactMaterial } from './playcanvas-atmosphere.mjs';
 
 import { buildEffects } from './playcanvas-effects.mjs';
-import { buildAudio } from './playcanvas-audio.mjs';
+import { buildAudio, engineFor } from './playcanvas-audio.mjs';
 import { GARAGE, PAINTS, buildCar, modelTrafficStyle, poseRig, trafficRig, trafficStyle } from './playcanvas-vehicles.mjs';
 import { TRAFFIC_COLORS } from './playcanvas-traffic.mjs';
+import { buildBoxTruck } from './playcanvas-truck.mjs';
 
 const degrees = 180 / Math.PI;
 const clamp = (value, min, max) => Math.max(min, Math.min(value, max));
@@ -16,21 +17,36 @@ const byId = id => document.getElementById(id);
 
 /* Claude: the garage. The chosen car (any v109 car, its paint and special edition) is kept in localStorage;
  * changing it reloads the page so the car, cockpit and physics are rebuilt cleanly. */
-const CAR_KEY = 'slipstream-playcanvas-car';
+const CAR_KEY = 'slipstream-playcanvas-car', BAT_KEY = 'slipstream-bat';
+// The Batmobile stays hidden until "bat" is typed three times in a row (as in v109); the unlock lasts for
+// this browser session (sessionStorage) so the reload that switches cars keeps it.
+const batUnlocked = () => { try { return sessionStorage.getItem(BAT_KEY) === '1'; } catch { return false; } };
 function chosenCar() {
   let c = {};
   try { c = JSON.parse(localStorage.getItem(CAR_KEY) || '{}') || {}; } catch {}
+  if (GARAGE[c.id]?.secret && !batUnlocked()) c.id = 'rennsport';
   return { id: GARAGE[c.id] ? c.id : 'rennsport', paint: PAINTS[c.paint] ? c.paint : 'silver', special: !!c.special };
 }
 function garageUI(choice) {
   const car = byId('carSelect'), paint = byId('paintSelect'), special = byId('editionToggle');
   if (!car) return;
-  car.innerHTML = Object.entries(GARAGE).map(([id, e]) => `<option value="${id}">${e.name}</option>`).join('');
+  const fill = () => { car.innerHTML = Object.entries(GARAGE).filter(([, e]) => !e.secret || batUnlocked())
+    .map(([id, e]) => `<option value="${id}">${e.name}</option>`).join(''); car.value = choice.id; };
+  fill();
+  let typed = '';
+  addEventListener('keydown', event => {
+    if (event.key.length !== 1) return;
+    typed = (typed + event.key.toLowerCase()).slice(-9);
+    if (typed === 'batbatbat' && !batUnlocked()) {
+      try { sessionStorage.setItem(BAT_KEY, '1'); } catch {}
+      fill(); byId('stateTitle').textContent = 'Batmobile unlocked';
+    }
+  });
   paint.innerHTML = Object.keys(PAINTS).map(k => `<option value="${k}">${k[0].toUpperCase() + k.slice(1)}</option>`).join('');
   car.value = choice.id; paint.value = choice.paint; special.checked = choice.special;
   const edition = globalThis.VehicleModels?.editions?.[choice.id];
   special.closest('label').hidden = choice.id === 'rennsport' || !edition || GARAGE[choice.id].noEdition;
-  if (edition) byId('editionName').textContent = edition.name;
+  if (edition) byId('editionName').textContent = GARAGE[choice.id].editionName || edition.name;
   paint.closest('label').hidden = choice.id === 'rennsport' || choice.special;
   const save = () => {
     try { localStorage.setItem(CAR_KEY, JSON.stringify({ id: car.value, paint: paint.value, special: special.checked })); } catch {}
@@ -39,10 +55,25 @@ function garageUI(choice) {
   car.addEventListener('change', save); paint.addEventListener('change', save); special.addEventListener('change', save);
 }
 
+/* Claude: first person on a bike is the rider's helmet view: no cabin, the bike's tank, bars and screen
+ * below; the rider model hides while you are in it. Same interface as the car cabin. */
+function bikeView(app, bike) {
+  const layer = new pc.Layer({ name: 'Bike helmet view' });
+  app.scene.layers.insertOpaque(layer, app.scene.layers.layerList.length);
+  const seat = bike.seat || { y: .82, z: -.25 };
+  return {
+    layer, triangles: 0, root: null,
+    eye: new pc.Vec3(0, seat.y + .4, seat.z + .12),                          // tucked in: tank, bars and dash below
+    setView(cockpit) { bike.rider.enabled = !cockpit; },
+    update() {}
+  };
+}
+
 function buildPlayer(app, skyLayer) {
   const choice = chosenCar();
   garageUI(choice);
   const car = buildCar(app, { ...choice, detail: 2 });
+  if (car.bike) return { ...car, cabin: bikeView(app, car), wheelbase: Math.abs(car.wheels[0].center[2] - car.wheels[1].center[2]) };
   const cabin = buildCabin(app, car.body, skyLayer, { cockpitShell: car.cockpitShell, cockpitOuter: car.cockpitOuter, mirrorGlass: car.mirrorGlass,
     fit: car.carId === 'rennsport' ? null : car.fit });   // Claude: enlarged mirror glass for the live feeds; cockpit fitted to the car
   const axles = car.wheels.map(wheel => wheel.center[2]);
@@ -51,16 +82,19 @@ function buildPlayer(app, skyLayer) {
 
 // v109 Bayshore lineup and colour mix (names from the legacy TRAFFIC_COLORS table).
 // Claude: realistic traffic. Street cars are the detailed VehicleModels models; 'sport' traffic is drawn from
-// the garage (standard paint); the box truck stays the v109 model (there is no detailed truck).
+// the garage (standard paint); the box truck is the detailed model in playcanvas-truck.mjs.
 const trafficStyles = [
-  ['truck', 'white'], ['hatch', 'mustard'], ['suv', 'teal'], ['sedan', 'navy'],
+  ['truck', 'crimson'], ['hatch', 'mustard'], ['suv', 'teal'], ['sedan', 'navy'],
   ['van', 'pearl'], ['sport', 'crimson', 'supra'], ['bus', 'beige'], ['pickup', 'graphite'],
   ['kei', 'mint'], ['sedan', 'silver'], ['suv', 'maroon'], ['hatch', 'sky'],
   ['sedan', 'graphite'], ['sport', 'orange', 'corvette'], ['suv', 'pearl'], ['sport', 'navy', 'amg'],
-  ['van', 'sand'], ['sedan', 'crimson'], ['sport', 'silver', 'gtr'], ['hatch', 'forest']
+  ['van', 'sand'], ['truck', 'navy'], ['sedan', 'crimson'], ['sport', 'silver', 'gtr'], ['hatch', 'forest']
 ];
 function makeTrafficStyle(app, [type, paint, modelId]) {
-  if (type === 'truck') return trafficStyle(app, type, paint);
+  if (type === 'truck') {                                   // detailed box truck (playcanvas-truck.mjs)
+    const c = TRAFFIC_COLORS[paint] || paint, stripe = ['#2f7f8f', '#b8323c', '#2c3e5e'][paint.length % 3];
+    return modelTrafficStyle(app, type, c, 'box_truck', { near: buildBoxTruck(c, 1, stripe), far: buildBoxTruck(c, 0, stripe) });
+  }
   return modelTrafficStyle(app, type, TRAFFIC_COLORS[paint] || paint, modelId);
 }
 
@@ -117,7 +151,7 @@ function boot() {
     return entity;
   }
   const effects = buildEffects(app);
-  const audio = buildAudio();
+  const audio = buildAudio(engineFor(player.carId, player.special));   // Claude: each car's own engine
   const playerShadow = shadow('Player contact shadow', player.width, player.length);
 
   const state = {
@@ -360,6 +394,7 @@ function boot() {
     place(player.root, p);
     player.setBrake?.(state.mode === 'driving' && (isPressed('handbrake') || (isPressed('reverse') && state.speed > .5) || isPressed('brake')));
     placeShadow(playerShadow, p);
+    player.setTreads?.(state.wheelTravel || 0);   // Claude: RaptorTrax tread belts
     poseRig(player, {
       steer: state.wheelAngle, roll: state.roll, pitch: state.pitch, heave: state.suspension,
       spin: player.wheels.map(wheel => ((wheel.front ? state.wheelTravel : (state.rearTravel ?? state.wheelTravel)) / wheel.radius) % (Math.PI * 2))   // locked rears stop

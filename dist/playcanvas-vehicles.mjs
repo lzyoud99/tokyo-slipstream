@@ -424,7 +424,7 @@ function enlargeMirrors(model) {
       glass.push({ side: -side, center: [-mid(xs), mid(ys), mid(zs)], w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) });
     }
   }
-  return { ...model, parts, mirrorGlass: glass, _faces: null, _triangles: null, _gpuData: null, _vbo: null, _glow: null, _shadeCache: null };
+  return { ...model, parts, mirrorGlass: glass, _faces: null, _triangles: null, _gpuData: null, _vbo: null, _glow: null, _shadeCache: null, _treadVariants: null };
 }
 
 /* ---------------------------------------------------------------------------- the garage (v109 cars) */
@@ -442,13 +442,17 @@ export const GARAGE = {
   civic: { name: 'Honda Civic Type R', mass: 1500, power: 235000, traction: 8, brake: 11.8, top: 275 },
   rsq8: { name: 'Audi RS Q8', mass: 2180, power: 463000, traction: 10.6, brake: 11.9, top: 305 },
   g63: { name: 'Mercedes-AMG G 63', mass: 2640, power: 430000, traction: 8, brake: 9.6, top: 220 },
-  raptor: { name: 'Ford F-150 Raptor R', mass: 2960, power: 537000, traction: 7.4, brake: 9, top: 180, noEdition: true },
+  raptor: { name: 'Ford F-150 Raptor R', mass: 2960, power: 537000, traction: 7.4, brake: 9, top: 180, editionName: 'RaptorTrax' },   // edition: RaptorTrax (tracks)
   chiron: { name: 'Bugatti Chiron Super Sport', mass: 2070, power: 1176000, traction: 13.5, brake: 13.5, top: 440 },
   jesko: { name: 'Koenigsegg Jesko Absolut', mass: 1470, power: 1193000, traction: 12.5, brake: 13.2, top: 531 },
   zonda: { name: 'Pagani Zonda F', mass: 1330, power: 443000, traction: 8.4, brake: 12.8, top: 345 },
   miata: { name: 'Mazda MX-5 Miata', mass: 1140, power: 135000, traction: 8.3, brake: 11, top: 220 },
   hellcat: { name: 'Dodge Challenger SRT Hellcat', mass: 2010, power: 527000, traction: 8.6, brake: 11.4, top: 320 },
-  roadster: { name: 'Tesla Roadster', mass: 1850, power: 1100000, traction: 17.5, brake: 13, top: 430 }
+  roadster: { name: 'Tesla Roadster', mass: 1850, power: 1100000, traction: 17.5, brake: 13, top: 430 },
+  // Bike: wheels found by geometry, a rider, and lean (playcanvas-physics leans it into turns).
+  ninja: { name: 'Kawasaki Ninja H2', mass: 318, power: 179000, traction: 10.8, brake: 11.5, top: 330, bike: true, noEdition: true },
+  // Secret (v109): unlocked by typing "bat" three times in a row; the classic edition has no wheel parts.
+  batmobile: { name: 'Batmobile · The Batman (2022)', mass: 2000, power: 567000, traction: 8.6, brake: 11.4, top: 320, noEdition: true, secret: true }
 };
 GARAGE.rennsport = { ...GARAGE.porsche, ...GARAGE.rennsport };
 export const PAINTS = { silver: '#c8d3d2', red: '#dc655a', blue: '#75a7c6', yellow: '#ffe476', lime: '#c4ef6a', purple: '#c09aef',
@@ -512,21 +516,65 @@ export function buildRennsport(app, opts = {}) { return buildCar(app, { ...opts,
 
 /* Any garage car as a 3D rig: body (with livery), measured wheel assemblies with brakes, bigger door
  * mirrors, a window-cut shell for the cockpit view, brake lights, crash dents and repair. */
+/* Bike wheels: the tyres are plain rubber parts touching the ground; every part inside a tyre's bounds
+ * (rim, spokes, disc, hub) belongs to that wheel. Returns rig-space specs and the set of wheel parts. */
+function bikeWheels(model) {
+  const bb = p => { const mn = [0, 1, 2].map(k => Math.min(...p.v.map(v => v[k]))), mx = [0, 1, 2].map(k => Math.max(...p.v.map(v => v[k]))); return { mn, mx }; };
+  const tyres = model.parts.filter(p => p.material === 'rubber' && p.v.length).map(p => ({ p, ...bb(p) }))
+    .filter(t => t.mn[1] < .03 && t.mx[1] - t.mn[1] > .4);
+  const parts = new Set(), specs = [];
+  for (const t of tyres) {
+    for (const q of model.parts) {
+      if (!q.v.length) continue;
+      const b = bb(q), inside = [0, 1, 2].every(k => b.mn[k] >= t.mn[k] - .02 && b.mx[k] <= t.mx[k] + .02);
+      if (inside && Math.abs((b.mn[0] + b.mx[0]) / 2) < .12) parts.add(q);
+    }
+    const R = (t.mx[1] - t.mn[1]) / 2, zc = (t.mn[2] + t.mx[2]) / 2;
+    specs.push({ id: zc > 0 ? 'F' : 'R', front: zc > 0, side: 1, center: [0, R, zc], R, width: t.mx[0] - t.mn[0], disc: R * .62 });
+  }
+  return { specs, parts };
+}
+
+function buildBike(app, entry, id, paint, parent) {
+  const source = globalThis.VehicleModels, device = app.graphicsDevice;
+  const model = source.get(id, PAINTS[paint] || paint, false, 2), rider = source.get('rider', '#c4ef6a', false, 2);
+  const { specs, parts } = bikeWheels(model);
+  const body = geometryMeshes(device, partsToGeometry(source, model, p => parts.has(p)));
+  const wheels = specs.map(w => ({ ...w, geometry: { R: w.R, width: w.width, rim: w.R * .72, disc: w.disc, spokes: 3, side: 1, detail: 2,
+    caliperA: w.front ? -2.05 : -2.15, colors: { caliper: '#c4232f', caliperFace: '#de3a43', spoke: '#1c2226', spokeFace: '#2a3238' } } }));
+  // Pivot on the ground: the whole bike (wheels and rider too) leans about its contact line.
+  const cg = [0, 0, 0];
+  const rig = makeRig(app, model.name || entry.name, body, wheels, cg, parent);
+  for (const w of rig.wheels) w.mount.reparent(rig.bodyPivot);      // wheels lean with the bike (pivot at the origin)
+  rig.maxSteer = .5;
+  brakeLights(rig);
+  const riderEntity = attach(app, 'Rider', geometryMeshes(device, partsToGeometry(source, rider)).meshes, rig.bodyPivot);
+  riderEntity.render.castShadows = true;
+  rig.dent = () => {}; rig.repair = () => {};
+  const b = model.bounds;
+  return { ...rig, model, bounds: b, carId: id, entry, special: false, bike: true, rider: riderEntity,
+    seat: model.seat, mass: entry.mass, perf: performance(entry), width: Math.max(.35, b.max[0]), length: b.max[2] - b.min[2] };
+}
+
 export function buildCar(app, { id = 'rennsport', paint = 'silver', special = false, detail = 1, parent, livery = 'full' } = {}) {
   const source = globalThis.VehicleModels;
   const entry = GARAGE[id] || GARAGE.rennsport;
+  if (entry.bike) return buildBike(app, entry, id, paint, parent);
   const modelId = entry.model || id, rennsport = id === 'rennsport';
   const edition = rennsport ? (livery === 'clean' ? 'clean' : true) : special && !entry.noEdition && source.editions[modelId] ? true : false;
   const model = enlargeMirrors(source.get(modelId, rennsport ? null : PAINTS[paint] || paint, edition, Math.max(detail, 2)));
   // Windows and windscreen stay plain shiny black: livery decals lying on the glass are left out.
   const onGlass = underGlass(source, model);
-  const groups = partsToGeometry(source, model, part => part.component === 'wheel', [0, 0, 0],
+  // Tracked vehicles (RaptorTrax): the rollers stay in the body; the tread belts are animated separately.
+  const tracked = !!(model.treads && model.treads.length);
+  const skipPart = tracked ? part => !!part.tread : part => part.component === 'wheel';
+  const groups = partsToGeometry(source, model, skipPart, [0, 0, 0],
     face => face.material !== 'glass' && onGlass(face));   // nothing at all under the windows: no depth fight in sunlight
   const body = geometryMeshes(app.graphicsDevice, groups);
   // Cockpit shell: the same body with the window areas opened (inner surfaces are drawn from inside).
   // Single-sided, so from inside only the inner pass (cabin) shows the shell; the outer pass still shows the
   // hood, wings and mirror housings through the open windows.
-  const shellGroups = partsToGeometry(source, model, part => part.component === 'wheel', [0, 0, 0], underGlass(source, model), true);
+  const shellGroups = partsToGeometry(source, model, skipPart, [0, 0, 0], underGlass(source, model), true);
   const shellOuter = geometryMeshes(app.graphicsDevice, shellGroups);
   const cockpitShell = shellOuter.meshes.map(([mesh]) => mesh);
   const offroad = ['g63', 'raptor', 'rsq8'].includes(modelId), measured = rennsport ? RENNSPORT.wheels : measureWheels(model);
@@ -542,6 +590,21 @@ export function buildCar(app, { id = 'rennsport', paint = 'silver', special = fa
   const rig = makeRig(app, model.name || entry.name, body, specs, cg, parent);
   rig.maxSteer = RENNSPORT.limits.steer;
   brakeLights(rig);
+  if (tracked) {
+    // Track units, not wheels: hide the wheel assemblies (kept for the physics' axle layout) and cycle the
+    // eight phase-shifted tread meshes of v109's trackVariant by distance travelled.
+    for (const w of rig.wheels) { w.spin.enabled = false; if (w.caliper) w.caliper.enabled = false; }
+    const phases = Array.from({ length: 8 }, (_, k) => {
+      const variant = k ? source.trackVariant(model, k, 8) : model;
+      const e = attach(app, 'Tread phase ' + k, geometryMeshes(app.graphicsDevice, partsToGeometry(source, variant, part => !part.tread)).meshes, rig.body);
+      e.render.castShadows = true; e.enabled = k === 0; return e;
+    });
+    let shown = 0;
+    rig.setTreads = travel => {
+      const k = ((Math.floor(travel / .0125) % 8) + 8) % 8;              // ~0.1 m tread pitch, as in v109
+      if (k === shown) return; phases[shown].enabled = false; phases[k].enabled = true; shown = k;
+    };
+  }
   /* Crash damage: dent the body around an impact (rig space: lx, lz on the ground plane, j = impulse).
    * Vertices within the dent radius are pushed in toward the car, most at the centre of the hit. */
   const originals = new Map();
@@ -568,7 +631,7 @@ export function buildCar(app, { id = 'rennsport', paint = 'silver', special = fa
   cockpitOuter.enabled = false;
   const b = model.bounds;
   return {
-    ...rig, model, bounds: b, cockpitShell, cockpitOuter, mirrorGlass: model.mirrorGlass, carId: id, entry,
+    ...rig, model, bounds: b, cockpitShell, cockpitOuter, mirrorGlass: model.mirrorGlass, carId: id, entry, special: !rennsport && edition === true,
     fit: cockpitFit(model), mass: rennsport ? undefined : entry.mass, perf: rennsport ? null : performance(entry),
     width: b.max[0], length: b.max[2] - b.min[2],
     animate: demoMotion(rig, RENNSPORT.limits)
@@ -596,13 +659,13 @@ export function trafficStyle(app, type, colorName = 'white', detail = 1) {
  * Detail 1 up close and detail 0 beyond 60 m (swapped by trafficRig's lod). */
 export const TRAFFIC_MODELS = { sedan: 'ev_sedan', hatch: 'ev_hatch', suv: 'ev_suv', van: 'ev_minivan', kei: 'ev_kei',
   pickup: 'ev_pickup', bus: 'ev_bus' };
-export function modelTrafficStyle(app, type, color, modelId = TRAFFIC_MODELS[type]) {
+export function modelTrafficStyle(app, type, color, modelId = TRAFFIC_MODELS[type], models = null) {
   const source = globalThis.VehicleModels, device = app.graphicsDevice;
-  const near = source.get(modelId, color, false, 1), far = source.get(modelId, color, false, 0);
+  const near = models ? models.near : source.get(modelId, color, false, 1), far = models ? models.far : source.get(modelId, color, false, 0);
   const skip = part => part.component === 'wheel';
   const body = geometryMeshes(device, partsToGeometry(source, near, skip));
   const bodyFar = geometryMeshes(device, partsToGeometry(source, far, skip));
-  const heavy = type === 'bus';
+  const heavy = type === 'bus' || type === 'truck';
   const wheels = measureWheels(near).map(w => ({ ...w,
     geometry: { R: w.R, width: w.width, rim: w.R * (heavy ? .6 : .66), disc: w.R * .5, spokes: heavy ? 8 : 5, side: w.side,
       detail: 1, merge: true, noCaliper: true,

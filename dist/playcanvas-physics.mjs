@@ -422,7 +422,11 @@ function step(state, input, vehicle, traffic, scenery, dt) {
   // Roll only once the car is actually turning: speed x yaw rate (v109's load), not the instantaneous
   // lateral acceleration, which jumps the moment the front tyres load up. Contacts use the full value.
   const rollLoad = hit ? lateralAcceleration : state.speed * state.yawRate;
-  state.roll = approach(state.roll, clamp(rollLoad * .0065, -.075, .075), 6, dt);
+  if (vehicle.bike) {
+    // A bike leans INTO the turn: the angle that balances the cornering load, tan(lean) = u r / g (capped
+    // at 50 degrees), from the actual turn, quickly (rate 7) like a rider tipping in.
+    state.roll = approach(state.roll, clamp(-Math.atan2(state.speed * state.yawRate, 9.81), -.87, .87), 7, dt);
+  } else state.roll = approach(state.roll, clamp(rollLoad * .0065, -.075, .075), 6, dt);
   state.pitch = approach(state.pitch, clamp(-longitudinalAcceleration * .0028, -.05, .05), 5, dt);
   state.kerbKick = Math.max(0, (state.kerbKick || 0) - dt * .4);
   state.suspension = approach(state.suspension, (hit ? -.025 : 0) + (state.kerbKick > .035 ? .04 : 0) - (state.surfaceGrip < .7 ? .01 * Math.sin(state.traveled * 4) : 0), 11, dt);

@@ -286,3 +286,21 @@ The v110.20 digital mirror screens are removed. The door-mirror feeds are back o
 - **Cockpit fit** (`cockpitFit()`, the `fit` option of `buildCabin`): the cabin scales across by half-width, up by the dash line (the windscreen base), and slides to the windscreen. The steering wheel, live mirror feeds, their cameras and the inner shell sit in a separate body-space entity, so they never shear or distort.
 
 **Traffic.** `modelTrafficStyle()` builds traffic from the detailed `VehicleModels` street models (`ev_sedan`, `ev_hatch`, `ev_suv`, `ev_minivan`, `ev_kei`, `ev_pickup`, `ev_bus`) and uses garage cars (Supra, Corvette, AMG GT, GT-R) as the sporty traffic. They go through the same pipeline as the player car: lamps, glass and measured wheel assemblies. The body is detail 1 within 60 m and detail 0 beyond, swapped in `trafficRig`'s `lod()` alongside the wheel LOD. There are 20 styles instead of 12. The box truck is still the v109 model, since there is no detailed truck. Scene triangles rise from about 0.63M to about 1.0M with 24 cars.
+
+### v110.24: bikes, RaptorTrax, Batmobile, box truck, per-car engines
+
+- **Kawasaki Ninja H2** (`buildBike` in `playcanvas-vehicles.mjs`):
+  - The wheels are found by geometry. The tyres are the ground-touching rubber parts, and every part inside a tyre's bounds goes with that wheel.
+  - The v109 rider is a separate entity, so it can hide in the helmet view.
+  - The rig pivots at the ground, and its wheel mounts are reparented under the body pivot, so the bike, wheels and rider lean together.
+  - Physics (`vehicle.bike`): the lean is the balance angle, −atan(u·r/g), capped at 50° and reached at rate 7, from the actual turn.
+  - First person is a helmet view (`bikeView` in `playcanvas-drive.mjs`): the eye is 0.4 m above and 0.12 m ahead of the seat anchor, with no cabin.
+  - The Panigale, Fat Boy and Vespa never had models in v109 (they were placeholders that fell back to the 911), so they are not included.
+- **RaptorTrax** (the Raptor's special edition): the rollers stay in the body. The tread belts are eight phase-shifted meshes from v109's `VehicleModels.trackVariant`, cycled by distance travelled (`rig.setTreads`, about 0.1 m pitch). The round wheel assemblies are hidden but kept for the physics' axle layout.
+- **Batmobile (The Batman, 2022):** hidden until "bat" is typed three times in a row, as in v109. The unlock is kept in `sessionStorage['slipstream-bat']`, so the car-switch reload keeps it but a new session doesn't. The Classic edition is left out because its model has no wheel parts.
+- **Box truck** (`playcanvas-truck.mjs`): a detailed, hand-built model in the `VehicleModels` part format, about 840 triangles near and 750 far. It has a cab in the traffic colour with a raked split windscreen, side glass, grille, headlamps, indicators, steps and arm mirrors. The ladder chassis carries a fuel tank and battery box. The ribbed cargo box has a livery stripe, roll-up door, tail and marker lamps, an ICC bar and mud flaps. The wheels are single at the front and dual at the rear. Two trucks are in the traffic mix.
+- **Engine sounds** (`ENGINES` and `engineFor` in `playcanvas-audio.mjs`): each car uses its v109 profile.
+  - The firing rate is set by the cylinder count, and the physics' rev range is mapped onto each engine's redline.
+  - Exhaust darkness and level come from the profile, plus rasp, turbo whistle, supercharger whine and the cross-plane V8 lope.
+  - Special editions keep their own engines: the Hellcat edition is "Toretto", the Raptor edition is RaptorTrax, the MX-5 edition is the LS swap, and the Corvette edition is the C8.R.
+  - The Roadster is electric: only a motor whine.
