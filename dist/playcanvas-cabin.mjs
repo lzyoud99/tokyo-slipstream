@@ -4,6 +4,7 @@ import { palette } from './playcanvas-atmosphere.mjs';
 
 /* Interior surfaces: lit by the sun through the glass plus a soft fill (window bounce light), so dark
  * carbon and alcantara still read. */
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const cabinCache = new Map();
 function cabinMaterial(gloss) {
   if (cabinCache.has(gloss)) return cabinCache.get(gloss);
@@ -195,6 +196,15 @@ export function buildCabin(app, body, skyLayer, options = {}) {
   app.scene.layers.insertOpaque(layer, app.scene.layers.layerList.length);
   const root = new pc.Entity('Rennsport cockpit');
   body.addChild(root);
+  /* Fit to the car: the cabin is modelled for the Rennsport (half width 1.08 m, dash line / windscreen base at
+   * y 0.969, z 0.752). Other cars scale it across and up to their own width and dash height and slide it to
+   * their windscreen. Live feeds, their cameras and the body's inner shell are in body space (unscaled). */
+  const fit = options.fit, sx = fit ? clamp(fit.halfW / 1.08, .8, 1.3) : 1, sy = fit ? clamp(fit.wsY / .9693, .85, 1.9) : 1;
+  const dz = fit ? clamp(fit.wsZ - .7525, -1.2, 1.2) : 0;
+  root.setLocalScale(sx, sy, 1); root.setLocalPosition(0, 0, dz);
+  const toBody = ([x, y, z]) => [x * sx, y * sy, z + dz];
+  const fixed = new pc.Entity('Cockpit (body space)');
+  body.addChild(fixed);
   const g = new Geometry(), cf = new Geometry(), alc = new Geometry(), lit = new Geometry();   // misc / carbon / alcantara / self-lit
   const D = 1; // driver side (+X)
 
@@ -320,9 +330,11 @@ export function buildCabin(app, body, skyLayer, options = {}) {
     const e = attach(app, 'GT3 RS wheel', [[w.mesh(device), alcantaraMaterial(device)], [lit.mesh(device), material(0, false)]], wheel);
     e.render.layers = [layer.id];
   }
+  // Codex: the wheel turns about its tilted steering column. Claude: the column lives in body space (uniform
+  // scale), so the wheel never shears in a cockpit fitted to another car.
   const steeringColumn = new pc.Entity('Steering column');
-  root.addChild(steeringColumn);
-  steeringColumn.setLocalPosition(.36, .735, .29);
+  fixed.addChild(steeringColumn);
+  steeringColumn.setLocalPosition(...toBody([.36, .735, .29])); steeringColumn.setLocalScale(sx, sx, sx);
   steeringColumn.setLocalEulerAngles(-22, 0, 0);
   steeringColumn.addChild(wheel);
   // Instrument cluster (curved, behind the wheel) and central touchscreen, both live.
@@ -424,7 +436,7 @@ export function buildCabin(app, body, skyLayer, options = {}) {
   const isGlass = mi => mi.material && mi.material.gloss > .9 && mi.material.specular.r > .7;
   const shellMeshes = options.cockpitShell || body.render.meshInstances.filter(mi => !isGlass(mi)).map(mi => mi.mesh);
   innerShell.addComponent('render', { meshInstances: shellMeshes.map(mesh => new pc.MeshInstance(mesh, inner)), castShadows: false });
-  root.addChild(innerShell);
+  fixed.addChild(innerShell);
   // Body glass goes clear in cockpit view.
   const clearGlass = new pc.StandardMaterial();
   clearGlass.diffuse.set(.1, .14, .16); clearGlass.opacity = .14; clearGlass.blendType = pc.BLEND_NORMAL;
@@ -441,12 +453,12 @@ export function buildCabin(app, body, skyLayer, options = {}) {
     const camera = new pc.Entity(name + ' camera');
     camera.addComponent('camera', { renderTarget: target, priority: -1, fov, nearClip: .1, farClip: 200,
       layers: [skyLayer.id, pc.LAYERID_WORLD], clearColor: new pc.Color(...palette.clear) });
-    root.addChild(camera);
+    fixed.addChild(camera);
     camera.setLocalPosition(...camPos);
     camera.setLocalEulerAngles(0, camYaw, 0);              // camera looks along -Z: yaw 0 looks rearward
     const surf = screenMaterial(texture);
     surf.setParameter('gain', .92);
-    const panelEntity = attach(app, name + ' glass', [[shape ? shapedPanel(device, panelSize[0], panelSize[1], shape) : panelMesh(device, panelSize[0], panelSize[1], true), surf]], root);
+    const panelEntity = attach(app, name + ' glass', [[shape ? shapedPanel(device, panelSize[0], panelSize[1], shape) : panelMesh(device, panelSize[0], panelSize[1], true), surf]], fixed);
     panelEntity.setLocalPosition(...panelPos);
     panelEntity.setLocalEulerAngles(0, 180 + panelYaw, 0);  // faces the driver (-Z)
     panelEntity.render.layers = [layer.id];
@@ -468,7 +480,7 @@ export function buildCabin(app, body, skyLayer, options = {}) {
   {
     const MW = .27, MH = .072, pos = [0, 1.115, .435];
     // The digital camera sits behind the rear wing, which otherwise blocks the upper half of the feed.
-    feed('Rear view', 324, 86, 26, [0, 1.12, -2.65], 0, pos, [MW, MH], 0, 'rounded');
+    feed('Rear view', 324, 86, 26, toBody([0, 1.12, -2.65]), 0, toBody(pos), [MW * sx, MH * sy], 0, 'rounded');
     const housing = new Geometry(), N = 24;
     // a shallow rounded shell behind the glass (rim 6 mm, depth 3 cm, tapering toward the windscreen)
     const ring = (w, h, z) => { const r = Math.min(h / 2, w * .2), pts = [];
@@ -485,14 +497,14 @@ export function buildCabin(app, body, skyLayer, options = {}) {
     he.render.layers = [layer.id];
   }
 
-  root.enabled = false;
+  root.enabled = false; fixed.enabled = false;
   let lastPaint = 0, rpm = 900, gear = 1, frame = 0, tyreHeat = [72, 72, 72, 72], lapTime = 0, lapClock = 0, odometer = 0;
-  const eye = new pc.Vec3(.36, 1.075, -.30);
+  const eye = new pc.Vec3(...toBody([.36, 1.075, -.30]));
   return {
     root, layer, eye,
     triangles: g.indices.length / 3 + 600,
     setView(cockpit) {
-      root.enabled = cockpit;
+      root.enabled = cockpit; fixed.enabled = cockpit;
       if (options.cockpitOuter) {
         // Swap the full exterior for the window-cut, single-sided shell while inside.
         body.render.enabled = !cockpit;

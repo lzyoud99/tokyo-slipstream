@@ -253,3 +253,36 @@ The v110.20 digital mirror screens are removed. The door-mirror feeds are back o
 - **Steering visuals** (`state.wheelTurn`, in `playcanvas-physics.mjs`): the front wheels point along the front axle's actual velocity, −atan2(vLat + 0.52·L·yawRate, |u|), above walking pace. Below it they follow the steering input. So they show the real turn angle, and countersteer in a slide. The cockpit steering wheel turns 10:1 with that angle.
 - **Roll:** driven by speed × yaw rate, so the body leans when the car actually turns rather than when the key is pressed. During contacts the full lateral acceleration is still used.
 - **Chase camera:** trails the car's heading (rate 3.5, at most 1.2 rad behind) instead of being locked to it, so the car visibly turns in and leans, as in v109. It snaps back on reset.
+
+### v110.23: the full garage and realistic traffic
+
+**Garage.** `GARAGE` in `playcanvas-vehicles.mjs` lists every v109 car with its v109 stats: the Rennsport, 911 Turbo S, Mustang GT500, Corvette C8, AMG GT 63, Revuelto, GT-R Nismo, Supra, Civic Type R, RS Q8, G 63, Raptor R, Chiron, Jesko, Zonda F, MX-5, Challenger Hellcat and Tesla Roadster. Bikes are not included yet (no rider or lean in 3D), nor are the RaptorTrax tracks or the secret Batmobile.
+- The start panel has Car, Paint (the v109 paints) and Special edition pickers. The choice is stored in `localStorage['slipstream-playcanvas-car']`, and the page reloads to rebuild.
+- `buildCar()` generalises the Rennsport builder for any garage model:
+  - `measureWheels()` takes the wheel assemblies from the model's own ground-touching wheel parts (it reproduces the hand-measured Rennsport values exactly).
+  - Each car also gets the enlarged mirrors, a window-cut cockpit shell, brake lights, and dents with repair.
+  - `buildRennsport()` now calls `buildCar({ id: 'rennsport' })`.
+- **Performance** (`performance()`, applied in `playcanvas-physics.mjs` through `vehicle.perf`; the Rennsport keeps its own tune with `perf` null):
+  - acceleration scales with power-to-weight relative to the 911;
+  - launch scales with grip × power^0.6;
+  - grip scales with traction/10.65 (clamped 0.75–1.3, as in v109);
+  - brakes scale with brake/12;
+  - the speed-dependent resistance is multiplied so each car tops out at its v109 top speed, which is verified in simulation for every car checked;
+  - collision mass is the car's own;
+  - gear spacing stretches with top speed.
+- **Simulated performance:**
+
+  | Car | 0–100 km/h | Top speed |
+  |---|---|---|
+  | 911 Turbo S | 2.5 s | 330 km/h |
+  | Civic Type R | 5.2 s | 275 km/h |
+  | MX-5 | 6.1 s | 220 km/h |
+  | G 63 | 5.2 s | 220 km/h |
+  | Raptor R | 5.3 s | 180 km/h |
+  | Chiron | 1.9 s | 440 km/h |
+  | Jesko | 2.1 s | 531 km/h |
+  | Roadster | 1.9 s | 430 km/h |
+
+- **Cockpit fit** (`cockpitFit()`, the `fit` option of `buildCabin`): the cabin scales across by half-width, up by the dash line (the windscreen base), and slides to the windscreen. The steering wheel, live mirror feeds, their cameras and the inner shell sit in a separate body-space entity, so they never shear or distort.
+
+**Traffic.** `modelTrafficStyle()` builds traffic from the detailed `VehicleModels` street models (`ev_sedan`, `ev_hatch`, `ev_suv`, `ev_minivan`, `ev_kei`, `ev_pickup`, `ev_bus`) and uses garage cars (Supra, Corvette, AMG GT, GT-R) as the sporty traffic. They go through the same pipeline as the player car: lamps, glass and measured wheel assemblies. The body is detail 1 within 60 m and detail 0 beyond, swapped in `trafficRig`'s `lod()` alongside the wheel LOD. There are 20 styles instead of 12. The box truck is still the v109 model, since there is no detailed truck. Scene triangles rise from about 0.63M to about 1.0M with 24 cars.

@@ -143,14 +143,15 @@ function step(state, input, vehicle, traffic, scenery, dt) {
   const vAbs = Math.hypot(state.speed, state.vLat || 0), aero = 1 + Math.min(.6, .35 * (vAbs / 55.6) ** 2);
   // Surface under the car (previous step): asphalt 1, concrete sidewalk / promenade .9, grass .55.
   const surf = state.surfaceGrip ?? 1;
-  const mu = 1.05 * TRACTION * (1 + .9 * snap), aMax = gN * mu * aero * surf;   // v109 grip (incl. its snappy settings)
+  const PF = vehicle.perf || null;                                 // per-car v109 stats (null: the Rennsport tune)
+  const mu = 1.05 * TRACTION * (PF ? PF.grip : 1) * (1 + .9 * snap), aMax = gN * mu * aero * surf;   // v109 grip (incl. its snappy settings)
   // Longitudinal weight transfer (from last step's acceleration): braking loads the front, unloads the rear.
   const transfer = clamp(-(state.longAccel || 0) * .45 / Lw_ / gN * .5, -.12, .15);   // tyres and springs soak up half
   const frontLoad = Math.max(.85, 1 + transfer / .48), rearLoad = Math.max(.85, 1 - transfer / .52);
   let u = state.speed, w = state.vLat || 0, r = state.yawRate || 0;
   const delta = -state.steerAngle + (state.alignment || 0);           // front road-wheel angle, + toward +side (bent steering pulls)
   // Power-limited acceleration (~400 kW / 1300 kg): 1.2 g off the line, falling off with speed.
-  const drive = handbrake ? 0 : gas && speedBefore >= 0 ? Math.min(11.8, 360 / Math.max(Math.abs(speedBefore), 1)) * gas * Math.min(1, .45 + .55 * surf) * (1 - .35 * (state.damage || 0)) : !gas && speedBefore <= 0 ? -6.7 * reverse : 0;
+  const drive = handbrake ? 0 : gas && speedBefore >= 0 ? Math.min(11.8 * (PF ? PF.grip * Math.min(1, PF.power ** .6) : 1), 360 * (PF ? PF.power : 1) / Math.max(Math.abs(speedBefore), 1)) * gas * Math.min(1, .45 + .55 * surf) * (1 - .35 * (state.damage || 0)) : !gas && speedBefore <= 0 ? -6.7 * reverse : 0;
   const braking = Math.max(Number(input.brake || 0), speedBefore > 0 ? reverse : speedBefore < 0 ? gas : 0);
   const fade = clamp((Math.abs(u) - 1.2) / 2.5, 0, 1);               // tyre model fades in above walking pace
   // v109 steering: the yaw rate the driver asks for, limited by grip (understeer at the limit).
@@ -190,13 +191,13 @@ function step(state, input, vehicle, traffic, scenery, dt) {
   // brakes, rolling resistance and drag on speed along the car (v109 values)
   // Brakes limited by tyre grip (ABS): ~1.5 g on slicks, more with downforce; the brake slider scales the
   // pedal and the tyre limit. Engine braking when you lift off. Aero drag grows with speed squared.
-  const brakeDecel = Math.min(21 * T.brakeForce, gN * 1.5 * aero * surf * Math.min(1.25, Math.max(.6, T.brakeForce)));
+  const brakeDecel = (PF ? PF.brake : 1) * Math.min(21 * T.brakeForce, gN * 1.5 * aero * surf * Math.min(1.25, Math.max(.6, T.brakeForce)));
   const engineBrake = !gas && !handbrake && Math.abs(u) > 3 ? 1.1 * Math.min(1, Math.abs(u) / 20) : 0;
   const offRoad = surf < .7 ? 2.2 : 0;                                // grass drags
-  const resistance = .48 + Math.abs(u) * .035 + u * u * .00035 + braking * brakeDecel + engineBrake + offRoad;
+  const resistance = .48 + (Math.abs(u) * .035 + u * u * .00035) * (PF ? PF.resist : 1) + braking * brakeDecel + engineBrake + offRoad;
   u = Math.sign(u) * Math.max(0, Math.abs(u) - resistance * dt);
   if (handbrake && Math.abs(u) < .4 && Math.abs(w) < .4) { u = 0; w = 0; r *= .8; }   // held: the car stops
-  u = clamp(u, -12, 80);
+  u = clamp(u, -12, PF ? PF.top * 1.03 : 80);
   state.longAccel = (u - speedBefore) / dt;
   state.speed = u; state.vLat = w; state.yawRate = r;
   // Visual steering follows the car's actual motion, not the key: the front wheels point along the front
@@ -210,7 +211,7 @@ function step(state, input, vehicle, traffic, scenery, dt) {
   }
   // Sequential 6-speed: gear and rpm for the dash and the engine sound (shift points from the v109 car).
   {
-    const tops = [80, 120, 156, 190, 225, 290], kmh = Math.abs(u) * 3.6;
+    const gs = PF ? Math.max(.6, PF.top * 3.6 / 300) : 1, tops = [80, 120, 156, 190, 225, 290].map(t => t * gs), kmh = Math.abs(u) * 3.6;
     let g = 0; while (g < 5 && kmh > tops[g] * .97) g++;
     const lo = g ? tops[g - 1] * .97 : 0;
     state.gear = u < -.5 ? -1 : kmh < 1 && !gas ? 0 : g + 1;
@@ -327,7 +328,7 @@ function step(state, input, vehicle, traffic, scenery, dt) {
   // ---- collisions as rigid bodies
   const P = { x: state.x, z: state.z, heading: state.heading, width: vehicle.width, length: vehicle.length,
     vx: fwx * vf + sdx * vl, vz: fwz * vf + sdz * vl, w: state.yawRate,
-    invM: 1 / MASS.player, invI: 12 / (MASS.player * (vehicle.length ** 2 + (vehicle.width * 2) ** 2)) * (.25 + 1.5 * S) };
+    invM: 1 / (vehicle.mass || MASS.player), invI: 12 / ((vehicle.mass || MASS.player) * (vehicle.length ** 2 + (vehicle.width * 2) ** 2)) * (.25 + 1.5 * S) };
   let hit = false, biggest = 0;
   for (let pass = 0; pass < 3; pass++) {
     let any = false;

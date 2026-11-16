@@ -12,7 +12,7 @@
   <header class="route">
     <a href="./index.html">Tokyo Slipstream</a>
     <h1>South Bayshore Drive</h1>
-    <p>V110.22 BETA · PLAYCANVAS / WEBGL 2</p>
+    <p>V110.23 BETA · PLAYCANVAS / WEBGL 2</p>
   </header>
   <aside class="diagnostics" aria-label="Performance diagnostics">
     <strong>Performance</strong>
@@ -20,6 +20,11 @@
   </aside>
   <section class="start" id="startPanel" aria-labelledby="stateTitle">
     <h2 id="stateTitle">Drive Bayshore</h2>
+    <div class="garage" role="group" aria-label="Car">
+      <label>Car <select id="carSelect"></select></label>
+      <label>Paint <select id="paintSelect"></select></label>
+      <label class="edition"><input id="editionToggle" type="checkbox"> <span id="editionName">Special edition</span></label>
+    </div>
     <button id="start" type="button">Start drive</button>
     <button id="startFullscreen" type="button" aria-pressed="false">Fullscreen</button>
     <a href="./index.html">Open legacy renderer</a>

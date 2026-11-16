@@ -7,25 +7,62 @@ import { aimSun, buildAtmosphere, contactMaterial } from './playcanvas-atmospher
 
 import { buildEffects } from './playcanvas-effects.mjs';
 import { buildAudio } from './playcanvas-audio.mjs';
-import { buildRennsport, poseRig, trafficRig, trafficStyle } from './playcanvas-vehicles.mjs';
+import { GARAGE, PAINTS, buildCar, modelTrafficStyle, poseRig, trafficRig, trafficStyle } from './playcanvas-vehicles.mjs';
+import { TRAFFIC_COLORS } from './playcanvas-traffic.mjs';
 
 const degrees = 180 / Math.PI;
 const clamp = (value, min, max) => Math.max(min, Math.min(value, max));
 const byId = id => document.getElementById(id);
 
+/* Claude: the garage. The chosen car (any v109 car, its paint and special edition) is kept in localStorage;
+ * changing it reloads the page so the car, cockpit and physics are rebuilt cleanly. */
+const CAR_KEY = 'slipstream-playcanvas-car';
+function chosenCar() {
+  let c = {};
+  try { c = JSON.parse(localStorage.getItem(CAR_KEY) || '{}') || {}; } catch {}
+  return { id: GARAGE[c.id] ? c.id : 'rennsport', paint: PAINTS[c.paint] ? c.paint : 'silver', special: !!c.special };
+}
+function garageUI(choice) {
+  const car = byId('carSelect'), paint = byId('paintSelect'), special = byId('editionToggle');
+  if (!car) return;
+  car.innerHTML = Object.entries(GARAGE).map(([id, e]) => `<option value="${id}">${e.name}</option>`).join('');
+  paint.innerHTML = Object.keys(PAINTS).map(k => `<option value="${k}">${k[0].toUpperCase() + k.slice(1)}</option>`).join('');
+  car.value = choice.id; paint.value = choice.paint; special.checked = choice.special;
+  const edition = globalThis.VehicleModels?.editions?.[choice.id];
+  special.closest('label').hidden = choice.id === 'rennsport' || !edition || GARAGE[choice.id].noEdition;
+  if (edition) byId('editionName').textContent = edition.name;
+  paint.closest('label').hidden = choice.id === 'rennsport' || choice.special;
+  const save = () => {
+    try { localStorage.setItem(CAR_KEY, JSON.stringify({ id: car.value, paint: paint.value, special: special.checked })); } catch {}
+    location.reload();
+  };
+  car.addEventListener('change', save); paint.addEventListener('change', save); special.addEventListener('change', save);
+}
+
 function buildPlayer(app, skyLayer) {
-  const car = buildRennsport(app, { detail: 2 });
-  const cabin = buildCabin(app, car.body, skyLayer, { cockpitShell: car.cockpitShell, cockpitOuter: car.cockpitOuter, mirrorGlass: car.mirrorGlass });   // Claude: enlarged mirror glass for the live feeds
+  const choice = chosenCar();
+  garageUI(choice);
+  const car = buildCar(app, { ...choice, detail: 2 });
+  const cabin = buildCabin(app, car.body, skyLayer, { cockpitShell: car.cockpitShell, cockpitOuter: car.cockpitOuter, mirrorGlass: car.mirrorGlass,
+    fit: car.carId === 'rennsport' ? null : car.fit });   // Claude: enlarged mirror glass for the live feeds; cockpit fitted to the car
   const axles = car.wheels.map(wheel => wheel.center[2]);
   return { ...car, cabin, wheelbase: Math.max(...axles) - Math.min(...axles) };
 }
 
 // v109 Bayshore lineup and colour mix (names from the legacy TRAFFIC_COLORS table).
+// Claude: realistic traffic. Street cars are the detailed VehicleModels models; 'sport' traffic is drawn from
+// the garage (standard paint); the box truck stays the v109 model (there is no detailed truck).
 const trafficStyles = [
   ['truck', 'white'], ['hatch', 'mustard'], ['suv', 'teal'], ['sedan', 'navy'],
-  ['van', 'pearl'], ['sport', 'crimson'], ['bus', 'beige'], ['pickup', 'graphite'],
-  ['kei', 'mint'], ['sedan', 'silver'], ['suv', 'maroon'], ['hatch', 'sky']
+  ['van', 'pearl'], ['sport', 'crimson', 'supra'], ['bus', 'beige'], ['pickup', 'graphite'],
+  ['kei', 'mint'], ['sedan', 'silver'], ['suv', 'maroon'], ['hatch', 'sky'],
+  ['sedan', 'graphite'], ['sport', 'orange', 'corvette'], ['suv', 'pearl'], ['sport', 'navy', 'amg'],
+  ['van', 'sand'], ['sedan', 'crimson'], ['sport', 'silver', 'gtr'], ['hatch', 'forest']
 ];
+function makeTrafficStyle(app, [type, paint, modelId]) {
+  if (type === 'truck') return trafficStyle(app, type, paint);
+  return modelTrafficStyle(app, type, TRAFFIC_COLORS[paint] || paint, modelId);
+}
 
 const driveKeys = {
   KeyW: 'gas', ArrowUp: 'gas', KeyS: 'reverse', ArrowDown: 'reverse', Space: 'handbrake',
@@ -64,7 +101,7 @@ function boot() {
   const world = buildWorld(app);
   const player = buildPlayer(app, atmosphere.layer);
   camera.camera.layers = [atmosphere.layer.id, pc.LAYERID_WORLD, player.cabin.layer.id];
-  const styles = trafficStyles.map(([type, paint]) => trafficStyle(app, type, paint));
+  const styles = trafficStyles.map(spec => makeTrafficStyle(app, spec));
   const contactGeometry = new Geometry();
   const contact = Array.from({ length: 16 }, (_, i) => {
     const a = i * Math.PI / 8;
