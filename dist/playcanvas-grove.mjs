@@ -4,6 +4,7 @@ import { asphaltMaterial, waterMaterial } from './playcanvas-atmosphere.mjs';
 import { S } from './grove-raster.mjs';
 import { headingOf, spline } from './grove-design.mjs';
 import { addBuilding, facadeMaterial } from './grove-buildings.mjs';
+import { LANDMARKS, LANDMARK_SKIP } from './grove-landmarks.mjs';
 
 /* Coconut Grove in 3D, built from the mapped world (grove-world.json), the game design (grove-design.mjs) and the
  * drive-surface raster (grove-raster.mjs):
@@ -292,6 +293,7 @@ export function buildGroveWorld(app, data, design, raster) {
   const trackNear = (x, z) => design.track.center.some(p => Math.hypot(p[0] - x, p[1] - z) < 9) || design.track.entry.some(p => Math.hypot(p[0] - x, p[1] - z) < 7);
   const streetSide = (x, z, nx, nz) => { for (const d of [4, 7, 10]) { const c = raster.at(x + nx * d, z + nz * d); if (c === S.ROAD) return true; if (c === S.BUILDING) return false; } return false; };
   const kinds = {};
+  const ringById = new Map(data.buildings.map(b => [b.id, b.p[0][0] === b.p.at(-1)[0] && b.p[0][1] === b.p.at(-1)[1] ? b.p.slice(0, -1) : b.p]));
   for (const b of data.buildings) {
     const ring = b.p[0][0] === b.p.at(-1)[0] && b.p[0][1] === b.p.at(-1)[1] ? b.p.slice(0, -1) : b.p;
     if (ring.length < 3 || b.skip) continue;
@@ -299,6 +301,13 @@ export function buildGroveWorld(app, data, design, raster) {
     if (trackNear(c[0], c[1])) continue;
     let area = 0; for (let i = 0; i < ring.length; i++) { const p = ring[i], q = ring[(i + 1) % ring.length]; area += p[0] * q[1] - q[0] * p[1]; } area = Math.abs(area / 2);
     const s0 = hash(b.id || b.n || c.join());
+    if (LANDMARK_SKIP.has(b.id)) continue;
+    if (LANDMARKS[b.id]) {
+      const c2 = chunkOf(...c);
+      triangles += LANDMARKS[b.id]({ wall: c2.bldg, trim: c2.lit, rail: c2.rail, tri }, ring, { raster, S, faces: streetSide, seed: s0, ringOf: id => ringById.get(id) }, b);
+      kinds.landmark = (kinds.landmark || 0) + 1;
+      continue;
+    }
     const kind = b.h > 24 ? (/grand bay|mutiny|residences|condo|tower/i.test(b.n) || s0 % 3 ? 'condo' : 'office')
       : b.h > 12.5 ? (s0 % 2 ? 'condo' : 'office')
       : (b.r || area < 330) && !b.u ? 'villa'

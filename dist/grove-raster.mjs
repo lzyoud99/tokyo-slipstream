@@ -3,6 +3,8 @@
  * Paint order (later wins): outside, land grass, bay water, inland water, parks, plazas/paths, parking,
  * buildings, roads, I-95 and its ramps, airport, docks, the dirt loop, barriers. Roads are painted over
  * buildings on purpose so an OSM drive into a parking structure never leaves a gap. */
+// landmarks cut back from the motorway rather than dropped (grove-landmarks.mjs)
+const CLIP_NOT_DROP = new Set(['w483481841']);
 export const S = { OUT: 0, GRASS: 1, ROAD: 2, PAVE: 3, DIRT: 4, DOCK: 5, WATER: 6, BUILDING: 7, RUNWAY: 8, BARRIER: 9, SAND: 10, KERB: 11, TREE: 12 };
 export const SURFACE = [
   { name: 'outside', grip: 0, solid: true }, { name: 'grass', grip: .58, drag: 2.2 }, { name: 'asphalt', grip: 1 }, { name: 'concrete', grip: .94 },
@@ -97,6 +99,29 @@ export function buildRaster(data, design, cell = 1) {
     }
     // anything on or touching I-95 and its ramps is dropped as well (OSM areas mapped under the motorway)
     const onHighway = b.p.some(p => near(data.layout.highway, p, design.i95.width / 2 + 2) || data.layout.junctions.some(j => near(j.road, p, 6.5)));
+    if (onHighway && CLIP_NOT_DROP.has(b.id)) {
+      // a landmark the planned motorway runs past (CocoWalk): cut it back from the carriageway instead of dropping it
+      const ring = b.p[0][0] === b.p.at(-1)[0] && b.p[0][1] === b.p.at(-1)[1] ? b.p.slice(0, -1) : b.p.slice();
+      const c = ring.reduce((m, p) => [m[0] + p[0] / ring.length, m[1] + p[1] / ring.length], [0, 0]), hw = data.layout.highway, keep = design.i95.width / 2 + 4;
+      let cut = ring;
+      for (let i = 1; i < hw.length && cut.length > 2; i++) {
+        const a = hw[i - 1], e = hw[i], dx = e[0] - a[0], dz = e[1] - a[1], l = Math.hypot(dx, dz);
+        if (!cut.some(p => near([a, e], p, keep + 40))) continue;
+        let nx = -dz / l, nz = dx / l; if ((c[0] - a[0]) * nx + (c[1] - a[1]) * nz < 0) { nx = -nx; nz = -nz; }
+        const sd = p => (p[0] - a[0]) * nx + (p[1] - a[1]) * nz - keep, out = [];
+        for (let j = 0; j < cut.length; j++) {
+          const p = cut[j], q = cut[(j + 1) % cut.length], sp = sd(p), sq = sd(q);
+          if (sp >= 0) out.push(p);
+          if ((sp >= 0) !== (sq >= 0)) { const t = sp / (sp - sq); out.push([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]); }
+        }
+        cut = out;
+      }
+      if (cut.length > 2) {
+        fill([b.p], S.PAVE, c2 => c2 === S.BUILDING); b.p = [...cut, cut[0]];
+        fill([b.p], S.BUILDING, c2 => c2 !== S.OUT && c2 !== S.WATER && c2 !== S.ROAD);
+        b.skip = false; continue;
+      }
+    }
     b.skip = (n > 0 && solid / n < .6) || onHighway;
     if (b.skip) fill([b.p], S.PAVE, c => c === S.BUILDING);
   }

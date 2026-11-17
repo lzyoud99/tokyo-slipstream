@@ -454,3 +454,21 @@ red); `drive-test.mjs` (all six drives incl. a full dirt lap with the fences) pa
 
 Still open: landmark buildings are generic until reference photos arrive (owner offered them); bridges to the Dinner Key
 islands are not modelled because none exist in reality; frame rate on a real GPU is unmeasured (headless SwiftShader only).
+
+## v110.30: Coconut Grove landmarks (Claude)
+
+`dist/grove-landmarks.mjs` models the named buildings one by one on their OSM footprints. It uses the same facade atlas, lit trim and glass rails as `grove-buildings.mjs`. The building loop in `playcanvas-grove.mjs` checks `LANDMARKS[id]` before the generic kinds. The reference pack (Codex, `START-HERE.md` and `building-index.csv`) only has links, and those hosts are blocked from the cloud session. So the models follow the real footprints plus the known look of each building. Photos are still needed to fine-tune them; see the open questions below.
+
+| Footprint | Building | Model |
+|---|---|---|
+| `w1529521451`, `w1529521452` | Grove at Grand Bay | 20 white floor plates per tower, turning 38° from base to roof; recessed glass; glass rails; columns that lean with the twist; planted base. The 22 stacked OSM floor parts (`w1528212235–45`, `w1528212256–66`) are no longer drawn as overlapping full-height prisms (`LANDMARK_SKIP`). |
+| `w435808547` | Ritz-Carlton Coconut Grove | 5-storey arcaded podium over the parcel with a pool deck; two cream wings on the long side with white balconies and terracotta hipped crowns; porte-cochère on the street side. |
+| `r6474399` | Mayfair House | Terracotta and verdigris walls stepping back every 3 floors; planters with greenery on every ledge; arched Florida Ave entrance with a copper canopy; rooftop pergola. |
+| `w435746373` | Miami City Hall (Pan Am terminal) | 2 tall Moderne storeys (height reduced from the OSM 18.4 m); blue frieze of winged globes; stepped entrance pavilion; flagpoles. |
+| `w483500395`, `w749259902` | Bayshore Landing: Monty's, Sushi Maki | Low white waterfront block with Monty's thatched palapas and deck on the water side; Sushi Maki's charcoal storefront with a red sign band. |
+| `w436108009` + 4 annexes | Coral Reef Yacht Club | White clubhouse with a terracotta tiled roof, an arched loggia to the marina and a flagpole; annexes in the same style. |
+| `w435844342` | US Sailing Center | Two-storey ribbed metal boathouse; blue fascia; roll-up doors; two boat hoists; sailboats on trailers in the yard. |
+| `w483481841` | CocoWalk | 3 storeys of shopfronts, timber screens and white eyebrows; rooftop garden; One CocoWalk office block placed at the deepest point of the parcel. The planned I‑95 clips its north-east corner, so `grove-raster.mjs` cuts it back from the carriageway (`CLIP_NOT_DROP`) instead of dropping it. |
+| `w916266981` | Courtyard by Marriott | 15-storey beige tower (OSM says 8 m) with a porte-cochère. |
+
+Open questions for references: the Ritz massing and height (OSM gives 88.7 m over a 106 × 179 m parcel); Mayfair House (OSM footprint is only 13 × 20 m); which buildings are the Coral Reef Yacht Club's (assigned by position next to its marina); Courtyard's floor count; Park Grove (not modelled yet).
