@@ -172,8 +172,9 @@ function step(state, input, vehicle, traffic, scenery, dt) {
     if (state.drifting && (Math.abs(alphaR) < .07 || !gas)) state.driftEnd = (state.driftEnd || 0) + dt; else state.driftEnd = 0;
     if (state.driftEnd > .25) state.drifting = false;
     const sustain = state.drifting ? gas * D * 1.4 * clamp((Math.abs(alphaR) - .05) / .1, 0, 1) : 0;
-    const capR = 1.3 * aMax * rearLoad * m * a / Lw * Math.max(.15, 1 - sustain);
-    FyR = -capR * Math.tanh(alphaR / .06);
+    // loose surfaces (the Regatta Park dirt loop): the rear lets go earlier and slides more progressively
+    const capR = 1.3 * aMax * rearLoad * m * a / Lw * Math.max(.15, 1 - sustain) * (1 - .22 * (state.surfaceLoose || 0));
+    FyR = -capR * Math.tanh(alphaR / (.06 + .05 * (state.surfaceLoose || 0)));
     slideR = state.drifting || Math.abs(betaNow) > .2 ? clamp((Math.abs(alphaR) - .06) / .12, 0, 1) : 0;
   }
   // front tyre: the lateral force that gives the requested yaw, within the front's grip
@@ -193,7 +194,7 @@ function step(state, input, vehicle, traffic, scenery, dt) {
   // pedal and the tyre limit. Engine braking when you lift off. Aero drag grows with speed squared.
   const brakeDecel = (PF ? PF.brake : 1) * Math.min(21 * T.brakeForce, gN * 1.5 * aero * surf * Math.min(1.25, Math.max(.6, T.brakeForce)));
   const engineBrake = !gas && !handbrake && Math.abs(u) > 3 ? 1.1 * Math.min(1, Math.abs(u) / 20) : 0;
-  const offRoad = surf < .7 ? 2.2 : 0;                                // grass drags
+  const offRoad = state.surfaceDrag ?? (surf < .7 ? 2.2 : 0);          // grass drags (open world: per surface)
   const resistance = .48 + (Math.abs(u) * .035 + u * u * .00035) * (PF ? PF.resist : 1) + braking * brakeDecel + engineBrake + offRoad;
   u = Math.sign(u) * Math.max(0, Math.abs(u) - resistance * dt);
   if (handbrake && Math.abs(u) < .4 && Math.abs(w) < .4) { u = 0; w = 0; r *= .8; }   // held: the car stops
@@ -228,14 +229,17 @@ function step(state, input, vehicle, traffic, scenery, dt) {
   // smoke and skid marks only for a real slide (not normal cornering)
   state.sliding = Math.hypot(u, w) > 3 ? Math.max(slideR * 2, handbrake ? 1.5 : 0, state.spinning ? 3 : 0) : 0;
   const forwardX = fwx, forwardZ = fwz;
+  const x0 = state.x, z0 = state.z;
   state.x += (fwx * vf + sdx * vl) * dt;
   state.z += (fwz * vf + sdz * vl) * dt;
 
   // Traffic drives like people: each car keeps its cruise speed, but brakes for whatever is in its path
   // (the player or another car) to hold a ~1.4 s gap, stops if blocked, and pulls away gently afterwards.
   // Cars knocked out of their lane are free rigid bodies: they slide and spin to a stop and stay as wrecks.
-  const playerRoad = nearestRoad(state.x, state.z);
+  // Claude: open-world maps (vehicle.world) have no Bayshore route; their traffic is driven by the map (car.external).
+  const playerRoad = vehicle.world ? null : nearestRoad(state.x, state.z);
   for (const car of traffic) {
+    if (car.external) continue;
     if (car.dynamic && car.recover) {
       // Recovering after a crash: drive slowly back into a lane of its own direction (turning around if it
       // ended up facing the wrong way), then rejoin normal traffic.
@@ -325,6 +329,7 @@ function step(state, input, vehicle, traffic, scenery, dt) {
     car.wheelTravel = (car.wheelTravel || 0) + Math.hypot(car.x - x, car.z - z);
   }
 
+  const P0 = { x: x0, z: z0, heading: headingBefore };
   // ---- collisions as rigid bodies
   const P = { x: state.x, z: state.z, heading: state.heading, width: vehicle.width, length: vehicle.length,
     vx: fwx * vf + sdx * vl, vz: fwz * vf + sdz * vl, w: state.yawRate,
@@ -372,7 +377,7 @@ function step(state, input, vehicle, traffic, scenery, dt) {
   }
   // traffic knocked loose collides with other traffic and the scenery
   for (const a of traffic) {
-    if (!a.dynamic) continue;
+    if (!a.dynamic || a.external) continue;
     bodyOf(a);
     for (const b of traffic) {
       if (b === a || (b.dynamic && b.index < a.index)) continue;
@@ -395,28 +400,31 @@ function step(state, input, vehicle, traffic, scenery, dt) {
     if (Math.abs(P.w - state.yawRate) > .4 || Math.abs(nl) > 2.5) state.drifting = true;
     state.yawRate = P.w;
   }
-  const road = nearestRoad(state.x, state.z);
-  // Surface for the next step: road, kerb, sidewalk / promenade concrete, lawn (bay side 10.6-14 m).
-  {
-    const lat = road.lateral, al = Math.abs(lat);
-    state.surfaceGrip = al < 8.2 ? 1 : al < 10.6 ? .9 : lat > 0 && al < 14 ? .55 : lat > 0 ? .9 : .55;
-    // Crossing a kerb (8.2-8.41 m): a jolt through the suspension and a little speed.
-    const onKerb = al > 8.15 && al < 8.5;
-    if (onKerb && !state.onKerb && Math.hypot(state.speed, state.vLat) > 3) {
-      state.kerbKick = .05; state.speed *= .985; state.vLat *= .9;
+  if (vehicle.world) { if (worldContact(state, vehicle, P0, dt)) hit = true; }
+  else {
+    const road = nearestRoad(state.x, state.z);
+    // Surface for the next step: road, kerb, sidewalk / promenade concrete, lawn (bay side 10.6-14 m).
+    {
+      const lat = road.lateral, al = Math.abs(lat);
+      state.surfaceGrip = al < 8.2 ? 1 : al < 10.6 ? .9 : lat > 0 && al < 14 ? .55 : lat > 0 ? .9 : .55;
+      // Crossing a kerb (8.2-8.41 m): a jolt through the suspension and a little speed.
+      const onKerb = al > 8.15 && al < 8.5;
+      if (onKerb && !state.onKerb && Math.hypot(state.speed, state.vLat) > 3) {
+        state.kerbKick = .05; state.speed *= .985; state.vLat *= .9;
+      }
+      state.onKerb = onKerb;
     }
-    state.onKerb = onKerb;
-  }
-  // The waterfront is a physical boundary beyond the promenade. Steering stays free.
-  if (road.lateral > 17.2 - vehicle.width) {
-    const edge = roadPose(road.distance, 17.2 - vehicle.width);
-    state.x = edge.x;
-    state.z = edge.z;
-    state.speed *= Math.exp(-12 * dt);
-    state.vLat *= Math.exp(-12 * dt);
-    hit = true;
-  }
+    // The waterfront is a physical boundary beyond the promenade. Steering stays free.
+    if (road.lateral > 17.2 - vehicle.width) {
+      const edge = roadPose(road.distance, 17.2 - vehicle.width);
+      state.x = edge.x;
+      state.z = edge.z;
+      state.speed *= Math.exp(-12 * dt);
+      state.vLat *= Math.exp(-12 * dt);
+      hit = true;
+    }
 
+}
   if (hit && !state.touching && state.contactGrace <= 0) state.contacts++;
   state.contactGrace = hit ? .16 : Math.max(0, (state.contactGrace || 0) - dt);
   state.touching = hit;
@@ -444,6 +452,59 @@ function step(state, input, vehicle, traffic, scenery, dt) {
   state.pitch = approach(state.pitch, clamp(-longitudinalAcceleration * .0028, -.05, .05), 5, dt);
   state.kerbKick = Math.max(0, (state.kerbKick || 0) - dt * .4);
   state.suspension = approach(state.suspension, (hit ? -.025 : 0) + (state.kerbKick > .035 ? .04 : 0) - (state.surfaceGrip < .7 ? .01 * Math.sin(state.traveled * 4) : 0), 11, dt);
+}
+
+/* Claude: open-world surface and walls. vehicle.world = { surfaceAt(x, z) -> { grip, solid, drag, loose, name } }.
+ * The four tyre contact patches set the grip (their average) and the surface drag; the body outline (corners and
+ * side midpoints) must stay off solid cells (buildings, water, barriers, the map edge). A blocked move slides
+ * along the wall on whichever axis is free and loses the velocity into the wall (no bounce). */
+function worldContact(state, vehicle, prev, dt) {
+  const W = vehicle.world, L = vehicle.length / 2, B = vehicle.width;    // width is the half width
+  const pts = [[B, L], [-B, L], [B, -L], [-B, -L], [B, 0], [-B, 0], [0, L], [0, -L]];
+  const blocked = (x, z, h) => {
+    const fx = Math.sin(h), fz = Math.cos(h);
+    for (const [lx, lz] of pts) if (W.surfaceAt(x + fz * lx + fx * lz, z - fx * lx + fz * lz).solid) return true;
+    return false;
+  };
+  let hit = false;
+  if (blocked(state.x, state.z, state.heading)) {
+    hit = true;
+    const fx = Math.sin(state.heading), fz = Math.cos(state.heading);
+    let vx = fx * state.speed + fz * state.vLat, vz = fz * state.speed - fx * state.vLat;
+    if (!blocked(state.x, prev.z, state.heading)) { state.z = prev.z; vz = 0; }
+    else if (!blocked(prev.x, state.z, state.heading)) { state.x = prev.x; vx = 0; }
+    else {
+      state.x = prev.x; state.z = prev.z; vx *= .2; vz *= .2;
+      if (blocked(state.x, state.z, state.heading)) { state.heading = prev.heading; state.yawRate = 0; }
+      if (blocked(state.x, state.z, state.heading)) {
+        // still wedged (spawned or spun into a wall): step out towards the most open direction
+        for (let r = .25; r <= 3; r += .25) {
+          let done = false;
+          for (let k = 0; k < 8 && !done; k++) { const a = k * Math.PI / 4, x = prev.x + Math.sin(a) * r, z = prev.z + Math.cos(a) * r;
+            if (!blocked(x, z, state.heading)) { state.x = x; state.z = z; done = true; } }
+          if (done) break;
+        }
+      }
+    }
+    const impact = Math.hypot(fx * state.speed + fz * state.vLat - vx, fz * state.speed - fx * state.vLat - vz);
+    const scrub = Math.exp(-3 * dt);                       // scraping along the wall
+    state.speed = (vx * fx + vz * fz) * scrub; state.vLat = (vx * fz - vz * fx) * scrub;
+    state.yawRate *= Math.exp(-8 * dt);
+    if (impact > 2) state.lastImpact = Math.max(state.lastImpact || 0, impact * 1300 * .8);
+    if (impact > 6) (state.impacts ??= []).push({ x: state.x + fx * L, z: state.z + fz * L, j: impact * 1300 });
+  }
+  // tyres: average grip of the four contact patches
+  const fx = Math.sin(state.heading), fz = Math.cos(state.heading), wb = (vehicle.wheelbase || 2.5) / 2, tw = B * .8;
+  let grip = 0, drag = 0, loose = 0, names = {};
+  for (const [lx, lz] of [[tw, wb], [-tw, wb], [tw, -wb], [-tw, -wb]]) {
+    const s = W.surfaceAt(state.x + fz * lx + fx * lz, state.z - fx * lx + fz * lz);
+    grip += (s.solid ? 1 : s.grip) / 4; drag += (s.drag || 0) / 4; loose += (s.loose ? 1 : 0) / 4; names[s.name] = (names[s.name] || 0) + 1;
+  }
+  state.surfaceGrip = grip; state.surfaceDrag = drag; state.surfaceLoose = loose;
+  state.surface = Object.entries(names).sort((a, b) => b[1] - a[1])[0][0];
+  // ruts and bumps on loose ground
+  state.kerbKick = Math.max(state.kerbKick || 0, loose > .5 && Math.abs(state.speed) > 6 && Math.sin(state.traveled * 2.3) > .97 ? .045 : 0);
+  return hit;
 }
 
 export function advanceVehicle(state, input, vehicle, traffic, elapsed, scenery = []) {

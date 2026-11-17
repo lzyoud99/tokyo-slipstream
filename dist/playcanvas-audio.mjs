@@ -46,8 +46,16 @@ export function buildAudio(car = { model: 'porsche', special: true }) {
     const wFilter = ctx.createBiquadFilter(); wFilter.type = 'lowpass'; wFilter.frequency.value = 700;
     const wGain = ctx.createGain(); wGain.gain.value = 0;
     wind.connect(wFilter); wFilter.connect(wGain); wGain.connect(comp);
-    for (const source of [squeal, scrub, wind]) source.start(0, Math.random() * noise.duration);
-    nodes = { master, engineOut,
+    // Claude: gravel / dirt under the tyres: a low crunch with a crackle that grows with speed and sliding
+    const gravel = ctx.createBufferSource(); gravel.buffer = noise; gravel.loop = true;
+    const gFilter = ctx.createBiquadFilter(); gFilter.type = 'bandpass'; gFilter.frequency.value = 420; gFilter.Q.value = .7;
+    const gGain = ctx.createGain(); gGain.gain.value = 0;
+    const crackle = ctx.createGain(); crackle.gain.value = .5;
+    const lfo = ctx.createOscillator(); lfo.type = 'square'; lfo.frequency.value = 23; const lfoGain = ctx.createGain(); lfoGain.gain.value = .5;
+    lfo.connect(lfoGain); lfoGain.connect(crackle.gain); lfo.start();
+    gravel.connect(gFilter); gFilter.connect(crackle); crackle.connect(gGain); gGain.connect(comp);
+    for (const source of [squeal, scrub, wind, gravel]) source.start(0, Math.random() * noise.duration);
+    nodes = { master, engineOut, gGain, gFilter, lfo,
       sFilter, sGain, rFilter, rGain, wGain, wFilter, noise, comp };
   }
   function impact(strength) {
@@ -71,7 +79,12 @@ export function buildAudio(car = { model: 'porsche', special: true }) {
     const v = Math.hypot(state.speed || 0, state.vLat || 0);
     const slide = driving ? Math.min(1, (state.sliding || 0) / 2) * Math.min(1, v / 8) : 0;
     const chirp = Math.sin(t * 48) * Math.sin(t * 31);
-    set(nodes.sGain.gain, slide ** 1.35 * (.36 + .065 * chirp), .035);
+    const loose = driving ? state.surfaceLoose || 0 : 0, rough = driving && (state.surfaceDrag || 0) > 1 ? 1 : 0;
+    set(nodes.gGain.gain, loose * (Math.min(.34, v * .014) + slide * .3) + rough * Math.min(.12, v * .006), .06);
+    set(nodes.gFilter.frequency, 300 + Math.min(v, 40) * 14 + slide * 200, .08);
+    nodes.lfo.frequency.setTargetAtTime(9 + Math.min(v, 40) * 1.4, t, .1);
+    // on dirt the tyres hiss and crunch instead of squealing
+    set(nodes.sGain.gain, slide ** 1.35 * (.36 + .065 * chirp) * (1 - .8 * loose), .035);
     set(nodes.sFilter.frequency, 790 + slide * 490 + Math.min(v, 45) * 10 + 100 * chirp, .05);
     set(nodes.rGain.gain, driving ? Math.min(.085, v * .0016) + slide * .22 : 0, .065);
     set(nodes.rFilter.frequency, (180 + Math.min(v, 70) * 7 + slide * 290) * (cockpit ? .75 : 1), .11);
@@ -87,5 +100,7 @@ export function buildAudio(car = { model: 'porsche', special: true }) {
     return muted;
   }
   function suspend() { if (ctx && ctx.state === 'running') ctx.suspend(); }
-  return { start, update, toggleMute, suspend, get muted() { return muted; } };
+  // Claude: release the audio context (a live car swap builds a new engine)
+  function close() { if (ctx) { try { ctx.close(); } catch {} } ctx = null; nodes = null; engine109 = null; }
+  return { start, update, toggleMute, suspend, close, get muted() { return muted; } };
 }

@@ -345,3 +345,68 @@ Additional details:
 - **Windscreen top edge:** `cockpitFit` now also returns the header rail (`wsTopY`, `wsTopZ`). The roof lining ends at it, and the overhead console and rear-view mirror sit just behind it. The A-pillar trims run from the windscreen base to the header. Visors are dropped when the header is far back. Before this, all of these hung outside steeply raked screens (the Divo).
 - **Divo:** seat 0.34 m forward and 0.06 m up (`SEAT_FWD` and `SEAT_UP`, keyed by the v109 cockpit identity), so its short raked screen gives a usable view.
 - **Exterior glass** (`underGlass(…, whole)`): the exterior now removes only body faces lying wholly under a pane. Removing partly covered faces left jagged holes around the windows, for example the Mustang's rear quarter windows. Head and tail lamps get a stronger depth bias (−2/−4), so the paint around them no longer pokes through.
+
+## v110.28: Coconut Grove open world (Claude)
+
+New page `dist/grove.html` (linked from `playcanvas.html` and the launcher). The Bayshore run (`playcanvas.html` /
+`playcanvas-drive.mjs`) is unchanged apart from the link and the version label.
+
+**Data pipeline.** `tools/grove/source/` holds the map package (`map-data.js` OSM features, ODbL; `layout.js` game layout;
+`map.js`/`index.html` preview). `node tools/grove/build-grove.mjs` projects and clips it the same way as the preview and
+writes `dist/grove-world.json` (roads, buildings, parks, parking, water, docks, paths, places, the I-95/airport layout) in
+world space: `X = -(lon+80.24)*100250`, `Z = -(25.73-lat)*110820` (north +Z, east −X).
+
+**Modules.**
+- `grove-design.mjs` — gameplay on top of the map: the Regatta Park dirt loop (control points in map metres, a straight on
+  the east side, two linked sweepers round the south and west, a tighter north-west corner; 10 m wide, entered from Pan
+  American Drive by a 7 m lane), the Grove at Grand Bay garage door (west face of the south tower, on the service drive),
+  I-95 ends, coming-soon markers (Dinner Key Marina, US Sailing Center, Coral Reef Yacht Club, MIA, Miami GP), landmark labels
+  and the I-95 jersey barriers (open at both ramps and the airport road).
+- `grove-raster.mjs` — 1 m drive raster (3038 × 3124, ~0.5 s to build) used by the physics: surface code per cell with
+  grip / drag / loose flags (asphalt 1, concrete .94, runway 1, dock .82, grass .58 + drag, dirt .66 loose, sand .5) and
+  solid cells (buildings, water, barriers, the map edge). Docks get short gangways to dry land; roads are painted over
+  building footprints so OSM drives into garages never leave gaps, and a building the roads mostly cover (78 of 999, mostly
+  OSM areas along I-95) is dropped from both collision and rendering (`b.skip`).
+- `playcanvas-grove.mjs` — the 3D map: ground texture painted from the raster (bay cut out, water shader under it), road /
+  I-95 / ramp / runway / taxiway ribbons with markings, every mapped building extruded to its height (tile-roofed houses,
+  window-banded blocks and towers), docks and piles, palms along South Bayshore Drive / Main Highway / McFarlane and in the
+  parks, the dirt loop with tyre stacks and a start gantry, MIA (terminal, concourses, hangars, tower, parked jets, runway
+  numbers and edge lights), signs, the garage door and the coming-soon beacons. Static geometry is in 220 m chunks
+  (switched off beyond 760 m). It also draws the minimap.
+- `playcanvas-grove-drive.mjs` — the page: three places in one scene.
+  - **Garage** (off-map showroom): car / paint / edition pickers rebuild the car live, no reload; the choice is saved to the
+    same `slipstream-playcanvas-car` key as the Bayshore run. Built cars are kept hidden and reused (the vehicle builder
+    shares wheel meshes, so destroying a car broke the next one). Drive in again at the door (slowly, facing it) or press G
+    within 30 m.
+  - **Roam**: the whole district. Drive the north end of I-95 to start the endless run.
+  - **Endless I-95**: off-map straight highway in recycled 1.5 km tiles, four lanes of traffic (external cars driven by the
+    page, collisions by the physics), near misses (passing a car with < 1.3 m of side gap above 80 km/h: +points × combo; a contact resets the combo). Every 1.5 km an exit:
+    Coconut Grove (open: take the exit lane to return to the district at the I-95 north end), Miami GP and West Palm Beach
+    (closed with barrels, "Coming soon").
+  - Dirt loop: lap timer with four checkpoints (best / last lap), brown ruts and dust (a second `buildEffects` instance), a
+    gravel crunch in the tyre audio and a looser rear on dirt.
+- Shared modules touched (backwards compatible): `playcanvas-physics.mjs` (`vehicle.world.surfaceAt` hook: tyre-patch grip and
+  drag, wall slide without bounce, external traffic skipped by the route AI; Bayshore path unchanged), `playcanvas-effects.mjs`
+  (optional colours), `playcanvas-audio.mjs` (gravel layer, `close()`).
+
+**Tests.**
+- `node tools/grove/test-grove.mjs` — raster, garage door / exit surfaces, roads-only reachability from the garage of I-95 (both
+  ramps, north end), the airport road, runways 08L and 12/30, the dirt loop gate and start, every marker; road network
+  connectivity (3105/3110 mapped road points join the garage; the 5 are single end points clipped at the I-95 edge); docks
+  (57/73 reachable by car, 21 without crossing a lawn).
+- `node tools/grove/drive-test.mjs` — the real physics driven by an autopilot over the raster: garage → I-95 north end
+  (2.0 km), garage → Dinner Key waterfront, garage → MIA terminal, terminal → runway 09/27, Pan American Drive → dirt loop, and
+  a full timed dirt lap (≈18.4 s, no wall contacts).
+- Browser (headless Chromium, SwiftShader): load, live car swap ×3 and a paint change without reload, drive out, drive back in
+  through the door, I-95 north end → endless run, traffic, near-miss scoring, Grove exit back to the district, closed Miami GP
+  exit — all pass with no page errors.
+
+**Still to do / known gaps.**
+- No traffic in the district itself (only on the endless I-95). Pedestrians, parked cars and traffic lights are not modelled.
+- Frame rate on real GPUs is not measured here (headless SwiftShader only: ~120k map triangles, 60–210 draw calls in the
+  district); the docks, MIA and the garage were checked for errors and draw counts only.
+- Some docks (16 of 73) are separate from the shore in the data and unreachable by car; 52 of the 73 need a lawn crossing.
+- The dirt loop has no barriers: run-off is the park lawn (grass grip + drag). Tyre stacks are decoration only.
+- The garage interior is a generic showroom; the Grand Bay tower facade has a modelled door but no ramp.
+- Buildings use simple palettes; no per-building facade detail beyond the window texture. Bridges to the islands are not modelled.
+- Boats, sailing, flying and the Miami GP are markers only ("Coming soon").

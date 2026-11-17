@@ -6,7 +6,8 @@ import { Geometry, attach } from './playcanvas-world.mjs';
  * wheel). Marks are a ring buffer of quads in one dynamic mesh; smoke is a small pool of fading spheres. */
 const MAX_QUADS = 700, SMOKE = 36;
 
-export function buildEffects(app) {
+export function buildEffects(app, look = {}) {
+  // look (Claude): { mark: [r,g,b], markOpacity, smoke: [r,g,b], glow: [r,g,b], name } e.g. brown ruts and dust on dirt
   const device = app.graphicsDevice;
   // ---- skid marks
   const pos = new Float32Array(MAX_QUADS * 4 * 3).fill(0), idx = [];
@@ -17,10 +18,10 @@ export function buildEffects(app) {
   const mesh = new pc.Mesh(device);
   mesh.setPositions(pos); mesh.setNormals(normals); mesh.setIndices(idx); mesh.update(pc.PRIMITIVE_TRIANGLES, false);
   const mat = new pc.StandardMaterial();
-  mat.useLighting = false; mat.diffuse.set(0, 0, 0); mat.emissive.set(.02, .02, .025);
-  mat.opacity = .8; mat.blendType = pc.BLEND_NORMAL; mat.depthWrite = false; mat.depthBias = -2; mat.slopeDepthBias = -3; mat.cull = pc.CULLFACE_NONE;
+  mat.useLighting = false; mat.diffuse.set(0, 0, 0); mat.emissive.set(...(look.mark || [.02, .02, .025]));
+  mat.opacity = look.markOpacity ?? .8; mat.blendType = pc.BLEND_NORMAL; mat.depthWrite = false; mat.depthBias = -2; mat.slopeDepthBias = -3; mat.cull = pc.CULLFACE_NONE;
   mat.update();
-  const marks = attach(app, 'Skid marks', [[mesh, mat]]);
+  const marks = attach(app, look.name ? look.name + ' marks' : 'Skid marks', [[mesh, mat]]);
   marks.render.meshInstances[0].cull = false;
   const last = new Map();
   let next = 0, dirty = false;
@@ -31,7 +32,7 @@ export function buildEffects(app) {
   const puffMesh = puff.mesh(device);
   const smoke = Array.from({ length: SMOKE }, (_, i) => {
     const m = new pc.StandardMaterial();
-    m.diffuse.set(.86, .87, .88); m.emissive.set(.35, .35, .36); m.opacity = 0; m.blendType = pc.BLEND_NORMAL; m.depthWrite = false; m.update();
+    m.diffuse.set(...(look.smoke || [.86, .87, .88])); m.emissive.set(...(look.glow || [.35, .35, .36])); m.opacity = 0; m.blendType = pc.BLEND_NORMAL; m.depthWrite = false; m.update();
     const e = attach(app, 'Tyre smoke ' + i, [[puffMesh, m]]);
     e.enabled = false;
     return { e, m, age: 9, life: 1.6, x: 0, y: 0, z: 0, vx: 0, vz: 0 };
