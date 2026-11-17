@@ -265,8 +265,8 @@ export function buildCabin(app, body, skyLayer, options = {}) {
    * move out to their doors and only the plain dash, roof lining and floor panels widen to meet them. */
   const fit = options.fit, sx = 1, sy = 1;
   const ws = fit ? Math.min(fit.wsY, fit.roof - .3) : .8613;
-  const SEAT_FWD = { miata: .24 };                                   // short cabins: the folded top sits right behind
-  const dy = fit ? clamp(ws - .8613, -.15, 1.1) : 0, dz = fit ? clamp(fit.wsZ - .8699 + (SEAT_FWD[options.v109?.model] || 0), -1.2, 1.2) : 0;
+  const SEAT_FWD = { miata: .24 }, SEAT_UP = { batmobile: -.17 };     // folded tops; the Batmobile's slot canopy sits low
+  const dy = fit ? clamp(ws - .8613 + (SEAT_UP[options.v109?.model] || 0), -.2, 1.1) : 0, dz = fit ? clamp(fit.wsZ - .8699 + (SEAT_FWD[options.v109?.model] || 0), -1.2, 1.2) : 0;
   const dw = fit ? clamp(fit.halfW - 1.08, 0, .15) : 0;
   // keep the roof lining, visors, overhead console and mirror under the car's own roof
   const drop = fit ? Math.max(0, 1.2 + dy - (fit.roof - .03)) : 0, openTop = !!options.openTop;   // open tops: no roof lining

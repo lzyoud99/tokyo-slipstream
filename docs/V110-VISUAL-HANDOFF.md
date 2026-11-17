@@ -336,3 +336,4 @@ Additional details:
 **Windscreen detection** (`cockpitFit`): the windscreen is a glass part that reaches the roof line, using its forward- and upward-facing faces. Convertibles fall back to the lowest forward- and upward-facing glass point.
 
 **Open tops (MX-5):** the 2D-era model is closed over the cockpit. In the cockpit view the deck and any solid inside the cabin volume are cut from the shell, and there is no roof lining. The seat is moved 0.24 m forward (`SEAT_FWD`) to clear the folded top.
+- v110.26: the Batmobile's seat is 0.17 m lower (`SEAT_UP`): its low slot canopy blocked the view. All 20 garage cockpits were rendered and checked; screenshots are in the session notes.
