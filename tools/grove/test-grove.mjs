@@ -5,6 +5,7 @@
 import fs from 'fs';
 import { buildDesign } from '../../dist/grove-design.mjs';
 import { buildRaster, reachable, nearest, snapMarkers, S, ROAD_ONLY } from '../../dist/grove-raster.mjs';
+import { buildRoadGraph, makeTraffic, parkingSlots, walkways } from '../../dist/grove-traffic.mjs';
 const data = JSON.parse(fs.readFileSync(new URL('../../dist/grove-world.json', import.meta.url)));
 const design = buildDesign(data);
 let t = performance.now();
@@ -47,6 +48,23 @@ for (const [name, p] of checks) {
   const okRoads = off / pts < .01;
   if (!okRoads) fail++;
   console.log((okRoads ? 'OK  ' : 'FAIL') + ' road network connected'.padEnd(37), `${pts - off}/${pts} road points joined to the garage` + (off ? ' · cut off: ' + [...islands].slice(0, 6).map(([k, v]) => k + ' ' + v).join(', ') : ''));
+}
+// street life: 40 cars for 2 simulated minutes on the street graph
+{
+  const graph = buildRoadGraph(data, R), tr = makeTraffic(graph);
+  let seed = 9; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const cars = Array.from({ length: 40 }, () => ({ length: 4.6, width: .95 })); cars.forEach(c => tr.place(c, null));
+  const start = cars.map(c => [c.x, c.z]); let off = 0, samples = 0, redStops = 0, runRed = 0;
+  for (let i = 0; i < 60 * 120; i++) {
+    tr.update(cars, 1 / 60, i / 60, null);
+    for (const c of cars) { if (c.recycle) { c.recycle = false; tr.place(c, null); } if (c.atLight === 'red' && c.speed < .3) redStops++; if (c.atLight === 'red' && c.speed > 8 && c.edge.L - c.s < 6) runRed++; }
+    if (i % 30 === 0) for (const c of cars) { samples++; const k = R.at(c.x, c.z); if (k !== S.ROAD && k !== S.PAVE) off++; }
+  }
+  const moved = cars.filter((c, i) => Math.hypot(c.x - start[i][0], c.z - start[i][1]) > 50).length;
+  const ok = moved >= 34 && off / samples < .03 && redStops > 0;
+  if (!ok) fail++;
+  console.log((ok ? 'OK  ' : 'FAIL') + ' district traffic'.padEnd(37), `${graph.edges.length} streets, ${graph.lights.length} signals · ${moved}/40 cars travelled · ${(100 - off / samples * 100).toFixed(1)}% on the road · stopped at red lights · ${runRed} late reds`);
+  console.log('     parking slots ' + parkingSlots(data, R, rnd).length + ' · walkways ' + walkways(data, R).length + ' · driveways ' + R.driveways.length + ' · turning circles ' + R.culdesacs.length + ' · trees ' + R.trees.length);
 }
 // every dock connected?
 let docksOK = 0, docksRoad = 0;

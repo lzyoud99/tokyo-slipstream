@@ -192,7 +192,7 @@ const mixRGB = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
 /* v109 palm (legacy palm3D): a tall two-tone trunk curving into its lean, and 7-10 lens-shaped fronds that
  * rise to mid-length and droop to the tip, back fronds darker, a darker midrib, three coconuts.
  * Legacy proportions: H 7.3-10.8 m, lean up to ~1.1 m, frond 3.3 m (x0.85-1.13), rise .28, droop .48, blade .25 m. */
-function palm(mesh, x, z, height, seed) {
+export function palm(mesh, x, z, height, seed) {
   const H = (880 + (seed % 7) * 70) / 120, lx = ((((seed >> 3) % 9) - 4) * 28) / 120, lz = ((((seed >> 6) % 5) - 2) * 30) / 120;
   const seg = 7, pt = u => [x + lx * u * u, -.03 + H * u, z + lz * u * u];
   for (let i = 1; i <= seg; i++) {
@@ -228,7 +228,7 @@ function royalPalm(mesh, x, z, height, seed) { palm(mesh, x, z, height, seed); }
 /* v109 broadleaf shade tree (legacy drawShadeTree + canopy3D): short forked trunk, three limbs, and a wide,
  * flat crown of rounded clumps, each shaded dark underneath, lit body and a bright highlight on top.
  * Legacy proportions: trunk 3.3-4.8 m, crown radius 3.5-4.9 m, 13 clumps of 1.2-2.3 m (16 here). */
-function shadeTree(mesh, x, z, seed) {
+export function shadeTree(mesh, x, z, seed) {
   const rng = random(seed * 97 + 5);
   const hU = (400 + (seed % 5) * 45) / 120, RU = Math.min(4.2, (470 + (seed % 4) * 60) / 120);
   const fork = [x, hU * .62, z];

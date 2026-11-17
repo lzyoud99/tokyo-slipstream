@@ -3,12 +3,12 @@
  * Paint order (later wins): outside, land grass, bay water, inland water, parks, plazas/paths, parking,
  * buildings, roads, I-95 and its ramps, airport, docks, the dirt loop, barriers. Roads are painted over
  * buildings on purpose so an OSM drive into a parking structure never leaves a gap. */
-export const S = { OUT: 0, GRASS: 1, ROAD: 2, PAVE: 3, DIRT: 4, DOCK: 5, WATER: 6, BUILDING: 7, RUNWAY: 8, BARRIER: 9, SAND: 10, KERB: 11 };
+export const S = { OUT: 0, GRASS: 1, ROAD: 2, PAVE: 3, DIRT: 4, DOCK: 5, WATER: 6, BUILDING: 7, RUNWAY: 8, BARRIER: 9, SAND: 10, KERB: 11, TREE: 12 };
 export const SURFACE = [
   { name: 'outside', grip: 0, solid: true }, { name: 'grass', grip: .58, drag: 2.2 }, { name: 'asphalt', grip: 1 }, { name: 'concrete', grip: .94 },
   { name: 'dirt', grip: .66, drag: .5, loose: true }, { name: 'dock', grip: .82 }, { name: 'water', grip: 0, solid: true },
   { name: 'building', grip: 0, solid: true }, { name: 'runway', grip: 1 }, { name: 'barrier', grip: 0, solid: true },
-  { name: 'sand', grip: .5, drag: 3, loose: true }, { name: 'kerb', grip: .9 }
+  { name: 'sand', grip: .5, drag: 3, loose: true }, { name: 'kerb', grip: .9 }, { name: 'tree', grip: 0, solid: true }
 ];
 
 export function buildRaster(data, design, cell = 1) {
@@ -95,7 +95,9 @@ export function buildRaster(data, design, cell = 1) {
     for (let x = Math.min(...xs) + .5; x < Math.max(...xs); x += 1.5) for (let z = Math.min(...zs) + .5; z < Math.max(...zs); z += 1.5) {
       if (!inPoly(b.p, x, z)) continue; n++; if (at(x, z) === S.BUILDING) solid++;
     }
-    b.skip = n > 0 && solid / n < .6;
+    // anything on or touching I-95 and its ramps is dropped as well (OSM areas mapped under the motorway)
+    const onHighway = b.p.some(p => near(data.layout.highway, p, design.i95.width / 2 + 2) || data.layout.junctions.some(j => near(j.road, p, 6.5)));
+    b.skip = (n > 0 && solid / n < .6) || onHighway;
     if (b.skip) fill([b.p], S.PAVE, c => c === S.BUILDING);
   }
   // airport: site grass, aprons, runways, taxiways, roads, buildings
@@ -117,19 +119,127 @@ export function buildRaster(data, design, cell = 1) {
       break;
     }
   }
+  // docks the mapped piers leave floating: a longer gangway (up to 45 m) to dry land or to a connected pier
+  for (const d of data.docks) {
+    const end = d.p[0];
+    if (nearest({ at: (x, z) => at(x, z), cell }, end[0], end[1], dry, 12)) continue;
+    let near2 = null, bd = 45;
+    for (const q of d.p) { const n2 = nearest({ at: (x, z) => at(x, z), cell }, q[0], q[1], dry, 45); if (n2) { const dd = Math.hypot(n2[0] - q[0], n2[1] - q[1]); if (dd < bd) { bd = dd; near2 = [q, n2]; } } }
+    if (near2) stroke(near2, 2.6, S.DOCK, c => c === S.WATER || c === S.OUT);
+  }
   // the Regatta Park dirt loop, its run-off aprons and the entry lane from Pan American Drive
   const T = design.track;
   stroke([...T.center, T.center[0]], T.width + 4, S.DIRT, c => c === S.GRASS || c === S.PAVE);
   stroke([...T.center, T.center[0]], T.width, S.DIRT, c => c !== S.WATER && c !== S.BUILDING);
   stroke(T.entry, T.entryWidth, S.DIRT, c => c !== S.WATER && c !== S.BUILDING && c !== S.ROAD);
+  // ---- streets that end inside the district get a turning circle (cul-de-sac)
+  const ends = new Map(), keyOf = p => p[0].toFixed(1) + ',' + p[1].toFixed(1);
+  for (const r of data.roads) r.p.forEach((p, i) => { const k = keyOf(p); ends.set(k, (ends.get(k) || 0) + (i === 0 || i === r.p.length - 1 ? 1 : 2)); });
+  const culdesacs = [];
+  for (const r of data.roads) {
+    if (r.c !== 'residential' && r.c !== 'unclassified' && r.c !== 'tertiary') continue;
+    for (const p of [r.p[0], r.p.at(-1)]) {
+      if (ends.get(keyOf(p)) !== 1 || at(p[0], p[1]) !== S.ROAD) continue;
+      let edge = false; for (let a = 0; a < 8 && !edge; a++) for (const d of [10, 20, 28]) { const c = at(p[0] + Math.cos(a * Math.PI / 4) * d, p[1] + Math.sin(a * Math.PI / 4) * d); if (c === S.OUT || c === S.WATER) edge = true; }
+      if (edge) continue;
+      const rad = Math.max(6.5, r.w / 2 + 3.5);
+      culdesacs.push({ x: p[0], z: p[1], r: rad });
+      disc(p, rad, S.ROAD, c => c === S.GRASS || c === S.PAVE);
+    }
+  }
+  // ---- driveways: each house and small building gets a paved drive to the nearest street
+  const roadPts = [], G = 20, grid = new Map();
+  for (const r of data.roads) {
+    if (!['residential', 'unclassified', 'service', 'tertiary', 'secondary', 'living_street'].includes(r.c)) continue;
+    for (let i = 1; i < r.p.length; i++) { const a = r.p[i - 1], b = r.p[i], l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      for (let t = 0; t <= l; t += 2) { const q = { x: a[0] + (b[0] - a[0]) * t / l, z: a[1] + (b[1] - a[1]) * t / l, w: r.w }; const k = Math.floor(q.x / G) + ',' + Math.floor(q.z / G); if (!grid.has(k)) grid.set(k, []); grid.get(k).push(q); } }
+  }
+  const driveways = [];
+  for (const b of data.buildings) {
+    if (b.skip || b.h > 12.5) continue;
+    const ring = b.p, cx = ring.reduce((s2, p) => s2 + p[0], 0) / ring.length, cz = ring.reduce((s2, p) => s2 + p[1], 0) / ring.length;
+    let best = null, bd = 34;
+    for (let gx = Math.floor(cx / G) - 2; gx <= Math.floor(cx / G) + 2; gx++) for (let gz = Math.floor(cz / G) - 2; gz <= Math.floor(cz / G) + 2; gz++)
+      for (const q of grid.get(gx + ',' + gz) || []) { const d = Math.hypot(q.x - cx, q.z - cz); if (d < bd) { bd = d; best = q; } }
+    if (!best) continue;
+    // start at the wall facing the street (the footprint point nearest the road point)
+    let s0 = ring[0], sd = Infinity;
+    for (let i = 0; i < ring.length; i++) { const a = ring[i], c2 = ring[(i + 1) % ring.length]; for (let t = 0; t <= 1; t += .1) { const p = [a[0] + (c2[0] - a[0]) * t, a[1] + (c2[1] - a[1]) * t], d = Math.hypot(p[0] - best.x, p[1] - best.z); if (d < sd) { sd = d; s0 = p; } } }
+    if (sd < 2.5) continue;
+    const ux = (best.x - s0[0]) / sd, uz = (best.z - s0[1]) / sd, end = [best.x - ux * best.w / 2 * .6, best.z - uz * best.w / 2 * .6];
+    let clear = true;
+    for (let t = 1.5; t < sd - best.w / 2; t += 1) { const c = at(s0[0] + ux * t, s0[1] + uz * t); if (c === S.BUILDING || c === S.WATER || c === S.OUT || c === S.DIRT) { clear = false; break; } }
+    if (!clear) continue;
+    const startP = [s0[0] + ux * .2, s0[1] + uz * .2];
+    driveways.push([startP, end]);
+    stroke([startP, end], 3, S.PAVE, c => c === S.GRASS);
+  }
+  // ---- trees (solid trunks): palms along the bayfront streets, shade trees on residential streets and in parks
+  const trees = [];
+  let tseed = 1234567; const trnd = () => (tseed = (tseed * 16807) % 2147483647) / 2147483647;
+  const treeOK = (x, z) => {
+    if (at(x, z) !== S.GRASS) return false;
+    for (const [dx, dz] of [[2.5, 0], [-2.5, 0], [0, 2.5], [0, -2.5], [1.8, 1.8], [-1.8, -1.8], [1.8, -1.8], [-1.8, 1.8]]) { const c = at(x + dx, z + dz); if (c === S.BUILDING || c === S.ROAD || c === S.DIRT || c === S.TREE) return false; }
+    const T2 = design.track; if (T2.center.some(p => Math.hypot(p[0] - x, p[1] - z) < T2.width / 2 + 6)) return false;
+    return true;
+  };
+  const addTree = (x, z, kind) => { if (!treeOK(x, z)) return; trees.push({ x, z, kind, seed: Math.floor(trnd() * 1e6) }); const cx2 = Math.floor((x - x0) / cell), cz2 = Math.floor((z - z0) / cell); codes[cz2 * W + cx2] = S.TREE; };
+  const palmStreet = /bayshore|main highway|mcfarlane|grand avenue|tigertail|pan american|darwin|aviation/i;
+  for (const r of data.roads) {
+    const palmy = palmStreet.test(r.n), leafy = r.c === 'residential' || r.c === 'unclassified' || r.c === 'tertiary';
+    if (!palmy && !leafy) continue;
+    const spacing = palmy ? 17 : 21;
+    for (let i = 1; i < r.p.length; i++) {
+      const a = r.p[i - 1], b = r.p[i], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l < 6) continue;
+      const nx = -(b[1] - a[1]) / l, nz = (b[0] - a[0]) / l;
+      for (let t = spacing / 2; t < l; t += spacing) for (const sd of [-1, 1]) {
+        if (!palmy && trnd() < .35) continue;
+        const off = r.w / 2 + 2.6, x = a[0] + (b[0] - a[0]) * t / l + nx * sd * off, z = a[1] + (b[1] - a[1]) * t / l + nz * sd * off;
+        addTree(x, z, palmy || trnd() < .25 ? 'palm' : 'tree');
+      }
+    }
+  }
+  for (const g of data.greens) {
+    if (g.p.length < 4) continue;
+    const xs = g.p.map(p => p[0]), zs = g.p.map(p => p[1]), mnx = Math.min(...xs), mxx = Math.max(...xs), mnz = Math.min(...zs), mxz = Math.max(...zs);
+    const count = Math.min(70, Math.floor((mxx - mnx) * (mxz - mnz) / 1500));
+    for (let k = 0; k < count; k++) {
+      const x = mnx + trnd() * (mxx - mnx), z = mnz + trnd() * (mxz - mnz);
+      if (!inPoly(g.p, x, z)) continue;
+      let water = false; for (const [dx, dz] of [[16, 0], [-16, 0], [0, 16], [0, -16]]) if (at(x + dx, z + dz) === S.WATER) water = true;
+      addTree(x, z, water || trnd() < .3 ? 'palm' : 'tree');
+    }
+  }
+  // dirt loop fences (solid)
+  for (const f of T.fences || []) stroke(f, .5, S.BARRIER, c => c === S.GRASS || c === S.PAVE || c === S.DIRT || c === S.TREE);
+  // ---- docks: access lanes from where each dock lands to the nearest street (no lawn crossing)
+  const accessLanes = [];
+  for (const d of data.docks) {
+    let land = null;
+    for (const p of [d.p[0], d.p.at(-1), ...d.p]) { const q = nearest({ at: (x, z) => at(x, z), cell }, p[0], p[1], c => c === S.GRASS || c === S.PAVE || c === S.ROAD, 14); if (q) { land = q; break; } }
+    if (!land || at(land[0], land[1]) === S.ROAD) continue;
+    let best = null, bd = 70;
+    for (let gx = Math.floor(land[0] / G) - 4; gx <= Math.floor(land[0] / G) + 4; gx++) for (let gz = Math.floor(land[1] / G) - 4; gz <= Math.floor(land[1] / G) + 4; gz++)
+      for (const q of grid.get(gx + ',' + gz) || []) { const dd = Math.hypot(q.x - land[0], q.z - land[1]); if (dd < bd) { bd = dd; best = q; } }
+    if (!best) continue;
+    const ux = (best.x - land[0]) / bd, uz = (best.z - land[1]) / bd;
+    let ok = true; for (let t = 0; t < bd; t += 1) { const c = at(land[0] + ux * t, land[1] + uz * t); if (c === S.BUILDING || c === S.WATER || c === S.TREE || c === S.BARRIER || c === S.DIRT) { ok = false; break; } }
+    if (!ok) continue;
+    accessLanes.push([land, [best.x, best.z]]); stroke([land, [best.x, best.z]], 3.4, S.PAVE, c => c === S.GRASS);
+  }
   // I-95 jersey barriers
   for (const b of design.barriers) stroke(b, .8, S.BARRIER, () => true);
   function insideStreet() { return false; }
+  function near(line, p, d) {
+    for (let i = 1; i < line.length; i++) { const a = line[i - 1], b = line[i], dx = b[0] - a[0], dz = b[1] - a[1], l2 = dx * dx + dz * dz || 1;
+      const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dz) / l2)); if (Math.hypot(a[0] + dx * t - p[0], a[1] + dz * t - p[1]) < d) return true; }
+    return false;
+  }
   function inPoly(poly, x, z) { let c = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const [ax, az] = poly[i], [bx, bz] = poly[j]; if ((az > z) !== (bz > z) && x < (bx - ax) * (z - az) / (bz - az) + ax) c = !c; } return c; }
 
   const solid = code => !!SURFACE[code]?.solid;
   const landAt = (x, z) => { const cx = Math.floor((x - x0) / cell), cz = Math.floor((z - z0) / cell); return cx >= 0 && cz >= 0 && cx < W && cz < H ? !!landMask[cz * W + cx] : true; };
-  return { x0, z0, W, H, cell, codes, at, landAt, solid, grip: code => SURFACE[code]?.grip ?? .5, surface: code => SURFACE[code] };
+  return { x0, z0, W, H, cell, codes, at, landAt, solid, driveways, culdesacs, trees, accessLanes, grip: code => SURFACE[code]?.grip ?? .5, surface: code => SURFACE[code] };
 }
 
 /* Nearest cell matching `ok` to (x, z), searching outwards in rings (for snapping markers and spawns). */

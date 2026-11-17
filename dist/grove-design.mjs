@@ -40,7 +40,20 @@ export function buildDesign(data) {
   const loop = spline(loopCP, true, 1.5);
   const entryCP = [[455, 98], [432, 112], [410, 136], [394, 156], [386, 170]].map(p => M(...p));
   const entry = spline(entryCP, false, 1.5);
-  const track = { center: loop, width: 10, entry, entryWidth: 7, start: { x: loop[0][0], z: loop[0][1], heading: headingOf(loop[0], loop[3]) },
+  // timber post-and-rail fences on both sides of the run-off (4.5 m beyond the track edge), open where the entry
+  // lane from Pan American Drive joins
+  const fences = [];
+  for (const side of [-1, 1]) {
+    let run = [];
+    for (let i = 0; i < loop.length; i++) {
+      const a = loop[(i - 1 + loop.length) % loop.length], b = loop[(i + 1) % loop.length], h = headingOf(a, b), off = 5 + 4.5;
+      const q = [loop[i][0] - Math.cos(h) * off * side, loop[i][1] + Math.sin(h) * off * side];
+      const gap = entry.some(e => Math.hypot(e[0] - q[0], e[1] - q[1]) < 11) || Math.hypot(loop[0][0] - q[0], loop[0][1] - q[1]) < 22;
+      if (gap) { if (run.length > 1) fences.push(run); run = []; } else run.push(q);
+    }
+    if (run.length > 1) { if (fences.length && side === fences.side) fences.push(run); else fences.push(run); }
+  }
+  const track = { center: loop, width: 10, entry, entryWidth: 7, fences, start: { x: loop[0][0], z: loop[0][1], heading: headingOf(loop[0], loop[3]) },
     gate: { x: entry[0][0], z: entry[0][1], heading: headingOf(entry[0], entry[4]) }, name: 'Regatta Park dirt loop' };
 
   /* ---- Garage: Grove at Grand Bay, 2669 South Bayshore Drive. The door is in the west face of the south tower,

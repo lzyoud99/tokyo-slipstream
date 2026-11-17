@@ -1,8 +1,9 @@
 import * as pc from './vendor/playcanvas-2.24.1.min.mjs';
-import { Geometry, attach, material } from './playcanvas-world.mjs';
+import { Geometry, attach, material, palm, shadeTree } from './playcanvas-world.mjs';
 import { asphaltMaterial, waterMaterial } from './playcanvas-atmosphere.mjs';
 import { S } from './grove-raster.mjs';
 import { headingOf, spline } from './grove-design.mjs';
+import { addBuilding, facadeMaterial } from './grove-buildings.mjs';
 
 /* Coconut Grove in 3D, built from the mapped world (grove-world.json), the game design (grove-design.mjs) and the
  * drive-surface raster (grove-raster.mjs):
@@ -54,15 +55,9 @@ export function buildGroveWorld(app, data, design, raster) {
   // ---------- materials
   const litMat = material(.12), glossMat = material(.45), glowMat = material(0, false);
   const roadMat = asphaltMaterial(device);
-  const winCanvas = (() => {
-    const c = document.createElement('canvas'); c.width = 64; c.height = 64; const g = c.getContext('2d');
-    g.fillStyle = '#ffffff'; g.fillRect(0, 0, 64, 64);
-    g.fillStyle = 'rgba(40,60,78,.62)'; for (const x of [6, 38]) g.fillRect(x, 14, 20, 30);       // two windows per bay
-    g.fillStyle = 'rgba(255,255,255,.35)'; for (const x of [6, 38]) g.fillRect(x, 14, 20, 4);
-    return c;
-  })();
-  const winTex = canvasTexture(device, winCanvas, 'Window bays');
-  const bldgMat = (() => { const m = new pc.StandardMaterial(); m.diffuseVertexColor = true; m.diffuseMap = winTex; m.gloss = .3; m.specular.set(.08, .08, .09); m.useSkybox = false; m.update(); return m; })();
+  // v109-style facades (grove-buildings.mjs): one atlas for every wall, glossy glass
+  const bldgMat = facadeMaterial(device);
+  const railMat = (() => { const m = material(.6); m.opacity = .42; m.blendType = pc.BLEND_NORMAL; m.depthWrite = false; m.update(); return m; })();
 
   // ---------- chunked geometry
   const chunks = new Map();
@@ -71,7 +66,7 @@ export function buildGroveWorld(app, data, design, raster) {
     if (!chunks.has(key)) {
       const road = new Geometry(); road.uvs = [];
       const bldg = new Geometry(); bldg.uvs = [];
-      chunks.set(key, { key, cx: (Math.floor(x / CHUNK) + .5) * CHUNK, cz: (Math.floor(z / CHUNK) + .5) * CHUNK, lit: new Geometry(), road, bldg, glow: new Geometry(), gloss: new Geometry() });
+      chunks.set(key, { key, cx: (Math.floor(x / CHUNK) + .5) * CHUNK, cz: (Math.floor(z / CHUNK) + .5) * CHUNK, lit: new Geometry(), road, bldg, glow: new Geometry(), gloss: new Geometry(), rail: new Geometry() });
     }
     return chunks.get(key);
   };
@@ -128,31 +123,56 @@ export function buildGroveWorld(app, data, design, raster) {
     triangles += t.length;
   };
 
-  // ---------- ground (painted from the raster, 1.5 m per texel) and the bay
+  // ---------- ground: drawn from the mapped shapes (antialiased, 1 m per texel) with a fine tiled grain on top:
+  // lawns, park lawns, sidewalks and kerbs, every street (junctions merge cleanly), driveways, turning circles,
+  // footpaths, car parks; the bay and inland water are cut out (the water shader shows through)
   const groundCanvas = document.createElement('canvas');
   {
-    const step = 1.5, gw = Math.ceil(raster.W * raster.cell / step), gh = Math.ceil(raster.H * raster.cell / step);
+    const gw = raster.W, gh = raster.H;
     groundCanvas.width = gw; groundCanvas.height = gh;
-    const g = groundCanvas.getContext('2d'), img = g.createImageData(gw, gh), r = rnd(9);
-    const pal = { [S.OUT]: [62, 82, 58, 255], [S.GRASS]: [78, 112, 64, 255], [S.ROAD]: [70, 72, 74, 255], [S.PAVE]: [168, 164, 152, 255],
-      [S.DIRT]: [140, 104, 66, 255], [S.DOCK]: [0, 0, 0, 0], [S.WATER]: [0, 0, 0, 0], [S.BUILDING]: [120, 118, 112, 255], [S.RUNWAY]: [60, 63, 66, 255],
-      [S.BARRIER]: [150, 150, 146, 255], [S.SAND]: [214, 198, 160, 255], [S.KERB]: [180, 180, 176, 255] };
-    for (let y = 0; y < gh; y++) for (let x = 0; x < gw; x++) {
-      const wx = raster.x0 + (x + .5) * step, wz = raster.z0 + (y + .5) * step;
-      let c = raster.at(wx, wz);
-      if (c === S.OUT) c = raster.landAt(wx, wz) ? S.OUT : S.WATER;
-      const col = pal[c] || pal[S.GRASS], o = (y * gw + x) * 4, n = (r() - .5) * (c === S.GRASS || c === S.OUT ? 18 : 8);
-      img.data[o] = col[0] + n; img.data[o + 1] = col[1] + n * 1.1; img.data[o + 2] = col[2] + n * .6; img.data[o + 3] = col[3];
-    }
-    g.putImageData(img, 0, 0);
+    const g = groundCanvas.getContext('2d');
+    g.setTransform(1, 0, 0, 1, -raster.x0, -raster.z0);
+    const path = rings => { g.beginPath(); for (const r of rings) { if (!r || r.length < 2) continue; g.moveTo(r[0][0], r[0][1]); for (let i = 1; i < r.length; i++) g.lineTo(r[i][0], r[i][1]); g.closePath(); } };
+    const line = (pts, w, col, cap = 'round') => { if (pts.length < 2) return; g.beginPath(); g.moveTo(pts[0][0], pts[0][1]); for (let i = 1; i < pts.length; i++) g.lineTo(pts[i][0], pts[i][1]); g.lineWidth = w; g.strokeStyle = col; g.lineCap = cap; g.lineJoin = 'round'; g.stroke(); };
+    // land (mainland and islands), the relocated airport site
+    g.fillStyle = '#5d8a49'; path([data.land, ...data.islands]); g.fill('evenodd');
+    // parks and gardens
+    for (const gr of data.greens) { g.fillStyle = /park|garden|recreation|pitch|golf/.test(gr.t) ? '#66994f' : '#61924c'; path([gr.p]); g.fill(); }
+    // car parks
+    for (const pk of data.parking) { g.fillStyle = '#6c6f71'; path([pk.p]); g.fill(); g.strokeStyle = '#c9c5bb'; g.lineWidth = 1.2; g.stroke(); }
+    // footpaths
+    for (const pt of data.paths) line(pt.p, pt.c === 'cycleway' ? 2.4 : 1.9, '#d2c8b2');
+    // sidewalks + kerbs + asphalt for every street; turning circles; driveways
+    const STREET = r => r.c !== 'service' && r.c !== 'track';
+    for (const r of data.roads) if (STREET(r)) line(r.p, r.w + 3.8, '#c8c3b8');
+    for (const c of raster.culdesacs) { g.fillStyle = '#c8c3b8'; g.beginPath(); g.arc(c.x, c.z, c.r + 1.9, 0, Math.PI * 2); g.fill(); }
+    for (const d of raster.driveways) line(d, 3, '#bab3a3', 'butt');
+    for (const d of raster.accessLanes) line(d, 3.4, '#bab3a3', 'butt');
+    for (const r of data.roads) line(r.p, r.w + .5, STREET(r) ? '#e2ded5' : '#b9b5ac');
+    for (const c of raster.culdesacs) { g.fillStyle = '#e2ded5'; g.beginPath(); g.arc(c.x, c.z, c.r + .25, 0, Math.PI * 2); g.fill(); }
+    for (const r of data.roads) line(r.p, r.w, r.c === 'service' ? '#5d6062' : '#505356');
+    for (const c of raster.culdesacs) { g.fillStyle = '#505356'; g.beginPath(); g.arc(c.x, c.z, c.r, 0, Math.PI * 2); g.fill(); }
+    // the Regatta Park loop's run-off apron (the track itself is a mesh)
+    line([...design.track.center, design.track.center[0]], design.track.width + 4, '#8b6a46');
+    // water: the bay (outside the coast) and inland water
+    g.globalCompositeOperation = 'destination-out';
+    for (const w of data.water) { path([w.p]); g.fill(); }
+    g.globalCompositeOperation = 'source-over';
+    g.fillStyle = '#5d8a49'; path([data.layout.airport.siteRing]); g.fill();
     const tex = canvasTexture(device, groundCanvas, 'Grove ground', { clamp: true, anisotropy: 8 });
+    // tiled grain (blades, grit, stains) blended over the painted ground so it is sharp up close
+    const grain = document.createElement('canvas'); grain.width = grain.height = 256;
+    { const q = grain.getContext('2d'); q.fillStyle = '#808080'; q.fillRect(0, 0, 256, 256); let sd = 5; const r2 = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
+      for (let i = 0; i < 9000; i++) { const v = Math.round(128 + (r2() - .5) * 120); q.fillStyle = `rgb(${v},${v},${v})`; const x = r2() * 256, y = r2() * 256; q.fillRect(x, y, 1 + r2() * 1.5, 1 + r2() * 2.5); }
+      for (let i = 0; i < 40; i++) { const x = r2() * 256, y = r2() * 256, rr = 10 + r2() * 30, k = (r2() - .5) * 30; for (const dx of [-256, 0, 256]) for (const dy of [-256, 0, 256]) {
+        const gr2 = q.createRadialGradient(x + dx, y + dy, 0, x + dx, y + dy, rr); gr2.addColorStop(0, `rgba(${k > 0 ? 255 : 0},${k > 0 ? 255 : 0},${k > 0 ? 255 : 0},${Math.abs(k) / 255})`); gr2.addColorStop(1, 'rgba(0,0,0,0)'); q.fillStyle = gr2; q.fillRect(x + dx - rr, y + dy - rr, rr * 2, rr * 2); } } }
     const m = new pc.StandardMaterial(); m.diffuseMap = tex; m.opacityMap = tex; m.opacityMapChannel = 'a'; m.alphaTest = .5;
-    m.gloss = .08; m.specular.set(.02, .02, .02); m.useSkybox = false; m.update();
-    const geo = new Geometry(), X0 = raster.x0, Z0 = raster.z0, X1 = X0 + gw * step, Z1 = Z0 + gh * step, N = 24;
+    m.diffuseDetailMap = canvasTexture(device, grain, 'Ground grain'); m.diffuseDetailMapTiling = new pc.Vec2(gw / 3, gh / 3); m.diffuseDetailMode = 'overlay';
+    m.gloss = .1; m.specular.set(.03, .03, .03); m.useSkybox = false; m.update();
+    const geo = new Geometry(), X0 = raster.x0, Z0 = raster.z0, X1 = X0 + gw, Z1 = Z0 + gh, N = 24;
     for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
       const ax = X0 + (X1 - X0) * i / N, bx = X0 + (X1 - X0) * (i + 1) / N, az = Z0 + (Z1 - Z0) * j / N, bz = Z0 + (Z1 - Z0) * (j + 1) / N;
-      const u = x => (x - X0) / (X1 - X0), v = z => (z - Z0) / (Z1 - Z0);
-      geo.polygon([[ax, 0, az], [ax, 0, bz], [bx, 0, bz], [bx, 0, az]], '#ffffff', null, null);
+      geo.polygon([[ax, 0, az], [ax, 0, bz], [bx, 0, bz], [bx, 0, az]], '#ffffff', [[0, 1, 0], [0, 1, 0], [0, 1, 0], [0, 1, 0]]);
     }
     const uvs = []; for (let i = 0; i < geo.positions.length; i += 3) uvs.push((geo.positions[i] - X0) / (X1 - X0), (geo.positions[i + 2] - Z0) / (Z1 - Z0));
     const e = attach(app, 'Grove ground', [[geo.mesh(device, uvs), m]], root); e.render.receiveShadows = true;
@@ -169,14 +189,16 @@ export function buildGroveWorld(app, data, design, raster) {
   }
 
   // ---------- roads
-  const ROAD_COL = { primary: '#ffffff', trunk: '#ffffff', secondary: '#f4f4f4', tertiary: '#efefef', residential: '#e4e4e4', service: '#dadada' };
-  const rank = { trunk: 6, primary: 5, secondary: 4, tertiary: 3, residential: 2, unclassified: 2, service: 1 };
+  const MAJOR = new Set(['trunk', 'primary', 'secondary', 'tertiary', 'primary_link', 'secondary_link', 'tertiary_link', 'trunk_link']);
+  let roadIndex = 0;
   for (const r of data.roads) {
-    const y = .02 + (rank[r.c] || 1) * .002;
-    ribbon(r.p, r.w, y, ROAD_COL[r.c] || '#e2e2e2', { kind: 'road' });
-    if (r.w >= 9 && !r.o) { dashes(r.p, .12, y + .006, '#e7c24a', 1e9, 0, .14); dashes(r.p, .12, y + .006, '#e7c24a', 1e9, 0, -.14); }
-    else if (r.o && r.w >= 6.5) dashes(r.p, .12, y + .006, '#f2f2ee', 3, 6);
-    if (r.w >= 9) { dashes(r.p, .14, y + .006, '#f2f2ee', 1e9, 0, r.w / 2 - .35); dashes(r.p, .14, y + .006, '#f2f2ee', 1e9, 0, -(r.w / 2 - .35)); }
+    if (!MAJOR.has(r.c)) continue;
+    const y = .03 + (roadIndex++ % 24) * .0012;
+    ribbon(r.p, r.w, y, '#ffffff', { kind: 'road' });
+    if (r.w >= 9 && !r.o) { dashes(r.p, .12, y + .004, '#e7c24a', 1e9, 0, .14); dashes(r.p, .12, y + .004, '#e7c24a', 1e9, 0, -.14); }
+    else if (r.o && r.w >= 6.5) dashes(r.p, .12, y + .004, '#f2f2ee', 3, 6);
+    else if (!r.o) dashes(r.p, .11, y + .004, '#e7c24a', 3, 5);
+    if (r.w >= 9) { dashes(r.p, .14, y + .004, '#f2f2ee', 1e9, 0, r.w / 2 - .35); dashes(r.p, .14, y + .004, '#f2f2ee', 1e9, 0, -(r.w / 2 - .35)); }
   }
   // I-95: concrete, three lanes each way, double yellow median, solid edge lines; ramps
   {
@@ -230,16 +252,16 @@ export function buildGroveWorld(app, data, design, raster) {
     for (const t of A.taxiways) { ribbon(t, 9, .032, '#ffffff', { kind: 'road', uvScale: .1 }); dashes(t, .2, .04, '#e7c24a', 1e9, 0); }
     for (const rd of [A.terminalRoad, A.highwayRoad]) { ribbon(rd, 9, .035, '#ffffff', { kind: 'road' }); dashes(rd, .12, .042, '#f2f2ee', 3, 6); }
     // terminal, concourses, hangars, tower
-    const boxRing = (ring, h, wall, roof, glassBand) => {
+    const boxRing = (ring, h, wall, kind) => {
       const c2 = chunkOf(...ring[0]);
-      extrude(c2, ring, h, wall, roof, { windows: glassBand, glassy: glassBand });
+      triangles += addBuilding({ wall: c2.bldg, trim: c2.lit, rail: c2.rail, tri }, ring, { h, kind, seed: hash(ring.join()), wall });
     };
-    boxRing(A.terminal, 16, '#d8dcd6', '#9ea6a6', true);
-    for (const hg of A.hangars) boxRing(hg, 14, '#b9bcb6', '#868c8a', false);
+    boxRing(A.terminal, 16.5, '#e4e8e4', 'office');
+    for (const hg of A.hangars) boxRing(hg, 14.4, '#c9ccc6', 'deco');
     for (const c of A.concourses) {
       for (let i = 1; i < c.roof.length; i++) {
         const a = c.roof[i - 1], b = c.roof[i], h = headingOf(a, b), nx = Math.cos(h) * 5, nz = -Math.sin(h) * 5;
-        boxRing([[a[0] + nx, a[1] + nz], [b[0] + nx, b[1] + nz], [b[0] - nx, b[1] - nz], [a[0] - nx, a[1] - nz]], 9, '#cfd4cf', '#a4aaa8', true);
+        boxRing([[a[0] + nx, a[1] + nz], [b[0] + nx, b[1] + nz], [b[0] - nx, b[1] - nz], [a[0] - nx, a[1] - nz]], 9.9, '#e4e8e4', 'office');
       }
       // parked jets at the gates
       for (const g of c.gates) jet(chunkOf(...g), g[0] + 14, g[1] - 10, hash(g.join()) % 6);
@@ -266,43 +288,24 @@ export function buildGroveWorld(app, data, design, raster) {
     triangles += 160;
   }
 
-  // ---------- buildings
-  const HOUSE = ['#efe6d2', '#f3e2c8', '#e8d6c4', '#dfe7e4', '#f2d6c8', '#e6e0cf', '#f0efe8', '#d9e1e8'];
-  const SHOP = ['#e9e9e4', '#d9dbd6', '#cfd2cd', '#ece4d4', '#c9ced2'];
-  const TOWER = ['#c8d2d6', '#d6dcdc', '#bfc9cf'];
-  function extrude(c2, ring, h, wall, roof, { windows = false, glassy = false, tile = false } = {}) {
-    const g = c2.bldg, n = ring.length;
-    // walls (one quad per edge, UV tiles the window texture per 3.2 m floor and 4.4 m bay)
-    for (let i = 0; i < n; i++) {
-      const a = ring[i], b = ring[(i + 1) % n], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l < .05) continue;
-      const uMax = windows ? Math.max(1, Math.round(l / 4.4)) : 0, vMax = windows ? Math.max(1, Math.round(h / 3.2)) : 0;
-      g.polygon([[a[0], 0, a[1]], [b[0], 0, b[1]], [b[0], h, b[1]], [a[0], h, a[1]]], wall, null, null,
-        windows ? [[0, 0], [uMax, 0], [uMax, vMax], [0, vMax]] : [[.95, .95], [.95, .95], [.95, .95], [.95, .95]]);
-    }
-    triangles += n * 2;
-    // roof
-    const pts = ring.map(p => [p[0], h, p[1]]), t = tri(pts.map((_, i) => i), pts);
-    if (t.length) { g.polygon(pts, roof, pts.map(() => [0, 1, 0]), t, pts.map(() => [.95, .95])); triangles += t.length; }
-    if (tile) {   // a low hipped tile roof over small houses: a ridge cap above the flat roof
-      const cx = ring.reduce((s, p) => s + p[0], 0) / n, cz = ring.reduce((s, p) => s + p[1], 0) / n;
-      for (let i = 0; i < n; i++) {
-        const a = ring[i], b = ring[(i + 1) % n];
-        g.polygon([[a[0], h, a[1]], [b[0], h, b[1]], [cx + (b[0] - cx) * .25, h + 1.6, cz + (b[1] - cz) * .25], [cx + (a[0] - cx) * .25, h + 1.6, cz + (a[1] - cz) * .25]], roof, null, null, [[.95, .95], [.95, .95], [.95, .95], [.95, .95]]);
-      }
-      triangles += n * 2;
-    }
-    void glassy;
-  }
+  // ---------- buildings (v109 Miami style on the mapped footprints, grove-buildings.mjs)
   const trackNear = (x, z) => design.track.center.some(p => Math.hypot(p[0] - x, p[1] - z) < 9) || design.track.entry.some(p => Math.hypot(p[0] - x, p[1] - z) < 7);
+  const streetSide = (x, z, nx, nz) => { for (const d of [4, 7, 10]) { const c = raster.at(x + nx * d, z + nz * d); if (c === S.ROAD) return true; if (c === S.BUILDING) return false; } return false; };
+  const kinds = {};
   for (const b of data.buildings) {
     const ring = b.p[0][0] === b.p.at(-1)[0] && b.p[0][1] === b.p.at(-1)[1] ? b.p.slice(0, -1) : b.p;
     if (ring.length < 3 || b.skip) continue;
     const c = ring.reduce((m, p) => [m[0] + p[0] / ring.length, m[1] + p[1] / ring.length], [0, 0]);
     if (trackNear(c[0], c[1])) continue;
-    const s = hash(b.id || b.n || c.join()), tall = b.h > 24, house = b.r && b.h < 12;
-    const wall = tall ? TOWER[s % TOWER.length] : house ? HOUSE[s % HOUSE.length] : SHOP[s % SHOP.length];
-    const roof = house ? ['#b8613f', '#a85a3c', '#c27a52', '#9b5a44'][s % 4] : tall ? '#8c9598' : '#9a9a94';
-    extrude(chunkOf(...c), ring, b.h, wall, roof, { windows: !house, tile: house && ring.length <= 8 });
+    let area = 0; for (let i = 0; i < ring.length; i++) { const p = ring[i], q = ring[(i + 1) % ring.length]; area += p[0] * q[1] - q[0] * p[1]; } area = Math.abs(area / 2);
+    const s0 = hash(b.id || b.n || c.join());
+    const kind = b.h > 24 ? (/grand bay|mutiny|residences|condo|tower/i.test(b.n) || s0 % 3 ? 'condo' : 'office')
+      : b.h > 12.5 ? (s0 % 2 ? 'condo' : 'office')
+      : (b.r || area < 330) && !b.u ? 'villa'
+      : b.u || s0 % 2 ? 'shop' : 'deco';
+    kinds[kind] = (kinds[kind] || 0) + 1;
+    const c2 = chunkOf(...c);
+    triangles += addBuilding({ wall: c2.bldg, trim: c2.lit, rail: c2.rail, tri }, ring, { h: b.h, kind, seed: s0, faces: streetSide });
   }
 
   // ---------- docks and piers
@@ -325,62 +328,38 @@ export function buildGroveWorld(app, data, design, raster) {
     }
   }
 
-  // ---------- trees: palms along South Bayshore Drive and the waterfront parks, shade trees in the parks
-  function lowPalm(g, x, z, seed) {
-    const r = rnd(seed), H = 7 + r() * 3.5, lx = (r() - .5) * 1.2, lz = (r() - .5) * 1.2, top = [x + lx, H, z + lz];
-    g.beam([x, -.05, z], [x + lx * .5, H * .55, z + lz * .5], .2, '#8f7a5c', 5);
-    g.beam([x + lx * .5, H * .55, z + lz * .5], top, .16, '#9c8663', 5);
-    const n = 7;
-    for (let f = 0; f < n; f++) {
-      const a = f / n * Math.PI * 2 + r() * .4, len = 3 + r(), dx = Math.cos(a), dz = Math.sin(a), px = -dz * .45, pz = dx * .45;
-      const mid = [top[0] + dx * len * .55, top[1] + .5, top[2] + dz * len * .55], tip = [top[0] + dx * len, top[1] - 1.4, top[2] + dz * len];
-      const col = f % 2 ? '#2f7a36' : '#3f8c3c';
-      for (const [p0, p1] of [[top, mid], [mid, tip]]) {
-        const quad = [[p0[0] - px, p0[1], p0[2] - pz], [p1[0] - px, p1[1], p1[2] - pz], [p1[0] + px, p1[1], p1[2] + pz], [p0[0] + px, p0[1], p0[2] + pz]];
-        g.polygon(quad, col); g.polygon([...quad].reverse(), '#25602c');
-      }
-    }
-    triangles += 20 + n * 8;
-  }
-  function lowTree(g, x, z, seed) {
-    const r = rnd(seed), H = 3.4 + r() * 1.6, R = 2.6 + r() * 1.6;
-    g.beam([x, -.05, z], [x, H, z], .22, '#6b6152', 5);
-    for (let i = 0; i < 3; i++) g.ellipsoid(x + (r() - .5) * R * .8, H + R * .45 + r() * .6, z + (r() - .5) * R * .8, R * (.6 + r() * .25), R * .5, R * (.6 + r() * .25), i ? '#4a8634' : '#3d7330', 7, 4);
-    triangles += 10 + 3 * 28;
-  }
+  // ---------- trees: the v109 palm and shade tree (playcanvas-world.mjs), drawn instanced (one mesh per variant,
+  // one draw per variant per 450 m region); positions and solid trunks come from the drive raster
+  const treeRegions = [];
   {
-    const okSpot = (x, z) => { const c = raster.at(x, z); return (c === S.GRASS || c === S.PAVE) && !trackNear(x, z); };
-    const bay = data.roads.filter(r => r.n === 'South Bayshore Drive' || r.n === 'Main Highway' || r.n === 'McFarlane Road');
-    let n = 0;
-    for (const r of bay) {
-      let acc = 0;
-      for (let i = 1; i < r.p.length; i++) {
-        const a = r.p[i - 1], b = r.p[i], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (!l) continue;
-        const nx = -(b[1] - a[1]) / l, nz = (b[0] - a[0]) / l;
-        for (let t = (16 - acc % 16); t < l; t += 16) {
-          for (const s of [-1, 1]) {
-            const off = r.w / 2 + 2.4, x = a[0] + (b[0] - a[0]) * t / l + nx * s * off, z = a[1] + (b[1] - a[1]) * t / l + nz * s * off;
-            if (okSpot(x, z)) { lowPalm(chunkOf(x, z).lit, x, z, hash(x.toFixed(0) + z.toFixed(0))); n++; }
-          }
-        }
-        acc += l;
-      }
+    const variants = [];
+    const treeMat = material(.08);
+    for (let k = 0; k < 5; k++) { const g = new Geometry(); palm(g, 0, 0, 8, 37 + k * 211); variants.push({ kind: 'palm', mesh: g.mesh(device), tris: g.indices.length / 3 }); }
+    for (let k = 0; k < 3; k++) { const g = new Geometry(); shadeTree(g, 0, 0, 11 + k * 7); variants.push({ kind: 'tree', mesh: g.mesh(device), tris: g.indices.length / 3 }); }
+    // far versions (beyond ~280 m): the same silhouettes in a few dozen triangles
+    const farOf = v => { const g = new Geometry(), r = rnd(v.seed || 3);
+      if (v.kind === 'palm') { g.beam([0, -.05, 0], [.3, 8, .1], .18, '#94805f', 5); for (let f = 0; f < 8; f++) { const a = f / 8 * Math.PI * 2, dx = Math.cos(a) * 3.2, dz = Math.sin(a) * 3.2, px = -Math.sin(a) * .5, pz = Math.cos(a) * .5;
+          const q = [[.3 - px, 8, .1 - pz], [.3 + dx - px * .3, 6.8, .1 + dz - pz * .3], [.3 + dx + px * .3, 6.8, .1 + dz + pz * .3], [.3 + px, 8, .1 + pz]]; g.polygon(q, f % 2 ? '#2f7a36' : '#4f9d45'); g.polygon([...q].reverse(), '#22592a'); } }
+      else { g.beam([0, -.05, 0], [0, 3.2, 0], .2, '#6b6152', 5); for (let i = 0; i < 3; i++) g.ellipsoid((r() - .5) * 2.4, 4.6 + r() * .8, (r() - .5) * 2.4, 2.6, 1.9, 2.6, i ? '#4a8634' : '#3d7330', 8, 4); }
+      return g.mesh(device); };
+    variants.forEach((v, i) => { v.seed = i + 1; v.far = farOf(v); });
+    const REG = 220, groups = new Map();
+    for (const t of raster.trees) {
+      const list = variants.map((v, i) => i).filter(i => variants[i].kind === t.kind), vi = list[t.seed % list.length];
+      const key = Math.floor(t.x / REG) + ',' + Math.floor(t.z / REG) + ',' + vi;
+      if (!groups.has(key)) groups.set(key, { vi, items: [], cx: (Math.floor(t.x / REG) + .5) * REG, cz: (Math.floor(t.z / REG) + .5) * REG });
+      groups.get(key).items.push(t);
     }
-    // parks: palms near the water, shade trees inland
-    const parkRng = rnd(77);
-    for (const g of data.greens) {
-      if (g.p.length < 4) continue;
-      const xs = g.p.map(p => p[0]), zs = g.p.map(p => p[1]), minX = Math.min(...xs), maxX = Math.max(...xs), minZ = Math.min(...zs), maxZ = Math.max(...zs);
-      const area = (maxX - minX) * (maxZ - minZ), count = Math.min(90, Math.floor(area / 900));
-      for (let k = 0; k < count; k++) {
-        const x = minX + parkRng() * (maxX - minX), z = minZ + parkRng() * (maxZ - minZ);
-        if (raster.at(x, z) !== S.GRASS || trackNear(x, z)) continue;
-        let nearWater = false; for (const [dx, dz] of [[14, 0], [-14, 0], [0, 14], [0, -14]]) if (raster.at(x + dx, z + dz) === S.WATER) nearWater = true;
-        if (nearWater || parkRng() < .35) lowPalm(chunkOf(x, z).lit, x, z, hash('p' + k + g.n)); else lowTree(chunkOf(x, z).lit, x, z, hash('t' + k + g.n));
-        n++;
-      }
+    const mat4 = new pc.Mat4(), q = new pc.Quat(), pos = new pc.Vec3(), scl = new pc.Vec3();
+    for (const gr of groups.values()) {
+      const data2 = new Float32Array(gr.items.length * 16);
+      gr.items.forEach((t, i) => { const sc = .88 + (t.seed % 25) / 100; q.setFromEulerAngles(0, (t.seed % 360), 0); pos.set(t.x, 0, t.z); scl.set(sc, sc, sc); mat4.setTRS(pos, q, scl); data2.set(mat4.data, i * 16); });
+      const vb = new pc.VertexBuffer(device, pc.VertexFormat.getDefaultInstancingFormat(device), gr.items.length, { data: data2 });
+      const mk = (mesh, name, shadows) => { const mi = new pc.MeshInstance(mesh, treeMat); mi.setInstancing(vb); mi.cull = false;
+        const e = new pc.Entity(name); e.addComponent('render', { meshInstances: [mi], castShadows: shadows, receiveShadows: true }); root.addChild(e); return e; };
+      treeRegions.push({ near: mk(variants[gr.vi].mesh, 'Trees', true), far: mk(variants[gr.vi].far, 'Trees far', false), x: gr.cx, z: gr.cz });
+      triangles += variants[gr.vi].tris * gr.items.length;
     }
-    void n;
   }
 
   // ---------- Regatta Park dirt loop: packed dirt ribbon with rutted edges, tyre-stack apexes, start gantry
@@ -398,6 +377,16 @@ export function buildGroveWorld(app, data, design, raster) {
       const g = chunkOf(x, z).lit;
       for (let k = 0; k < 3; k++) g.beam([x, k * .3, z], [x, k * .3 + .28, z], .38, k % 2 ? '#1c1c1e' : '#2a2a2c', 8);
       triangles += 50;
+    }
+    // timber post-and-rail fences round the run-off (solid in the drive raster)
+    for (const f of T.fences) {
+      let acc = 0;
+      for (let i = 1; i < f.length; i++) {
+        const a = f[i - 1], b = f[i], l = Math.hypot(b[0] - a[0], b[1] - a[1]), g = chunkOf(a[0], a[1]).lit;
+        for (const y of [.45, .9]) g.beam([a[0], y, a[1]], [b[0], y, b[1]], .05, '#8a6a48', 4);
+        acc += l; if (acc >= 2.5) { acc = 0; g.box(b[0], 0, b[1], .14, 1.08, .14, '#6f5338', '#7d6043'); }
+        triangles += 26;
+      }
     }
     // start / finish gantry with the track name
     const s0 = T.center[0], h = T.start.heading, cx = Math.cos(h), cz = -Math.sin(h), g = chunkOf(...s0).lit, half = T.width / 2 + 1;
@@ -447,18 +436,31 @@ export function buildGroveWorld(app, data, design, raster) {
   }
   // ---------- garage door (Grove at Grand Bay)
   const garageDoor = (() => {
+    // a concrete entrance portal on the tower's west face: frame, canopy, lit ramp going down, chevrons, sign
     const G = design.garage, d = G.door, h = d.heading, cx = Math.cos(h), cz = -Math.sin(h), fx = Math.sin(h), fz = Math.cos(h);
-    const g = new Geometry(), W = 5.6, H = 3.4, x = d.x - fx * .15, z = d.z - fz * .15;
-    g.polygon([[x - cx * W / 2, 0, z - cz * W / 2], [x + cx * W / 2, 0, z + cz * W / 2], [x + cx * W / 2, H, z + cz * W / 2], [x - cx * W / 2, H, z - cz * W / 2]], '#2c3036');
-    for (let k = 1; k < 8; k++) { const y = k * H / 8; g.polygon([[x - cx * W / 2 - fx * .01, y, z - cz * W / 2 - fz * .01], [x + cx * W / 2 - fx * .01, y, z + cz * W / 2 - fz * .01], [x + cx * W / 2 - fx * .01, y + .05, z + cz * W / 2 - fz * .01], [x - cx * W / 2 - fx * .01, y + .05, z - cz * W / 2 - fz * .01]], '#4a5058'); }
-    const e = attach(app, 'Garage door', [[g.mesh(device), litMat]], root);
-    const tex = canvasTexture(device, textCanvas(['GARAGE', 'Grove at Grand Bay'], { bg: '#111418', border: '#ffd374', fg: '#ffd374' }), 'Garage sign');
-    sign(x - fx * .2, z - fz * .2, H + .9, h + Math.PI, 5.4, 1.3, tex);
-    // lit bay marking on the drive
-    const glow = new Geometry(), e2 = G.entry;
-    glow.polygon([[e2.x - cx * 2.2 - fx * 2.5, .03, e2.z - cz * 2.2 - fz * 2.5], [e2.x - cx * 2.2 + fx * 2.5, .03, e2.z - cz * 2.2 + fz * 2.5], [e2.x + cx * 2.2 + fx * 2.5, .03, e2.z + cz * 2.2 + fz * 2.5], [e2.x + cx * 2.2 - fx * 2.5, .03, e2.z + cz * 2.2 - fz * 2.5]], '#ffd374');
-    const gm = material(0, false); gm.opacity = .12; gm.blendType = pc.BLEND_ADDITIVE; gm.depthWrite = false; gm.update();
-    attach(app, 'Garage bay', [[glow.mesh(device), gm]], root);
+    const g = new Geometry(), lit = new Geometry(), W = 6, H = 3.6, D = .7;          // shallow: the service drive passes right in front
+    const P = (u, y, v) => [d.x + cx * u - fx * v, y, d.z + cz * u - fz * v];          // u across, v out from the facade
+    const Q = (pts, col, n) => g.polygon(pts, col, [n, n, n, n]);
+    const out = [-fx, 0, -fz], side = [cx, 0, cz], up = [0, 1, 0], down = [0, -1, 0];
+    // side walls and canopy
+    for (const su of [-1, 1]) {
+      Q([P(su * W / 2, 0, -.1), P(su * W / 2, 0, D), P(su * W / 2, H + .5, D), P(su * W / 2, H + .5, -.1)], '#cfd2cf', side.map(v => v * -su));
+      Q([P(su * (W / 2 + .5), 0, -.1), P(su * (W / 2 + .5), 0, D), P(su * (W / 2 + .5), H + .5, D), P(su * (W / 2 + .5), H + .5, -.1)], '#e4e6e2', side.map(v => v * su));
+      Q([P(su * W / 2, 0, D), P(su * (W / 2 + .5), 0, D), P(su * (W / 2 + .5), H + .5, D), P(su * W / 2, H + .5, D)], '#e9ebe7', out);
+    }
+    Q([P(-W / 2 - .5, H + .5, -.1), P(W / 2 + .5, H + .5, -.1), P(W / 2 + .5, H + .5, D), P(-W / 2 - .5, H + .5, D)], '#d9dcd8', up);
+    Q([P(-W / 2, H, -.1), P(W / 2, H, -.1), P(W / 2, H, D), P(-W / 2, H, D)], '#2a2e33', down);
+    Q([P(-W / 2 - .5, H, D), P(W / 2 + .5, H, D), P(W / 2 + .5, H + .5, D), P(-W / 2 - .5, H + .5, D)], '#e9ebe7', out);
+    // inside: the dark ramp down into the parking levels (back wall, ceiling lights, floor with chevrons)
+    Q([P(-W / 2, 0, -.05), P(W / 2, 0, -.05), P(W / 2, H, -.05), P(-W / 2, H, -.05)], '#121517', out);
+    Q([P(-W / 2, .02, -.1), P(W / 2, .02, -.1), P(W / 2, .02, D), P(-W / 2, .02, D)], '#3b3f43', up);
+    for (let k = 0; k < 2; k++) { const v = .1 + k * .3; lit.polygon([P(-1.2, .035, v), P(0, .035, v + .25), P(1.2, .035, v), P(1.2, .035, v + .18), P(0, .035, v + .43), P(-1.2, .035, v + .18)].slice(0, 4), '#ffd374'); }
+    for (let k = 0; k < 1; k++) lit.polygon([P(-1.6, H - .02, .2 + k * .7), P(1.6, H - .02, .2 + k * .7), P(1.6, H - .02, .45 + k * .7), P(-1.6, H - .02, .45 + k * .7)], '#fff4dc', [down, down, down, down]);
+    lit.polygon([P(-W / 2 + .3, .6, -.03), P(W / 2 - .3, .6, -.03), P(W / 2 - .3, .75, -.03), P(-W / 2 + .3, .75, -.03)], '#ffd374', [out, out, out, out]);
+    const e = attach(app, 'Garage entrance', [[g.mesh(device), material(.25)], [lit.mesh(device), material(0, false)]], root);
+    const tex = canvasTexture(device, textCanvas(['GARAGE', 'Grove at Grand Bay · drive in'], { bg: '#111418', border: '#ffd374', fg: '#ffd374' }), 'Garage sign');
+    const sp = P(0, 0, D + .06);
+    sign(sp[0], sp[2], H + 1.05, h + Math.PI, 5.6, 1.3, tex);
     return e;
   })();
 
@@ -497,6 +499,7 @@ export function buildGroveWorld(app, data, design, raster) {
     if (c.bldg.indices.length) parts.push([c.bldg.mesh(device), bldgMat]);
     if (c.glow.indices.length) parts.push([c.glow.mesh(device), glowMat]);
     if (c.gloss.indices.length) parts.push([c.gloss.mesh(device), glossMat]);
+    if (c.rail.indices.length) parts.push([c.rail.mesh(device), railMat]);
     if (!parts.length) continue;
     const e = attach(app, 'Grove chunk ' + c.key, parts, root);
     e.render.castShadows = c.bldg.indices.length > 0; e.render.receiveShadows = true;
@@ -525,12 +528,12 @@ export function buildGroveWorld(app, data, design, raster) {
 
   let frame = 0;
   return {
-    root, triangles, chunkEntities, beacons, garageDoor, minimap, water, textCanvas,
+    root, triangles, buildingKinds: kinds, chunkEntities, beacons, garageDoor, minimap, water, textCanvas,
     update(camera, phase) {
       frame++;
       const p = camera.getPosition();
       // distant chunks off (the fog ends at 580 m)
-      if (frame % 10 === 0) for (const c of chunkEntities) c.e.enabled = Math.hypot(c.x - p.x, c.z - p.z) < 760;
+      if (frame % 10 === 0) { for (const c of chunkEntities) c.e.enabled = Math.hypot(c.x - p.x, c.z - p.z) < 760; for (const t of treeRegions) { const d = Math.hypot(t.x - p.x, t.z - p.z); t.near.enabled = d < 300; t.far.enabled = d >= 300 && d < 900; } }
       // billboards turn to face the camera
       if (frame % 3 === 0) for (const b of billboards) { const d = Math.hypot(p.x - b.x, p.z - b.z); b.e.enabled = d < 700; if (d < 700) b.e.setEulerAngles(0, Math.atan2(p.x - b.x, p.z - b.z) * 180 / Math.PI, 0); }
       for (const b of beacons) { b.mat.opacity = .16 + .08 * Math.sin(phase * 2 + b.m.x); b.mat.update(); }

@@ -410,3 +410,47 @@ world space: `X = -(lon+80.24)*100250`, `Z = -(25.73-lat)*110820` (north +Z, eas
 - The garage interior is a generic showroom; the Grand Bay tower facade has a modelled door but no ramp.
 - Buildings use simple palettes; no per-building facade detail beyond the window texture. Bridges to the islands are not modelled.
 - Boats, sailing, flying and the Miami GP are markers only ("Coming soon").
+
+## v110.29: Coconut Grove look pass and street life (Claude)
+
+Owner feedback on v110.28: "backrooms" textures, inside-out buildings, a building on I-95, poor ground and trees, side
+streets that don't connect to the houses.
+
+- **Buildings** (`grove-buildings.mjs`): v110.28 extruded footprints without fixing their winding, so about half the walls
+  faced inward. Every wall, slab and roof now has an explicit outward normal. Buildings are classed and drawn in the v109
+  Miami styles (game.js `drawBuilding`, playcanvas-world.mjs `building`/`glassTower`):
+  condo (balcony slabs every floor wrapping the corners, cyan glass rails, floor-to-ceiling glass lighter up high, dark
+  lobby with a coloured canopy), office (stepped podium, tower set back, punched windows with shadowed reveals, teal
+  curtain-wall stripe, light crown), deco (pastel, eyebrow ledges, stepped parapet), shop (shopfronts on street-facing
+  walls with striped awnings, valance and sign band), villa (stucco, shuttered windows, terracotta hip roof with eaves and
+  soffits). All get a plinth and cornice; flat roofs get plant. Window detail is one facade atlas (8 rows, one 3.2 m bay ×
+  one storey per row, gloss map for the glass); depth is real geometry. Counts: 624 villas, 85 condos, 75 offices,
+  72 shops, 65 deco.
+- **I-95**: any footprint within the motorway (or 6.5 m of a ramp) is dropped from rendering and collision (100 total
+  skipped, including the ones roads mostly cover).
+- **Ground**: drawn from the map shapes at 1 m/texel (antialiased) instead of the 1.5 m raster painting: land, park lawns,
+  car parks, footpaths, sidewalks and kerbs along every street, all street asphalt (junctions merge cleanly), driveways,
+  turning circles, the loop apron; water cut out. A tiled grain (`diffuseDetailMap`, overlay, 3 m) keeps it sharp up
+  close. Main streets (tertiary and up) keep textured ribbons with markings on top.
+- **Side streets**: 17 turning circles at streets that end inside the district; 636 driveways from houses and small
+  buildings to the nearest street (paved in the drive raster too).
+- **Trees**: the v109 palm and shade tree (exported from playcanvas-world.mjs), GPU-instanced per 220 m region with a
+  low-poly far version beyond 300 m. 729 trees placed in the raster (solid trunks): palms along Bayshore / Main Highway /
+  McFarlane / Grand Ave / Tigertail / Pan American / Darwin / Aviation, shade trees on residential streets, both in parks.
+- **Street life** (`grove-traffic.mjs`): road graph from the mapped streets (326 street segments), 48 traffic signals at
+  main-street junctions (two phases, 16 s green, 3 s amber, 1 s all-red; poles, mast arms, three-lamp heads; lit lamps
+  are one mesh per signal per phase, culled beyond 320 m). District traffic (the I-95 rigs reused) keeps right, follows,
+  slows for the player, turns at junctions and stops at red. 18 parked cars follow you through 1,073 kerb and car-park slots
+  (solid). 24 pedestrians walk the paths and main-street sidewalks and step aside from the car (never hit).
+- **Docks**: longer gangways for piers that float off the shore and access lanes to the nearest street: 69/73 reachable by
+  car (54 without crossing a lawn, was 21).
+- **Dirt loop**: timber post-and-rail fences round the run-off on both sides (solid), open at the entry.
+- **Garage**: the residents' garage under the towers (concrete columns with yellow-black bases, beams, LED strips, painted
+  bays, other residents' cars, the ramp up to daylight); on the tower a concrete entrance portal with a lit ramp, chevrons
+  and the GARAGE sign.
+
+Tests: `test-grove.mjs` adds a 2-minute traffic simulation (38/40 cars travel, 98.7% of samples on the road, cars stop at
+red); `drive-test.mjs` (all six drives incl. a full dirt lap with the fences) passes.
+
+Still open: landmark buildings are generic until reference photos arrive (owner offered them); bridges to the Dinner Key
+islands are not modelled because none exist in reality; frame rate on a real GPU is unmeasured (headless SwiftShader only).

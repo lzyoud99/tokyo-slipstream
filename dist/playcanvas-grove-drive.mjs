@@ -11,6 +11,7 @@ import { buildBoxTruck } from './playcanvas-truck.mjs';
 import { buildDesign, headingOf } from './grove-design.mjs';
 import { S, SURFACE, buildRaster, reachable, snapMarkers, ROAD_ONLY } from './grove-raster.mjs';
 import { buildGroveWorld } from './playcanvas-grove.mjs';
+import { buildRoadGraph, makeTraffic, parkingSlots, walkways, walkPose, signal, poseOn } from './grove-traffic.mjs';
 
 /* Coconut Grove open world (v110 beta). Three places share one PlayCanvas scene and one car:
  *   garage   - the Grove at Grand Bay showroom (off-map room): pick a car, paint and edition; the car is
@@ -180,37 +181,110 @@ function buildHighway(app, textCanvas) {
 /* ------------------------------------------------------------------ the garage showroom (off-map room) */
 const GX = -9000, GZ = -9000;
 function buildShowroom(app, textCanvas) {
+  // The Grove at Grand Bay residents' garage, under the towers: polished concrete, a grid of round columns with
+  // yellow-and-black bases, painted bays with numbers, LED strip lights, the curved ramp up to the service drive with
+  // daylight at the top, your bay with a turntable, and other residents' cars (added by the page).
   const device = app.graphicsDevice, root = new pc.Entity('Garage showroom'); app.root.addChild(root);
-  const g = new Geometry(), glow = new Geometry(), floor = new Geometry();
-  const R = 13, H = 6.2;
-  floor.polygon([[GX - R, 0, GZ - R], [GX - R, 0, GZ + R], [GX + R, 0, GZ + R], [GX + R, 0, GZ - R]], '#1c1f24');
-  // walls (inward facing), ceiling and light bars
-  const wall = (a, b, col) => { g.polygon([[a[0], 0, a[1]], [b[0], 0, b[1]], [b[0], H, b[1]], [a[0], H, a[1]]], col); g.polygon([[a[0], H, a[1]], [b[0], H, b[1]], [b[0], 0, b[1]], [a[0], 0, a[1]]], col); };
-  wall([GX - R, GZ - R], [GX + R, GZ - R], '#2b3038'); wall([GX + R, GZ - R], [GX + R, GZ + R], '#2b3038');
-  wall([GX + R, GZ + R], [GX - R, GZ + R], '#2b3038'); wall([GX - R, GZ + R], [GX - R, GZ - R], '#2b3038');
-  g.polygon([[GX - R, H, GZ - R], [GX + R, H, GZ - R], [GX + R, H, GZ + R], [GX - R, H, GZ + R]], '#202329');
-  for (let k = -2; k <= 2; k++) glow.box(GX + k * 4.4, H - .12, GZ, .35, .1, 2 * R - 2, '#f6f3ea');
-  for (const s of [-1, 1]) glow.box(GX + s * (R - .1), .08, GZ, .12, .1, 2 * R - .4, '#ffd374');
-  // turntable
+  const g = new Geometry(), glow = new Geometry(), floor = new Geometry(), paint = new Geometry();
+  const R = 16, H = 3.6;
+  floor.polygon([[GX - R, 0, GZ - R], [GX - R, 0, GZ + R], [GX + R, 0, GZ + R], [GX + R, 0, GZ - R]], '#7d8082', [[0, 1, 0], [0, 1, 0], [0, 1, 0], [0, 1, 0]]);
+  const wall = (a, b, col) => { const n = [b[1] - a[1], 0, a[0] - b[0]]; const l = Math.hypot(n[0], n[2]); const nn = [n[0] / l, 0, n[2] / l];
+    g.polygon([[a[0], 0, a[1]], [b[0], 0, b[1]], [b[0], H, b[1]], [a[0], H, a[1]]], col, [nn, nn, nn, nn].map(v => v.map(x => -x))); };
+  wall([GX - R, GZ - R], [GX + R, GZ - R], '#b9bbb8'); wall([GX + R, GZ - R], [GX + R, GZ + R], '#b9bbb8');
+  wall([GX + R, GZ + R], [GX - R, GZ + R], '#b9bbb8'); wall([GX - R, GZ + R], [GX - R, GZ - R], '#b9bbb8');
+  for (const [a, b] of [[[GX - R, GZ - R], [GX + R, GZ - R]], [[GX + R, GZ - R], [GX + R, GZ + R]], [[GX + R, GZ + R], [GX - R, GZ + R]], [[GX - R, GZ + R], [GX - R, GZ - R]]]) {
+    const d = [b[0] - a[0], b[1] - a[1]], l = Math.hypot(...d), n = [-d[1] / l * .02, d[0] / l * .02];      // painted dado band
+    paint.polygon([[a[0] - n[0] * -1, .02, a[1] - n[1] * -1], [b[0] - n[0] * -1, .02, b[1] - n[1] * -1], [b[0] - n[0] * -1, 1.1, b[1] - n[1] * -1], [a[0] - n[0] * -1, 1.1, a[1] - n[1] * -1]], '#2f6f8f');
+  }
+  g.polygon([[GX - R, H, GZ - R], [GX + R, H, GZ - R], [GX + R, H, GZ + R], [GX - R, H, GZ + R]], '#9a9c9a', [[0, -1, 0], [0, -1, 0], [0, -1, 0], [0, -1, 0]]);
+  // beams and columns on an 8 m grid (kept clear of your bay)
+  for (let k = -1; k <= 1; k++) g.box(GX + k * 8, H - .55, GZ, .6, .55, 2 * R, '#a9aba8');
+  for (const cx of [-8, 8]) for (const cz of [-8, 0, 8]) {
+    g.beam([GX + cx, 0, GZ + cz], [GX + cx, H, GZ + cz], .32, '#c4c6c2', 14);
+    for (let b = 0; b < 4; b++) g.beam([GX + cx, b * .25, GZ + cz], [GX + cx, b * .25 + .25, GZ + cz], .335, b % 2 ? '#1a1a1a' : '#f2c230', 14);
+  }
+  // LED strips
+  for (const x of [-12, -4, 4, 12]) glow.box(GX + x, H - .06, GZ, .18, .04, 2 * R - 3, '#f6f3ea');
+  // painted bays (white lines, numbers as small yellow blocks), your bay outlined in gold
+  for (const side of [-1, 1]) for (let k = -3; k <= 3; k++) {
+    if (side < 0 && Math.abs(k) <= 1) continue;
+    const z = GZ + k * 3, x0 = GX + side * (R - 5.5), x1 = GX + side * R;
+    paint.polygon([[x0, .012, z - 1.35], [x1, .012, z - 1.35], [x1, .012, z - 1.25], [x0, .012, z - 1.25]], '#f2f2ee', [[0, 1, 0], [0, 1, 0], [0, 1, 0], [0, 1, 0]]);
+    paint.polygon([[x0, .012, z - .2], [x0 + side * .7, .012, z - .2], [x0 + side * .7, .012, z + .2], [x0, .012, z + .2]], '#f2c230', [[0, 1, 0], [0, 1, 0], [0, 1, 0], [0, 1, 0]]);
+  }
+  for (const zz of [-1, 1]) paint.polygon([[GX - 4.8, .013, GZ + zz * 4.8], [GX + 4.8, .013, GZ + zz * 4.8], [GX + 4.8, .013, GZ + zz * 4.65], [GX - 4.8, .013, GZ + zz * 4.65]], '#ffd374', [[0, 1, 0], [0, 1, 0], [0, 1, 0], [0, 1, 0]]);
+  // the ramp up to daylight (back wall), with an arrow on the floor
+  g.polygon([[GX - 3.5, 0, GZ + R - .05], [GX + 3.5, 0, GZ + R - .05], [GX + 3.5, 0, GZ + R + 6], [GX - 3.5, 0, GZ + R + 6]], '#6f7274', [[0, 1, 0], [0, 1, 0], [0, 1, 0], [0, 1, 0]]);
+  glow.polygon([[GX - 3.5, 0, GZ + R + 6], [GX + 3.5, 0, GZ + R + 6], [GX + 3.5, H + 1.5, GZ + R + 6], [GX - 3.5, H + 1.5, GZ + R + 6]], '#f4ecd8');
+  for (let k = 0; k < 3; k++) paint.polygon([[GX - .6, .014, GZ + R - 6 + k * 1.6], [GX + .6, .014, GZ + R - 6 + k * 1.6], [GX, .014, GZ + R - 5 + k * 1.6]], '#f2f2ee', [[0, 1, 0], [0, 1, 0], [0, 1, 0]]);
+  // turntable in your bay
   const N = 48, tt = new Geometry();
   for (let i = 0; i < N; i++) { const a0 = i / N * Math.PI * 2, a1 = (i + 1) / N * Math.PI * 2;
-    tt.polygon([[GX, .03, GZ], [GX + Math.cos(a1) * 4, .03, GZ + Math.sin(a1) * 4], [GX + Math.cos(a0) * 4, .03, GZ + Math.sin(a0) * 4]], '#3a3f47');
-    glow.polygon([[GX + Math.cos(a0) * 4, .035, GZ + Math.sin(a0) * 4], [GX + Math.cos(a1) * 4, .035, GZ + Math.sin(a1) * 4], [GX + Math.cos(a1) * 4.12, .035, GZ + Math.sin(a1) * 4.12], [GX + Math.cos(a0) * 4.12, .035, GZ + Math.sin(a0) * 4.12]], '#ffd374'); }
-  // a tool bench, tyre racks and the roll-up door with daylight behind it
-  g.box(GX + 9, 0, GZ - 11.5, 5, .95, 1.2, '#4a2f2a', '#8b8f94'); g.box(GX + 9, .95, GZ - 12.2, 5, 1.6, .2, '#38404a');
-  for (let k = 0; k < 6; k++) g.beam([GX - 11.6, .55 + (k % 2) * .9, GZ - 9 + Math.floor(k / 2) * 1.1], [GX - 11.0, .55 + (k % 2) * .9, GZ - 9 + Math.floor(k / 2) * 1.1], .34, '#141416', 12);
-  glow.polygon([[GX - 3.5, .02, GZ + R - .05], [GX + 3.5, .02, GZ + R - .05], [GX + 3.5, 3.8, GZ + R - .05], [GX - 3.5, 3.8, GZ + R - .05]], '#e9e2cf');
-  const m = material(.62);
-  attach(app, 'Showroom', [[floor.mesh(device), m], [g.mesh(device), material(.2)], [glow.mesh(device), material(0, false)]], root);
+    tt.polygon([[GX, .03, GZ], [GX + Math.cos(a1) * 3.6, .03, GZ + Math.sin(a1) * 3.6], [GX + Math.cos(a0) * 3.6, .03, GZ + Math.sin(a0) * 3.6]], '#4a4f55', [[0, 1, 0], [0, 1, 0], [0, 1, 0]]);
+    glow.polygon([[GX + Math.cos(a0) * 3.6, .035, GZ + Math.sin(a0) * 3.6], [GX + Math.cos(a1) * 3.6, .035, GZ + Math.sin(a1) * 3.6], [GX + Math.cos(a1) * 3.7, .035, GZ + Math.sin(a1) * 3.7], [GX + Math.cos(a0) * 3.7, .035, GZ + Math.sin(a0) * 3.7]], '#ffd374'); }
+  attach(app, 'Garage', [[floor.mesh(device), material(.55)], [g.mesh(device), material(.15)], [paint.mesh(device), material(.3)], [glow.mesh(device), material(0, false)]], root);
   const table = attach(app, 'Turntable', [[tt.mesh(device), material(.5)]], root);
   const t = new pc.Texture(device, { format: pc.PIXELFORMAT_RGBA8, mipmaps: true, minFilter: pc.FILTER_LINEAR_MIPMAP_LINEAR, magFilter: pc.FILTER_LINEAR });
-  t.setSource(textCanvas(['GROVE AT GRAND BAY', 'Private garage · 2669 S Bayshore Dr'], { w: 1024, h: 200, bg: '#111418', border: '#ffd374', fg: '#ffd374', font: 'bold 84px system-ui, sans-serif', sub: '44px system-ui, sans-serif' }));
+  t.setSource(textCanvas(['GROVE AT GRAND BAY', 'Residents garage · level P1'], { w: 1024, h: 200, bg: '#111418', border: '#ffd374', fg: '#ffd374', font: 'bold 84px system-ui, sans-serif', sub: '44px system-ui, sans-serif' }));
   const sm = new pc.StandardMaterial(); sm.useLighting = false; sm.diffuse.set(0, 0, 0); sm.emissiveMap = t; sm.emissive.set(1, 1, 1); sm.update();
-  const sg = new Geometry(); sg.polygon([[GX - 6, 3.4, GZ - R + .06], [GX + 6, 3.4, GZ - R + .06], [GX + 6, 5.75, GZ - R + .06], [GX - 6, 5.75, GZ - R + .06]], '#ffffff', [[0, 0, 1], [0, 0, 1], [0, 0, 1], [0, 0, 1]]);
-  attach(app, 'Showroom sign', [[sg.mesh(device, [0, 1, 1, 1, 1, 0, 0, 0]), sm]], root);
-  const light = new pc.Entity('Showroom light'); light.addComponent('light', { type: 'omni', color: new pc.Color(1, .96, .9), intensity: 1.4, range: 22, castShadows: false });
-  light.setPosition(GX, 5, GZ); root.addChild(light);
-  return { root, table, setVisible(v) { root.enabled = v; } };
+  const sg = new Geometry(); sg.polygon([[GX - 4.5, 1.6, GZ - R + .06], [GX + 4.5, 1.6, GZ - R + .06], [GX + 4.5, 3.35, GZ - R + .06], [GX - 4.5, 3.35, GZ - R + .06]], '#ffffff', [[0, 0, 1], [0, 0, 1], [0, 0, 1], [0, 0, 1]]);
+  attach(app, 'Garage sign', [[sg.mesh(device, [0, 1, 1, 1, 1, 0, 0, 0]), sm]], root);
+  for (const [x, z] of [[-8, -6], [8, -6], [-8, 6], [8, 6]]) { const light = new pc.Entity('Garage light'); light.addComponent('light', { type: 'omni', color: new pc.Color(1, .97, .92), intensity: .9, range: 14, castShadows: false }); light.setPosition(GX + x, H - .3, GZ + z); root.addChild(light); }
+  // bays for other residents' cars (filled by the page)
+  const bays = [[1, -3], [1, -1], [1, 2], [-1, -3], [-1, 3], [1, 3]].map(([side, k]) => ({ x: GX + side * (R - 2.9), z: GZ + k * 3 - .65, heading: side > 0 ? -Math.PI / 2 : Math.PI / 2 }));
+  return { root, table, bays, setVisible(v) { root.enabled = v; } };
+}
+
+/* ------------------------------------------------------------------ street furniture for the district */
+// Traffic signals: a pole on the right before each approach, a mast arm over the lane and a three-lamp head facing
+// the approaching cars. Dark lamps are part of the static mesh; the lit lamps of each (signal, group, colour) are
+// one small mesh switched on by the phase.
+function buildSignals(app, lights) {
+  const device = app.graphicsDevice, root = new pc.Entity('Traffic signals'); app.root.addChild(root);
+  const poles = new Geometry(), lamps = new Map();
+  const COL = { red: '#ff3b2f', amber: '#ffb020', green: '#3dff8a' };
+  const STATES = [['green', 'red'], ['amber', 'red'], ['red', 'green'], ['red', 'amber'], ['red', 'red']];
+  for (const l of lights) for (const a of l.approaches) {
+    if (a.e.oneway && a.end === 0) continue;              // one-way street leaving the junction: no head
+    const H = a.heading, fx = Math.sin(H), fz = Math.cos(H), rx = -Math.cos(H), rz = Math.sin(H);
+    const back = Math.max(7, a.w / 2 + 5), side = a.w / 2 + 1.2, lane = a.e.oneway ? 0 : Math.max(1.3, Math.min(3.2, a.w / 4));
+    const px = l.x - fx * back + rx * side, pz = l.z - fz * back + rz * side, hx = l.x - fx * back + rx * lane, hz = l.z - fz * back + rz * lane;
+    poles.beam([px, 0, pz], [px, 6, pz], .11, '#3d4246', 6);
+    poles.beam([px, 5.85, pz], [hx, 5.85, hz], .06, '#3d4246', 5);
+    poles.box(hx, 4.65, hz, .38, 1.15, .3, '#22262a', '#22262a', H);
+    poles.box(px, 0, pz, .4, .2, .4, '#8f8d88');
+    for (const [k, c] of [['red', 0], ['amber', 1], ['green', 2]]) {
+      const y = 5.5 - c * .36, x = hx - fx * .17, z = hz - fz * .17;
+      poles.box(x, y - .12, z, .24, .24, .04, '#141618', '#141618', H);
+      for (const st of STATES) if ((a.group === 0 ? st[0] : st[1]) === k) {
+        const id = l.id + '|' + st.join();
+        if (!lamps.has(id)) lamps.set(id, { l, st, g: new Geometry() });
+        lamps.get(id).g.box(x - fx * .025, y - .11, z - fz * .025, .22, .22, .03, COL[k], COL[k], H);
+      }
+    }
+  }
+  attach(app, 'Signal poles', [[poles.mesh(device), material(.3)]], root);
+  const glow = material(0, false);
+  const lit = [...lamps.values()].map(L => { const e = attach(app, 'Signal lamps', [[L.g.mesh(device), glow]], root); e.enabled = false; return { ...L, e }; });
+  // only the lamps of the current phase, and only near the player
+  return { root, update(t, px, pz) { for (const L of lit) L.e.enabled = Math.abs(L.l.x - px) < 320 && Math.abs(L.l.z - pz) < 320 && signal(L.l, 0, t) === L.st[0] && signal(L.l, 1, t) === L.st[1]; } };
+}
+// Pedestrians: simple low-poly people (legs, torso, arms, head) in six outfits, walking the paths.
+function buildWalkers(app, count) {
+  const device = app.graphicsDevice, root = new pc.Entity('Pedestrians'); app.root.addChild(root);
+  const outfits = [['#e85d75', '#2f3e57'], ['#f2f2ee', '#5a6f8a'], ['#3fa7a0', '#e9e1cf'], ['#f0b84c', '#38404a'], ['#7a5cc4', '#d9d4c8'], ['#2f6fd0', '#f1efe8']];
+  const skins = ['#c68c62', '#8d5a3b', '#e8c4a0', '#a86f4c'];
+  const meshes = outfits.map(([shirt, legs], i) => {
+    const g = new Geometry(), skin = skins[i % skins.length];
+    for (const s of [-1, 1]) g.beam([s * .1, 0, 0], [s * .1, .86, 0], .075, legs, 5);
+    g.box(0, .86, 0, .42, .62, .24, shirt, shirt);
+    for (const s of [-1, 1]) g.beam([s * .26, 1.44, 0], [s * .29, .92, .04], .055, shirt, 5);
+    g.ellipsoid(0, 1.66, 0, .12, .14, .13, skin, 8, 5, true);
+    g.ellipsoid(0, 1.73, -.01, .125, .08, .135, ['#2a1f1a', '#4a3527', '#111111', '#7a5a3a'][i % 4], 8, 3);
+    return g.mesh(device);
+  });
+  const mat = material(.15);
+  return Array.from({ length: count }, (_, i) => { const e = attach(app, 'Pedestrian', [[meshes[i % meshes.length], mat]], root); e.enabled = false; return { e, w: null, s: 0, dir: 1, side: 0, dodge: 0, speed: 1.15 + (i % 5) * .08 }; });
 }
 
 async function boot() {
@@ -242,6 +316,11 @@ async function boot() {
   const showroom = buildShowroom(app, textCanvas);
   const loadMs = performance.now() - t0;
   const surfaceAt = (x, z) => SURFACE[raster.at(x, z)];
+  // district street life
+  const roadGraph = buildRoadGraph(data, raster), streets = makeTraffic(roadGraph);
+  const slots = parkingSlots(data, raster), walks = walkways(data, raster);
+  const signals = buildSignals(app, roadGraph.lights);
+  const walkers = buildWalkers(app, 24);
 
   // ---- player (rebuilt live in the garage)
   let player = buildPlayer(app, atmosphere.layer, chosenCar());
@@ -267,6 +346,92 @@ async function boot() {
       external: true, x: HX, z: 0, heading: 0, speed: 0, lane: 0, wheelTravel: 0, index: i };
   });
   traffic.forEach(c => { c.shadow.enabled = false; });
+  // residents' cars in the garage
+  { const small = styles.filter(st => !['bus', 'truck', 'van'].includes(st.type));
+    showroom.bays.forEach((b, i) => { const rig = trafficRig(app, small[(i * 5 + 2) % small.length]); rig.root.reparent(showroom.root);
+      rig.root.setPosition(b.x, .018, b.z); rig.root.setEulerAngles(0, b.heading * degrees, 0); poseRig(rig, { spin: rig.wheels.map(() => 0) }); }); }
+  // parked cars: a pool of rigs moved to the parking slots nearest the player (static obstacles for the physics)
+  const parked = Array.from({ length: 18 }, (_, i) => {
+    const style = styles[(i * 7 + 3) % styles.length], rig = trafficRig(app, style); rig.root.enabled = false;
+    return { rig, entity: rig.root, shadow: shadow('Parked shadow', style.width, style.length), style, width: style.width, length: style.length, slot: null, x: 0, z: 0, heading: 0 };
+  });
+  parked.forEach(c => { c.shadow.enabled = false; });
+  const BUS = new Set(['bus', 'truck']);
+  let lastParkAt = 0;
+  function assignParking(force) {
+    const near = slots.map(sl => ({ sl, d: Math.hypot(sl.x - state.x, sl.z - state.z) })).filter(o => o.d < 230).sort((a, b) => a.d - b.d).slice(0, parked.length).map(o => o.sl);
+    const keep = new Set(near);
+    const freeCars = parked.filter(c => !c.slot || !keep.has(c.slot) || force);
+    for (const c of freeCars) c.slot = null;
+    const taken = new Set(parked.map(c => c.slot).filter(Boolean));
+    for (const sl of near) {
+      if (taken.has(sl)) continue;
+      const c = parked.find(p => !p.slot && !BUS.has(p.style.type)); if (!c) break;
+      c.slot = sl; Object.assign(c, { x: sl.x, z: sl.z, heading: sl.heading });
+    }
+    for (const c of parked) {
+      const on = !!c.slot && state.place === 'roam';
+      c.entity.enabled = c.shadow.enabled = on;
+      if (!on) continue;
+      c.entity.setPosition(c.x, .018, c.z); c.entity.setEulerAngles(0, c.heading * degrees, 0);
+      c.shadow.setPosition(c.x, .012, c.z); c.shadow.setEulerAngles(0, c.heading * degrees, 0);
+      poseRig(c.rig, { spin: c.rig.wheels.map(() => 0) });
+    }
+  }
+  // pedestrians on the paths near the player
+  function updateWalkers(dt, t) {
+    for (const w of walkers) {
+      if (state.place !== 'roam') { w.e.enabled = false; continue; }
+      const far = w.w && Math.hypot(w.x - state.x, w.z - state.z) > 230;
+      if (!w.w || far) {
+        // a walkway within 60-200 m (or anywhere near) that is not right in front of the car
+        const cands = walks.filter(k => { const m = k.pts[Math.floor(k.pts.length / 2)], d = Math.hypot(m[0] - state.x, m[1] - state.z); return d > 50 && d < 200; });
+        if (!cands.length) { w.e.enabled = false; continue; }
+        w.w = cands[Math.floor(Math.random() * cands.length)]; w.s = Math.random() * w.w.L; w.dir = Math.random() < .5 ? 1 : -1; w.side = (Math.random() - .5) * 1.2;
+      }
+      w.s += w.dir * w.speed * dt;
+      if (w.s > w.w.L - .5 || w.s < .5) { w.dir *= -1; w.s = Math.max(.5, Math.min(w.w.L - .5, w.s)); }
+      const p = walkPose(w.w, w.s), h = p.heading + (w.dir < 0 ? Math.PI : 0), rx = -Math.cos(p.heading), rz = Math.sin(p.heading);
+      // step aside from the car (pedestrians are never hit)
+      const dx = p.x + rx * w.side - state.x, dz = p.z + rz * w.side - state.z, d = Math.hypot(dx, dz);
+      if (d < 7 && Math.abs(state.speed) > .5) w.dodge = Math.min(3.2, w.dodge + dt * 6 * Math.sign(dx * rx + dz * rz || 1));
+      else w.dodge *= Math.exp(-dt * .8);
+      const lat = w.side + w.dodge;
+      w.x = p.x + rx * lat; w.z = p.z + rz * lat;
+      if (raster.solid(raster.at(w.x, w.z))) { w.x = p.x; w.z = p.z; }
+      w.e.enabled = true;
+      w.e.setPosition(w.x, Math.abs(Math.sin(t * 7 + w.speed * 9)) * .04, w.z); w.e.setEulerAngles(0, h * degrees, 0);
+    }
+  }
+  // district traffic: the I-95 rigs, driven on the street graph
+  function seedDistrict() {
+    traffic.forEach((c, i) => {
+      if (i >= trafficCount) { c.entity.enabled = c.shadow.enabled = false; return; }
+      streets.place(c, state, 40, 320); c.entity.enabled = c.shadow.enabled = true;
+    });
+  }
+  function driveDistrict(dt, t) {
+    const active = traffic.slice(0, trafficCount);
+    streets.update(active, dt, t, state);
+    for (const c of active) {
+      if (c.dynamic) {
+        slide(c, dt);
+        c.stopped = Math.hypot(c.vx, c.vz) < .4 ? (c.stopped || 0) + dt : 0;
+        if (raster.solid(raster.at(c.x, c.z))) { c.vx = c.vz = 0; c.w = 0; }
+      }
+      const d = Math.hypot(c.x - state.x, c.z - state.z);
+      if (c.recycle || d > 420 || (c.dynamic && c.stopped > 6 && d > 40)) { c.recycle = false; streets.place(c, state, 160, 380); }
+    }
+  }
+  function slide(c, dt) {
+    const f = [Math.sin(c.heading), Math.cos(c.heading)], sd = [f[1], -f[0]];
+    let cf = c.vx * f[0] + c.vz * f[1], cl = c.vx * sd[0] + c.vz * sd[1];
+    cf -= Math.sign(cf) * Math.min(Math.abs(cf), 4.5 * dt); cl -= Math.sign(cl) * Math.min(Math.abs(cl), 8 * dt);
+    c.vx = f[0] * cf + sd[0] * cl; c.vz = f[1] * cf + sd[1] * cl;
+    c.w -= Math.sign(c.w) * Math.min(Math.abs(c.w), .9 * dt);
+    c.x += c.vx * dt; c.z += c.vz * dt; c.heading += c.w * dt; c.speed = Math.max(0, cf);
+    c.wheelTravel += Math.max(0, cf) * dt;
+  }
   let trafficCount = Number(byId('traffic').value);
 
   // ---- state
@@ -380,7 +545,9 @@ async function boot() {
   function place(name) {
     state.place = name;
     world.setVisible(name === 'roam'); highway.setVisible(name === 'highway'); showroom.setVisible(name === 'garage');
-    for (const c of traffic) { c.entity.enabled = false; c.shadow.enabled = false; }
+    for (const c of traffic) { c.entity.enabled = false; c.shadow.enabled = false; c.dynamic = false; }
+    for (const w of walkers) w.e.enabled = false;
+    signals.root.enabled = name === 'roam';
     effects.clear(); dust.clear(); byId('banner').hidden = true; bannerT = 0;
     document.body.classList.toggle('in-garage', name === 'garage');
     byId('minimap').hidden = name !== 'roam';
@@ -406,6 +573,7 @@ async function boot() {
     const e = design.garage.exit;
     setPose(e.x, e.z, e.heading, 0);
     state.mode = 'driving';
+    seedDistrict(); assignParking(true);
     byId('startPanel').hidden = true;
     player.cabin.setView(state.view === 'cockpit');
     audio.start(); audio.started = true;
@@ -427,6 +595,7 @@ async function boot() {
     const ux = Math.sin(h), uz = Math.cos(h), rx = -Math.cos(h), rz = Math.sin(h);   // right of travel is (-cos h, sin h)
     setPose(hw[0][0] + ux * d + rx * 5.5, hw[0][1] + uz * d + rz * 5.5, h, speed);
     highwayCooldown = 4;
+    seedDistrict(); assignParking(true);
     byId('runHud').hidden = true;
     showBanner('Back in Coconut Grove', `I-95 run: ${Math.round(run.score).toLocaleString('en-US')} pts · best ${Math.round(run.best).toLocaleString('en-US')}`, 4);
   }
@@ -627,7 +796,7 @@ async function boot() {
       camera.lookAt(state.x + Math.sin(yaw) * ahead, 1.17, state.z + Math.cos(yaw) * ahead + (elev > 1.45 ? .001 : 0));
     }
     atmosphere.sky.setPosition(camera.getPosition());
-    if (state.place === 'highway') {
+    if (state.place !== 'garage') {
       for (let i = 0; i < traffic.length; i++) {
         const c = traffic[i], vis = i < trafficCount;
         c.entity.enabled = c.shadow.enabled = vis; if (!vis) continue;
@@ -729,7 +898,7 @@ async function boot() {
   byId('pause').addEventListener('click', () => setPaused(state.mode === 'driving'));
   byId('reset').addEventListener('click', reset);
   byId('garageButton').addEventListener('click', tryGarage);
-  byId('traffic').addEventListener('change', e => { trafficCount = Number(e.target.value); if (state.place === 'highway') seedTraffic(false); });
+  byId('traffic').addEventListener('change', e => { trafficCount = Number(e.target.value); if (state.place === 'highway') seedTraffic(false); else if (state.place === 'roam') seedDistrict(); });
   byId('resolution').addEventListener('change', resize);
   const fullscreen = async () => { try { if (document.fullscreenElement) await document.exitFullscreen(); else await document.documentElement.requestFullscreen(); } catch {} };
   byId('fullscreen').addEventListener('click', fullscreen); byId('startFullscreen').addEventListener('click', fullscreen);
@@ -745,10 +914,12 @@ async function boot() {
     lastFrame = now;
     if (free.enabled) moveFree(dt);
     else if (state.mode === 'driving') {
-      const active = state.place === 'highway' ? traffic.slice(0, trafficCount) : [];
+      const active = state.place === 'garage' ? [] : traffic.slice(0, trafficCount);
       if (state.place === 'highway') driveTraffic(dt);
-      advanceVehicle(state, input(), vehicle(), active, dt, []);
-      if (state.place === 'roam') { roamTriggers(dt); trackLaps(now); }
+      else if (state.place === 'roam') driveDistrict(dt, now / 1000);
+      const sceneryNear = state.place === 'roam' ? parked.filter(c => c.slot && Math.abs(c.x - state.x) < 30 && Math.abs(c.z - state.z) < 30) : [];
+      advanceVehicle(state, input(), vehicle(), active, dt, sceneryNear);
+      if (state.place === 'roam') { roamTriggers(dt); trackLaps(now); if (now - lastParkAt > 1000) { lastParkAt = now; assignParking(false); } }
       else if (state.place === 'highway') {
         const e = exitOf(state.z), into = state.z - e.z0;
         if (e.type.open && into > EXIT_LEN - 70 && state.x - HX < -EDGE - .6) returnToGrove();
@@ -779,7 +950,7 @@ async function boot() {
       effects.update(dt); dust.update(dt);
     }
     if (nearMissT > 0) { nearMissT -= dt; if (nearMissT <= 0) byId('nearMiss').style.opacity = '0'; }
-    if (state.place === 'roam') world.update(camera, now * .001);
+    if (state.place === 'roam') { world.update(camera, now * .001); signals.update(now / 1000, state.x, state.z); updateWalkers(dt, now / 1000); }
     else world.water.setParameter('phase', now * .001);
     atmosphere.material.setParameter('phase', now * .001);
     placeScene(dt);
@@ -810,7 +981,7 @@ async function boot() {
 
   if (location.hostname === '127.0.0.1' || location.hostname === 'localhost') {
     globalThis.__groveDebug = {
-      app, camera, state, data, design, raster, world, traffic, lap, run, get player() { return player; }, get swaps() { return swaps; },
+      app, camera, state, data, design, raster, world, traffic, lap, run, roadGraph, parked, walkers, slots, get player() { return player; }, get swaps() { return swaps; },
       get trafficCount() { return trafficCount; },
       setAuto(v) { auto = v; }, driveOut, enterGarage, enterHighway, returnToGrove, swapCar, setPose,
       teleport(x, z, h, speed = 0) { setPose(x, z, h, speed); chaseYaw = null; },
