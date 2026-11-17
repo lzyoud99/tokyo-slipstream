@@ -337,3 +337,11 @@ Additional details:
 
 **Open tops (MX-5):** the 2D-era model is closed over the cockpit. In the cockpit view the deck and any solid inside the cabin volume are cut from the shell, and there is no roof lining. The seat is moved 0.24 m forward (`SEAT_FWD`) to clear the folded top.
 - v110.26: the Batmobile's seat is 0.17 m lower (`SEAT_UP`): its low slot canopy blocked the view. All 20 garage cockpits were rendered and checked; screenshots are in the session notes.
+
+### v110.27: RaptorTrax plow, Chiron and Divo cockpits, Mustang rear
+
+- **RaptorTrax plows through traffic, as in v109's `softTrafficHit`** (`vehicle.plow` in `playcanvas-physics.mjs`; `plow` is set on the Raptor's special edition). The car it hits is pushed clear, shoved sideways at 4–9 m/s and spun out. The RaptorTrax loses about 6% of its speed per car, at most once every 6 m. It is never deflected and takes no dents or damage. Scenery still stops it.
+- **Window-cut edges:** the body's inner shell in the cockpit view is near-black again for every car. Car-coloured shells (the Chiron's tan) showed the jagged triangle edges of the window cuts.
+- **Windscreen top edge:** `cockpitFit` now also returns the header rail (`wsTopY`, `wsTopZ`). The roof lining ends at it, and the overhead console and rear-view mirror sit just behind it. The A-pillar trims run from the windscreen base to the header. Visors are dropped when the header is far back. Before this, all of these hung outside steeply raked screens (the Divo).
+- **Divo:** seat 0.34 m forward and 0.06 m up (`SEAT_FWD` and `SEAT_UP`, keyed by the v109 cockpit identity), so its short raked screen gives a usable view.
+- **Exterior glass** (`underGlass(…, whole)`): the exterior now removes only body faces lying wholly under a pane. Removing partly covered faces left jagged holes around the windows, for example the Mustang's rear quarter windows. Head and tail lamps get a stronger depth bias (−2/−4), so the paint around them no longer pokes through.

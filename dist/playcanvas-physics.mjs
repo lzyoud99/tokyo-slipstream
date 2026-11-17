@@ -336,6 +336,20 @@ function step(state, input, vehicle, traffic, scenery, dt) {
       const c = vehicleContact(P, car);
       if (!c) continue;
       bodyOf(car);
+      if (vehicle.plow) {
+        /* RaptorTrax plows through traffic (v109 softTrafficHit): the car it hits is shoved aside and spun out,
+         * the RaptorTrax loses ~6% of its speed per car and is not deflected or damaged. */
+        const lat = (car.x - P.x) * sdx + (car.z - P.z) * sdz, sd = Math.abs(lat) > .05 ? Math.sign(lat) : (car.index % 2 ? 1 : -1);
+        const closing = Math.abs(vf - (car.vx * fwx + car.vz * fwz)), hard = Math.min(1, closing / 33);
+        car.x -= c.nx * (c.overlap + .05); car.z -= c.nz * (c.overlap + .05);
+        const side = (4 + hard * 5) * sd, fwd = Math.max(vf * .7, car.vx * fwx + car.vz * fwz);
+        car.vx = fwx * fwd + sdx * side; car.vz = fwz * fwd + sdz * side;
+        car.w = sd * (2.5 + hard * 7) * .6;
+        car.dynamic = true; car.recover = false; car.stoppedFor = 0;
+        if (state.traveled - (car.plowedAt ?? -1e9) > 6) { P.vx *= .94; P.vz *= .94; car.plowedAt = state.traveled; biggest = Math.max(biggest, 4000 + 9000 * hard); }
+        hit = any = true;
+        continue;
+      }
       const before = [car.vx, car.vz, car.w];
       const j = resolve(P, car, c);
       if (car.recover && j > 300) { car.recover = false; car.stoppedFor = 0; }

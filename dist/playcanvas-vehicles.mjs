@@ -47,6 +47,7 @@ function surface(kind, twoSided = false) {
   }
   // Surfaces that lie on another surface win the depth test cleanly (polygon offset toward the camera).
   if (kind === 'decal' || kind === 'light' || kind === 'tail' || kind === 'glass') { m.depthBias = -1; m.slopeDepthBias = -2; }
+  if (kind === 'light' || kind === 'tail') { m.depthBias = -2; m.slopeDepthBias = -4; }   // lamps clearly over the paint around them
   m.update();
   materialCache.set(key, m);
   return m;
@@ -367,7 +368,7 @@ export const RENNSPORT = {
 
 /* Faces of the body that lie under a window's glass (the model layers glass over a closed shell). Used to
  * open the windows for the cockpit view's inner-shell pass. */
-function underGlass(source, model) {
+function underGlass(source, model, whole = false) {   // whole: only faces entirely under a pane
   const panes = [];
   let k = 0;
   const all = source.faces(model);
@@ -390,10 +391,13 @@ function underGlass(source, model) {
     if (face.material === 'glass') return true;
     const c = face.points.reduce((m, p) => [m[0] + p[0] / face.points.length, m[1] + p[1] / face.points.length, m[2] + p[2] / face.points.length], [0, 0, 0]);
     if (c[1] < .8) return false;
+    const under = (g, q) => q[0] >= g.mn[0] && q[0] <= g.mx[0] && q[1] >= g.mn[1] && q[1] <= g.mx[1] && q[2] >= g.mn[2] && q[2] <= g.mx[2]
+      && Math.abs((q[0] - g.p0[0]) * g.n[0] + (q[1] - g.p0[1]) * g.n[1] + (q[2] - g.p0[2]) * g.n[2]) < .045 && inside(g.poly, g.P2(q));
     for (const g of panes) {
-      if (c[0] < g.mn[0] || c[0] > g.mx[0] || c[1] < g.mn[1] || c[1] > g.mx[1] || c[2] < g.mn[2] || c[2] > g.mx[2]) continue;
-      const d = (c[0] - g.p0[0]) * g.n[0] + (c[1] - g.p0[1]) * g.n[1] + (c[2] - g.p0[2]) * g.n[2];
-      if (Math.abs(d) < .045 && inside(g.poly, g.P2(c))) return true;
+      if (!under(g, c)) continue;
+      // The exterior removes only faces wholly covered by glass: removing partly covered ones left jagged holes
+      // around the panes (e.g. the Mustang's rear quarter windows); the lifted glass covers the rest.
+      if (!whole || face.points.every(q => panes.some(h => under(h, q)))) return true;
     }
     return false;
   };
@@ -484,7 +488,7 @@ function measureWheels(model) {
 /* Reference points for fitting the cockpit to a car: half width, roof (top of the glass), and the
  * windscreen base (lowest point of the forward-facing glass). */
 export function cockpitFit(model) {
-  let roof = 0, wsY = Infinity, wsZ = 0, halfW = model.bounds ? model.bounds.max[0] : 1;
+  let roof = 0, wsY = Infinity, wsZ = 0, wsTopY = -Infinity, wsTopZ = 0, halfW = model.bounds ? model.bounds.max[0] : 1;
   for (const p of model.parts) {
     if (p.material !== 'glass' || p.component === 'lamp' || p.component === 'mirror') continue;
     for (const v of p.v) if (Math.abs(v[0]) < halfW * .8) roof = Math.max(roof, v[1]);
@@ -496,7 +500,10 @@ export function cockpitFit(model) {
     for (const f of p.faces) {
       const n = f.normal || [0, 0, 0], pts = f.i.map(i => p.v[i]);
       if (n[2] < .3 || n[1] < .1) continue;                             // its faces look forward and up
-      for (const v of pts) if (v[1] > .55 && v[1] < wsY && Math.abs(v[0]) < halfW * .7) { wsY = v[1]; wsZ = v[2]; }
+      for (const v of pts) {
+        if (v[1] > .55 && v[1] < wsY && Math.abs(v[0]) < halfW * .7) { wsY = v[1]; wsZ = v[2]; }
+        if (v[1] > wsTopY && Math.abs(v[0]) < halfW * .5) { wsTopY = v[1]; wsTopZ = v[2]; }   // top edge (header rail)
+      }
     }
   }
   if (!Number.isFinite(wsY) || roof - wsY < .15) {
@@ -509,7 +516,8 @@ export function cockpitFit(model) {
     }
     if (!Number.isFinite(wsY)) { wsY = roof * .68; wsZ = 0; }
   }
-  return { roof, wsY, wsZ, halfW };
+  if (!Number.isFinite(wsTopY)) { wsTopY = roof; wsTopZ = wsZ - .5; }
+  return { roof, wsY, wsZ, wsTopY, wsTopZ, halfW };
 }
 
 /* Per-car performance from the v109 stats, relative to the Rennsport tune (which keeps its own values):
@@ -574,7 +582,7 @@ export function buildCar(app, { id = 'rennsport', paint = 'silver', special = fa
   const edition = rennsport ? (livery === 'clean' ? 'clean' : true) : special && !entry.noEdition && source.editions[modelId] ? true : false;
   const model = enlargeMirrors(source.get(modelId, rennsport ? null : PAINTS[paint] || paint, edition, Math.max(detail, 2)));
   // Windows and windscreen stay plain shiny black: livery decals lying on the glass are left out.
-  const onGlass = underGlass(source, model);
+  const onGlass = underGlass(source, model, true);
   // Tracked vehicles (RaptorTrax): the rollers stay in the body; the tread belts are animated separately.
   const tracked = !!(model.treads && model.treads.length);
   const skipPart = tracked ? part => !!part.tread : part => part.component === 'wheel';
@@ -653,7 +661,8 @@ export function buildCar(app, { id = 'rennsport', paint = 'silver', special = fa
   const b = model.bounds;
   return {
     ...rig, model, bounds: b, cockpitShell, cockpitOuter, mirrorGlass: model.mirrorGlass, carId: id, entry, special: !rennsport && edition === true,
-    fit: cockpitFit(model), openTop, mass: rennsport ? undefined : entry.mass, perf: rennsport ? null : performance(entry),
+    fit: cockpitFit(model), openTop, plow: modelId === 'raptor' && edition === true,   // RaptorTrax plows through traffic (v109)
+    mass: rennsport ? undefined : entry.mass, perf: rennsport ? null : performance(entry),
     width: b.max[0], length: b.max[2] - b.min[2],
     animate: demoMotion(rig, RENNSPORT.limits)
   };

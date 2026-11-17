@@ -264,16 +264,22 @@ export function buildCabin(app, body, skyLayer, options = {}) {
    * up to their own dash line and along to their windscreen; on wider cars the door cards, pillars and sills
    * move out to their doors and only the plain dash, roof lining and floor panels widen to meet them. */
   const fit = options.fit, sx = 1, sy = 1;
+  const kit = options.v109 ? v109Kit(options.v109) : null, IN = kit ? kit.IN : null, STY = kit ? kit.style : {};
+  const who = kit ? kit.id : null;                                    // v109 cockpit identity (edition aware: divo, r34...)
   const ws = fit ? Math.min(fit.wsY, fit.roof - .3) : .8613;
-  const SEAT_FWD = { miata: .24 }, SEAT_UP = { batmobile: -.17 };     // folded tops; the Batmobile's slot canopy sits low
-  const dy = fit ? clamp(ws - .8613 + (SEAT_UP[options.v109?.model] || 0), -.2, 1.1) : 0, dz = fit ? clamp(fit.wsZ - .8699 + (SEAT_FWD[options.v109?.model] || 0), -1.2, 1.2) : 0;
+  // per-cockpit seat tweaks: the MX-5's folded top, the Batmobile's slot canopy, the Divo's short raked windscreen
+  const SEAT_FWD = { miata: .24, divo: .34 }, SEAT_UP = { batmobile: -.17, divo: .06 };
+  const dy = fit ? clamp(ws - .8613 + (SEAT_UP[who] || 0), -.2, 1.1) : 0, dz = fit ? clamp(fit.wsZ - .8699 + (SEAT_FWD[who] || 0), -1.2, 1.2) : 0;
   const dw = fit ? clamp(fit.halfW - 1.08, 0, .15) : 0;
   // keep the roof lining, visors, overhead console and mirror under the car's own roof
   const drop = fit ? Math.max(0, 1.2 + dy - (fit.roof - .03)) : 0, openTop = !!options.openTop;   // open tops: no roof lining
   root.setLocalPosition(0, dy, dz);
+  // The car's windscreen in cabin coordinates: base (dash line) and top edge (header rail). Roof lining, visors,
+  // mirror and A-pillar trims follow it, so nothing hangs outside a steeply raked screen (Divo).
+  const wsTop = fit ? [fit.wsTopY - dy, fit.wsTopZ - dz] : [1.2, .32], wsBase = fit ? [ws - dy, fit.wsZ - dz] : [.88, .80];
+  const liningFront = fit ? Math.min(.28, wsTop[1] - .02) : .28;
   const toBody = ([x, y, z]) => [x, y + dy, z + dz];
   /* Each car's own v109 interior: palette and styles (null = the Rennsport cabin, unchanged). */
-  const kit = options.v109 ? v109Kit(options.v109) : null, IN = kit ? kit.IN : null, STY = kit ? kit.style : {};
   const P = IN ? { dash: hex7(IN.dash[1]), dashTop: hex7(IN.dash[0]), hood: hex7((IN.hood || IN.dash)[1]), pillar: hex7(IN.pillar), door: hex7(IN.door),
     trim: hex7(IN.trim), accent: hex7(IN.accent), console: hex7(IN.console), wheel: hex7(IN.wheel), spoke: hex7(IN.spoke), hub: hex7(IN.hub),
     stitch: hex7(IN.stitch), seatBase: hex7(IN.seat), insert: hex7(IN.seatTrim), insert2: shadeHex(IN.seatTrim, 1.15), roof: shadeHex(IN.pillar, 1.6),
@@ -412,15 +418,15 @@ export function buildCabin(app, body, skyLayer, options = {}) {
   }
   // Roof lining, A-pillar trim, sun visors.
   m0 = mark();
-  if (!openTop) alc.box(0, 1.185, -.28, 1.18, .012, 1.12, P.roof);                            // roof lining
+  if (!openTop) alc.box(0, 1.185, (liningFront - .84) / 2, 1.18, .012, liningFront + .84, P.roof);   // roof lining, back to the header rail
   widen(m0); lower(m0);
   m0 = mark();
-  for (const s2 of [-1, 1]) alc.beam([s2 * .66, .88, .80], [s2 * .58, 1.17 - drop, .32], .035, IN ? P.pillar : ALC, 6);
+  for (const s2 of [-1, 1]) alc.beam(fit ? [s2 * .66, wsBase[0] + .02, wsBase[1] - .03] : [s2 * .66, .88, .80], fit ? [s2 * .58, Math.min(1.17 - drop, wsTop[0] - .03), wsTop[1] - .03] : [s2 * .58, 1.17 - drop, .32], .035, IN ? P.pillar : ALC, 6);
   outward(m0);
   m0 = mark();
-  if (!openTop) for (const s2 of [-1, 1]) alc.box(s2 * .33, 1.16, .30, .34, .02, .16, IN ? P.pillar : ALC2);
+  if (!openTop && liningFront > .18) for (const s2 of [-1, 1]) alc.box(s2 * .33, 1.16, Math.min(.30, liningFront - .1), .34, .02, .16, IN ? P.pillar : ALC2);   // no visors under a far-back header (Divo)
   // Rear-view mirror on the windscreen: mount and housing (its glass shows the live rear feed).
-  g.beam([0, 1.19, .40], [0, 1.15, .44], .012, BLACK, 6);
+  g.beam([0, 1.19, (fit ? Math.min(.435, wsTop[1] + .05) : .435) - .035], [0, 1.15, (fit ? Math.min(.435, wsTop[1] + .05) : .435) + .005], .012, BLACK, 6);
   lower(m0);
 
   // Steering wheel (round, alcantara rim, three spokes, crest hub, drive-mode dial, paddles).
@@ -625,9 +631,10 @@ export function buildCabin(app, body, skyLayer, options = {}) {
   // overhead console: map lights and SOS
   m0 = mark();
   if (!openTop) {
-    g.box(0, 1.172, .33, .2, .026, .13, '#202327', '#2a2d31');
-    for (const x of [-.06, .06]) { g.box(x, 1.158, .33, .05, .004, .05, '#d9dde1'); }
-    lit.box(0, 1.158, .37, .022, .003, .014, '#ff3b30');
+    const oz = Math.min(.33, liningFront - .1);
+    g.box(0, 1.172, oz, .2, .026, .13, '#202327', '#2a2d31');
+    for (const x of [-.06, .06]) { g.box(x, 1.158, oz, .05, .004, .05, '#d9dde1'); }
+    lit.box(0, 1.158, oz + .04, .022, .003, .014, '#ff3b30');
   }
   lower(m0);
   // dash-top tweeters and A-pillar grab detail
@@ -644,7 +651,7 @@ export function buildCabin(app, body, skyLayer, options = {}) {
 
   // ----- Shell inner surfaces: the body meshes again with front faces culled, flat dark trim.
   const inner = new pc.StandardMaterial();
-  { const c = new pc.Color().fromString(IN ? shadeHex(P.pillar, .8) : '#090a0b'); inner.diffuse.set(c.r, c.g, c.b); inner.emissive.set(c.r * .7, c.g * .7, c.b * .7); } inner.gloss = .82; inner.specular.set(.5, .52, .55);   // gloss-black shell trim
+  { const c = new pc.Color().fromString('#090a0b'); inner.diffuse.set(c.r, c.g, c.b); inner.emissive.set(c.r * .7, c.g * .7, c.b * .7); } inner.gloss = .82; inner.specular.set(.5, .52, .55);   // gloss-black shell trim
   inner.cull = pc.CULLFACE_FRONT; inner.useSkybox = false; inner.update();
   const innerShell = new pc.Entity('Shell interior');
   const isGlass = mi => mi.material && mi.material.gloss > .9 && mi.material.specular.r > .7;
@@ -692,7 +699,7 @@ export function buildCabin(app, body, skyLayer, options = {}) {
   }
   // Interior mirror: a rounded mirror body on a stalk from the roof, the rear feed filling its whole face.
   {
-    const MW = .27, MH = .072, pos = [0, 1.115 - drop, .435];
+    const MW = .27, MH = .072, pos = [0, 1.115 - drop, fit ? Math.min(.435, wsTop[1] + .05) : .435];
     // The digital camera sits behind the rear wing, which otherwise blocks the upper half of the feed.
     feed('Rear view', 324, 86, 26, toBody([0, 1.12, -2.65]), 0, toBody(pos), [MW * sx, MH * sy], 0, 'rounded');
     const housing = new Geometry(), N = 24;
@@ -706,7 +713,7 @@ export function buildCabin(app, body, skyLayer, options = {}) {
     const rg = ring(MW - .001, MH - .001, pos[2] - .002);                              // front frame around the glass
     for (let i = 0; i < r0.length; i++) { const j = (i + 1) % r0.length; housing.polygon([rg[i], rg[j], r0[j], r0[i]], '#1b2328'); housing.polygon([r0[i], r0[j], rg[j], rg[i]], '#1b2328'); }
     housing.polygon(r1, '#141b20'); housing.polygon(r1.slice().reverse(), '#141b20');
-    housing.beam([0, 1.19 - drop, .41], [0, 1.13 - drop, .46], .012, '#141b20', 6);                 // stalk to the roof
+    housing.beam([0, 1.19 - drop, pos[2] - .025], [0, 1.13 - drop, pos[2] + .025], .012, '#141b20', 6);                 // stalk to the roof
     const he = attach(app, 'Rear-view mirror housing', [[housing.mesh(device), cabinMaterial(.5)]], root);
     he.render.layers = [layer.id];
   }
