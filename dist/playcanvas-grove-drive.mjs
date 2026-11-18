@@ -1,5 +1,7 @@
 import { bikeCockpit } from './playcanvas-bikecockpit.mjs';
-import { FLIGHT, canTakeOff, startFlight, flightStep, buildHeightMap, airspace } from './grove-flight.mjs';
+import { buildHeightMap } from './grove-flight.mjs';
+import { updateJets, airborne, JETS } from './roadster-jets.mjs';
+import { dev, installDevMenu } from './dev-menu.mjs';
 import { makeRagdoll, strike, stepRagdoll, RAGDOLL } from './grove-ragdoll.mjs';
 import * as pc from './vendor/playcanvas-2.24.1.min.mjs';
 import { Geometry, attach, material } from './playcanvas-world.mjs';
@@ -378,8 +380,11 @@ async function boot() {
   const design = buildDesign(data);
   const raster = buildRaster(data, design);
   // Roadster flight: obstacle heights and the open airspace (grove-flight.mjs)
-  const heightMap = buildHeightMap(data, design, raster), outsideAir = airspace(data);
-  const flightWorld = { heightAt: heightMap.at, surfaceSolid: (x, z) => raster.solid(raster.at(x, z)), outside: outsideAir };
+  // Roadster jets (roadster-jets.mjs): the tops of buildings, trees, walls and airport structures, so a car up on its
+  // jets clears what it is above, rests on a roof it settles onto, and is stopped by anything taller. The map edge
+  // (outside cells) stays closed at any height; over water the car hovers (it cannot settle into the bay).
+  const heightMap = buildHeightMap(data, design, raster);
+  const jetFloor = (x, z) => { const c = raster.at(x, z); return c === S.WATER ? .5 : heightMap.at(x, z) * (raster.solid(c) || c === S.TREE ? 1 : 0); };
   const reach = reachable(raster, design.garage.exit.x, design.garage.exit.z, ROAD_ONLY);
   snapMarkers(raster, design.markers, reach);
   const world = buildGroveWorld(app, data, design, raster);
@@ -489,7 +494,7 @@ async function boot() {
       w.e.enabled = true;
       w.e.setPosition(w.x, Math.abs(Math.sin(t * 7 + w.speed * 9)) * .04, w.z); w.e.setEulerAngles(0, h * degrees, 0);
       // hit by the player's car (its outline, 0.3 m of body radius): a ragdoll thrown with the car's velocity
-      if (Math.abs(state.speed) > 2.5 && !(state.fly && state.fly.y > 1.4)) {
+      if (Math.abs(state.speed) > 2.5 && !((state.jet?.alt || 0) > 1.4)) {
         const fx = Math.sin(state.heading), fz = Math.cos(state.heading), ox = w.x - state.x, oz = w.z - state.z;
         const along = ox * fx + oz * fz, side = ox * fz - oz * fx;
         if (Math.abs(along) < player.length / 2 + .3 && Math.abs(side) < player.width + .3) {
@@ -533,7 +538,17 @@ async function boot() {
 
   // ---- state
   const state = { mode: 'garage', place: 'garage', view: 'chase', ...initialVehicle({ x: GX, z: GZ, heading: 0 }) };
-  const vehicle = () => Object.assign(player, { world: { surfaceAt: state.place === 'highway' ? highwaySurface : surfaceAt } });
+  // up on the jets the car clears whatever is lower than it (walls, cars' paths, roofs it is above, the bay) and drives
+  // on air; anything taller still stops it, and outside the map stays closed at any height
+  const AIR = { ...SURFACE[S.ROAD], name: 'air' }, ROOF = { ...SURFACE[S.PAVE], name: 'roof' };
+  const jetSurfaceAt = (x, z) => {
+    const c = raster.at(x, z), j = state.jet;
+    if (!j || j.alt <= 0 || c === S.OUT) return SURFACE[c];
+    const top = jetFloor(x, z);
+    if (j.alt >= top - .05) return j.alt > top + .1 ? AIR : top > .6 ? ROOF : SURFACE[c];
+    return SURFACE[c];
+  };
+  const vehicle = () => Object.assign(player, { world: { surfaceAt: state.place === 'highway' ? highwaySurface : hasJets() ? jetSurfaceAt : surfaceAt } });
   const RUN_KEY = 'tokyo-slipstream-grove-i95-run', GARAGE_HINT = byId('startHint').textContent;
   const run = { score: 0, combo: 0, comboT: 0, best: 0, distance: 0, startZ: 0 };
   try { const saved = JSON.parse(localStorage.getItem(RUN_KEY) || 'null'); if (saved && Number.isFinite(saved.best)) { run.best = saved.best; run.last = saved.last; } } catch {}
@@ -548,13 +563,16 @@ async function boot() {
   const orbit = { yaw: .6, pitch: .22, dist: 7.5, drag: null, lastInput: 0 };
   let auto = null;      // test autopilot input (localhost debug hook)
   const isPressed = k => { for (const a of keys.values()) if (a === k) return true; for (const a of touches.values()) if (a === k) return true; return false; };
-  const driveKeys = { KeyW: 'gas', ArrowUp: 'gas', KeyS: 'reverse', ArrowDown: 'reverse', Space: 'handbrake', KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', KeyQ: 'lookLeft', KeyE: 'lookRight', KeyI: 'noseDown', KeyK: 'noseUp', KeyZ: 'yawLeft', KeyX: 'yawRight' };
+  const driveKeys = { KeyW: 'gas', ArrowUp: 'gas', KeyS: 'reverse', ArrowDown: 'reverse', Space: 'lift', ShiftLeft: 'handbrake', ShiftRight: 'handbrake', KeyA: 'left', ArrowLeft: 'arrowLeft', KeyD: 'right', ArrowRight: 'arrowRight', KeyQ: 'lookLeft', KeyE: 'lookRight' };
   const freeKeys = { KeyW: 'freeForward', KeyS: 'freeBack', KeyA: 'freeLeft', KeyD: 'freeRight', KeyQ: 'freeDown', KeyE: 'freeUp', ArrowDown: 'freeDown', ArrowUp: 'freeUp', ShiftLeft: 'freeFast', ShiftRight: 'freeFast' };
   const input = () => auto || {
-    steer: clamp(Number(isPressed('right')) - Number(isPressed('left')) + stick.x, -1, 1),
-    gas: isPressed('gas') ? 1 : Math.max(0, stick.y), handbrake: isPressed('handbrake'),
+    steer: clamp(Number(isPressed('right') || (!jetArrows() && isPressed('arrowRight'))) - Number(isPressed('left') || (!jetArrows() && isPressed('arrowLeft'))) + stick.x, -1, 1),
+    gas: isPressed('gas') ? 1 : Math.max(0, stick.y), handbrake: isPressed('handbrake') || (!hasJets() && isPressed('lift')),
     reverse: isPressed('reverse') ? 1 : Math.max(0, -stick.y)
   };
+  // the Roadster's jets (v109): Space lifts; Q/E (and the arrows while lifting or up) roll
+  const hasJets = () => player?.carId === 'roadster';
+  const jetArrows = () => hasJets() && (isPressed('lift') || airborne(state));
   const clearInput = () => { keys.clear(); touches.clear(); stick.id = null; setStick(0, 0); };
   function setStick(x, y) { stick.x = x; stick.y = y; joystick.style.setProperty('--stick-x', x * 28 + 'px'); joystick.style.setProperty('--stick-y', y * -28 + 'px'); }
 
@@ -594,6 +612,7 @@ async function boot() {
   // ---- garage UI: live car swap
   const carSel = byId('carSelect'), paintSel = byId('paintSelect'), special = byId('editionToggle');
   const fillCars = () => { carSel.innerHTML = Object.entries(GARAGE).filter(([, e]) => !e.secret || batUnlocked()).map(([id, e]) => `<option value="${id}">${e.name}</option>`).join(''); carSel.value = player.choice.id; };
+  installDevMenu({ onUnlockCars: () => { try { sessionStorage.setItem(BAT_KEY, '1'); } catch {} fillCars(); } });   // developer menu: type devdevdevdevdev
   paintSel.innerHTML = Object.keys(PAINTS).map(k => `<option value="${k}">${k[0].toUpperCase() + k.slice(1)}</option>`).join('');
   function syncGarageUI() {
     const c = player.choice; fillCars(); paintSel.value = c.paint; special.checked = c.special;
@@ -646,7 +665,7 @@ async function boot() {
     world.setVisible(name === 'roam'); highway.setVisible(name === 'highway'); showroom.setVisible(name === 'garage');
     // the residents' garage is indoors: no sun shadows (cascade acne blotched the paint at some showroom angles)
     sun.light.castShadows = name !== 'garage';
-    state.fly = null; showFlightUI(false);
+    state.jet = null; showFlightUI(false);
     for (const c of traffic) { c.entity.enabled = false; c.shadow.enabled = false; c.dynamic = false; }
     for (const w of walkers) { w.e.enabled = false; if (w.rag) { ragdolls.release(w.slot); w.rag = null; w.slot = null; w.w = null; } }
     for (const c of parked) { c.entity.enabled = c.shadow.enabled = false; c.slot = null; }
@@ -660,7 +679,7 @@ async function boot() {
     flash();
   }
   function setPose(x, z, heading, speed = 0) {
-    Object.assign(state, initialVehicle({ x, z, heading }), { speed, contactGrace: 0, damage: state.damage || 0, alignment: state.alignment || 0, fly: null });
+    Object.assign(state, initialVehicle({ x, z, heading }), { speed, contactGrace: 0, damage: state.damage || 0, alignment: state.alignment || 0, jet: null });
     showFlightUI(false);
   }
   function enterGarage() {
@@ -691,28 +710,14 @@ async function boot() {
     seedTraffic(true);
     byId('runHud').hidden = false;
   }
-  // ---- Roadster flight
-  const flightInput = () => auto?.flight || {
-    throttleUp: isPressed('gas'), throttleDown: isPressed('reverse'),
-    pitch: Number(isPressed('noseUp')) - Number(isPressed('noseDown')) - stick.y,      // stick: pull back (down) = nose up
-    roll: Number(isPressed('right')) - Number(isPressed('left')) + stick.x,
-    yaw: Number(isPressed('yawRight')) - Number(isPressed('yawLeft'))
-  };
-  function takeOff() {
-    startFlight(state); state.roll = 0; state.pitch = 0;
-    clearInput();                                    // held driving keys/touches cannot carry over as stuck inputs
-    showFlightUI(true); showBanner('Airborne', 'W/S throttle · I/K pitch · A/D roll · Z/X rudder', 3);
-  }
-  function flyStep(dt) {
-    const r = flightStep(state, flightInput(), flightWorld, dt);
-    state.surface = state.fly ? 'air' : state.surface;
-    if (state.fly) { state.roll = state.fly.bank; state.speed = state.fly.V; }   // cockpit view keeps part of the bank; the speedo, dash and engine read airspeed
-    if (r.impact > 3) { state.lastImpact = Math.max(state.lastImpact || 0, r.impact * 1300); (state.impacts ??= []).push({ x: state.x, z: state.z, j: r.impact * 1300 }); state.damage = Math.min(1, (state.damage || 0) + Math.min(.4, r.impact / 60)); }
-    if (state.fly?.outside > .05 && bannerT <= 0) showBanner('Closed airspace', 'Turn back towards Coconut Grove', 2.5);
-    if (r.landed) {
-      clearInput(); showFlightUI(false); state.roll = 0; state.pitch = 0; state.surface = raster.surface(raster.at(state.x, state.z))?.name || state.surface;
-      showBanner(r.gentle ? 'Touchdown' : 'Hard landing', r.gentle ? `Sink ${r.descent.toFixed(1)} m/s · back to driving` : `Sink ${r.descent.toFixed(1)} m/s · impact`, 3);
-    }
+  // ---- Roadster jets (v109): updated every frame the Roadster is driven, on the ground or up
+  function jetStep(dt) {
+    const roll = Number(isPressed('lookRight') || (jetArrows() && isPressed('arrowRight'))) - Number(isPressed('lookLeft') || (jetArrows() && isPressed('arrowLeft'))) + (airborne(state) ? stick.x * 0 : 0);
+    const wasUp = airborne(state);
+    if (dev.infiniteBoost && state.jet) state.jet.fuel = 100;
+    const j = updateJets(state, { lift: isPressed('lift') || auto?.lift, roll: auto?.roll ?? roll }, dt, { floorAt: state.place === 'roam' ? jetFloor : () => 0 });
+    if (airborne(state) !== wasUp) showFlightUI(airborne(state));   // no mode switch: it keeps driving, so held keys stay held
+    return j;
   }
   function showFlightUI(on) {
     document.body.classList.toggle('flying', !!on); if (on) document.body.classList.remove('can-lift');
@@ -878,23 +883,24 @@ async function boot() {
   }
 
   // ---- camera
-  let flyRoll = 0, camDist = 7.9, chaseYaw = null, lastChaseAt = 0, viewRoll = 0, chaseDistance = 7.9, cockpitFov = 76, cockpitLookYaw = 0;
+  let camDist = 7.9, chaseYaw = null, lastChaseAt = 0, viewRoll = 0, chaseDistance = 7.9, cockpitFov = 76, cockpitLookYaw = 0;
   const v1 = new pc.Vec3(), v2 = new pc.Vec3();
   const qa = new pc.Quat(), qb = new pc.Quat();
   function placeScene(dt) {
-    if (state.fly) {
-      // flying: height, heading, pitch (nose up = negative x rotation) and bank (right wing down = positive z)
-      qa.setFromEulerAngles(0, state.heading * degrees, 0); qb.setFromEulerAngles(-state.fly.pitch * degrees, 0, 0); qa.mul(qb); qb.setFromEulerAngles(0, 0, state.fly.bank * degrees); qa.mul(qb);
-      player.root.setPosition(state.x, .018 + state.fly.y, state.z); player.root.setRotation(qa);
-      playerShadow.setPosition(state.x, .012 + Math.min(.02, state.fly.y), state.z); playerShadow.setEulerAngles(0, state.heading * degrees, 0);
-      const sh = Math.max(.25, 1 - state.fly.y / 60); playerShadow.setLocalScale(sh, 1, sh);
+    if (state.jet && (state.jet.alt > 0 || Math.abs(state.jet.roll) > .001)) {
+      // up on the jets: height and the jets' roll about the car's length (the rig's own body roll stays off)
+      qa.setFromEulerAngles(0, state.heading * degrees, 0); qb.setFromEulerAngles(0, 0, state.jet.roll * degrees); qa.mul(qb);
+      player.root.setPosition(state.x, .018 + state.jet.alt, state.z); player.root.setRotation(qa);
+      playerShadow.setPosition(state.x, .012 + state.jet.floor, state.z); playerShadow.setEulerAngles(0, state.heading * degrees, 0);
+      const sh = Math.max(.3, 1 - (state.jet.alt - state.jet.floor) / 14); playerShadow.setLocalScale(sh, 1, sh);
     } else {
       player.root.setPosition(state.x, .018, state.z); player.root.setEulerAngles(0, state.heading * degrees, 0);
       playerShadow.setPosition(state.x, .012, state.z); playerShadow.setEulerAngles(0, state.heading * degrees, 0); playerShadow.setLocalScale(1, 1, 1);
     }
     player.setBrake?.(state.mode === 'driving' && (isPressed('handbrake') || (isPressed('reverse') && state.speed > .5)));
     player.setTreads?.(state.wheelTravel || 0);
-    poseRig(player, { steer: state.wheelAngle, roll: state.fly ? 0 : state.roll, pitch: state.fly ? 0 : state.pitch, heave: state.fly ? 0 : state.suspension,
+    const up = airborne(state);
+    poseRig(player, { steer: state.wheelAngle, roll: up ? 0 : state.roll, pitch: up ? 0 : state.pitch, heave: up ? 0 : state.suspension,
       spin: player.wheels.map(w => ((w.front ? state.wheelTravel : (state.rearTravel ?? state.wheelTravel)) / w.radius) % (Math.PI * 2)) });
     if (state.place === 'garage' && !free.enabled) {
       // showroom orbit: slow auto-turn until dragged
@@ -920,7 +926,7 @@ async function boot() {
       camera.rotateLocal(0, 0, -viewRoll * degrees);
       if (mouseLook.yaw || mouseLook.pitch) { camera.rotateLocal(0, mouseLook.yaw * degrees, 0); camera.rotateLocal(mouseLook.pitch * degrees, 0, 0); }
       // Q / E: look out of the side windows, eased in and out like the route game (v109 feel)
-      const lookTarget = (Number(isPressed('lookLeft')) - Number(isPressed('lookRight'))) * 75;
+      const lookTarget = jetArrows() ? 0 : (Number(isPressed('lookLeft')) - Number(isPressed('lookRight'))) * 75;   // up on the jets Q/E roll instead
       cockpitLookYaw += (lookTarget - cockpitLookYaw) * (1 - Math.exp(-3 * Math.min(dt, .05)));
       if (Math.abs(cockpitLookYaw) > .05) camera.rotateLocal(0, cockpitLookYaw, 0); else cockpitLookYaw = lookTarget ? cockpitLookYaw : 0;
     } else {
@@ -937,14 +943,14 @@ async function boot() {
         if (raster.at(x, z) === S.BUILDING) { Rc = Math.max(1.2, d - .9); break; }
       }
       camDist += (Rc - camDist) * (Rc < camDist ? 1 : 1 - Math.exp(-2.5 * cdt));
-      const fy = state.fly ? state.fly.y : 0, fp = state.fly ? state.fly.pitch * .6 : 0;   // flying: the camera trails along the climb or dive
-      const back = state.fly ? camDist * 1.35 : camDist;
+      const fy = state.jet ? state.jet.alt : 0, fp = 0;   // the camera rises with the car on its jets
+      const back = camDist;
       v1.set(state.x - Math.sin(yaw) * Math.cos(elev + fp) * back, Math.max(.3, fy + 1.17 + Math.sin(elev - fp * 0) * back - Math.sin(fp) * back), state.z - Math.cos(yaw) * Math.cos(elev + fp) * back);
-      if (state.fly) v1.y = Math.max(v1.y, heightMap.at(v1.x, v1.z) + 1.5);           // never inside a roof
+      if (fy > 0) v1.y = Math.max(v1.y, heightMap.at(v1.x, v1.z) + 1.5);               // never inside a roof
       camera.setPosition(v1);
       const ahead = 12.5 * Math.max(0, Math.cos(mouseLook.yaw)) * Math.max(0, Math.cos(mouseLook.pitch * 1.6));
       camera.lookAt(state.x + Math.sin(yaw) * ahead, fy + 1.17 + Math.sin(fp) * ahead, state.z + Math.cos(yaw) * ahead + (elev > 1.45 ? .001 : 0));
-      if (state.fly) { flyRoll += (state.fly.bank * .25 - flyRoll) * (1 - Math.exp(-3 * cdt)); camera.rotateLocal(0, 0, -flyRoll * degrees); } else flyRoll = 0;
+
     }
     atmosphere.sky.setPosition(camera.getPosition());
     if (state.place !== 'garage') {
@@ -999,7 +1005,8 @@ async function boot() {
     if (e.ctrlKey || e.altKey || e.metaKey || e.target.closest?.('select, input')) return;
     if (e.code === 'KeyF' && !e.repeat && state.place !== 'garage') { e.preventDefault(); toggleFree(); return; }
     const action = (free.enabled ? freeKeys : driveKeys)[e.code];
-    if (action) { if (e.code === 'Space' && e.target.closest?.('button, a')) return; e.preventDefault(); if (free.enabled || state.mode === 'driving') keys.set(e.code, action); }
+    // while driving, Space is the game's (jets / handbrake) even if a button kept focus after a click; in menus it presses the button
+    if (action) { if (e.code === 'Space' && e.target.closest?.('button, a') && state.mode !== 'driving') return; e.preventDefault(); if (free.enabled || state.mode === 'driving') keys.set(e.code, action); }
     if (e.repeat) return;
     audio.start(); audio.started = true;
     if (e.code === 'KeyC') changeCamera();
@@ -1103,12 +1110,8 @@ async function boot() {
       if (state.place === 'highway') driveTraffic(dt);
       else if (state.place === 'roam') driveDistrict(dt, now / 1000);
       const sceneryNear = state.place === 'roam' ? parked.filter(c => c.slot && Math.abs(c.x - state.x) < 30 && Math.abs(c.z - state.z) < 30) : [];
-      if (state.fly) flyStep(dt);
-      else {
-        advanceVehicle(state, input(), vehicle(), active, dt, sceneryNear);
-        // the Roadster lifts off: at rotation speed, nose up (K, or Lift off on touch)
-        if (state.place === 'roam' && player.carId === 'roadster' && canTakeOff(state) && (isPressed('noseUp') || isPressed('liftoff'))) takeOff();
-      }
+      advanceVehicle(state, input(), vehicle(), active, dt, sceneryNear);
+      if (hasJets() && state.place !== 'garage') jetStep(dt); else if (state.jet) state.jet = null;
       if (state.place === 'roam') { roamTriggers(dt); trackLaps(now); if (now - lastParkAt > 1000) { lastParkAt = now; assignParking(false); } }
       else if (state.place === 'highway') {
         const e = exitOf(state.z), into = state.z - e.z0;
@@ -1125,6 +1128,7 @@ async function boot() {
     // crash dents
     while (state.impacts?.length) {
       const hit = state.impacts.shift(), dx = hit.x - state.x, dz = hit.z - state.z, h = state.heading;
+      if (dev.invincible) continue;                                   // developer: no damage
       player.dent?.(dx * Math.cos(h) - dz * Math.sin(h), dx * Math.sin(h) + dz * Math.cos(h), hit.j);
       state.damage = Math.min(1, (state.damage || 0) + Math.min(1, hit.j / 22000) * .25);
     }
@@ -1168,16 +1172,11 @@ async function boot() {
         hud.innerHTML = `DIRT LOOP<br>Lap <b>${cur}</b><br>Last ${lap.last ? lap.last.toFixed(2) + ' s' : '—'} · Best ${lap.best ? lap.best.toFixed(2) + ' s' : '—'}`;
       } else hud.hidden = true;
       const fh = byId('flightHud');
-      if (state.fly && fh) {
-        const f = state.fly, touch = getComputedStyle(document.querySelector('.touch')).display !== 'none';
-        fh.innerHTML = `FLIGHT · Roadster${f.stall ? ' · <b class="warn">STALL</b>' : ''}<br>ALT <b>${Math.round(f.y)}</b> m · ${Math.round(f.V * 3.6)} km/h · ${f.vy >= 0 ? '+' : ''}${f.vy.toFixed(1)} m/s` +
-          `<br>THR ${Math.round(f.throttle * 100)}% · PITCH ${Math.round(f.pitch * 57.3)}° · BANK ${Math.round(f.bank * 57.3)}°` +
-          `<br><small>${touch ? 'Stick: pitch and roll · Gas / Brake: throttle' : 'W/S throttle · I/K nose down/up · A/D roll · Z/X rudder'}</small>`;
-      } else if (fh && state.place === 'roam' && player.carId === 'roadster' && state.mode === 'driving') {
-        const ready = canTakeOff(state); fh.hidden = false;
-        fh.innerHTML = `ROADSTER FLIGHT<br>${ready ? '<b>Ready</b> · pull up to take off' : `Take off above ${Math.round(FLIGHT.rotate * 3.6)} km/h · ${Math.round(Math.abs(state.speed) * 3.6)} now`}` +
-          `<br><small>K or Lift off: nose up · MIA runways work best</small>`;
-        document.body.classList.toggle('can-lift', ready);
+      if (fh && hasJets() && state.mode === 'driving' && state.place !== 'garage') {
+        const j = state.jet || { alt: 0, fuel: 100, floor: 0 }, touch = getComputedStyle(document.querySelector('.touch')).display !== 'none';
+        fh.hidden = false; document.body.classList.add('can-lift');
+        fh.innerHTML = `ROCKET · ALT <b>${(j.alt).toFixed(1)}</b> m${j.floor > .6 ? ' (roof)' : ''}<br>JETS <b>${Math.round(j.fuel)}%</b>${j.fuel < 15 ? ' <b class="warn">LOW</b>' : ''}` +
+          `<br><small>${touch ? 'Hold Lift to rise · Drift button: drift' : 'Hold Space to rise · Q/E roll · Shift drift'}</small>`;
       } else if (fh) { fh.hidden = true; document.body.classList.remove('can-lift'); }
     }
   });
@@ -1186,7 +1185,7 @@ async function boot() {
     globalThis.__groveDebug = {
       app, camera, state, data, design, raster, world, traffic, lap, run, roadGraph, parked, HX, walkers, slots, get player() { return player; }, get swaps() { return swaps; },
       get trafficCount() { return trafficCount; },
-      setAuto(v) { auto = v; }, takeOff, hitWalker, ragdolls, heightMap, flightWorld, driveOut, enterGarage, enterHighway, returnToGrove, swapCar, setPose,
+      setAuto(v) { auto = v; }, input: () => input(), hitWalker, ragdolls, heightMap, jetFloor, driveOut, enterGarage, enterHighway, returnToGrove, swapCar, setPose,
       teleport(x, z, h, speed = 0) { setPose(x, z, h, speed); chaseYaw = null; },
       setView(v) { if (state.view !== v) changeCamera(); },
       look(x, y, z, tx, ty, tz) { if (!free.enabled) toggleFree(); free.position.set(x, y, z); const dx = tx - x, dy = ty - y, dz = tz - z; free.yaw = Math.atan2(dx, dz); free.pitch = Math.atan2(dy, Math.hypot(dx, dz)); },

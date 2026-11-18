@@ -1,4 +1,6 @@
 import { bikeCockpit } from './playcanvas-bikecockpit.mjs';
+import { updateJets, airborne } from './roadster-jets.mjs';
+import { dev, installDevMenu } from './dev-menu.mjs';
 import * as pc from './vendor/playcanvas-2.24.1.min.mjs';
 import { Geometry, attach, buildWorld } from './playcanvas-world.mjs';
 import { laneCenters, nearestRoad, roadPose, startDistance } from './playcanvas-route.mjs';
@@ -34,6 +36,8 @@ function garageUI(choice) {
   const fill = () => { car.innerHTML = Object.entries(GARAGE).filter(([, e]) => !e.secret || batUnlocked())
     .map(([id, e]) => `<option value="${id}">${e.name}</option>`).join(''); car.value = choice.id; };
   fill();
+  // developer menu (type devdevdevdevdev): unlocking all cars lists the secret one too
+  installDevMenu({ onUnlockCars: () => { try { sessionStorage.setItem(BAT_KEY, '1'); } catch {} fill(); } });
   let typed = '';
   addEventListener('keydown', event => {
     if (event.key.length !== 1) return;
@@ -91,8 +95,9 @@ function makeTrafficStyle(app, [type, paint, modelId]) {
 }
 
 const driveKeys = {
-  KeyW: 'gas', ArrowUp: 'gas', KeyS: 'reverse', ArrowDown: 'reverse', Space: 'handbrake',
-  KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right',
+  // Shift drifts (handbrake) on every car; Space lifts the Roadster on its jets (v109) and is the handbrake on the rest
+  KeyW: 'gas', ArrowUp: 'gas', KeyS: 'reverse', ArrowDown: 'reverse', Space: 'lift', ShiftLeft: 'handbrake', ShiftRight: 'handbrake',
+  KeyA: 'left', ArrowLeft: 'arrowLeft', KeyD: 'right', ArrowRight: 'arrowRight',
   KeyQ: 'lookLeft', KeyE: 'lookRight'
 };
 const freeKeys = {
@@ -315,8 +320,9 @@ function boot() {
   };
 
   function place(entity, pose, facing = 0) {
-    entity.setPosition(pose.x, .018, pose.z);
-    entity.setEulerAngles(0, (pose.heading + facing) * degrees, 0);
+    const j = pose === state ? state.jet : null;
+    entity.setPosition(pose.x, .018 + (j ? j.alt : 0), pose.z);
+    entity.setEulerAngles(0, (pose.heading + facing) * degrees, j ? j.roll * degrees : 0);   // up on the jets: height and roll
   }
 
   function placeShadow(entity, pose) {
@@ -341,12 +347,18 @@ function boot() {
         trafficPose(car);
       }
     }
+    const jets = player.carId === 'roadster'; document.body.classList.toggle('has-jets', jets);
+    const jetArrows = jets && (isPressed('lift') || airborne(state));
     advanceVehicle(state, {
-      steer: Math.max(-1, Math.min(1, Number(isPressed('right')) - Number(isPressed('left')) + stick.x)),
+      steer: Math.max(-1, Math.min(1, Number(isPressed('right') || (!jetArrows && isPressed('arrowRight'))) - Number(isPressed('left') || (!jetArrows && isPressed('arrowLeft'))) + stick.x)),
       gas: isPressed('gas') ? 1 : Math.max(0, stick.y),
-      brake: isPressed('brake'), handbrake: isPressed('handbrake'),
+      brake: isPressed('brake'), handbrake: isPressed('handbrake') || (!jets && isPressed('lift')),
       reverse: isPressed('reverse') ? 1 : Math.max(0, -stick.y)
     }, player, activeTraffic, dt, world.obstacles(route.distance));
+    // the Roadster's jets: Space lifts, Q/E (and the arrows while up) roll; it passes over traffic when high enough
+    if (jets && dev.infiniteBoost && state.jet) state.jet.fuel = 100;
+    if (jets) updateJets(state, { lift: isPressed('lift'), roll: Number(isPressed('lookRight') || (jetArrows && isPressed('arrowRight'))) - Number(isPressed('lookLeft') || (jetArrows && isPressed('arrowLeft'))) }, dt);
+    else state.jet = null;
   }
 
   const chaseOffset = new pc.Vec3(), cockpitOffset = new pc.Vec3(), lookOffset = new pc.Vec3();
@@ -373,7 +385,7 @@ function boot() {
   }
   function placeScene(dt = 0) {
     const cockpitActive = state.view === 'cockpit' && !free.enabled;
-    const lookDirection = Number(isPressed('lookLeft')) - Number(isPressed('lookRight'));
+    const lookDirection = player.carId === 'roadster' && (isPressed('lift') || airborne(state)) ? 0 : Number(isPressed('lookLeft')) - Number(isPressed('lookRight'));   // Q/E roll the jets instead
     const lookTarget = cockpitActive && !mouseLook.drag ? lookDirection * 75 : 0;
     cockpitLookYaw += (lookTarget - cockpitLookYaw) * (1 - Math.exp(-3 * Math.min(dt, .05)));
     if (!mouseLook.drag && (mouseLook.yaw || mouseLook.pitch) && performance.now() - mouseLook.releasedAt > 900) {
@@ -388,7 +400,7 @@ function boot() {
     placeShadow(playerShadow, p);
     player.setTreads?.(state.wheelTravel || 0);   // Claude: RaptorTrax tread belts
     poseRig(player, {
-      steer: state.wheelAngle, roll: state.roll, pitch: state.pitch, heave: state.suspension,
+      steer: state.wheelAngle, roll: airborne(state) ? 0 : state.roll, pitch: state.pitch, heave: state.suspension,
       spin: player.wheels.map(wheel => ((wheel.front ? state.wheelTravel : (state.rearTravel ?? state.wheelTravel)) / wheel.radius) % (Math.PI * 2))   // locked rears stop
     });
     if (free.enabled) {
@@ -420,13 +432,14 @@ function boot() {
       const dYaw = Math.atan2(Math.sin(p.heading - chaseYaw), Math.cos(p.heading - chaseYaw));
       chaseYaw = Math.abs(dYaw) > 1.2 ? p.heading - Math.sign(dYaw) * 1.2 : chaseYaw + dYaw * (1 - Math.exp(-3.5 * cdt));
       const yaw = chaseYaw + mouseLook.yaw, R = chaseDistance, elev = Math.max(-1.45, Math.min(1.5, .25 + mouseLook.pitch));
-      const height = Math.max(.3, 1.17 + Math.sin(elev) * R);
+      const jy = state.jet ? state.jet.alt : 0;                 // the camera rises with the Roadster on its jets
+      const height = Math.max(.3, jy + 1.17 + Math.sin(elev) * R);
       chaseOffset.set(p.x - Math.sin(yaw) * Math.cos(elev) * R, height, p.z - Math.cos(yaw) * Math.cos(elev) * R);
       camera.setPosition(chaseOffset);
       // Look past the car in the direction of view; when looking back at it or from above, aim at the car.
       const ahead = 12.5 * Math.max(0, Math.cos(mouseLook.yaw)) * Math.max(0, Math.cos(mouseLook.pitch * 1.6));
       const target = { x: p.x + Math.sin(yaw) * ahead, z: p.z + Math.cos(yaw) * ahead };
-      if (elev > 1.45) camera.lookAt(target.x, 1.17, target.z + .001); else camera.lookAt(target.x, 1.17, target.z);
+      if (elev > 1.45) camera.lookAt(target.x, jy + 1.17, target.z + .001); else camera.lookAt(target.x, jy + 1.17, target.z);
     }
     const eye = camera.getPosition();
     if (state.view === 'chase' && !free.enabled) {
@@ -490,7 +503,7 @@ function boot() {
     const action = (free.enabled ? freeKeys : driveKeys)[event.code];
     if (!free.enabled && state.view !== 'cockpit' && (action === 'lookLeft' || action === 'lookRight')) return;
     if (action) {
-      if (event.code === 'Space' && event.target.closest?.('button, a')) return;
+      if (event.code === 'Space' && event.target.closest?.('button, a') && state.mode !== 'driving') return;   // driving: Space is the game's
       event.preventDefault();
       if (free.enabled || state.mode === 'driving') {
         keys.set(event.code, action);
@@ -718,6 +731,7 @@ function boot() {
     while (state.impacts?.length) {
       const hit = state.impacts.shift(), dx = hit.x - state.x, dz = hit.z - state.z, h = state.heading;
       const lx = dx * Math.cos(h) - dz * Math.sin(h), lz = dx * Math.sin(h) + dz * Math.cos(h);
+      if (dev.invincible) continue;                                   // developer: no damage
       player.dent?.(lx, lz, hit.j);
       const k = Math.min(1, hit.j / 22000);
       state.damage = Math.min(1, (state.damage || 0) + k * .25);

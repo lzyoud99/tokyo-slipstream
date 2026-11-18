@@ -544,3 +544,25 @@ Regressions: `test-grove` (with Heavy traffic at the garage 0/14,400 and the bas
   - Fixed build: 0 errors, 30 cached meshes intact after every batch, 0 bodies after each garage trip.
   - `app.destroy()` with 8 live bodies frees all 28 cached meshes without errors.
   - The 12-step browser flow passes.
+
+## v110.36: v109-style Roadster jets, Shift drift, dev menu (Claude)
+
+- **Flight is v109's again** (`dist/roadster-jets.mjs`, used by the Grove and the Bayshore run). The arcade plane model from v110.34 is gone, and `grove-flight.mjs` now only holds the obstacle height map.
+  - Roadster: **hold Space** to rise at 3 m/s, up to 12 m. Let go and it settles back at 2.8 m/s. It keeps driving the whole time.
+  - **Q/E** roll the car on its turn jets (2.4 rad/s). The arrows also roll while the jets are lit or the car is up. A banked car is pushed sideways. On landing it rolls back upright.
+  - Jet tank: lift uses 14 %/s, roll 7 %/s, and it refills at 9 %/s when the jets are idle. HUD: "ROCKET · ALT · JETS".
+  - While airborne in the Grove, the car passes over traffic above 1.4 m. Buildings, trees and walls block it below their tops. It can rest on a roof and drive off the edge. The map edge stays closed.
+- **Shift = drift (handbrake) on every car.** On cars without jets, Space is still a handbrake. Touch layouts get a **Drift** button and, on the Roadster, a **Lift** button.
+- **Dev menu is back, simplified** (`dist/dev-menu.mjs`, both pages):
+  - Open it by typing `devdevdevdevdev`. The first time each session it asks for the developer password, which is checked against its SHA-256 hash only.
+  - Options: Infinite boost (jets), Invincible (no damage), No-clip (traffic, walls, buildings; the map edge stays closed), Power ×1/×2/×4, Unlock all cars (Batmobile included), Reset. Esc closes it.
+  - Settings last for the browser session.
+- **Tests:**
+  - `tools/grove/jets-test.mjs`: 16 checks pass (it replaces `flight-test.mjs`).
+  - All existing regressions pass: test-grove, drive-test, wall-test, bike-test, ragdoll-test, highway-divider.
+  - Browser playtest:
+    - Shift and Space give a handbrake on a Porsche.
+    - The Roadster rises and rolls.
+    - The dev gate refuses a wrong password.
+    - Every toggle works: infinite boost keeps the tank full; invincible takes 0 damage from a 40 kN·s hit.
+    - Neither page shows errors.

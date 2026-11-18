@@ -10,6 +10,8 @@ const MAX_STEP = 1 / 120;
  * pull back to the road direction, so the car can turn around, U-turn and leave the road. */
 const WHEELBASE_FEEL = 2.6;          // v109 handling wheelbase (feel), m
 const TRACTION = 1;                  // v109 c.traction/10.65 for the 911 (clamped .75..1.3)
+// Claude: developer switches (dev-menu.mjs): drive through things, engine power multiplier
+export const devFlags = { noclip: false, power: 1 };
 export const handlingTuning = (() => {
   // driftSensitivity / spinSensitivity: 0 = never, .5 = default (realistic), 1 = very loose.
   const t = { steeringSensitivity: 10, steerRamp: -3, brakeForce: 1, driftSensitivity: .5, spinSensitivity: .5 };
@@ -185,7 +187,7 @@ function step(state, input, vehicle, traffic, scenery, dt) {
   let u = state.speed, w = state.vLat || 0, r = state.yawRate || 0;
   const delta = -state.steerAngle + (state.alignment || 0);           // front road-wheel angle, + toward +side (bent steering pulls)
   // Power-limited acceleration (~400 kW / 1300 kg): 1.2 g off the line, falling off with speed.
-  const drive = handbrake ? 0 : gas && speedBefore >= 0 ? Math.min(11.8 * (PF ? PF.grip * Math.min(1, PF.power ** .6) : 1), 360 * (PF ? PF.power : 1) / Math.max(Math.abs(speedBefore), 1)) * gas * Math.min(1, .45 + .55 * surf) * (1 - .35 * (state.damage || 0)) : !gas && speedBefore <= 0 ? -6.7 * reverse : 0;
+  const drive = handbrake ? 0 : gas && speedBefore >= 0 ? Math.min(11.8 * (PF ? PF.grip * Math.min(1, PF.power ** .6) : 1) * Math.sqrt(devFlags.power), 360 * (PF ? PF.power : 1) * devFlags.power / Math.max(Math.abs(speedBefore), 1)) * gas * Math.min(1, .45 + .55 * surf) * (1 - .35 * (state.damage || 0)) : !gas && speedBefore <= 0 ? -6.7 * reverse : 0;
   const braking = Math.max(Number(input.brake || 0), speedBefore > 0 ? reverse : speedBefore < 0 ? gas : 0);
   const fade = clamp((Math.abs(u) - 1.2) / 2.5, 0, 1);               // tyre model fades in above walking pace
   // v109 steering: the yaw rate the driver asks for, limited by grip (understeer at the limit).
@@ -232,7 +234,7 @@ function step(state, input, vehicle, traffic, scenery, dt) {
   const resistance = .48 + (Math.abs(u) * .035 + u * u * .00035) * (PF ? PF.resist : 1) + braking * brakeDecel + engineBrake + offRoad;
   u = Math.sign(u) * Math.max(0, Math.abs(u) - resistance * dt);
   if (handbrake && Math.abs(u) < .4 && Math.abs(w) < .4) { u = 0; w = 0; r *= .8; }   // held: the car stops
-  u = clamp(u, -12, PF ? PF.top * 1.03 : 80);
+  u = clamp(u, -12, (PF ? PF.top * 1.03 : 80) * (devFlags.power > 1 ? 1 + .25 * Math.log2(devFlags.power) : 1));
   if (vehicle.bike) ({ r, w } = bikeSteer(state, cmd, u, aMax, braking * brakeDecel, vehicle, dt));
   state.longAccel = (u - speedBefore) / dt;
   state.speed = u; state.vLat = w; state.yawRate = r;
@@ -372,7 +374,7 @@ function step(state, input, vehicle, traffic, scenery, dt) {
   let hit = false, biggest = 0;
   for (let pass = 0; pass < 3; pass++) {
     let any = false;
-    for (const car of traffic) {
+    for (const car of (state.jet?.alt || 0) > 1.4 || devFlags.noclip ? [] : traffic) {     // over traffic on the jets (or no-clip)
       const c = vehicleContact(P, car);
       if (!c) continue;
       bodyOf(car);
@@ -506,7 +508,7 @@ function worldContact(state, vehicle, prev, dt) {
   const pts = outlinePoints(B, L);
   const blocked = (x, z, h) => {
     const fx = Math.sin(h), fz = Math.cos(h);
-    for (const [lx, lz] of pts) if (W.surfaceAt(x + fz * lx + fx * lz, z - fx * lx + fz * lz).solid) return true;
+    for (const [lx, lz] of pts) { const s = W.surfaceAt(x + fz * lx + fx * lz, z - fx * lx + fz * lz); if (s.solid && !(devFlags.noclip && s.name !== 'outside')) return true; }
     return false;
   };
   // swept test: a fast sideways step can carry the outline across a thin wall within one physics step

@@ -12,7 +12,7 @@
   <header class="route">
     <a href="./index.html">Tokyo Slipstream</a>
     <h1>South Bayshore Drive</h1>
-    <p>V110.35 BETA · PLAYCANVAS / WEBGL 2</p>
+    <p>V110.36 BETA · PLAYCANVAS / WEBGL 2</p>
   </header>
   <aside class="diagnostics" aria-label="Performance diagnostics">
     <strong>Performance</strong>
@@ -65,12 +65,12 @@
         <input id="brakeSlider" type="range" min="0.4" max="2.5" step="0.05" value="1">
       </label>
     </div>
-    <p class="keys">W / ↑ accelerate · A D / ← → steer · S / ↓ brake and reverse · Space handbrake (drift) · hold Q / E to look left / right in cockpit · hold right mouse to look around · scroll or pinch to zoom · M sound</p>
+    <p class="keys">W / ↑ accelerate · A D / ← → steer · S / ↓ brake and reverse · Shift drift (handbrake) · Space lift (Roadster jets; handbrake on other cars) · Roadster up: Q / E roll · hold Q / E to look left / right in cockpit · hold right mouse to look around · scroll or pinch to zoom · M sound</p>
     <p class="freecam-keys" id="freeCameraHint" hidden>Move with WASD or the joystick. Drag to look. Q / E or ↓ / ↑ changes height.</p>
   </footer>
   <div class="touch" aria-label="Touch driving controls">
     <div id="driveStick" aria-label="Driving joystick"><span aria-hidden="true"></span></div>
-    <div class="touch-pedals"><button type="button" data-drive="reverse">Brake / R</button><button type="button" data-drive="handbrake">Handbrake</button><button type="button" data-drive="gas">Gas</button></div>
+    <div class="touch-pedals"><button type="button" data-drive="reverse">Brake / R</button><button type="button" data-drive="handbrake">Drift</button><button type="button" data-drive="lift" class="jet-lift">Lift</button><button type="button" data-drive="gas">Gas</button></div>
   </div>
   <script src="./vehicle-models.js"></script>
   <script type="module" src="./playcanvas-drive.mjs"></script>

@@ -21,9 +21,8 @@
     #flightHud { position: fixed; left: 1rem; top: 11.5rem; padding: .5rem .8rem; border-radius: .5rem; background: rgba(12,22,28,.8); color: #fff;
       font: 600 .9rem system-ui, sans-serif; line-height: 1.45; pointer-events: none; min-width: 12rem; }
     #flightHud b { color: #9fe3ff; } #flightHud .warn { color: #ff6b5e; } #flightHud small { color: #dfbfc8; font-weight: 500; }
-    .touch-pedals [data-drive="liftoff"] { display: none; background: #1f6d8f; }
-    body.can-lift .touch-pedals [data-drive="liftoff"] { display: inline-block; }
-    body.flying .touch-pedals [data-drive="handbrake"] { display: none; }
+    .touch-pedals [data-drive="lift"] { display: none; background: #1f6d8f; }
+    body.can-lift .touch-pedals [data-drive="lift"] { display: inline-block; }
     #nearMiss { position: fixed; left: 50%; top: 32%; transform: translateX(-50%); color: #ffd374; font: 800 2.2rem system-ui, sans-serif;
       text-shadow: 0 3px 12px rgba(0,0,0,.6); pointer-events: none; opacity: 0; transition: opacity .25s; }
     #fade { position: fixed; inset: 0; background: #000; opacity: 0; pointer-events: none; transition: opacity .28s; }
@@ -65,7 +64,7 @@
   <header class="route">
     <a href="./playcanvas.html">Tokyo Slipstream · Bayshore</a>
     <h1 id="placeName">Coconut Grove</h1>
-    <p>V110.35 BETA · OPEN WORLD · PLAYCANVAS / WEBGL 2</p>
+    <p>V110.36 BETA · OPEN WORLD · PLAYCANVAS / WEBGL 2</p>
   </header>
   <aside class="diagnostics" aria-label="Performance diagnostics">
     <strong>Performance</strong>
@@ -126,12 +125,12 @@
         <input id="brakeSlider" type="range" min="0.4" max="2.5" step="0.05" value="1">
       </label>
     </div>
-    <p class="keys">W / ↑ accelerate · A D / ← → steer · S / ↓ brake and reverse · Space handbrake · C camera · G garage (from anywhere) · hold right mouse to look around · M sound · R reset · Roadster: K lifts off above 166 km/h, then W/S throttle, I/K pitch, A/D roll, Z/X rudder</p>
+    <p class="keys">W / ↑ accelerate · A D / ← → steer · S / ↓ brake and reverse · Shift drift · Space lift (Roadster jets) · C camera · G garage (from anywhere) · hold right mouse to look around · M sound · R reset · Roadster: hold Space to rise on the jets, Q/E roll</p>
     <p class="freecam-keys" id="freeCameraHint" hidden>Move with WASD or the joystick. Drag to look. Q / E or ↓ / ↑ changes height. Shift is fast.</p>
   </footer>
   <div class="touch" aria-label="Touch driving controls">
     <div id="driveStick" aria-label="Driving joystick"><span aria-hidden="true"></span></div>
-    <div class="touch-pedals"><button type="button" data-drive="reverse">Brake / R</button><button type="button" data-drive="handbrake">Handbrake</button><button type="button" data-drive="liftoff">Lift off</button><button type="button" data-drive="gas">Gas</button></div>
+    <div class="touch-pedals"><button type="button" data-drive="reverse">Brake / R</button><button type="button" data-drive="handbrake">Drift</button><button type="button" data-drive="lift">Lift</button><button type="button" data-drive="gas">Gas</button></div>
   </div>
   <script src="./vehicle-models.js"></script>
   <script type="module" src="./playcanvas-grove-drive.mjs"></script>

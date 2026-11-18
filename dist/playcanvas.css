@@ -106,3 +106,7 @@ body.freecam #scene:active { cursor: grabbing; }
   }
   .touch button { min-height: 3rem; min-width: 3rem; touch-action: none; pointer-events: auto; }
 }
+
+/* Claude: the Roadster's Lift (jets) touch button shows only when the Roadster is driven (route game) */
+.jet-lift { display: none; }
+body.has-jets .jet-lift { display: inline-block; background: #1f6d8f; }
