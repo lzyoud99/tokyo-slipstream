@@ -203,7 +203,7 @@ export function buildGroveWorld(app, data, design, raster) {
   }
   // I-95: concrete, three lanes each way, double yellow median, solid edge lines; ramps
   {
-    const hw = spline(data.layout.highway, false, 8), W = design.i95.width;
+    const hw = design.i95.dense, W = design.i95.width;   // same curve as the raster and the barriers
     ribbon(hw, W, .045, '#d9d9d6', { kind: 'road' });
     for (const o of [-.3, .3]) dashes(hw, .15, .055, '#e7c24a', 1e9, 0, o);
     for (const s of [-1, 1]) {
@@ -223,23 +223,23 @@ export function buildGroveWorld(app, data, design, raster) {
   // ---------- airport
   const A = data.layout.airport;
   {
-    polyFill(chunkOf(...A.apron[0]).lit, A.apron, .03, '#9a9d98');
-    polyFill(chunkOf(...A.cargoApron[0]).lit, A.cargoApron, .03, '#9a9d98');
+    polyFill(chunkOf(...A.apron[0]).lit, A.apron, .02, '#9a9d98');
+    polyFill(chunkOf(...A.cargoApron[0]).lit, A.cargoApron, .02, '#9a9d98');
     polyFill(chunkOf(...A.parking[0]).lit, A.parking, .03, '#55595b');
     for (const r of A.runways) {
       const pts = [r.from, r.to], len = Math.hypot(r.to[0] - r.from[0], r.to[1] - r.from[1]);
-      ribbon(pts, r.width + 6, .03, '#7c807c', { kind: 'lit' });
-      ribbon(pts, r.width, .034, '#ffffff', { kind: 'road', uvScale: .08 });
+      ribbon(pts, r.width + 6, .035, '#7c807c', { kind: 'lit' });
+      ribbon(pts, r.width, .075, '#ffffff', { kind: 'road', uvScale: .08 });
       const h = headingOf(r.from, r.to), ux = Math.sin(h), uz = Math.cos(h), at = t => [r.from[0] + ux * t, r.from[1] + uz * t];
-      dashes([at(40), at(len - 40)], .9, .042, '#f2f2ee', 18, 14);
-      for (const s of [-1, 1]) dashes(pts, .45, .042, '#f2f2ee', 1e9, 0, s * (r.width / 2 - .6));
-      for (const [t0, dir] of [[6, 1], [len - 6, -1]]) for (let k = -3; k <= 3; k++) if (k) dashes([at(t0), at(t0 + dir * 22)], .9, .043, '#f2f2ee', 1e9, 0, k * (r.width / 8.5));
+      dashes([at(40), at(len - 40)], .9, .095, '#f2f2ee', 18, 14);
+      for (const s of [-1, 1]) dashes(pts, .45, .095, '#f2f2ee', 1e9, 0, s * (r.width / 2 - .6));
+      for (const [t0, dir] of [[6, 1], [len - 6, -1]]) for (let k = -3; k <= 3; k++) if (k) dashes([at(t0), at(t0 + dir * 22)], .9, .095, '#f2f2ee', 1e9, 0, k * (r.width / 8.5));
       // runway designators
       r.ends.forEach((label, i) => {
         const tex = canvasTexture(device, textCanvas(label, { w: 256, h: 256, bg: 'rgba(0,0,0,0)', border: null, font: 'bold 150px system-ui, sans-serif' }), 'Runway ' + label);
         const p = at(i ? len - 40 : 40), g2 = new Geometry(), w2 = r.width * .7;
         const yaw = h + (i ? Math.PI : 0), cx = Math.cos(yaw), cz = -Math.sin(yaw), fx = Math.sin(yaw), fz = Math.cos(yaw);
-        const P = (a, b) => [p[0] + cx * a + fx * b, .045, p[1] + cz * a + fz * b];
+        const P = (a, b) => [p[0] + cx * a + fx * b, .1, p[1] + cz * a + fz * b];
         g2.polygon([P(-w2 / 2, 0), P(w2 / 2, 0), P(w2 / 2, w2), P(-w2 / 2, w2)], '#ffffff', null, null);
         const e = attach(app, 'Runway ' + label, [[g2.mesh(device, [1, 1, 0, 1, 0, 0, 1, 0]), unlitTextured(tex, { alpha: true })]], root);
         void e;
@@ -250,7 +250,7 @@ export function buildGroveWorld(app, data, design, raster) {
         c2.glow.box(q[0] + Math.cos(h) * s * (r.width / 2 + 1.5), .05, q[1] - Math.sin(h) * s * (r.width / 2 + 1.5), .25, .25, .25, '#fff2c0');
       }
     }
-    for (const t of A.taxiways) { ribbon(t, 9, .032, '#ffffff', { kind: 'road', uvScale: .1 }); dashes(t, .2, .04, '#e7c24a', 1e9, 0); }
+    for (const t of A.taxiways) { ribbon(t, 9, .055, '#ffffff', { kind: 'road', uvScale: .1 }); dashes(t, .2, .068, '#e7c24a', 1e9, 0); }
     for (const rd of [A.terminalRoad, A.highwayRoad]) { ribbon(rd, 9, .035, '#ffffff', { kind: 'road' }); dashes(rd, .12, .042, '#f2f2ee', 3, 6); }
     // terminal, concourses, hangars, tower
     const boxRing = (ring, h, wall, kind) => {
@@ -264,9 +264,9 @@ export function buildGroveWorld(app, data, design, raster) {
         const a = c.roof[i - 1], b = c.roof[i], h = headingOf(a, b), nx = Math.cos(h) * 5, nz = -Math.sin(h) * 5;
         boxRing([[a[0] + nx, a[1] + nz], [b[0] + nx, b[1] + nz], [b[0] - nx, b[1] - nz], [a[0] - nx, a[1] - nz]], 9.9, '#e4e8e4', 'office');
       }
-      // parked jets at the gates
-      for (const g of c.gates) jet(chunkOf(...g), g[0] + 14, g[1] - 10, hash(g.join()) % 6);
     }
+    // parked jets on their stands (grove-design.mjs: nose-in or angled, wholly on the apron, clear of the concourses)
+    for (const j of design.jets) jet(chunkOf(j.x, j.z), j.x, j.z, j.seed, j.h, j.k);
     {
       const tc = A.terminal.reduce((m, p) => [m[0] + p[0] / 4, m[1] + p[1] / 4], [0, 0]), t = [tc[0] - 70, tc[1] + 20], c2 = chunkOf(...t);
       c2.lit.beam([t[0], 0, t[1]], [t[0], 34, t[1]], 2.2, '#d9dcd6', 10);
@@ -275,17 +275,17 @@ export function buildGroveWorld(app, data, design, raster) {
       triangles += 140;
     }
   }
-  function jet(c2, x, z, seed) {
-    const h = -1.3 + (seed % 3) * .1, L = 34, fx = Math.sin(h), fz = Math.cos(h), sx = Math.cos(h), sz = -Math.sin(h);
-    const P = (a, b, y) => [x + fx * a + sx * b, y, z + fz * a + sz * b];
+  function jet(c2, x, z, seed, h, k = 1) {
+    const L = 34, fx = Math.sin(h), fz = Math.cos(h), sx = Math.cos(h), sz = -Math.sin(h);
+    const P = (a, b, y) => [x + (fx * a + sx * b) * k, y * k, z + (fz * a + sz * b) * k];
     const livery = ['#e7ecee', '#e7ecee', '#f2f3f2'][seed % 3], tail = ['#c03a3a', '#244c8a', '#1f6d5c', '#e09a2a', '#5a5aa8', '#c03a3a'][seed];
-    c2.gloss.beam(P(-L / 2, 0, 3.4), P(L / 2, 0, 3.4), 2, livery, 10);
-    c2.gloss.ellipsoid(...P(L / 2, 0, 3.4), 3, 2, 2, livery, 10, 5);
+    c2.gloss.beam(P(-L / 2, 0, 3.4), P(L / 2, 0, 3.4), 2 * k, livery, 10);
+    c2.gloss.ellipsoid(...P(L / 2, 0, 3.4), 3 * k, 2 * k, 2 * k, livery, 10, 5);
     c2.gloss.polygon([P(2, 0, 3), P(-6, 15, 3.3), P(-9, 15, 3.3), P(-6, 0, 3)], livery); c2.gloss.polygon([P(-6, 0, 3), P(-9, 15, 3.3), P(-6, 15, 3.3), P(2, 0, 3)], livery);
     c2.gloss.polygon([P(2, 0, 3), P(-6, -15, 3.3), P(-9, -15, 3.3), P(-6, 0, 3)], livery); c2.gloss.polygon([P(-6, 0, 3), P(-9, -15, 3.3), P(-6, -15, 3.3), P(2, 0, 3)], livery);
     c2.gloss.polygon([P(-13, 0, 4.5), P(-17, 0, 11), P(-19, 0, 11), P(-18, 0, 4.5)], tail); c2.gloss.polygon([P(-18, 0, 4.5), P(-19, 0, 11), P(-17, 0, 11), P(-13, 0, 4.5)], tail);
-    for (const s of [-1, 1]) c2.gloss.beam(P(-1, s * 7, 2), P(3.5, s * 7, 2), .9, '#9aa2a8', 8);
-    { const q = P(10, 0, 0); c2.lit.box(q[0], 0, q[2], .3, 1.6, .3, '#2a2d30'); }
+    for (const s of [-1, 1]) c2.gloss.beam(P(-1, s * 7, 2), P(3.5, s * 7, 2), .9 * k, '#9aa2a8', 8);
+    { const q = P(10, 0, 0); c2.lit.box(q[0], 0, q[2], .3, 1.6 * k, .3, '#2a2d30'); }
     triangles += 160;
   }
 
@@ -304,7 +304,7 @@ export function buildGroveWorld(app, data, design, raster) {
     if (LANDMARK_SKIP.has(b.id)) continue;
     if (LANDMARKS[b.id]) {
       const c2 = chunkOf(...c);
-      triangles += LANDMARKS[b.id]({ wall: c2.bldg, trim: c2.lit, rail: c2.rail, tri }, ring, { raster, S, faces: streetSide, seed: s0, ringOf: id => ringById.get(id) }, b);
+      triangles += LANDMARKS[b.id]({ wall: c2.bldg, trim: c2.lit, rail: c2.rail, tri }, ring, { raster, S, faces: streetSide, seed: s0, ringOf: id => ringById.get(id), centre: b.centre }, b);
       kinds.landmark = (kinds.landmark || 0) + 1;
       continue;
     }
@@ -324,17 +324,12 @@ export function buildGroveWorld(app, data, design, raster) {
     else ribbon(d.p, 2.6, .06, '#b89a72', { kind: 'lit' });
     for (let i = 0; i < d.p.length; i += 2) { const p = d.p[i]; chunkOf(...p).lit.box(p[0], -1.2, p[1], .28, 1.3, .28, '#6f5a43'); triangles += 10; }
   }
-  // gangways from the raster (DOCK cells over the old water outside the mapped piers) render as part of the ground
-  // texture's cut-out; draw them as planks too, sampled from the raster
-  {
-    const seen = new Set();
-    for (let z = 0; z < raster.H; z += 2) for (let x = 0; x < raster.W; x += 2) {
-      if (raster.codes[z * raster.W + x] !== S.DOCK) continue;
-      const wx = raster.x0 + x + 1, wz = raster.z0 + z + 1, key = Math.floor(wx / 2) + ',' + Math.floor(wz / 2);
-      if (seen.has(key)) continue; seen.add(key);
-      chunkOf(wx, wz).lit.polygon([[wx - 1, .055, wz - 1], [wx - 1, .055, wz + 1], [wx + 1, .055, wz + 1], [wx + 1, .055, wz - 1]], '#a98d68');
-      triangles += 2;
-    }
+  // gangways to the shore: the same segments the raster paints, drawn as plank ribbons with posts (they used to be
+  // drawn cell by cell from the raster, which left saw-tooth edges along the piers)
+  for (const gw of raster.gangways) {
+    ribbon(gw, 2.6, .058, '#a98d68', { kind: 'lit' });
+    const L = Math.hypot(gw[1][0] - gw[0][0], gw[1][1] - gw[0][1]);
+    for (let s = 0; s <= L; s += 3) { const p = [gw[0][0] + (gw[1][0] - gw[0][0]) * s / L, gw[0][1] + (gw[1][1] - gw[0][1]) * s / L]; chunkOf(...p).lit.box(p[0], -1.2, p[1], .24, 1.25, .24, '#6f5a43'); triangles += 10; }
   }
 
   // ---------- trees: the v109 palm and shade tree (playcanvas-world.mjs), drawn instanced (one mesh per variant,

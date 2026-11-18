@@ -16,6 +16,36 @@ const hd = (a, b) => Math.atan2(b[0] - a[0], b[1] - a[1]);
 export const PHASE = { green: 16, amber: 3, allRed: 1 };
 const CYCLE = 2 * (PHASE.green + PHASE.amber + PHASE.allRed);
 
+
+/* Both lanes of an edge are sampled every metre against the drive raster. A street that runs off the drivable map
+ * (clipped at the district edge or at I-95's barrier) is cut back to its longest clean stretch; one blocked in the
+ * middle is dropped (e.dead). Cars reaching a cut end are recycled. */
+const DRIVABLE = new Set([S.ROAD, S.PAVE, S.KERB, S.DOCK, S.RUNWAY]);
+function clipLanes(e, raster) {
+  const lane = laneOf(e), n = Math.max(2, Math.ceil(e.L)), ok = [];
+  for (let i = 0; i <= n; i++) {
+    const s = e.L * i / n; let good = true;
+    for (const dir of e.oneway ? [1] : [1, -1]) {
+      const p = poseOn(e, dir > 0 ? s : e.L - s, dir, lane), f = [Math.sin(p.heading), Math.cos(p.heading)], r = [-f[1], f[0]];
+      // the car's footprint at this point: centre and both sides (1 m out)
+      for (const k of [0, -1, 1]) if (!DRIVABLE.has(raster.at(p.x + r[0] * k, p.z + r[1] * k))) good = false;
+    }
+    ok.push(good);
+  }
+  if (ok.every(Boolean)) return;
+  // longest run of clean samples
+  let best = [0, -1], start = -1;
+  for (let i = 0; i <= n + 1; i++) { if (i <= n && ok[i]) { if (start < 0) start = i; } else if (start >= 0) { if (i - 1 - start > best[1] - best[0]) best = [start, i - 1]; start = -1; } }
+  const s0 = e.L * best[0] / n, s1 = e.L * best[1] / n;
+  // a cut is only acceptable at an end (the street leaves the map); a blocked middle drops the street
+  if (s1 - s0 < 12 || (best[0] > 0 && best[1] < n)) { e.dead = true; return; }
+  const at = s => poseOn(e, s, 1, 0), pts = [[at(s0).x, at(s0).z]];
+  for (let i = 1; i < e.pts.length - 1; i++) if (e.len[i] > s0 + .5 && e.len[i] < s1 - .5) pts.push(e.pts[i]);
+  pts.push([at(s1).x, at(s1).z]);
+  const len = [0]; for (let j = 1; j < pts.length; j++) len.push(len[j - 1] + Math.hypot(pts[j][0] - pts[j - 1][0], pts[j][1] - pts[j - 1][1]));
+  Object.assign(e, { pts, len, L: len.at(-1), clipped: true });
+}
+
 export function buildRoadGraph(data, raster) {
   const roads = data.roads.filter(r => TRAFFIC_CLASSES[r.c] && r.p.length > 1);
   // count how many ways use each point: shared points (and way ends) become nodes
@@ -31,11 +61,12 @@ export function buildRoadGraph(data, raster) {
         const pts = run, len = [0];
         for (let j = 1; j < pts.length; j++) len.push(len[j - 1] + Math.hypot(pts[j][0] - pts[j - 1][0], pts[j][1] - pts[j - 1][1]));
         if (len.at(-1) > 2) {
-          const a = nodeOf(pts[0]), b = nodeOf(pts.at(-1));
-          const e = { id: edges.length, a, b, pts, len, L: len.at(-1), w: r.w, oneway: !!r.o, cls: r.c, name: r.n, speed: TRAFFIC_CLASSES[r.c] };
+          const e = { id: edges.length, pts, len, L: len.at(-1), w: r.w, oneway: !!r.o, cls: r.c, name: r.n, speed: TRAFFIC_CLASSES[r.c] };
+          if (raster) clipLanes(e, raster);
+          const a = nodeOf(e.pts[0]), b = nodeOf(e.pts.at(-1)); e.a = a; e.b = b;
           // a street that runs off the drivable map (clipped at the I-95 edge) is not used
-          const mid = pts[Math.floor(pts.length / 2)];
-          if (!raster || raster.at(mid[0], mid[1]) === S.ROAD) {
+          const mid = e.pts[Math.floor(e.pts.length / 2)];
+          if (!raster || (e.L > 2 && raster.at(mid[0], mid[1]) === S.ROAD && !e.dead)) {
             edges.push(e);
             a.out.push({ e, dir: 1 }); if (!e.oneway) b.out.push({ e, dir: -1 });
             if (MAJOR.has(r.c)) { a.major++; b.major++; }
@@ -94,11 +125,18 @@ export function makeTraffic(graph, rnd = Math.random) {
     }
     return null;
   }
+  let fleet = [];   // the cars of the last update (spawn spacing)
+  const holds = new Map();   // junction node -> the car crossing it
   function place(car, near, minD, maxD) {
-    const e = randomEdge(near, minD, maxD) || randomEdge(near, 0, maxD * 2) || usable[0];
-    const dir = e.oneway ? 1 : rnd() < .5 ? 1 : -1;
-    Object.assign(car, { edge: e, dir, s: 2 + rnd() * Math.max(1, e.L - 4), speed: e.speed * .6, cruise: e.speed * (.85 + rnd() * .25), dynamic: false, external: true, stopped: 0, w: 0 });
-    pose(car); car.heading = car.targetHeading;
+    // a free spot: at least 14 m from every other car and clear of junctions (8 m from either end)
+    for (let tries = 0; tries < 24; tries++) {
+      const e = randomEdge(near, minD, maxD) || randomEdge(near, 0, maxD * 2) || usable[0];
+      const dir = e.oneway ? 1 : rnd() < .5 ? 1 : -1;
+      if (e.L < 18 && tries < 20) continue;
+      Object.assign(car, { edge: e, dir, s: 8 + rnd() * Math.max(1, e.L - 16), speed: e.speed * .6, cruise: e.speed * (.85 + rnd() * .25), dynamic: false, external: true, stopped: 0, w: 0, next: null });
+      pose(car); car.heading = car.targetHeading;
+      if (!fleet.some(o => o !== car && o.x !== undefined && Math.hypot(o.x - car.x, o.z - car.z) < 14)) return;
+    }
   }
   function pose(car) {
     const p = poseOn(car.edge, car.s, car.dir, laneOf(car.edge));
@@ -118,8 +156,21 @@ export function makeTraffic(graph, rnd = Math.random) {
   }
   function update(cars, dt, t, player) {
     // bucket cars by edge for following
+    fleet = cars;
     const byEdge = new Map();
     for (const c of cars) if (!c.dynamic) { if (!byEdge.has(c.edge)) byEdge.set(c.edge, []); byEdge.get(c.edge).push(c); }
+    // junction occupancy: a junction is held by one car from 14 m before it until 9 m after it; the hold sticks
+    // until that car is through, then goes to the closest waiting car (others queue at the line)
+    const inZone = (c, n) => !c.dynamic && (((c.dir > 0 ? c.edge.b : c.edge.a) === n && c.edge.L - c.s < 14) || ((c.dir > 0 ? c.edge.a : c.edge.b) === n && c.s < 9));
+    for (const [n, h] of holds) if (!cars.includes(h) || !inZone(h, n)) holds.delete(n);
+    for (const c of [...cars].sort((a, b) => (a.edge.L - a.s) - (b.edge.L - b.s))) {
+      if (c.dynamic) continue;
+      const inNode = c.dir > 0 ? c.edge.b : c.edge.a, outNode = c.dir > 0 ? c.edge.a : c.edge.b;
+      if (c.s < 9 && !holds.has(outNode) && (outNode.deg || 0) > 2) holds.set(outNode, c);
+      if (c.edge.L - c.s < 14 && !holds.has(inNode) && (inNode.deg || 0) > 2) holds.set(inNode, c);
+    }
+    const holder = holds;
+    const follow = (c, o, gap) => Math.max(0, o.speed + (gap - 4) / 1.3);
     for (const c of cars) {
       if (c.dynamic) continue;
       const e = c.edge, togo = e.L - c.s;
@@ -128,8 +179,18 @@ export function makeTraffic(graph, rnd = Math.random) {
       for (const o of byEdge.get(e) || []) {
         if (o === c || o.dir !== c.dir) continue;
         const gap = (o.s - c.s) - (c.length + o.length) / 2;
-        if (gap > -1 && o.s > c.s && gap < 40) target = Math.min(target, Math.max(0, o.speed + (gap - 4) / 1.3));
+        if (o.s > c.s && gap < 40) target = Math.min(target, gap < 0 ? 0 : follow(c, o, gap));
       }
+      // the street after the junction: choose it early and follow whoever is on it
+      if (togo < 40 && c.next == null) c.next = nextEdge(c) || false;
+      if (c.next) for (const o of byEdge.get(c.next.e) || []) {
+        if (o === c || o.dir !== c.next.dir) continue;
+        const gap = togo + o.s - (c.length + o.length) / 2;
+        if (gap < 40) target = Math.min(target, gap < 0 ? 0 : follow(c, o, gap));
+      }
+      // someone else is crossing the junction ahead: wait at the line
+      { const node = c.dir > 0 ? e.b : e.a, h = holder.get(node);
+        if (h && h !== c && (node.deg || 0) > 2 && togo > 2.5) target = Math.min(target, Math.max(0, (togo - 9) / 1.4)); }
       // signals at the node ahead
       const node = c.dir > 0 ? e.b : e.a;
       if (node.light && togo < 45) {
@@ -140,6 +201,15 @@ export function makeTraffic(graph, rnd = Math.random) {
           c.atLight = st;
         }
       } else c.atLight = null;
+      // a signal at the far end of a short next street (the stop line can be closer than the current junction)
+      if (c.next && c.next.e.L < 45) {
+        const ne = c.next.e, nn = c.next.dir > 0 ? ne.b : ne.a, end = c.next.dir > 0 ? 1 : 0;
+        const ap = nn.light && nn.light.approaches.find(a => a.e === ne && a.end === end);
+        if (ap) {
+          const st = signal(nn.light, ap.group, t), stopAt = togo + ne.L - Math.max(5, ne.w * .5 + 2.5);
+          if (st === 'red' || (st === 'amber' && stopAt > c.speed * 1.2)) target = Math.min(target, Math.max(0, (stopAt - 1) / 1.4));
+        }
+      }
       // slow down near junctions
       if (togo < 14 && (node.deg || 0) > 2) target = Math.min(target, 7.5);
       // the player in front (in or near this lane)
@@ -154,7 +224,7 @@ export function makeTraffic(graph, rnd = Math.random) {
       c.s += c.speed * dt;
       c.wheelTravel = (c.wheelTravel || 0) + c.speed * dt;
       if (c.s >= e.L) {
-        const nx = nextEdge(c);
+        const nx = c.next || nextEdge(c); c.next = null;
         if (!nx) { c.recycle = true; c.s = e.L - .01; c.speed = 0; }
         else { const over = c.s - e.L; c.edge = nx.e; c.dir = nx.dir; c.s = Math.min(over, nx.e.L - .1); c.cruise = nx.e.speed * (.85 + rnd() * .25); }
       }
@@ -163,9 +233,10 @@ export function makeTraffic(graph, rnd = Math.random) {
       const dh = Math.atan2(Math.sin(c.targetHeading - c.heading), Math.cos(c.targetHeading - c.heading));
       c.heading += dh * Math.min(1, dt * 6);
       c.stopped = c.speed < .3 ? c.stopped + dt : 0;
+      if (c.stopped > 40 && c.atLight !== 'red') c.recycle = true;   // gridlocked: respawn elsewhere
     }
   }
-  return { place, update, pose, randomEdge };
+  return { place, update, pose, randomEdge, setFleet: list => { fleet = list; } };
 }
 
 /* Parking slots: along residential/unclassified streets (both kerbs, every ~6.5 m, only where the kerb side is

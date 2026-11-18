@@ -5,7 +5,26 @@
 import fs from 'fs';
 import { buildDesign } from '../../dist/grove-design.mjs';
 import { buildRaster, reachable, nearest, snapMarkers, S, ROAD_ONLY } from '../../dist/grove-raster.mjs';
-import { buildRoadGraph, makeTraffic, parkingSlots, walkways } from '../../dist/grove-traffic.mjs';
+import { buildRoadGraph, makeTraffic, parkingSlots, walkways, poseOn, laneOf } from '../../dist/grove-traffic.mjs';
+const overlapScan = { ticks: 0, frames: 0 };
+// two moving cars whose 4.6 x 1.9 m hitboxes intersect (separating-axis test on the two headings)
+function anyOverlap(cars) {
+  for (let i = 0; i < cars.length; i++) for (let j = i + 1; j < cars.length; j++) {
+    const a = cars[i], b = cars[j]; if (a.speed < .5 && b.speed < .5) continue;
+    if (Math.abs(a.x - b.x) > 6 || Math.abs(a.z - b.z) > 6) continue;
+    const ax = [[Math.sin(a.heading), Math.cos(a.heading)], [Math.cos(a.heading), -Math.sin(a.heading)]], bx = [[Math.sin(b.heading), Math.cos(b.heading)], [Math.cos(b.heading), -Math.sin(b.heading)]];
+    const half = [2.3, .95], d = [b.x - a.x, b.z - a.z]; let sep = false;
+    for (const n of [...ax, ...bx]) {
+      const ra = half[0] * Math.abs(ax[0][0] * n[0] + ax[0][1] * n[1]) + half[1] * Math.abs(ax[1][0] * n[0] + ax[1][1] * n[1]);
+      const rb = half[0] * Math.abs(bx[0][0] * n[0] + bx[0][1] * n[1]) + half[1] * Math.abs(bx[1][0] * n[0] + bx[1][1] * n[1]);
+      if (Math.abs(d[0] * n[0] + d[1] * n[1]) > ra + rb) { sep = true; break; }
+    }
+    if (!sep) return true;
+  }
+  return false;
+}
+function inPolyT(poly, x, z) { let c = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const [ax, az] = poly[i], [bx, bz] = poly[j]; if ((az > z) !== (bz > z) && x < (bx - ax) * (z - az) / (bz - az) + ax) c = !c; } return c; }
+function edgeDist(poly, x, z) { let m = 1e9; for (let i = 1; i < poly.length; i++) { const a = poly[i - 1], b = poly[i], dx = b[0] - a[0], dz = b[1] - a[1], l2 = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / l2)); m = Math.min(m, Math.hypot(a[0] + dx * t - x, a[1] + dz * t - z)); } return m; }
 const data = JSON.parse(fs.readFileSync(new URL('../../dist/grove-world.json', import.meta.url)));
 const design = buildDesign(data);
 let t = performance.now();
@@ -59,12 +78,53 @@ for (const [name, p] of checks) {
     tr.update(cars, 1 / 60, i / 60, null);
     for (const c of cars) { if (c.recycle) { c.recycle = false; tr.place(c, null); } if (c.atLight === 'red' && c.speed < .3) redStops++; if (c.atLight === 'red' && c.speed > 8 && c.edge.L - c.s < 6) runRed++; }
     if (i % 30 === 0) for (const c of cars) { samples++; const k = R.at(c.x, c.z); if (k !== S.ROAD && k !== S.PAVE) off++; }
+    if (i % 3 === 0) { overlapScan.ticks++; if (anyOverlap(cars)) { overlapScan.frames++; } }
   }
+  overlapScan.frames = overlapScan.frames || 0;
   const moved = cars.filter((c, i) => Math.hypot(c.x - start[i][0], c.z - start[i][1]) > 50).length;
-  const ok = moved >= 34 && off / samples < .03 && redStops > 0;
+  const ok = moved >= 34 && off / samples < .03 && redStops > 0 && overlapScan.frames / overlapScan.ticks < .02;
   if (!ok) fail++;
-  console.log((ok ? 'OK  ' : 'FAIL') + ' district traffic'.padEnd(37), `${graph.edges.length} streets, ${graph.lights.length} signals · ${moved}/40 cars travelled · ${(100 - off / samples * 100).toFixed(1)}% on the road · stopped at red lights · ${runRed} late reds`);
+  console.log((ok ? 'OK  ' : 'FAIL') + ' district traffic'.padEnd(37), `${graph.edges.length} streets, ${graph.lights.length} signals · ${moved}/40 cars travelled · ${(100 - off / samples * 100).toFixed(1)}% on the road · stopped at red lights · ${runRed} late reds · moving overlaps in ${overlapScan.frames}/${overlapScan.ticks} ticks`);
   console.log('     parking slots ' + parkingSlots(data, R, rnd).length + ' · walkways ' + walkways(data, R).length + ' · driveways ' + R.driveways.length + ' · turning circles ' + R.culdesacs.length + ' · trees ' + R.trees.length);
+}
+// QA (v110.30 audit): I-95 lanes clear, traffic lanes clear, rendered buildings solid, garage lead-in
+{
+  const solidAt = (x, z) => R.solid(R.at(x, z));
+  // I-95: centreline and the six lane centres, every 2 m
+  const hw = design.i95.dense; let hwBad = [];
+  for (let i = 1; i < hw.length; i++) {
+    const a = hw[i - 1], b = hw[i], l = Math.hypot(b[0] - a[0], b[1] - a[1]), nx = -(b[1] - a[1]) / l, nz = (b[0] - a[0]) / l;
+    for (let d = 0; d < l; d += 2) for (const o of [0, -1.9, 1.9, -5.55, 5.55, -9.2, 9.2]) {
+      const x = a[0] + (b[0] - a[0]) * d / l + nx * o, z = a[1] + (b[1] - a[1]) * d / l + nz * o;
+      if (solidAt(x, z)) hwBad.push([x.toFixed(0), z.toFixed(0), R.surface(R.at(x, z)).name]);
+    }
+  }
+  const okHw = !hwBad.length; if (!okHw) fail++;
+  console.log((okHw ? 'OK  ' : 'FAIL') + ' I-95 lanes clear'.padEnd(37), hwBad.length ? hwBad.length + ' blocked samples, e.g. ' + hwBad.slice(0, 4).map(p => p.join(' ')).join(' · ') : 'centreline and six lanes clear');
+  // every traffic lane (both directions) every metre
+  const graph = buildRoadGraph(data, R); let ls = 0, lb = 0; const badE = new Set();
+  for (const e of graph.edges) for (const dir of e.oneway ? [1] : [1, -1]) for (let s2 = 0; s2 <= e.L; s2 += 1) {
+    const p = poseOn(e, s2, dir, laneOf(e)); ls++; if (solidAt(p.x, p.z)) { lb++; badE.add(e.name || e.id); }
+  }
+  const okL = lb === 0; if (!okL) fail++;
+  console.log((okL ? 'OK  ' : 'FAIL') + ' traffic lanes clear'.padEnd(37), `${ls - lb}/${ls} lane samples drivable` + (lb ? ' · ' + [...badE].slice(0, 6).join(', ') : ''));
+  // rendered buildings: interior samples must be solid (no drive-through)
+  const bad = [];
+  for (const b of data.buildings) {
+    if (b.skip) continue;
+    const xs = b.p.map(p => p[0]), zs = b.p.map(p => p[1]);
+    let n = 0, open = 0;
+    for (let x = Math.min(...xs) + 1; x < Math.max(...xs) - 1; x += 1.5) for (let z = Math.min(...zs) + 1; z < Math.max(...zs) - 1; z += 1.5) {
+      if (!inPolyT(b.p, x, z) || edgeDist(b.p, x, z) < 1.2) continue; n++; if (!solidAt(x, z)) open++;
+    }
+    if (open) bad.push(b.id + ' ' + open + '/' + n);
+  }
+  const okB = !bad.length; if (!okB) fail++;
+  console.log((okB ? 'OK  ' : 'FAIL') + ' building footprints solid'.padEnd(37), bad.length ? bad.length + ' with open cells: ' + bad.slice(0, 6).join(', ') : 'every drawn building is solid inside');
+  // garage exit: clear road straight ahead
+  const ex = design.garage.exit; let lead = 0; while (lead < 60 && !solidAt(ex.x + Math.sin(ex.heading) * lead, ex.z + Math.cos(ex.heading) * lead)) lead += .5;
+  const okG = lead >= 30; if (!okG) fail++;
+  console.log((okG ? 'OK  ' : 'FAIL') + ' garage exit lead-in'.padEnd(37), lead >= 60 ? '60+ m clear ahead' : lead.toFixed(1) + ' m to the first solid cell ahead');
 }
 // every dock connected?
 let docksOK = 0, docksRoad = 0;

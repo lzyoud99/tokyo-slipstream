@@ -61,7 +61,9 @@ function makeTrafficStyle(app, [type, paint, modelId]) {
 }
 
 /* ------------------------------------------------------------------ the endless I-95 (off-map, along +Z) */
-const HX = 9000, LANE = 3.6, LANES = [1.5, .5, -.5, -1.5].map(n => HX + n * LANE), EDGE = 7.6, SHOULDER = 10.1, PERIOD = 1500, EXIT_AT = 1100, EXIT_LEN = 210;
+// The endless run and the garage room live near the origin (the district is hidden while they are shown): at
+// x = 9000 the 1 mm float32 spacing made closely layered body panels z-fight (black blotches on the paint).
+const HX = 0, LANE = 3.6, LANES = [1.5, .5, -.5, -1.5].map(n => HX + n * LANE), EDGE = 7.6, SHOULDER = 10.1, PERIOD = 1500, EXIT_AT = 1100, EXIT_LEN = 210;
 const EXITS = [
   { id: 'grove', title: 'Coconut Grove', sub: 'Exit 1A · Grand Ave · Bayshore', open: true },
   { id: 'gp', title: 'Miami GP', sub: 'Hard Rock Stadium · Coming soon', open: false },
@@ -179,7 +181,7 @@ function buildHighway(app, textCanvas) {
 }
 
 /* ------------------------------------------------------------------ the garage showroom (off-map room) */
-const GX = -9000, GZ = -9000;
+const GX = 0, GZ = 0;
 function buildShowroom(app, textCanvas) {
   // The Grove at Grand Bay residents' garage, under the towers: polished concrete, a grid of round columns with
   // yellow-and-black bases, painted bays with numbers, LED strip lights, the curved ramp up to the service drive with
@@ -405,6 +407,7 @@ async function boot() {
   }
   // district traffic: the I-95 rigs, driven on the street graph
   function seedDistrict() {
+    const active = traffic.slice(0, trafficCount); active.forEach(c => { c.x = c.z = undefined; }); streets.setFleet(active);   // spawn spacing
     traffic.forEach((c, i) => {
       if (i >= trafficCount) { c.entity.enabled = c.shadow.enabled = false; return; }
       streets.place(c, state, 40, 320); c.entity.enabled = c.shadow.enabled = true;
@@ -545,8 +548,11 @@ async function boot() {
   function place(name) {
     state.place = name;
     world.setVisible(name === 'roam'); highway.setVisible(name === 'highway'); showroom.setVisible(name === 'garage');
+    // the residents' garage is indoors: no sun shadows (cascade acne blotched the paint at some showroom angles)
+    sun.light.castShadows = name !== 'garage';
     for (const c of traffic) { c.entity.enabled = false; c.shadow.enabled = false; c.dynamic = false; }
     for (const w of walkers) w.e.enabled = false;
+    for (const c of parked) { c.entity.enabled = c.shadow.enabled = false; c.slot = null; }
     signals.root.enabled = name === 'roam';
     effects.clear(); dust.clear(); byId('banner').hidden = true; bannerT = 0;
     document.body.classList.toggle('in-garage', name === 'garage');
@@ -684,7 +690,7 @@ async function boot() {
     const fx = Math.sin(state.heading), fz = Math.cos(state.heading);
     if (!highwayCooldown && Math.hypot(state.x - hw0[0], state.z - hw0[1]) < 46 && fx * Math.sin(hwN) + fz * Math.cos(hwN) > .3) { enterHighway(); return; }
     // the garage door: drive in slowly, facing it
-    const G = design.garage, dd = Math.hypot(state.x - G.entry.x, state.z - G.entry.z);
+    const G = design.garage, tx = G.door.x - Math.sin(G.door.heading) * 3, tz = G.door.z - Math.cos(G.door.heading) * 3, dd = Math.hypot(state.x - tx, state.z - tz);
     const toDoor = headingOf([state.x, state.z], [G.door.x, G.door.z]);
     if (!garageCooldown && dd < 3.2 && Math.abs(state.speed) < 9 && Math.cos(toDoor - state.heading) > .5) { enterGarage(); return; }
     // banners
@@ -742,7 +748,7 @@ async function boot() {
   }
 
   // ---- camera
-  let camDist = 7.9, chaseYaw = null, lastChaseAt = 0, viewRoll = 0, chaseDistance = 7.9, cockpitFov = 76;
+  let camDist = 7.9, chaseYaw = null, lastChaseAt = 0, viewRoll = 0, chaseDistance = 7.9, cockpitFov = 76, cockpitLookYaw = 0;
   const v1 = new pc.Vec3(), v2 = new pc.Vec3();
   function placeScene(dt) {
     player.root.setPosition(state.x, .018, state.z); player.root.setEulerAngles(0, state.heading * degrees, 0);
@@ -774,8 +780,10 @@ async function boot() {
       viewRoll += (state.roll * .6 - viewRoll) * (1 - Math.exp(-4 * Math.min(dt, .05)));
       camera.rotateLocal(0, 0, -viewRoll * degrees);
       if (mouseLook.yaw || mouseLook.pitch) { camera.rotateLocal(0, mouseLook.yaw * degrees, 0); camera.rotateLocal(mouseLook.pitch * degrees, 0, 0); }
-      const look = (Number(isPressed('lookLeft')) - Number(isPressed('lookRight'))) * 75;
-      if (look) camera.rotateLocal(0, look, 0);
+      // Q / E: look out of the side windows, eased in and out like the route game (v109 feel)
+      const lookTarget = (Number(isPressed('lookLeft')) - Number(isPressed('lookRight'))) * 75;
+      cockpitLookYaw += (lookTarget - cockpitLookYaw) * (1 - Math.exp(-3 * Math.min(dt, .05)));
+      if (Math.abs(cockpitLookYaw) > .05) camera.rotateLocal(0, cockpitLookYaw, 0); else cockpitLookYaw = lookTarget ? cockpitLookYaw : 0;
     } else {
       camera.camera.fov = 58;
       const now = performance.now(), cdt = Math.min(.1, (now - (lastChaseAt || now)) / 1000); lastChaseAt = now;
@@ -859,8 +867,16 @@ async function boot() {
     for (const id of touches.keys()) if (!live.has(id)) touches.delete(id);
   }, { capture: true, passive: true });
   canvas.addEventListener('contextmenu', e => e.preventDefault());
-  canvas.addEventListener('wheel', e => { if (e.deltaY === 0) return; e.preventDefault(); const k = Math.exp(clamp(e.deltaY * .0015, -.25, .25));
-    if (state.place === 'garage') orbit.dist = clamp(orbit.dist * k, 4.5, 12); else if (state.view === 'cockpit') cockpitFov = clamp(cockpitFov * k, 42, 98); else chaseDistance = clamp(chaseDistance * k, 4.5, 16); }, { passive: false });
+  const zoomBy = k => { if (state.place === 'garage') orbit.dist = clamp(orbit.dist * k, 4.5, 12); else if (state.view === 'cockpit') cockpitFov = clamp(cockpitFov * k, 42, 98); else chaseDistance = clamp(chaseDistance * k, 4.5, 16); };
+  canvas.addEventListener('wheel', e => { if (e.deltaY === 0) return; e.preventDefault(); zoomBy(Math.exp(clamp(e.deltaY * .0015, -.25, .25))); }, { passive: false });
+  // two-finger pinch on the view: cockpit field of view, chase distance, showroom orbit (as in the route game)
+  let pinch = null;
+  for (const type of ['touchstart', 'touchmove', 'touchend', 'touchcancel']) canvas.addEventListener(type, e => {
+    if (free.enabled || e.targetTouches.length !== 2 || type === 'touchcancel') { pinch = null; return; }
+    const [a, b] = Array.from(e.targetTouches).sort((l, r) => l.identifier - r.identifier), dist = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+    if (type === 'touchmove' && dist >= 8 && pinch?.dist >= 8 && pinch.a === a.identifier && pinch.b === b.identifier && pinch.view === state.view + state.place) { e.preventDefault(); zoomBy(pinch.dist / dist); }
+    pinch = { a: a.identifier, b: b.identifier, dist, view: state.view + state.place };
+  }, { passive: false });
   let lookDrag = null;
   canvas.addEventListener('pointerdown', e => {
     if (state.place === 'garage' && e.button === 0) { orbit.drag = { id: e.pointerId, x: e.clientX, y: e.clientY }; orbit.lastInput = performance.now(); try { canvas.setPointerCapture(e.pointerId); } catch {} return; }
@@ -981,7 +997,7 @@ async function boot() {
 
   if (location.hostname === '127.0.0.1' || location.hostname === 'localhost') {
     globalThis.__groveDebug = {
-      app, camera, state, data, design, raster, world, traffic, lap, run, roadGraph, parked, walkers, slots, get player() { return player; }, get swaps() { return swaps; },
+      app, camera, state, data, design, raster, world, traffic, lap, run, roadGraph, parked, HX, walkers, slots, get player() { return player; }, get swaps() { return swaps; },
       get trafficCount() { return trafficCount; },
       setAuto(v) { auto = v; }, driveOut, enterGarage, enterHighway, returnToGrove, swapCar, setPose,
       teleport(x, z, h, speed = 0) { setPose(x, z, h, speed); chaseYaw = null; },

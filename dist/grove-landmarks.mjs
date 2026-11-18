@@ -116,7 +116,7 @@ const longest = (E, f = () => true) => E.filter(f).reduce((m, e) => !m || e.l > 
 // OSM stores each tower as a jagged union footprint plus single-storey "parts" for the upper floors. One part ring is
 // used as the floor plate; it is centred on the tower and turned a little more on every storey.
 function grandBay(t, ring, ctx, plateId, dir) {
-  const k = kit(t), plate0 = clean(ctx.ringOf(plateId) || ring), c = centroid(ring), pc0 = centroid(plate0);
+  const k = kit(t), plate0 = clean(ctx.ringOf(plateId) || ring), c = ctx.centre || centroid(ring), pc0 = centroid(plate0);
   const plate = plate0.map(p => [p[0] - pc0[0] + c[0], p[1] - pc0[1] + c[1]]);
   const floors = 20, FH = 3.66, twist = 38 * Math.PI / 180 * dir;
   const ringAt = s => rotate(plate, c, (s / floors - 1) * twist);
@@ -402,5 +402,5 @@ export const LANDMARKS = {
   w483481841: (t, r, c, b) => cocowalk(t, r, c, b.h),
   w916266981: (t, r, c) => courtyard(t, r, c, c.seed)
 };
-export const LANDMARK_SKIP = new Set([...Array(11)].flatMap((_, i) => ['w' + (1528212235 + i), 'w' + (1528212256 + i)]));
+export const LANDMARK_SKIP = { has: id => /^w15282122\d\d$/.test(id) };   // every single-storey floor part of the two towers
 export { PALETTE };

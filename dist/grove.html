@@ -24,6 +24,25 @@
     #surface { font-size: .75rem; color: #dfbfc8; display: block; }
     body.in-garage .start { left: 1rem; top: 7.2rem; transform: none; text-align: left; }
     body.in-garage .driving .controls, body.in-garage #minimap, body.in-garage .touch { display: none; }
+    /* compact phone layouts (portrait and landscape): the title shrinks to one line, the performance card and the
+       tuning sliders give way, the banner and minimap move out of the forward view (top right, small) */
+    @media (max-width: 650px), (max-height: 500px) {
+      .diagnostics, .driving .steering-tuning, .driving .keys { display: none; }
+      .route { padding: .3rem .5rem; max-width: 46vw; }
+      .route a, .route p { display: none; }
+      .route h1 { font-size: .95rem; margin: 0; }
+      #banner { left: auto; right: .45rem; top: .45rem; transform: none; max-width: 50vw; font-size: .78rem; padding: .35rem .6rem; }
+      #banner small { font-size: .7rem; }
+      #minimap { width: 112px; height: 112px; right: .45rem; top: 3.6rem; bottom: auto; }
+      #runHud { top: 2.6rem; left: .45rem; font-size: .78rem; min-width: 0; }
+      #nearMiss { font-size: 1.5rem; }
+      .driving .controls { gap: .25rem; }
+      .driving .controls button, .driving .controls select { padding: .25rem .4rem; font-size: .72rem; }
+    }
+    @media (max-height: 500px) {
+      #minimap { width: 84px; height: 84px; top: 3.4rem; }
+      .driving .controls label { display: none; }
+    }
   </style>
 </head>
 <body>
@@ -31,7 +50,7 @@
   <header class="route">
     <a href="./playcanvas.html">Tokyo Slipstream · Bayshore</a>
     <h1 id="placeName">Coconut Grove</h1>
-    <p>V110.30 BETA · OPEN WORLD · PLAYCANVAS / WEBGL 2</p>
+    <p>V110.31 BETA · OPEN WORLD · PLAYCANVAS / WEBGL 2</p>
   </header>
   <aside class="diagnostics" aria-label="Performance diagnostics">
     <strong>Performance</strong>

@@ -595,7 +595,8 @@ export function buildCar(app, { id = 'rennsport', paint = 'silver', special = fa
   // Open-top cars (the MX-5): the model is closed over the cockpit (the 2D renderer never needed it open), so in
   // the cockpit view the deck over the cabin opening is cut away as well.
   const fit0 = cockpitFit(model), glassCut = underGlass(source, model);
-  const openTop = ['miata'].includes(modelId);
+  // open tops: the MX-5, and open special editions (the Zonda Roadster Special)
+  const openTop = ['miata'].includes(modelId) || !!(edition === true && source.editions[modelId]?.model?.open);
   const deck = face => {
     if (!openTop) return false;
     const n = face.normal, c = face.points.reduce((m, p) => [m[0] + p[0] / face.points.length, m[1] + p[1] / face.points.length, m[2] + p[2] / face.points.length], [0, 0, 0]);

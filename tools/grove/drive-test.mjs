@@ -57,7 +57,7 @@ function astar(from, to) {
     for (const [dx, dz, w] of [[1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1], [1, 1, 1.414], [1, -1, 1.414], [-1, 1, 1.414], [-1, -1, 1.414]]) {
       const nx = x + dx, nz = z + dz; if (nx < 0 || nz < 0 || nx >= gw || nz >= gh) continue;
       const j = nz * gw + nx; if (closed[j] || dist[j] < 1.5) continue;           // keep >= 3 m from walls
-      const near = dist[j] < 2.5 ? 4 : 1;
+      const near = dist[j] < 2.5 ? 4 : dist[j] < 3.5 ? 1.6 : 1;
       const ng = g[i] + w * costG[j] * near; if (ng >= g[j]) continue;
       g[j] = ng; prev[j] = i; push(j, ng + Math.hypot(nx - tx, nz - tz));
     }
@@ -115,7 +115,7 @@ for (const [name, target] of [['garage -> I-95 north end (endless run)', north],
   const p = astar(from, target);
   if (!p) { results.push({ name, ok: false, why: 'no path' }); continue; }
   const path = smooth(p); paths[name] = path;
-  const r = drive(name, path, { start: from, startHeading: from === garage ? G0.heading : undefined });
+  const r = drive(name, path, { start: from });   // autopilot leaves the garage already facing its route (it cannot three-point turn)
   r.length = path.length * G; results.push(r);
 }
 // dirt loop: from Pan American Drive through the gate, then one full lap

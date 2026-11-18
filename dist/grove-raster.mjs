@@ -84,25 +84,29 @@ export function buildRaster(data, design, cell = 1) {
   for (const w of data.water) fill([w.p], S.WATER, c => c !== S.OUT);
   for (const p of data.paths) stroke(p.p, p.c === 'cycleway' ? 2.4 : 1.8, S.PAVE, c => c === S.GRASS);
   for (const p of data.parking) fill([p.p], S.PAVE, c => c !== S.OUT && c !== S.WATER);
-  for (const b of data.buildings) fill([b.p], S.BUILDING, c => c !== S.OUT && c !== S.WATER);
+  for (const b of data.buildings) if (!b.part) fill([b.p], S.BUILDING, c => c !== S.OUT && c !== S.WATER);
   for (const r of data.roads) stroke(r.p, r.w, S.ROAD, c => c !== S.OUT || insideStreet(r));
   // I-95 (on the district edge, so painted over OUT) and its ramps
-  stroke(data.layout.highway, design.i95.width, S.ROAD, () => true);
+  stroke(design.i95.dense, design.i95.width, S.ROAD, () => true);   // the same curve the renderer draws
   for (const j of data.layout.junctions) stroke(j.road, 9, S.ROAD, () => true);
   // a mapped building that the roads mostly cover (OSM areas along I-95 and its ramps) is dropped entirely: its
   // remaining cells become pavement and the renderer skips it (b.skip), so nothing is drawn where you can drive
   for (const b of data.buildings) {
+    if (b.part) { b.skip = true; continue; }
     const xs = b.p.map(p => p[0]), zs = b.p.map(p => p[1]);
     let n = 0, solid = 0;
     for (let x = Math.min(...xs) + .5; x < Math.max(...xs); x += 1.5) for (let z = Math.min(...zs) + .5; z < Math.max(...zs); z += 1.5) {
       if (!inPoly(b.p, x, z)) continue; n++; if (at(x, z) === S.BUILDING) solid++;
     }
     // anything on or touching I-95 and its ramps is dropped as well (OSM areas mapped under the motorway)
-    const onHighway = b.p.some(p => near(data.layout.highway, p, design.i95.width / 2 + 2) || data.layout.junctions.some(j => near(j.road, p, 6.5)));
+    // footprint walls sampled every 2 m (a long wall can cross the carriageway with both corners clear of it)
+    const wallPts = []; for (let i = 1; i < b.p.length; i++) { const a = b.p[i - 1], c = b.p[i], n2 = Math.max(1, Math.ceil(Math.hypot(c[0] - a[0], c[1] - a[1]) / 2)); for (let k = 0; k < n2; k++) wallPts.push([a[0] + (c[0] - a[0]) * k / n2, a[1] + (c[1] - a[1]) * k / n2]); }
+    const onHighway = wallPts.some(p => near(design.i95.dense, p, design.i95.width / 2 + 3) || data.layout.junctions.some(j => near(j.road, p, 6.5)))
+      || design.i95.dense.some(q => inPoly(b.p, q[0], q[1]));
     if (onHighway && CLIP_NOT_DROP.has(b.id)) {
       // a landmark the planned motorway runs past (CocoWalk): cut it back from the carriageway instead of dropping it
       const ring = b.p[0][0] === b.p.at(-1)[0] && b.p[0][1] === b.p.at(-1)[1] ? b.p.slice(0, -1) : b.p.slice();
-      const c = ring.reduce((m, p) => [m[0] + p[0] / ring.length, m[1] + p[1] / ring.length], [0, 0]), hw = data.layout.highway, keep = design.i95.width / 2 + 4;
+      const c = ring.reduce((m, p) => [m[0] + p[0] / ring.length, m[1] + p[1] / ring.length], [0, 0]), hw = design.i95.dense, keep = design.i95.width / 2 + 4;
       let cut = ring;
       for (let i = 1; i < hw.length && cut.length > 2; i++) {
         const a = hw[i - 1], e = hw[i], dx = e[0] - a[0], dz = e[1] - a[1], l = Math.hypot(dx, dz);
@@ -125,6 +129,18 @@ export function buildRaster(data, design, cell = 1) {
     b.skip = (n > 0 && solid / n < .6) || onHighway;
     if (b.skip) fill([b.p], S.PAVE, c => c === S.BUILDING);
   }
+  // every building that is drawn is solid all the way through: a mapped street or lawn crossing a kept footprint
+  // (service lanes under a podium, courtyards) would otherwise let a car drive through a wall
+  // A small building that a mapped service lane runs through (a campus drive between outbuildings, a carport over
+  // a lane) is dropped instead, so the lane stays open; larger buildings close the lane.
+  for (const b of data.buildings) {
+    if (b.skip) continue;
+    let a2 = 0; for (let i = 1; i < b.p.length; i++) a2 += b.p[i - 1][0] * b.p[i][1] - b.p[i][0] * b.p[i - 1][1];
+    if (Math.abs(a2 / 2) > 1500) continue;
+    const crossed = data.roads.some(r => r.c === 'service' && r.p.some((p, i) => i && segCrossesPoly(r.p[i - 1], p, b.p)));
+    if (crossed) { b.skip = true; b.laneSkip = true; fill([b.p], S.PAVE, c => c === S.BUILDING); for (const r of data.roads) if (r.c === 'service') stroke(r.p, r.w, S.ROAD, c => c === S.PAVE); }
+  }
+  for (const b of data.buildings) if (!b.skip) fill([b.p], S.BUILDING, c => c !== S.OUT && c !== S.WATER);
   // airport: site grass, aprons, runways, taxiways, roads, buildings
   fill([A.apron], S.PAVE); fill([A.cargoApron], S.PAVE); fill([A.parking], S.PAVE);
   for (const r of A.runways) stroke([r.from, r.to], r.width + 6, S.RUNWAY, () => true);
@@ -132,15 +148,22 @@ export function buildRaster(data, design, cell = 1) {
   stroke(A.terminalRoad, 9, S.ROAD, () => true); stroke(A.highwayRoad, 9, S.ROAD, () => true);
   fill([A.terminal], S.BUILDING); for (const h of A.hangars) fill([h], S.BUILDING);
   for (const c of A.concourses) stroke(c.roof, 10, S.BUILDING, () => true);
+  // parked jets: the fuselage and the engines are solid to the car (it drives under the wings)
+  for (const j of design.jets) {
+    const f = [Math.sin(j.h), Math.cos(j.h)], sd = [Math.cos(j.h), -Math.sin(j.h)], P = (a, b) => [j.x + (f[0] * a + sd[0] * b) * j.k, j.z + (f[1] * a + sd[1] * b) * j.k];
+    stroke([P(-17, 0), P(19, 0)], 4.2 * j.k, S.BUILDING, c => c !== S.OUT);
+    for (const s of [-1, 1]) stroke([P(-1.5, s * 7), P(4, s * 7)], 2 * j.k, S.BUILDING, c => c !== S.OUT);
+  }
   // docks: platforms over the water
   for (const d of data.docks) { if (d.closed) fill([d.p], S.DOCK, () => true); else stroke(d.p, 2.6, S.DOCK, () => true); }
   // gangways: a dock that stops short of the sea wall gets a short walkway to the nearest dry ground
+  const gangways = [];   // drawn as plank ribbons by the renderer (the same segments the raster paints)
   const dry = c => c === S.ROAD || c === S.PAVE || c === S.GRASS;
   for (const d of data.docks) {
     for (const end of [d.p[0], d.p.at(-1), ...d.p]) {
       const near = nearest({ at: (x, z) => at(x, z), cell }, end[0], end[1], dry, 12);
       if (!near) continue;
-      if (Math.hypot(near[0] - end[0], near[1] - end[1]) > 1.2) stroke([end, near], 2.6, S.DOCK, c => c === S.WATER || c === S.OUT);
+      if (Math.hypot(near[0] - end[0], near[1] - end[1]) > 1.2) { stroke([end, near], 2.6, S.DOCK, c => c === S.WATER || c === S.OUT); gangways.push([end, near]); }
       break;
     }
   }
@@ -150,7 +173,7 @@ export function buildRaster(data, design, cell = 1) {
     if (nearest({ at: (x, z) => at(x, z), cell }, end[0], end[1], dry, 12)) continue;
     let near2 = null, bd = 45;
     for (const q of d.p) { const n2 = nearest({ at: (x, z) => at(x, z), cell }, q[0], q[1], dry, 45); if (n2) { const dd = Math.hypot(n2[0] - q[0], n2[1] - q[1]); if (dd < bd) { bd = dd; near2 = [q, n2]; } } }
-    if (near2) stroke(near2, 2.6, S.DOCK, c => c === S.WATER || c === S.OUT);
+    if (near2) { stroke(near2, 2.6, S.DOCK, c => c === S.WATER || c === S.OUT); gangways.push(near2); }
   }
   // the Regatta Park dirt loop, its run-off aprons and the entry lane from Pan American Drive
   const T = design.track;
@@ -260,11 +283,19 @@ export function buildRaster(data, design, cell = 1) {
       const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dz) / l2)); if (Math.hypot(a[0] + dx * t - p[0], a[1] + dz * t - p[1]) < d) return true; }
     return false;
   }
+  function segCrossesPoly(a, b, poly) {
+    const n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 1));
+    for (let k = 0; k <= n; k++) { const x = a[0] + (b[0] - a[0]) * k / n, z = a[1] + (b[1] - a[1]) * k / n; if (inPoly(poly, x, z)) return true; }
+    return false;
+  }
   function inPoly(poly, x, z) { let c = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const [ax, az] = poly[i], [bx, bz] = poly[j]; if ((az > z) !== (bz > z) && x < (bx - ax) * (z - az) / (bz - az) + ax) c = !c; } return c; }
 
   const solid = code => !!SURFACE[code]?.solid;
   const landAt = (x, z) => { const cx = Math.floor((x - x0) / cell), cz = Math.floor((z - z0) / cell); return cx >= 0 && cz >= 0 && cx < W && cz < H ? !!landMask[cz * W + cx] : true; };
-  return { x0, z0, W, H, cell, codes, at, landAt, solid, driveways, culdesacs, trees, accessLanes, grip: code => SURFACE[code]?.grip ?? .5, surface: code => SURFACE[code] };
+  // the garage forecourt: from the service drive to the door in the tower face
+  { const G = design.garage, fore = [[G.entry.x, G.door.z], [G.door.x + .4, G.door.z]];
+    stroke(fore, 7, S.PAVE, c => c !== S.OUT && c !== S.WATER && c !== S.ROAD && c !== S.BUILDING); driveways.push(fore); G.forecourt = fore; }
+  return { x0, z0, W, H, cell, codes, at, landAt, solid, gangways, driveways, culdesacs, trees, accessLanes, grip: code => SURFACE[code]?.grip ?? .5, surface: code => SURFACE[code] };
 }
 
 /* Nearest cell matching `ok` to (x, z), searching outwards in rings (for snapping markers and spawns). */

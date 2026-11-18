@@ -64,9 +64,63 @@ export function buildDesign(data) {
     entry: { x: outside[0], z: outside[1] },
     exit: { x: M(300.5, -10)[0], z: M(300.5, -10)[1], heading: headingOf(M(300.5, -10), M(300.5, -22)) }, radius: 4.5 };
 
+  /* ---- Grove at Grand Bay: OSM maps each tower as a jagged union of all its floor plates, which reaches over the
+   * service drive. The ground floor of the twisting model (grove-landmarks.mjs: a floor plate from the mapped parts,
+   * centred on the tower and turned back 38 degrees) is used as the footprint instead, so the drawn tower, the
+   * collision raster and the service drive agree. */
+  // the single-storey floor parts are drawn by the landmark, never as their own buildings or obstacles
+  for (const b of data.buildings) if (/^w15282122\d\d$/.test(b.id)) b.part = true;
+  for (const [id, part] of [['w1529521451', 'w1528212240'], ['w1529521452', 'w1528212261']]) {
+    const b = data.buildings.find(q => q.id === id), p = data.buildings.find(q => q.id === part);
+    if (!b || !p || b.groundPlate) continue;
+    const open = r => r[0][0] === r.at(-1)[0] && r[0][1] === r.at(-1)[1] ? r.slice(0, -1) : r;
+    const ring = open(b.p), plate = open(p.p), mean = r => r.reduce((m, q) => [m[0] + q[0] / r.length, m[1] + q[1] / r.length], [0, 0]);
+    const c = mean(ring), pc = mean(plate), a = -38 * Math.PI / 180, cs = Math.cos(a), sn = Math.sin(a);
+    const g = plate.map(q => { const x = q[0] - pc[0], z = q[1] - pc[1]; return [c[0] + x * cs - z * sn, c[1] + x * sn + z * cs]; });
+    b.p = [...g, g[0]]; b.groundPlate = true; b.centre = c;
+  }
+
+  // the garage door sits on the new tower face: walk west from the service drive to the ground plate
+  { const b = data.buildings.find(q => q.id === 'w1529521452');
+    if (b && b.groundPlate) { let x = garage.entry.x; const z = garage.door.z;
+      const solid = q => data.buildings.some(o => !o.part && pointInPolygon(o.p, q));
+      while (x > garage.entry.x - 30 && !solid([x - .35, z])) x -= .25;
+      garage.door.x = x; garage.door.wall = true; } }
+
+  /* ---- MIA parked jets: one per gate, nose-in to its concourse, placed so the whole aircraft (fuselage, wings,
+   * tail) sits on the apron, clear of every concourse and of the other jets. Shared by the renderer (jet models)
+   * and the raster (a solid fuselage and engines for the car). Headings: the nose points along (sin h, cos h). */
+  const jets = [];
+  {
+    const AP = L.airport, segDist = (p, a, b) => { const dx = b[0] - a[0], dz = b[1] - a[1], l2 = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dz) / l2)); return Math.hypot(a[0] + dx * t - p[0], a[1] + dz * t - p[1]); };
+    const lineDist = (p, line) => { let m = 1e9; for (let i = 1; i < line.length; i++) m = Math.min(m, segDist(p, line[i - 1], line[i])); return m; };
+    const JL = 34, outline = (x, z, h, k) => { const fx = Math.sin(h), fz = Math.cos(h), sx = Math.cos(h), sz = -Math.sin(h), P = (a, b) => [x + (fx * a + sx * b) * k, z + (fz * a + sz * b) * k];
+      const pts = []; for (let a = -JL / 2; a <= JL / 2 + 3; a += 3) pts.push(P(a, 0)); for (let b = -15; b <= 15; b += 3) pts.push(P(-6, b)); pts.push(P(-18, 0), P(-9, 15), P(-9, -15)); return pts; };
+    for (const c of AP.concourses) for (const g of c.gates) {
+      // the concourse segment at the gate and its two sides
+      let best = null;
+      for (let i = 1; i < c.roof.length; i++) { const d = segDist(g, c.roof[i - 1], c.roof[i]); if (!best || d < best.d) best = { d, a: c.roof[i - 1], b: c.roof[i] }; }
+      const h0 = headingOf(best.a, best.b), n = [Math.cos(h0), -Math.sin(h0)];
+      let placed = null;
+      // full-size first, then a regional jet (0.75 scale); nose-in, then angled stands
+      for (const k of [1, .75]) for (const side of [1, -1]) for (const turn of [0, .35, -.35, .7, -.7, 1.05, -1.05]) {
+        if (placed) break;
+        const nx = n[0] * side, nz = n[1] * side, h = Math.atan2(-nx, -nz) + turn;       // nose toward the concourse
+        const back = 5 + 3 + (JL / 2 + 3) * k * Math.abs(Math.cos(turn)) + 15 * k * Math.abs(Math.sin(turn));
+        const x = g[0] - Math.sin(h - turn) * back, z = g[1] - Math.cos(h - turn) * back;
+        const pts = outline(x, z, h, k);
+        if (!pts.every(p => pointInPolygon(AP.apron, p))) continue;
+        if (pts.some(p => AP.concourses.some(o => lineDist(p, o.roof) < 6.5))) continue;
+        if (jets.some(j => Math.hypot(j.x - x, j.z - z) < 36 * Math.max(k, j.k) * .9)) continue;
+        placed = { x, z, h, k, seed: Math.abs(Math.round(g[0] * 7 + g[1] * 3)) % 6, gate: g };
+      }
+      if (placed) jets.push(placed);
+    }
+  }
+
   /* ---- I-95: the north end continues into the endless run, the south end is closed for now. */
   const hw = L.highway;
-  const i95 = { line: hw, width: 25, north: { x: hw[0][0], z: hw[0][1], heading: headingOf(hw[1], hw[0]) },
+  const i95 = { line: hw, dense: spline(hw, false, 6), width: 25, north: { x: hw[0][0], z: hw[0][1], heading: headingOf(hw[1], hw[0]) },
     northEntry: { x: hw[1][0] + (hw[0][0] - hw[1][0]) * .6, z: hw[1][1] + (hw[0][1] - hw[1][1]) * .6, heading: headingOf(hw[0], hw[1]) },
     south: { x: hw.at(-1)[0], z: hw.at(-1)[1], heading: headingOf(hw.at(-2), hw.at(-1)) }, ramps: L.junctions };
 
@@ -102,15 +156,18 @@ export function buildDesign(data) {
   {
     const side = 12.5 + .4;
     let run = [];
-    const dense = spline(hw, false, 6);
+    const dense = i95.dense;
+    const frame = i => { const a = dense[Math.max(0, i - 1)], b = dense[Math.min(dense.length - 1, i + 1)], h = headingOf(a, b); return [Math.cos(h), -Math.sin(h)]; };
+    // the district side is chosen ONCE for the whole motorway (majority of samples whose offset lies inside the district
+    // outline). Choosing it per point flipped sides where I-95 runs along the outline, and the barrier then cut
+    // diagonally across all six lanes.
+    let vote = 0;
+    for (let i = 0; i < dense.length; i++) { const [nx, nz] = frame(i), p = dense[i];
+      vote += (pointInPolygon(data.outline, [p[0] + nx * side, p[1] + nz * side]) ? 1 : 0) - (pointInPolygon(data.outline, [p[0] - nx * side, p[1] - nz * side]) ? 1 : 0); }
+    const sgn = vote >= 0 ? 1 : -1;
     for (let i = 0; i < dense.length; i++) {
-      const a = dense[Math.max(0, i - 1)], b = dense[Math.min(dense.length - 1, i + 1)], h = headingOf(a, b);
-      // inner side = towards the district = the side away from the map edge: in world space that is +right of travel south
-      const nx = Math.cos(h), nz = -Math.sin(h);
-      const p = dense[i], open = openings.some(o => Math.hypot(o[0] - p[0], o[1] - p[1]) < 46);
-      // the district side: whichever offset lies inside the district outline
-      const qa = [p[0] - nx * side, p[1] - nz * side], qb = [p[0] + nx * side, p[1] + nz * side];
-      const q = pointInPolygon(data.outline, qa) ? qa : qb;
+      const [nx, nz] = frame(i), p = dense[i], open = openings.some(o => Math.hypot(o[0] - p[0], o[1] - p[1]) < 46);
+      const q = [p[0] + sgn * nx * side, p[1] + sgn * nz * side];
       if (open || i === 0 || i === dense.length - 1) { if (run.length > 1) barriers.push(run); run = []; } else run.push(q);
     }
     if (run.length > 1) barriers.push(run);
@@ -118,5 +175,5 @@ export function buildDesign(data) {
     const s = hw.at(-1), h = headingOf(hw.at(-2), s), nx = Math.cos(h), nz = -Math.sin(h);
     barriers.push([[s[0] - nx * 13, s[1] - nz * 13], [s[0] + nx * 13, s[1] + nz * 13]]);
   }
-  return { track, garage, i95, markers, landmarks, barriers, spawn: garage.exit };
+  return { track, garage, i95, markers, landmarks, barriers, jets, spawn: garage.exit };
 }
