@@ -305,7 +305,12 @@ function buildRagdollPool(app, n) {
   const unitBeam = col => { const g = new Geometry(); g.beam([0, 0, 0], [0, 1, 0], 1, col, 7); return g.mesh(device); };
   const unitBox = col => { const g = new Geometry(); g.box(0, -.5, 0, 1, 1, 1, col, col); return g.mesh(device); };
   const unitHead = (skin, hair) => { const g = new Geometry(); g.ellipsoid(0, 0, 0, 1, 1.15, 1.05, skin, 8, 5, true); g.ellipsoid(0, .5, -.06, 1.04, .62, 1.1, hair, 8, 3); return g.mesh(device); };
-  const cache = new Map(), meshOf = (kind, a, b) => { const k = kind + a + (b || ''); if (!cache.has(k)) cache.set(k, kind === 'beam' ? unitBeam(a) : kind === 'box' ? unitBox(a) : unitHead(a, b)); return cache.get(k); };
+  // Shared unit meshes, owned by this cache: each holds one cache reference (incRefCount), so when a render
+  // component's mesh instances are replaced (PlayCanvas destroys the old instances and frees any mesh whose count
+  // drops to zero) the cached mesh survives and can be reused by the next ragdoll. Released in dispose().
+  const cache = new Map(), meshOf = (kind, a, b) => { const k = kind + a + (b || '');
+    if (!cache.has(k)) { const m = kind === 'beam' ? unitBeam(a) : kind === 'box' ? unitBox(a) : unitHead(a, b); m.incRefCount(); cache.set(k, m); }
+    return cache.get(k); };
   const I = RAGDOLL.I;
   const LIMBS = [['lSh', 'lEl', .055, 0], ['rSh', 'rEl', .055, 0], ['lEl', 'lHa', .045, 2], ['rEl', 'rHa', .045, 2], ['lHi', 'lKn', .075, 1], ['rHi', 'rKn', .075, 1], ['lKn', 'lFt', .06, 1], ['rKn', 'rFt', .06, 1], ['neck', 'head', .05, 2]];
   const pool = Array.from({ length: n }, () => {
@@ -315,7 +320,7 @@ function buildRagdollPool(app, n) {
     const head = new pc.Entity('Head'); g.addChild(head); head.addComponent('render', { meshInstances: [], castShadows: true });
     return { g, limbs, torso, head, user: null, outfit: null };
   });
-  const setMesh = (e, mesh) => { e.render.meshInstances = [new pc.MeshInstance(mesh, mat)]; };
+  const setMesh = (e, mesh) => { const cur = e.render.meshInstances; if (cur.length === 1 && cur[0].mesh === mesh) return; e.render.meshInstances = [new pc.MeshInstance(mesh, mat)]; };
   const up = new pc.Vec3(0, 1, 0), dir = new pc.Vec3(), axis = new pc.Vec3(), q = new pc.Quat(), m4 = new pc.Mat4();
   function dress(slot, outfit) {
     const [shirt, legs, skin, hair] = outfit, cols = [shirt, legs, skin];
@@ -339,9 +344,15 @@ function buildRagdollPool(app, n) {
     const hd = P[I.head]; slot.head.setPosition(hd[0], hd[1], hd[2]); slot.head.setRotation(q); slot.head.setLocalScale(.12, .13, .125);
   }
   return {
-    take(user, outfit) { const s2 = pool.find(p => !p.user) || pool.reduce((m, p) => (p.user.rag?.age || 0) > (m.user.rag?.age || 0) ? p : m); if (s2.user) s2.user.rag = null; s2.user = user; dress(s2, outfit); s2.g.enabled = true; return s2; },
+    take(user, outfit) { const s2 = pool.find(p => !p.user) || pool.reduce((m, p) => (p.user.rag?.age || 0) > (m.user.rag?.age || 0) ? p : m); if (s2.user) { s2.user.rag = null; s2.user.slot = null; s2.user.w = null; } s2.user = user; dress(s2, outfit); s2.g.enabled = true; return s2; },
     release(slot) { slot.user = null; slot.g.enabled = false; },
-    draw
+    draw,
+    meshes: () => [...cache.values()],
+    dispose() {
+      for (const p of pool) { for (const e of [...p.limbs, p.torso, p.head]) e.render.meshInstances = []; }
+      for (const m of cache.values()) { m.decRefCount(); if (m.refCount <= 0) m.destroy(); }
+      cache.clear(); root.destroy();
+    }
   };
 }
 
@@ -441,6 +452,12 @@ async function boot() {
   }
   // pedestrians on the paths near the player
   const ragdolls = buildRagdollPool(app, 5), wallsAt = { solid: (x, z) => raster.solid(raster.at(x, z)) };
+  function hitWalker(w, vx, vz, heading) {
+    if (w.rag) { ragdolls.release(w.slot); w.rag = null; }
+    w.rag = makeRagdoll(w.x, w.z, heading); strike(w.rag, vx, vz, player.bike ? 1.05 : .82);
+    w.slot = ragdolls.take(w, w.outfit); w.e.enabled = false;
+  }
+  app.on('destroy', () => ragdolls.dispose());
   function updateWalkers(dt, t) {
     for (const w of walkers) {
       if (state.place !== 'roam') { w.e.enabled = false; if (w.rag) { ragdolls.release(w.slot); w.rag = null; } continue; }
@@ -476,9 +493,7 @@ async function boot() {
         const fx = Math.sin(state.heading), fz = Math.cos(state.heading), ox = w.x - state.x, oz = w.z - state.z;
         const along = ox * fx + oz * fz, side = ox * fz - oz * fx;
         if (Math.abs(along) < player.length / 2 + .3 && Math.abs(side) < player.width + .3) {
-          const vx = fx * state.speed + fz * (state.vLat || 0), vz = fz * state.speed - fx * (state.vLat || 0);
-          w.rag = makeRagdoll(w.x, w.z, h); strike(w.rag, vx, vz, player.bike ? 1.05 : .82);
-          w.slot = ragdolls.take(w, w.outfit); w.e.enabled = false;
+          hitWalker(w, fx * state.speed + fz * (state.vLat || 0), fz * state.speed - fx * (state.vLat || 0), h);
           state.speed *= .94; state.lastImpact = Math.max(state.lastImpact || 0, Math.abs(state.speed) * 260);
         }
       }
@@ -633,7 +648,7 @@ async function boot() {
     sun.light.castShadows = name !== 'garage';
     state.fly = null; showFlightUI(false);
     for (const c of traffic) { c.entity.enabled = false; c.shadow.enabled = false; c.dynamic = false; }
-    for (const w of walkers) w.e.enabled = false;
+    for (const w of walkers) { w.e.enabled = false; if (w.rag) { ragdolls.release(w.slot); w.rag = null; w.slot = null; w.w = null; } }
     for (const c of parked) { c.entity.enabled = c.shadow.enabled = false; c.slot = null; }
     signals.root.enabled = name === 'roam';
     effects.clear(); dust.clear(); byId('banner').hidden = true; bannerT = 0;
@@ -1171,7 +1186,7 @@ async function boot() {
     globalThis.__groveDebug = {
       app, camera, state, data, design, raster, world, traffic, lap, run, roadGraph, parked, HX, walkers, slots, get player() { return player; }, get swaps() { return swaps; },
       get trafficCount() { return trafficCount; },
-      setAuto(v) { auto = v; }, takeOff, heightMap, flightWorld, driveOut, enterGarage, enterHighway, returnToGrove, swapCar, setPose,
+      setAuto(v) { auto = v; }, takeOff, hitWalker, ragdolls, heightMap, flightWorld, driveOut, enterGarage, enterHighway, returnToGrove, swapCar, setPose,
       teleport(x, z, h, speed = 0) { setPose(x, z, h, speed); chaseYaw = null; },
       setView(v) { if (state.view !== v) changeCamera(); },
       look(x, y, z, tx, ty, tz) { if (!free.enabled) toggleFree(); free.position.set(x, y, z); const dx = tx - x, dy = ty - y, dz = tz - z; free.yaw = Math.atan2(dx, dz); free.pitch = Math.atan2(dy, Math.hypot(dx, dz)); },

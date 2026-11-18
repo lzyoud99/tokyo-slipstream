@@ -527,3 +527,20 @@ Open questions for references: the Ritz massing and height (OSM gives 88.7 m ove
 | **Pedestrian ragdolls** (new) | `grove-ragdoll.mjs`: a 15-point Verlet body (bones, braced torso, joint limits, knees bend forwards only), gravity, ground friction, raster walls. A car hit throws the legs with the bumper and folds the upper body over the bonnet. Pedestrians sidestep at 2.6 m/s, so a fast car can catch them. Bodies are drawn from unit parts in the walker's clothes (pool of 5) and are cleared after 7 s at rest. | `tools/grove/ragdoll-test.mjs`: 20/40/70 km/h throws 2.7/6.3/17 m, at rest lying within 3.3 s, bones within 3%, joint limits hold, a wall stops it. Browser: struck, airborne, at rest. |
 
 Regressions: `test-grove` (with Heavy traffic at the garage 0/14,400 and the basic run 0/2,400), the 6 drives, the 12-step browser flow and the endless I‑95 divider test all pass.
+
+## v110.35: ragdoll mesh ownership (Claude, from Codex's v110.34 report)
+
+- **Crash.** `buildRagdollPool` cached the unit meshes, but `dress()` replaced `render.meshInstances`. PlayCanvas destroys the replaced instances, and with them any mesh whose reference count reaches zero. The cache then handed out destroyed meshes, throwing "Cannot read properties of undefined (reading 'impl')" every frame from about the sixth impact.
+- **Fix:**
+  - The cache owns one reference to each mesh (`incRefCount` on creation), so a cached mesh never drops to zero while cached.
+  - `setMesh` skips the swap when the part already shows that mesh.
+  - `dispose()` empties the parts, drops the cache's references, destroys meshes nobody else holds, and removes the pool. It runs on the app's `destroy`.
+  - When the pool takes a busy body for a new impact, the previous walker is cleared (`rag`, `slot`, path).
+  - Leaving free roam (garage, I‑95) releases every body.
+  - The hit code is now `hitWalker()` (also a localhost debug hook).
+- **Test:** `tools/grove/ragdoll-stress.py`:
+  - 40 impacts on all 24 pedestrians, all 6 outfits, the 5-body pool reused and re-dressed, re-hits of bodies in the air, a garage round trip every 10 impacts.
+  - Old build: page errors from the first batch, 800 by the end, and a body survived a garage round trip.
+  - Fixed build: 0 errors, 30 cached meshes intact after every batch, 0 bodies after each garage trip.
+  - `app.destroy()` with 8 live bodies frees all 28 cached meshes without errors.
+  - The 12-step browser flow passes.

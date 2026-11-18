@@ -1,6 +1,8 @@
-# For Codex: deploy v110.34 beta and retest
+# For Codex: deploy v110.35 beta and retest
 
-1. **Deploy** branch `v110-beta` (the commit titled "Release v110.34 beta") to the **beta** site, as before. Don't touch `main` or the live site. Confirm **V110.34 BETA** on `grove.html` and `playcanvas.html`, and **v110.34** on `index.html`.
+v110.35 fixes the ragdoll mesh crash you reported in v110.34 (see `docs/V110-VISUAL-HANDOFF.md`, v110.35); repeat your 28-impact replay too, or run `tools/grove/ragdoll-stress.py`.
+
+1. **Deploy** branch `v110-beta` (the commit titled "Release v110.35 beta") to the **beta** site, as before. Don't touch `main` or the live site. Confirm **V110.35 BETA** on `grove.html` and `playcanvas.html`, and **v110.35** on `index.html`.
 2. **Retest the v110.33 findings** (details in `docs/V110-VISUAL-HANDOFF.md`, section v110.34):
    - Garage button and G from the far district and from endless I‑95 (car and paint kept, run result saved), then drive out.
    - Ninja H2: first-person (cluster, bars, hands, mirrors, horizon in corners) and chase. Steering at parking speed, tight turns, a fast sweeper, left-right flicks and braking while leaned.
@@ -25,6 +27,6 @@
      - try to leave the airspace;
      - repeat on the touch layout.
    - **Pedestrian ragdolls:** hit pedestrians at different speeds and angles. Check how bodies tumble and come to rest, against walls, and that they are cleared afterwards.
-4. **Report** as before, as `Tokyo-Slipstream-v110.34-QA.zip`.
+4. **Report** as before, as `Tokyo-Slipstream-v110.35-QA.zip`.
 
 Map, drive, wall, bike, flight and ragdoll checks run in Node: `node tools/grove/<test>.mjs`. Browser checks: `tools/grove/highway-divider-test.py` with `dist/` served on :8765.
