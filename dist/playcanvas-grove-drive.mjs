@@ -63,6 +63,7 @@ function makeTrafficStyle(app, [type, paint, modelId]) {
 /* ------------------------------------------------------------------ the endless I-95 (off-map, along +Z) */
 // The endless run and the garage room live near the origin (the district is hidden while they are shown): at
 // x = 9000 the 1 mm float32 spacing made closely layered body panels z-fight (black blotches on the paint).
+const DIVIDER_FROM = 40;
 const HX = 0, LANE = 3.6, LANES = [1.5, .5, -.5, -1.5].map(n => HX + n * LANE), EDGE = 7.6, SHOULDER = 10.1, PERIOD = 1500, EXIT_AT = 1100, EXIT_LEN = 210;
 const EXITS = [
   { id: 'grove', title: 'Coconut Grove', sub: 'Exit 1A · Grand Ave · Bayshore', open: true },
@@ -78,6 +79,9 @@ function highwaySurface(x, z) {
   if (dx > SHOULDER || dx < right) return HSOLID;
   if (!e.type.open && into > 40 && into < 46 && dx < -EDGE - .3) return HSOLID;              // barrels across a closed exit
   if (into >= EXIT_LEN - 4 && dx < -EDGE - .3) return HSOLID;                                // exit lane end
+  // the concrete divider between the through lanes and the exit lane, from the end of the gore to the ramp end:
+  // exactly the drawn box (centre EDGE + .45, 0.5 m wide, DIVIDER_FROM..EXIT_LEN)
+  if (into >= DIVIDER_FROM && into <= EXIT_LEN && dx <= -EDGE - .2 && dx >= -EDGE - .7) return HSOLID;
   return Math.abs(dx) < EDGE ? HROAD : HSHOULDER;
 }
 const HSOLID = { ...SURFACE[S.BARRIER], name: 'barrier' }, HROAD = SURFACE[S.ROAD], HSHOULDER = SURFACE[S.PAVE];
@@ -111,7 +115,7 @@ function buildHighway(app, textCanvas) {
     const into = z - EXIT_AT;
     if (into >= -60 && into < EXIT_LEN) barrier(HX - SHOULDER - 3.6 - .35, z, z + 50); else barrier(HX - SHOULDER - .35, z, z + 50);
   }
-  barrier(HX - EDGE - .45, EXIT_AT + 40, EXIT_AT + EXIT_LEN);           // exit lane separator after the gore
+  barrier(HX - EDGE - .45, EXIT_AT + DIVIDER_FROM, EXIT_AT + EXIT_LEN);   // exit lane divider after the gore (solid in highwaySurface)
   lit.box(HX - SHOULDER - 1.8, 0, EXIT_AT + EXIT_LEN - 2, 4.4, .9, .5, '#bdbcb5');   // exit lane end wall
   for (let z = 20; z < L; z += 60) {
     const x = HX + SHOULDER + .35;

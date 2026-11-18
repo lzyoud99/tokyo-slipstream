@@ -489,3 +489,10 @@ Open questions for references: the Ritz massing and height (OSM gives 88.7 m ove
 | Saw-tooth docks | Gangways are drawn as plank ribbons from `raster.gangways` (the same segments the raster paints), not as 2 m raster tiles. | Marina shot. Docks reachable: 69/73 (4 are detached boat platforms). |
 
 `tools/grove/drive-test.mjs`: autopilot drives leave the garage facing their route (the autopilot cannot three-point turn), and A* keeps a little further from obstacles.
+
+## v110.32: endless I‑95 exit divider is solid (Claude, from the v110.31 retest)
+
+- The concrete divider between the through lanes and the Coconut Grove exit lane was drawn but had no collision. `highwaySurface` now returns a barrier on exactly the drawn box: x from −EDGE−0.7 to −EDGE−0.2, from `DIVIDER_FROM` (40 m past the gore) to `EXIT_LEN`. The drawing and the collision share `DIVIDER_FROM`.
+- `playcanvas-physics.mjs` `worldContact` now samples the body outline every ≤0.4 m (it used 8 points, so a 0.5 m wall could pass between them). Each physics step is also swept in 0.25 m increments, so a fast sideways step cannot cross a thin wall between two steps.
+- `tools/grove/highway-divider-test.py` (browser): five runs into the divider (the QA replay from x −3.6, z 1204, heading −1.2 at 12 m/s; 30 m/s shallow; 60 m/s steep; two from the exit lane). The outline stops at the wall faces (−7.8 / −8.3) and never crosses. Driving the exit lane normally returns to Coconut Grove, and the rightmost through lane continues past the exit.
+- Regressions: the 6 drives, the map checks and the 12-step browser flow all pass.

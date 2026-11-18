@@ -458,16 +458,34 @@ function step(state, input, vehicle, traffic, scenery, dt) {
  * The four tyre contact patches set the grip (their average) and the surface drag; the body outline (corners and
  * side midpoints) must stay off solid cells (buildings, water, barriers, the map edge). A blocked move slides
  * along the wall on whichever axis is free and loses the velocity into the wall (no bounce). */
+const outlineCache = new Map();
+function outlinePoints(B, L) {
+  const key = B.toFixed(3) + ',' + L.toFixed(3);
+  if (!outlineCache.has(key)) {
+    const pts = [], side = (ax, az, bx, bz) => { const n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / .4)); for (let i = 0; i < n; i++) pts.push([ax + (bx - ax) * i / n, az + (bz - az) * i / n]); };
+    side(B, L, -B, L); side(-B, L, -B, -L); side(-B, -L, B, -L); side(B, -L, B, L);
+    outlineCache.set(key, pts);
+  }
+  return outlineCache.get(key);
+}
 function worldContact(state, vehicle, prev, dt) {
   const W = vehicle.world, L = vehicle.length / 2, B = vehicle.width;    // width is the half width
-  const pts = [[B, L], [-B, L], [B, -L], [-B, -L], [B, 0], [-B, 0], [0, L], [0, -L]];
+  // the body outline sampled every <= 0.4 m, so a thin wall (a 0.5 m divider) cannot slip between two samples
+  const pts = outlinePoints(B, L);
   const blocked = (x, z, h) => {
     const fx = Math.sin(h), fz = Math.cos(h);
     for (const [lx, lz] of pts) if (W.surfaceAt(x + fz * lx + fx * lz, z - fx * lx + fz * lz).solid) return true;
     return false;
   };
+  // swept test: a fast sideways step can carry the outline across a thin wall within one physics step
+  const sweptBlocked = () => {
+    if (blocked(state.x, state.z, state.heading)) return true;
+    const n = Math.ceil(Math.hypot(state.x - prev.x, state.z - prev.z) / .25);
+    for (let i = 1; i < n; i++) { const t = i / n; if (blocked(prev.x + (state.x - prev.x) * t, prev.z + (state.z - prev.z) * t, prev.heading + (state.heading - prev.heading) * t)) return true; }
+    return false;
+  };
   let hit = false;
-  if (blocked(state.x, state.z, state.heading)) {
+  if (sweptBlocked()) {
     hit = true;
     const fx = Math.sin(state.heading), fz = Math.cos(state.heading);
     let vx = fx * state.speed + fz * state.vLat, vz = fz * state.speed - fx * state.vLat;
