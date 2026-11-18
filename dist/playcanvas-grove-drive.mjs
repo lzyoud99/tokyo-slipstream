@@ -924,6 +924,18 @@ async function boot() {
   byId('fullscreen').addEventListener('click', fullscreen); byId('startFullscreen').addEventListener('click', fullscreen);
   document.addEventListener('fullscreenchange', resize);
   new ResizeObserver(resize).observe(canvas); addEventListener('resize', resize);
+  // portrait phones: the touch stick and pedals sit over the lower screen. The 3D view is drawn only above them
+  // (the camera viewport stops at the top of the controls), so the dashboard and gauges are not covered.
+  const touchBox = document.querySelector('.touch');
+  let viewCut = 0;
+  const fitViewport = () => {
+    const shown = touchBox && getComputedStyle(touchBox).display !== 'none' && state.place !== 'garage' && !free.enabled;
+    const portrait = innerHeight > innerWidth * 1.15;
+    let cut = 0;
+    if (shown && portrait) { const top = touchBox.getBoundingClientRect().top; cut = Math.max(0, Math.min(.45, (canvas.getBoundingClientRect().bottom - top) / Math.max(1, canvas.clientHeight))); }
+    if (Math.abs(cut - viewCut) > .005) { viewCut = cut; camera.camera.rect = new pc.Vec4(0, cut, 1, 1 - cut); document.body.classList.toggle('view-cut', cut > 0); }
+  };
+  addEventListener('resize', fitViewport); setInterval(fitViewport, 400);
 
   // ---- frame loop
   const frameTimes = []; let lastFrame = 0, lastHud = 0, lastMini = 0;

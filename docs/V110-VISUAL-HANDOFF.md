@@ -496,3 +496,16 @@ Open questions for references: the Ritz massing and height (OSM gives 88.7 m ove
 - `playcanvas-physics.mjs` `worldContact` now samples the body outline every ≤0.4 m (it used 8 points, so a 0.5 m wall could pass between them). Each physics step is also swept in 0.25 m increments, so a fast sideways step cannot cross a thin wall between two steps.
 - `tools/grove/highway-divider-test.py` (browser): five runs into the divider (the QA replay from x −3.6, z 1204, heading −1.2 at 12 m/s; 30 m/s shallow; 60 m/s steep; two from the exit lane). The outline stops at the wall faces (−7.8 / −8.3) and never crosses. Driving the exit lane normally returns to Coconut Grove, and the rightmost through lane continues past the exit.
 - Regressions: the 6 drives, the map checks and the 12-step browser flow all pass.
+
+## v110.33: rest of the v110.31 retest (Claude)
+
+- **Traffic overlaps (x −262, z −74, Heavy, player parked at the garage).** `grove-traffic.mjs`:
+  - Every car watches the corridor just ahead for any car on any street: unjoined crossings, merges, stopped cars. When two cars see each other, the one holding the junction goes first.
+  - Each approach has a stop line clear of every crossing street (`stopA`/`stopB`). Shallow merges such as Bayshore into SW 27th Avenue need 12–20 m instead of 9. Red lights use the same line.
+  - Cars claim a junction at braking distance (stop line + v²/14 + 6 m), not at 14 m. A car at a red light does not hold one.
+  - Don't block the box: with no room past the junction, a car waits at the line.
+  - Last-resort guard after every update: a step that turns a gap into contact with another car is undone and that car waits. Its range covers 11 m buses, whose centres can be 10 m apart when they touch.
+  - `test-grove` adds Codex's scenario: player parked at the garage, mixed cars and buses, six seeds × 2 minutes. 0/14,400 ticks with moving overlaps, 222/240 cars travelled 50 m+. The basic run is 0/2,400.
+- **Revuelto and Batmobile first-person.** `playcanvas-cabin.mjs` `EYE`: Revuelto eye 5 cm lower and 14 cm forward; Batmobile 7 cm lower and 8 cm forward. Far more windscreen at 76°; the Batmobile's slot canopy stays.
+- **Portrait phones.** The 3D view's viewport stops at the top of the touch stick and pedals (`fitViewport`, portrait only), so the whole instrument panel shows above them.
+- **Mary Street markings.** Street markings are masked inside I‑95, its ramps and any wider street they meet (equal widths: the earlier street keeps its lines). A broken give-way line is painted across each street end that opens onto such a road.

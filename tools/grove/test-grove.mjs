@@ -11,12 +11,12 @@ const overlapScan = { ticks: 0, frames: 0 };
 function anyOverlap(cars) {
   for (let i = 0; i < cars.length; i++) for (let j = i + 1; j < cars.length; j++) {
     const a = cars[i], b = cars[j]; if (a.speed < .5 && b.speed < .5) continue;
-    if (Math.abs(a.x - b.x) > 6 || Math.abs(a.z - b.z) > 6) continue;
+    if (Math.abs(a.x - b.x) > 9 || Math.abs(a.z - b.z) > 9) continue;
     const ax = [[Math.sin(a.heading), Math.cos(a.heading)], [Math.cos(a.heading), -Math.sin(a.heading)]], bx = [[Math.sin(b.heading), Math.cos(b.heading)], [Math.cos(b.heading), -Math.sin(b.heading)]];
-    const half = [2.3, .95], d = [b.x - a.x, b.z - a.z]; let sep = false;
+    const d = [b.x - a.x, b.z - a.z]; let sep = false;
     for (const n of [...ax, ...bx]) {
-      const ra = half[0] * Math.abs(ax[0][0] * n[0] + ax[0][1] * n[1]) + half[1] * Math.abs(ax[1][0] * n[0] + ax[1][1] * n[1]);
-      const rb = half[0] * Math.abs(bx[0][0] * n[0] + bx[0][1] * n[1]) + half[1] * Math.abs(bx[1][0] * n[0] + bx[1][1] * n[1]);
+      const ra = a.length / 2 * Math.abs(ax[0][0] * n[0] + ax[0][1] * n[1]) + a.width * Math.abs(ax[1][0] * n[0] + ax[1][1] * n[1]);
+      const rb = b.length / 2 * Math.abs(bx[0][0] * n[0] + bx[0][1] * n[1]) + b.width * Math.abs(bx[1][0] * n[0] + bx[1][1] * n[1]);
       if (Math.abs(d[0] * n[0] + d[1] * n[1]) > ra + rb) { sep = true; break; }
     }
     if (!sep) return true;
@@ -72,7 +72,7 @@ for (const [name, p] of checks) {
 {
   const graph = buildRoadGraph(data, R), tr = makeTraffic(graph);
   let seed = 9; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  const cars = Array.from({ length: 40 }, () => ({ length: 4.6, width: .95 })); cars.forEach(c => tr.place(c, null));
+  const cars = Array.from({ length: 40 }, () => ({ length: 4.6, width: .95 })); tr.setFleet(cars); cars.forEach(c => tr.place(c, null));
   const start = cars.map(c => [c.x, c.z]); let off = 0, samples = 0, redStops = 0, runRed = 0;
   for (let i = 0; i < 60 * 120; i++) {
     tr.update(cars, 1 / 60, i / 60, null);
@@ -82,10 +82,29 @@ for (const [name, p] of checks) {
   }
   overlapScan.frames = overlapScan.frames || 0;
   const moved = cars.filter((c, i) => Math.hypot(c.x - start[i][0], c.z - start[i][1]) > 50).length;
-  const ok = moved >= 34 && off / samples < .03 && redStops > 0 && overlapScan.frames / overlapScan.ticks < .02;
+  const ok = moved >= 34 && off / samples < .03 && redStops > 0 && overlapScan.frames === 0;
   if (!ok) fail++;
   console.log((ok ? 'OK  ' : 'FAIL') + ' district traffic'.padEnd(37), `${graph.edges.length} streets, ${graph.lights.length} signals · ${moved}/40 cars travelled · ${(100 - off / samples * 100).toFixed(1)}% on the road · stopped at red lights · ${runRed} late reds · moving overlaps in ${overlapScan.frames}/${overlapScan.ticks} ticks`);
   console.log('     parking slots ' + parkingSlots(data, R, rnd).length + ' · walkways ' + walkways(data, R).length + ' · driveways ' + R.driveways.length + ' · turning circles ' + R.culdesacs.length + ' · trees ' + R.trees.length);
+}
+// QA (v110.31 retest): Heavy traffic around the parked player at the garage, mixed cars and 11 m buses, as in the
+// game (spawn 40-320 m out, recycle beyond 420 m to 160-380 m), six seeds x 2 minutes
+{
+  const graph = buildRoadGraph(data, R), player = { x: design.garage.exit.x, z: design.garage.exit.z, speed: 0 };
+  const sizes = [[4.6, .95], [5.2, 1.0], [4.4, .9], [6.0, 1.1], [11, 1.3]]; let ticks = 0, bad = 0, moved = 0;
+  for (let seed = 1; seed <= 6; seed++) {
+    let sd = seed * 7919; const rnd = () => (sd = (sd * 16807) % 2147483647) / 2147483647, tr = makeTraffic(graph, rnd);
+    const cars = Array.from({ length: 40 }, (_, i) => ({ length: sizes[i % 5][0], width: sizes[i % 5][1] }));
+    tr.setFleet(cars); cars.forEach(c => tr.place(c, player, 40, 320)); const start = cars.map(c => [c.x, c.z]);
+    for (let i = 0; i < 60 * 120; i++) {
+      tr.update(cars, 1 / 60, i / 60, player);
+      for (const c of cars) if (c.recycle || Math.hypot(c.x - player.x, c.z - player.z) > 420) { c.recycle = false; tr.place(c, player, 160, 380); }
+      if (i % 3 === 0) { ticks++; if (anyOverlap(cars)) bad++; }
+    }
+    moved += cars.filter((c, i) => Math.hypot(c.x - start[i][0], c.z - start[i][1]) > 50).length;
+  }
+  const ok = bad === 0 && moved >= 6 * 30; if (!ok) fail++;
+  console.log((ok ? 'OK  ' : 'FAIL') + ' heavy traffic at the garage'.padEnd(37), `moving overlaps in ${bad}/${ticks} ticks · ${moved}/240 cars travelled 50 m+`);
 }
 // QA (v110.30 audit): I-95 lanes clear, traffic lanes clear, rendered buildings solid, garage lead-in
 {

@@ -99,17 +99,17 @@ export function buildGroveWorld(app, data, design, raster) {
     }
   }
   // dashed line along a polyline
-  function dashes(pts, width, y, color, dash, gap, offset = 0) {
+  function dashes(pts, width, y, color, dash, gap, offset = 0, mask = null) {
     let acc = 0, on = true, run = [];
     for (let i = 1; i < pts.length; i++) {
       const a = pts[i - 1], b = pts[i], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (!l) continue;
       const nx = -(b[1] - a[1]) / l, nz = (b[0] - a[0]) / l;
       let t = 0;
       while (t < l) {
-        const left = (on ? dash : gap) - acc, step = Math.min(left, l - t);
+        const left = (on ? dash : gap) - acc, step = Math.min(left, l - t, mask ? 1.5 : Infinity);
         const p = [a[0] + (b[0] - a[0]) * (t / l) + nx * offset, a[1] + (b[1] - a[1]) * (t / l) + nz * offset];
         const q = [a[0] + (b[0] - a[0]) * ((t + step) / l) + nx * offset, a[1] + (b[1] - a[1]) * ((t + step) / l) + nz * offset];
-        if (on) ribbon([p, q], width, y, color, { kind: 'lit' });
+        if (on && !(mask && mask([(p[0] + q[0]) / 2, (p[1] + q[1]) / 2]))) ribbon([p, q], width, y, color, { kind: 'lit' });
         t += step; acc += step;
         if (acc >= (on ? dash : gap) - 1e-6) { acc = 0; on = !on; }
       }
@@ -192,15 +192,45 @@ export function buildGroveWorld(app, data, design, raster) {
   // ---------- roads
   const MAJOR = new Set(['trunk', 'primary', 'secondary', 'tertiary', 'primary_link', 'secondary_link', 'tertiary_link', 'trunk_link']);
   let roadIndex = 0;
-  for (const r of data.roads) {
-    if (!MAJOR.has(r.c)) continue;
-    const y = .03 + (roadIndex++ % 24) * .0012;
+  // Markings stop at the mouth of a junction: a street's lines are not drawn inside I-95 (and its ramps) or inside a
+  // wider street it meets (equal widths: the earlier street keeps its lines). Where a street's end meets such a road,
+  // a broken give-way line is painted across it.
+  const majors = data.roads.filter(r => MAJOR.has(r.c));
+  const segGrid = new Map(), G2 = 25, gk = (x, z) => Math.floor(x / G2) + ',' + Math.floor(z / G2);
+  const addSegs = (pts, w, rank) => { for (let i = 1; i < pts.length; i++) { const a = pts[i - 1], b = pts[i], seg = { a, b, w, rank };
+    const n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 10) + 1; const keys = new Set();
+    for (let k = 0; k <= n; k++) keys.add(gk(a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n));
+    for (const key of keys) { if (!segGrid.has(key)) segGrid.set(key, []); segGrid.get(key).push(seg); } } };
+  majors.forEach((r, i) => addSegs(r.p, r.w, i));
+  addSegs(design.i95.dense, design.i95.width, -2); for (const j of data.layout.junctions) addSegs(j.road, 9, -1);
+  const segDist = (p, s2) => { const dx = s2.b[0] - s2.a[0], dz = s2.b[1] - s2.a[1], l2 = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((p[0] - s2.a[0]) * dx + (p[1] - s2.a[1]) * dz) / l2)); return Math.hypot(s2.a[0] + dx * t - p[0], s2.a[1] + dz * t - p[1]); };
+  const maskFor = (w, rank) => p => { const cx = Math.floor(p[0] / G2), cz = Math.floor(p[1] / G2);
+    for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) for (const s2 of segGrid.get((cx + dx) + ',' + (cz + dz)) || []) {
+      if (s2.rank === rank || !(s2.w > w || (s2.w === w && s2.rank < rank) || s2.rank < 0)) continue;
+      if (segDist(p, s2) < s2.w / 2 + .3) return true;
+    }
+    return false; };
+  majors.forEach((r, rank) => {
+    const y = .03 + (roadIndex++ % 24) * .0012, mask = maskFor(r.w, rank);
     ribbon(r.p, r.w, y, '#ffffff', { kind: 'road' });
-    if (r.w >= 9 && !r.o) { dashes(r.p, .12, y + .004, '#e7c24a', 1e9, 0, .14); dashes(r.p, .12, y + .004, '#e7c24a', 1e9, 0, -.14); }
-    else if (r.o && r.w >= 6.5) dashes(r.p, .12, y + .004, '#f2f2ee', 3, 6);
-    else if (!r.o) dashes(r.p, .11, y + .004, '#e7c24a', 3, 5);
-    if (r.w >= 9) { dashes(r.p, .14, y + .004, '#f2f2ee', 1e9, 0, r.w / 2 - .35); dashes(r.p, .14, y + .004, '#f2f2ee', 1e9, 0, -(r.w / 2 - .35)); }
-  }
+    if (r.w >= 9 && !r.o) { dashes(r.p, .12, y + .004, '#e7c24a', 1e9, 0, .14, mask); dashes(r.p, .12, y + .004, '#e7c24a', 1e9, 0, -.14, mask); }
+    else if (r.o && r.w >= 6.5) dashes(r.p, .12, y + .004, '#f2f2ee', 3, 6, 0, mask);
+    else if (!r.o) dashes(r.p, .11, y + .004, '#e7c24a', 3, 5, 0, mask);
+    if (r.w >= 9) { dashes(r.p, .14, y + .004, '#f2f2ee', 1e9, 0, r.w / 2 - .35, mask); dashes(r.p, .14, y + .004, '#f2f2ee', 1e9, 0, -(r.w / 2 - .35), mask); }
+    // give-way line at each end that opens onto a wider road: walk in from the end to the first unmasked metre
+    for (const end of [0, 1]) {
+      const pts = end ? [...r.p].reverse() : r.p; if (!mask(pts[0])) continue;
+      let walked = 0;
+      for (let i = 1; i < pts.length && walked < 40; i++) {
+        const a = pts[i - 1], b = pts[i], l = Math.hypot(b[0] - a[0], b[1] - a[1]); let found = null;
+        for (let t = 0; t <= l; t += .5) { const q = [a[0] + (b[0] - a[0]) * t / l, a[1] + (b[1] - a[1]) * t / l]; if (!mask(q)) { found = q; break; } }
+        walked += l;
+        if (found) { const ux = (b[0] - a[0]) / l, uz = (b[1] - a[1]) / l, nx = -uz, nz = ux, half = r.w / 2 - .3, at = [found[0] + ux * .4, found[1] + uz * .4];
+          for (let k = -half; k < half; k += .9) ribbon([[at[0] + nx * k, at[1] + nz * k], [at[0] + nx * Math.min(half, k + .55), at[1] + nz * Math.min(half, k + .55)]], .3, y + .005, '#f2f2ee', { kind: 'lit' });
+          break; }
+      }
+    }
+  });
   // I-95: concrete, three lanes each way, double yellow median, solid edge lines; ramps
   {
     const hw = design.i95.dense, W = design.i95.width;   // same curve as the raster and the barriers

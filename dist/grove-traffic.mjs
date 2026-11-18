@@ -76,8 +76,30 @@ export function buildRoadGraph(data, raster) {
       }
     }
   }
-  // degree including incoming one-way edges
-  for (const e of edges) { e.a.deg = (e.a.deg || 0) + 1; e.b.deg = (e.b.deg || 0) + 1; }
+  // stop lines: for each street end, the distance from the junction at which a waiting car's nose is clear of
+  // every other street meeting there (shallow merges such as Bayshore into SW 27th Avenue need far more than 9 m)
+  const polyDist = (p, pts) => { let m = 1e9; for (let i = 1; i < pts.length; i++) { const a = pts[i - 1], b = pts[i], dx = b[0] - a[0], dz = b[1] - a[1], l2 = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dz) / l2)); m = Math.min(m, Math.hypot(a[0] + dx * t - p[0], a[1] + dz * t - p[1])); } return m; };
+  for (const e of edges) for (const end of ['a', 'b']) {
+    const node = e[end], dir = end === 'b' ? 1 : -1, lane = laneOf(e);
+    // the heading into the junction, and each other street's heading out of it: the straight-on continuation of
+    // the same road (within 35 degrees) is not a crossing street
+    const inH = poseOn(e, dir > 0 ? e.L - .5 : .5, dir, 0).heading;
+    const others = edges.filter(o => {
+      if (o === e || (o.a !== node && o.b !== node)) return false;
+      const out = poseOn(o, Math.min(4, o.L / 2), o.a === node ? 1 : -1, 0).heading;
+      return o.name !== e.name || Math.abs(Math.atan2(Math.sin(out - inH), Math.cos(out - inH))) > .6;   // same street straight on: not a crossing
+    });
+    let stop = 9;
+    for (let d = 6; d < Math.min(45, e.L); d += 1) {
+      const p = poseOn(e, dir > 0 ? e.L - d : d, dir, lane), f = [Math.sin(p.heading), Math.cos(p.heading)], r = [-f[1], f[0]];
+      const nose = [p.x + f[0] * 2.6, p.z + f[1] * 2.6], corners = [[nose[0] + r[0] * 1.1, nose[1] + r[1] * 1.1], [nose[0] - r[0] * 1.1, nose[1] - r[1] * 1.1]];
+      if (others.every(o => corners.every(q => polyDist(q, o.pts) > o.w / 2 + .6))) { stop = Math.max(9, d); break; }
+      stop = d + 1;
+    }
+    e['stop' + end.toUpperCase()] = stop;
+  }
+  // degree including incoming one-way edges; half the widest street at each node (where waiting cars stop)
+  for (const e of edges) { e.a.deg = (e.a.deg || 0) + 1; e.b.deg = (e.b.deg || 0) + 1; for (const n of [e.a, e.b]) n.clear = Math.max(n.clear || 0, e.w / 2 + 1); }
   // signals: junctions of 3+ ways where at least two are main streets, not closer than 60 m to another signal
   const lights = [];
   for (const n of nodes.values()) {
@@ -111,6 +133,18 @@ export function poseOn(e, s, dir, lateral) {
   return { x: x - Math.cos(h) * lateral, z: z + Math.sin(h) * lateral, heading: h };
 }
 export const laneOf = e => e.oneway ? Math.min(1.6, e.w / 4) * 0 : Math.max(1.3, Math.min(3.2, e.w / 4));
+
+// oriented boxes (length x 2*width, heading convention as above) closer than `margin`; `dims` lends a pose its size
+export function boxesOverlap(a, b, margin = 0, dims = a) {
+  const ax = [[Math.sin(a.heading), Math.cos(a.heading)], [Math.cos(a.heading), -Math.sin(a.heading)]], bx = [[Math.sin(b.heading), Math.cos(b.heading)], [Math.cos(b.heading), -Math.sin(b.heading)]];
+  const ha = [dims.length / 2 + margin, (dims.width || 1) + margin], hb = [b.length / 2, b.width || 1], d = [b.x - a.x, b.z - a.z];
+  for (const n of [...ax, ...bx]) {
+    const ra = ha[0] * Math.abs(ax[0][0] * n[0] + ax[0][1] * n[1]) + ha[1] * Math.abs(ax[1][0] * n[0] + ax[1][1] * n[1]);
+    const rb = hb[0] * Math.abs(bx[0][0] * n[0] + bx[0][1] * n[1]) + hb[1] * Math.abs(bx[1][0] * n[0] + bx[1][1] * n[1]);
+    if (Math.abs(d[0] * n[0] + d[1] * n[1]) > ra + rb) return false;
+  }
+  return true;
+}
 
 export function makeTraffic(graph, rnd = Math.random) {
   const usable = graph.edges.filter(e => e.L > 12);
@@ -161,13 +195,15 @@ export function makeTraffic(graph, rnd = Math.random) {
     for (const c of cars) if (!c.dynamic) { if (!byEdge.has(c.edge)) byEdge.set(c.edge, []); byEdge.get(c.edge).push(c); }
     // junction occupancy: a junction is held by one car from 14 m before it until 9 m after it; the hold sticks
     // until that car is through, then goes to the closest waiting car (others queue at the line)
-    const inZone = (c, n) => !c.dynamic && (((c.dir > 0 ? c.edge.b : c.edge.a) === n && c.edge.L - c.s < 14) || ((c.dir > 0 ? c.edge.a : c.edge.b) === n && c.s < 9));
+    // a junction is claimed far enough out to stop at the line from cruising speed (7 m/s2): stop line + v^2/14 + 6 m
+    const claimAt = c => Math.max(14, ((c.dir > 0 ? c.edge.stopB : c.edge.stopA) || 9) + c.speed * c.speed / 14 + 6);
+    const inZone = (c, n) => !c.dynamic && (((c.dir > 0 ? c.edge.b : c.edge.a) === n && c.edge.L - c.s < claimAt(c) && c.atLight !== 'red') || ((c.dir > 0 ? c.edge.a : c.edge.b) === n && c.s < 9));
     for (const [n, h] of holds) if (!cars.includes(h) || !inZone(h, n)) holds.delete(n);
     for (const c of [...cars].sort((a, b) => (a.edge.L - a.s) - (b.edge.L - b.s))) {
       if (c.dynamic) continue;
       const inNode = c.dir > 0 ? c.edge.b : c.edge.a, outNode = c.dir > 0 ? c.edge.a : c.edge.b;
       if (c.s < 9 && !holds.has(outNode) && (outNode.deg || 0) > 2) holds.set(outNode, c);
-      if (c.edge.L - c.s < 14 && !holds.has(inNode) && (inNode.deg || 0) > 2) holds.set(inNode, c);
+      if (c.edge.L - c.s < claimAt(c) && c.atLight !== 'red' && c.atLight !== 'amber' && !holds.has(inNode) && (inNode.deg || 0) > 2) holds.set(inNode, c);
     }
     const holder = holds;
     const follow = (c, o, gap) => Math.max(0, o.speed + (gap - 4) / 1.3);
@@ -187,16 +223,43 @@ export function makeTraffic(graph, rnd = Math.random) {
         if (o === c || o.dir !== c.next.dir) continue;
         const gap = togo + o.s - (c.length + o.length) / 2;
         if (gap < 40) target = Math.min(target, gap < 0 ? 0 : follow(c, o, gap));
+        // don't block the junction: no room past it for the whole car -> wait at the stop line
+        if (o.s - o.length / 2 < c.length + 3 && o.speed < 2 && togo > 3) {
+          const line = Math.max(9, (c.dir > 0 ? e.stopB : e.stopA) || 9);
+          target = Math.min(target, Math.max(0, (togo - line) / 1.4));
+        }
+      }
+      // any car (on any street: crossings the map does not join, merges, a car stopped across the lane) in the
+      // corridor just ahead; when two cars see each other, the one later in the list gives way
+      { const fx = Math.sin(c.heading), fz = Math.cos(c.heading), reach = c.length / 2 + 3 + c.speed * .9;
+        for (let j = 0; j < cars.length; j++) {
+          const o = cars[j]; if (o === c) continue;
+          const dx = o.x - c.x, dz = o.z - c.z; if (Math.abs(dx) > reach + 8 || Math.abs(dz) > reach + 8) continue;
+          if (Math.sin(o.heading) * fx + Math.cos(o.heading) * fz < -.7 && Math.abs(dx * fz - dz * fx) > 1.4) continue;   // oncoming, own lane
+          const ahead = dx * fx + dz * fz, side = Math.abs(dx * fz - dz * fx), halfO = o.length / 2;
+          if (ahead <= 0 || ahead > reach + halfO || side > c.width + (o.width || 1) + .5) continue;
+          // does o see c too? then only the earlier car in the list keeps going
+          const ofx = Math.sin(o.heading), ofz = Math.cos(o.heading), oAhead = -dx * ofx - dz * ofz, oSide = Math.abs(-dx * ofz + dz * ofx);
+          const mutual = oAhead > 0 && oAhead < (o.length || 4.6) / 2 + 3 + (o.speed || 0) * .9 + c.length / 2 && oSide < c.width + (o.width || 1) + .5;
+          // priority: the car holding a junction it is in or entering, then the earlier car in the list
+          const holdsAny = car => { const a = car.dir > 0 ? car.edge.b : car.edge.a, b2 = car.dir > 0 ? car.edge.a : car.edge.b; return holds.get(a) === car || holds.get(b2) === car; };
+          const cH = holdsAny(c), oH = !o.dynamic && o.edge && holdsAny(o);
+          if (mutual && (cH && !oH || (cH === oH && cars.indexOf(c) < j))) continue;
+          if (!mutual && cH && !oH && o.speed < .5 && ahead > c.length / 2 + halfO + 1.5) { /* holder, stopped car well clear: keep the follow below */ }
+          const gap = ahead - c.length / 2 - halfO;
+          target = Math.min(target, gap < .5 ? 0 : Math.max(0, (o.speed || 0) * Math.max(0, ofx * fx + ofz * fz) + (gap - 2) / 1.2));
+        }
       }
       // someone else is crossing the junction ahead: wait at the line
       { const node = c.dir > 0 ? e.b : e.a, h = holder.get(node);
-        if (h && h !== c && (node.deg || 0) > 2 && togo > 2.5) target = Math.min(target, Math.max(0, (togo - 9) / 1.4)); }
+        const line = Math.max(9, (c.dir > 0 ? e.stopB : e.stopA) || 9);   // the approach's stop line (clear of the other streets)
+        if (h && h !== c && (node.deg || 0) > 2 && togo > 2.5) target = Math.min(target, Math.max(0, (togo - line) / 1.4)); }
       // signals at the node ahead
       const node = c.dir > 0 ? e.b : e.a;
       if (node.light && togo < 45) {
         const ap = node.light.approaches.find(a => a.e === e && a.end === (c.dir > 0 ? 1 : 0));
         if (ap) {
-          const st = signal(node.light, ap.group, t), stopAt = togo - Math.max(5, e.w * .5 + 2.5);
+          const st = signal(node.light, ap.group, t), stopAt = togo - Math.max(5, e.w * .5 + 2.5, (c.dir > 0 ? e.stopB : e.stopA) || 0);
           if (st === 'red' || (st === 'amber' && stopAt > c.speed * 1.2)) target = Math.min(target, Math.max(0, (stopAt - 1) / 1.4));
           c.atLight = st;
         }
@@ -221,6 +284,7 @@ export function makeTraffic(graph, rnd = Math.random) {
       c.braking = target < c.speed - .3;
       c.speed += Math.max(-7 * dt, Math.min(2.4 * dt, target - c.speed));
       if (c.speed < 0) c.speed = 0;
+      const before = { s: c.s, edge: c.edge, dir: c.dir, next: c.next, x: c.x, z: c.z, heading: c.heading };
       c.s += c.speed * dt;
       c.wheelTravel = (c.wheelTravel || 0) + c.speed * dt;
       if (c.s >= e.L) {
@@ -232,8 +296,26 @@ export function makeTraffic(graph, rnd = Math.random) {
       // turn smoothly toward the lane direction
       const dh = Math.atan2(Math.sin(c.targetHeading - c.heading), Math.cos(c.targetHeading - c.heading));
       c.heading += dh * Math.min(1, dt * 6);
+      c._before = before;
       c.stopped = c.speed < .3 ? c.stopped + dt : 0;
       if (c.stopped > 40 && c.atLight !== 'red') c.recycle = true;   // gridlocked: respawn elsewhere
+    }
+    // last resort, after everyone has moved: a step that newly overlaps another car (where it is now) is undone and
+    // that car waits; repeated until nothing changes, so an undone car cannot land on someone who moved in meanwhile
+    for (let pass = 0; pass < 4; pass++) {
+      let changed = false;
+      for (const c of cars) {
+        const b0 = c._before; if (c.dynamic || !b0 || (b0.x === c.x && b0.z === c.z)) continue;
+        for (const o of cars) {
+          const r = (c.length + o.length) / 2 + 3;   // two 11 m buses touch with their centres 10 m apart
+          if (o === c || o.x === undefined || Math.abs(o.x - c.x) > r || Math.abs(o.z - c.z) > r) continue;
+          if (boxesOverlap(c, o) && !boxesOverlap(b0, o, 0, c)) {
+            Object.assign(c, { s: b0.s, edge: b0.edge, dir: b0.dir, next: b0.next, x: b0.x, z: b0.z, heading: b0.heading, speed: 0 });
+            c.targetHeading = c.heading; changed = true; break;
+          }
+        }
+      }
+      if (!changed) break;
     }
   }
   return { place, update, pose, randomEdge, setFleet: list => { fleet = list; } };
