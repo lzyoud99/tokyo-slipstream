@@ -171,6 +171,21 @@ export function buildDesign(data) {
       if (open || i === 0 || i === dense.length - 1) { if (run.length > 1) barriers.push(run); run = []; } else run.push(q);
     }
     if (run.length > 1) barriers.push(run);
+    // the outer (non-district) side: one unbroken wall (no ramp or airport road leaves on that side)
+    i95.inner = sgn; i95.outer = -sgn;
+    const outerWall = dense.map((p, i) => { const [nx, nz] = frame(i); return [p[0] - sgn * nx * side, p[1] - sgn * nz * side]; });
+    barriers.push(outerWall); i95.outerWall = outerWall;
+    // beyond both map edges the motorway carries on (drawn only): 900 m straight on, closed by a barricade across all
+    // lanes. North: the barricade stands 70 m past the end, after the trigger into the endless run (46 m).
+    const ext = (p, q, len) => { const l = Math.hypot(p[0] - q[0], p[1] - q[1]), ux = (p[0] - q[0]) / l, uz = (p[1] - q[1]) / l, out = [];
+      for (let d = 0; d <= len; d += 6) out.push([p[0] + ux * d, p[1] + uz * d]); return out; };
+    i95.extN = ext(dense[0], dense[3], 900); i95.extS = ext(dense.at(-1), dense.at(-4), 900);
+    const across = (pts, d) => { const i = Math.round(d / 6), a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)], h = headingOf(a, b), nx = Math.cos(h), nz = -Math.sin(h), p = pts[i];
+      return { p, h, line: [[p[0] - nx * 13.2, p[1] - nz * 13.2], [p[0] + nx * 13.2, p[1] + nz * 13.2]] }; };
+    i95.closures = [{ id: 'north', ...across(i95.extN, 72), label: 'I-95 NORTH CLOSED' }, { id: 'south', ...across(i95.extS, 0), label: 'I-95 SOUTH CLOSED' }];
+    barriers.push(i95.closures[0].line);
+    // walls along the open stretch north of the end, up to its barricade
+    for (const s2 of [1, -1]) barriers.push(i95.extN.slice(0, 13).map((p, i, a) => { const q = a[Math.min(a.length - 1, i + 1)], o = a[Math.max(0, i - 1)], h = headingOf(o, q); return [p[0] + s2 * Math.cos(h) * side, p[1] - s2 * Math.sin(h) * side]; }));
     // the closed south end
     const s = hw.at(-1), h = headingOf(hw.at(-2), s), nx = Math.cos(h), nz = -Math.sin(h);
     barriers.push([[s[0] - nx * 13, s[1] - nz * 13], [s[0] + nx * 13, s[1] + nz * 13]]);

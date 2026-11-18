@@ -1,3 +1,6 @@
+import { bikeCockpit } from './playcanvas-bikecockpit.mjs';
+import { FLIGHT, canTakeOff, startFlight, flightStep, buildHeightMap, airspace } from './grove-flight.mjs';
+import { makeRagdoll, strike, stepRagdoll, RAGDOLL } from './grove-ragdoll.mjs';
 import * as pc from './vendor/playcanvas-2.24.1.min.mjs';
 import { Geometry, attach, material } from './playcanvas-world.mjs';
 import { advanceVehicle, handlingTuning, initialVehicle, saveHandlingTuning } from './playcanvas-physics.mjs';
@@ -33,12 +36,7 @@ function chosenCar() {
   return { id: GARAGE[c.id] ? c.id : 'rennsport', paint: PAINTS[c.paint] ? c.paint : 'silver', special: !!c.special };
 }
 
-function bikeView(app, bike) {
-  const layer = new pc.Layer({ name: 'Bike helmet view' });
-  app.scene.layers.insertOpaque(layer, app.scene.layers.layerList.length);
-  const seat = bike.seat || { y: .82, z: -.25 };
-  return { layer, triangles: 0, root: null, eye: new pc.Vec3(0, seat.y + .4, seat.z + .12), setView(cockpit) { bike.rider.enabled = !cockpit; }, update() {} };
-}
+function bikeView(app, bike) { return bikeCockpit(app, bike); }   // playcanvas-bikecockpit.mjs
 function buildPlayer(app, skyLayer, choice) {
   const car = buildCar(app, { ...choice, detail: 2 });
   if (car.bike) return { ...car, choice, cabin: bikeView(app, car), wheelbase: Math.abs(car.wheels[0].center[2] - car.wheels[1].center[2]) };
@@ -63,14 +61,19 @@ function makeTrafficStyle(app, [type, paint, modelId]) {
 /* ------------------------------------------------------------------ the endless I-95 (off-map, along +Z) */
 // The endless run and the garage room live near the origin (the district is hidden while they are shown): at
 // x = 9000 the 1 mm float32 spacing made closely layered body panels z-fight (black blotches on the paint).
-const DIVIDER_FROM = 40;
+const DIVIDER_FROM = 40, VERGE = 200;
 const HX = 0, LANE = 3.6, LANES = [1.5, .5, -.5, -1.5].map(n => HX + n * LANE), EDGE = 7.6, SHOULDER = 10.1, PERIOD = 1500, EXIT_AT = 1100, EXIT_LEN = 210;
 const EXITS = [
   { id: 'grove', title: 'Coconut Grove', sub: 'Exit 1A · Grand Ave · Bayshore', open: true },
   { id: 'gp', title: 'Miami GP', sub: 'Hard Rock Stadium · Coming soon', open: false },
   { id: 'wpb', title: 'West Palm Beach', sub: 'Coming soon', open: false }
 ];
-const exitOf = z => { const k = Math.floor(z / PERIOD); return { k, type: EXITS[((k % 3) + 3) % 3], z0: k * PERIOD + EXIT_AT }; };
+// The run is kept near the origin: once the car is a period past REBASE_AT, the car, traffic and scenery all move back
+// one PERIOD and HW_SHIFT remembers how many periods were taken off (so the exit sequence and the distance carry on).
+// Without it, 6.5 km out the float32 spacing (0.5 mm) broke up the Rennsport's layered paint and decals.
+let HW_SHIFT = 0;
+const REBASE_AT = 2 * 1500 + 100;
+const exitOf = z => { const k = Math.floor(z / PERIOD); return { k, type: EXITS[(((k + HW_SHIFT) % 3) + 3) % 3], z0: k * PERIOD + EXIT_AT }; };
 function highwaySurface(x, z) {
   const dx = x - HX, e = exitOf(z), into = z - e.z0;
   // right side (-X) gets an exit lane between z0 - 60 (taper) and z0 + EXIT_LEN
@@ -101,8 +104,10 @@ function buildHighway(app, textCanvas) {
     strip(HX + EDGE, HX + SHOULDER + .6, z, z + 50, .02, '#c9c9c4', road, true);
     const into = z - EXIT_AT, wide = into >= -60 && into < EXIT_LEN ? 3.6 : 0;
     strip(HX - SHOULDER - wide - .6, HX - EDGE, z, z + 50, .02, '#c9c9c4', road, true);
-    strip(HX - 60, HX - SHOULDER - wide - .6, z, z + 50, .01, '#5d7a4a');
-    strip(HX + SHOULDER + .6, HX + 60, z, z + 50, .01, '#5d7a4a');
+    // verges out to VERGE (past the farthest roadside building, 75-145 m out plus half its width), so every building
+    // stands on ground; each tile is exactly one PERIOD long, so the ground is continuous where tiles repeat
+    strip(HX - VERGE, HX - SHOULDER - wide - .6, z, z + 50, .01, '#5d7a4a');
+    strip(HX + SHOULDER + .6, HX + VERGE, z, z + 50, .01, '#5d7a4a');
   }
   // lane lines: dashed between lanes, solid edges, gore stripes at the exit
   for (let z = 0; z < L; z += 12) for (const k of [-1, 0, 1]) strip(HX + k * LANE - .07, HX + k * LANE + .07, z, z + 4, .03, '#f2f2ee');
@@ -177,7 +182,7 @@ function buildHighway(app, textCanvas) {
       tiles.forEach((t, i) => t.setPosition(0, 0, (k - 1 + i) * PERIOD));
       for (const g of exitGroups) {
         // the period in k-1..k+2 whose exit is this type
-        for (let j = k - 1; j <= k + 2; j++) if (EXITS[((j % 3) + 3) % 3] === g.ex) { g.group.setPosition(0, 0, j * PERIOD); break; }
+        for (let j = k - 1; j <= k + 2; j++) if (EXITS[(((j + HW_SHIFT) % 3) + 3) % 3] === g.ex) { g.group.setPosition(0, 0, j * PERIOD); break; }
       }
     },
     setVisible(v) { root.enabled = v; }
@@ -290,7 +295,54 @@ function buildWalkers(app, count) {
     return g.mesh(device);
   });
   const mat = material(.15);
-  return Array.from({ length: count }, (_, i) => { const e = attach(app, 'Pedestrian', [[meshes[i % meshes.length], mat]], root); e.enabled = false; return { e, w: null, s: 0, dir: 1, side: 0, dodge: 0, speed: 1.15 + (i % 5) * .08 }; });
+  return Array.from({ length: count }, (_, i) => { const e = attach(app, 'Pedestrian', [[meshes[i % meshes.length], mat]], root); e.enabled = false; return { e, w: null, s: 0, dir: 1, side: 0, dodge: 0, speed: 1.15 + (i % 5) * .08, outfit: [...outfits[i % outfits.length], skins[i % skins.length], ['#2a1f1a', '#4a3527', '#111111', '#7a5a3a'][(i % meshes.length) % 4]] }; });
+}
+
+/* Ragdoll bodies (grove-ragdoll.mjs) drawn from unit parts placed between the simulated points each frame:
+ * torso box, head, neck, upper arms, forearms (skin), thighs and shins; in the struck walker's own clothes. */
+function buildRagdollPool(app, n) {
+  const device = app.graphicsDevice, root = new pc.Entity('Ragdolls'), mat = material(.15); app.root.addChild(root);
+  const unitBeam = col => { const g = new Geometry(); g.beam([0, 0, 0], [0, 1, 0], 1, col, 7); return g.mesh(device); };
+  const unitBox = col => { const g = new Geometry(); g.box(0, -.5, 0, 1, 1, 1, col, col); return g.mesh(device); };
+  const unitHead = (skin, hair) => { const g = new Geometry(); g.ellipsoid(0, 0, 0, 1, 1.15, 1.05, skin, 8, 5, true); g.ellipsoid(0, .5, -.06, 1.04, .62, 1.1, hair, 8, 3); return g.mesh(device); };
+  const cache = new Map(), meshOf = (kind, a, b) => { const k = kind + a + (b || ''); if (!cache.has(k)) cache.set(k, kind === 'beam' ? unitBeam(a) : kind === 'box' ? unitBox(a) : unitHead(a, b)); return cache.get(k); };
+  const I = RAGDOLL.I;
+  const LIMBS = [['lSh', 'lEl', .055, 0], ['rSh', 'rEl', .055, 0], ['lEl', 'lHa', .045, 2], ['rEl', 'rHa', .045, 2], ['lHi', 'lKn', .075, 1], ['rHi', 'rKn', .075, 1], ['lKn', 'lFt', .06, 1], ['rKn', 'rFt', .06, 1], ['neck', 'head', .05, 2]];
+  const pool = Array.from({ length: n }, () => {
+    const g = new pc.Entity('Ragdoll'); root.addChild(g); g.enabled = false;
+    const limbs = LIMBS.map(() => { const e = new pc.Entity('Limb'); g.addChild(e); e.addComponent('render', { meshInstances: [], castShadows: true }); return e; });
+    const torso = new pc.Entity('Torso'); g.addChild(torso); torso.addComponent('render', { meshInstances: [], castShadows: true });
+    const head = new pc.Entity('Head'); g.addChild(head); head.addComponent('render', { meshInstances: [], castShadows: true });
+    return { g, limbs, torso, head, user: null, outfit: null };
+  });
+  const setMesh = (e, mesh) => { e.render.meshInstances = [new pc.MeshInstance(mesh, mat)]; };
+  const up = new pc.Vec3(0, 1, 0), dir = new pc.Vec3(), axis = new pc.Vec3(), q = new pc.Quat(), m4 = new pc.Mat4();
+  function dress(slot, outfit) {
+    const [shirt, legs, skin, hair] = outfit, cols = [shirt, legs, skin];
+    LIMBS.forEach((L, i) => setMesh(slot.limbs[i], meshOf('beam', cols[L[3]]))); setMesh(slot.torso, meshOf('box', shirt)); setMesh(slot.head, meshOf('head', skin, hair));
+    slot.outfit = outfit;
+  }
+  function draw(slot, rd) {
+    const P = rd.p;
+    LIMBS.forEach(([a, b, r], i) => {
+      const A = P[I[a]], B = P[I[b]], e = slot.limbs[i]; dir.set(B[0] - A[0], B[1] - A[1], B[2] - A[2]); const L = dir.length() || .01; dir.mulScalar(1 / L);
+      axis.cross(up, dir); const s2 = axis.length(), c2 = up.dot(dir);
+      if (s2 < 1e-5) q.setFromEulerAngles(c2 > 0 ? 0 : 180, 0, 0); else q.setFromAxisAngle(axis.mulScalar(1 / s2), Math.atan2(s2, c2) * 57.2958);
+      e.setPosition(A[0], A[1], A[2]); e.setRotation(q); e.setLocalScale(r, L, r);
+    });
+    // torso: up from pelvis to chest-neck, across the shoulders
+    const ch = P[I.neck], pe = P[I.pelvis], ls = P[I.lSh], rs = P[I.rSh];
+    const y = new pc.Vec3(ch[0] - pe[0], ch[1] - pe[1], ch[2] - pe[2]), len = y.length() || .01; y.mulScalar(1 / len);
+    const x = new pc.Vec3(ls[0] - rs[0], ls[1] - rs[1], ls[2] - rs[2]); x.sub(y.clone().mulScalar(x.dot(y))); x.normalize(); const z = new pc.Vec3().cross(x, y);
+    m4.set([x.x, x.y, x.z, 0, y.x, y.y, y.z, 0, z.x, z.y, z.z, 0, ch[0], ch[1], ch[2], 1]); q.setFromMat4(m4);
+    slot.torso.setPosition(ch[0], ch[1], ch[2]); slot.torso.setRotation(q); slot.torso.setLocalScale(.4, len * 1.02, .23);
+    const hd = P[I.head]; slot.head.setPosition(hd[0], hd[1], hd[2]); slot.head.setRotation(q); slot.head.setLocalScale(.12, .13, .125);
+  }
+  return {
+    take(user, outfit) { const s2 = pool.find(p => !p.user) || pool.reduce((m, p) => (p.user.rag?.age || 0) > (m.user.rag?.age || 0) ? p : m); if (s2.user) s2.user.rag = null; s2.user = user; dress(s2, outfit); s2.g.enabled = true; return s2; },
+    release(slot) { slot.user = null; slot.g.enabled = false; },
+    draw
+  };
 }
 
 async function boot() {
@@ -314,6 +366,9 @@ async function boot() {
   const data = await (await fetch('./grove-world.json')).json();
   const design = buildDesign(data);
   const raster = buildRaster(data, design);
+  // Roadster flight: obstacle heights and the open airspace (grove-flight.mjs)
+  const heightMap = buildHeightMap(data, design, raster), outsideAir = airspace(data);
+  const flightWorld = { heightAt: heightMap.at, surfaceSolid: (x, z) => raster.solid(raster.at(x, z)), outside: outsideAir };
   const reach = reachable(raster, design.garage.exit.x, design.garage.exit.z, ROAD_ONLY);
   snapMarkers(raster, design.markers, reach);
   const world = buildGroveWorld(app, data, design, raster);
@@ -385,9 +440,17 @@ async function boot() {
     }
   }
   // pedestrians on the paths near the player
+  const ragdolls = buildRagdollPool(app, 5), wallsAt = { solid: (x, z) => raster.solid(raster.at(x, z)) };
   function updateWalkers(dt, t) {
     for (const w of walkers) {
-      if (state.place !== 'roam') { w.e.enabled = false; continue; }
+      if (state.place !== 'roam') { w.e.enabled = false; if (w.rag) { ragdolls.release(w.slot); w.rag = null; } continue; }
+      if (w.rag) {
+        // struck: the body flies, tumbles and settles; after lying still a while (or once far away) it is cleared
+        stepRagdoll(w.rag, Math.min(dt, 1 / 30), wallsAt); ragdolls.draw(w.slot, w.rag);
+        const pel = w.rag.p[RAGDOLL.I.pelvis];
+        if ((w.rag.settled && w.rag.still > 7) || w.rag.age > 20 || Math.hypot(pel[0] - state.x, pel[2] - state.z) > 260) { ragdolls.release(w.slot); w.rag = null; w.w = null; }
+        continue;
+      }
       const far = w.w && Math.hypot(w.x - state.x, w.z - state.z) > 230;
       if (!w.w || far) {
         // a walkway within 60-200 m (or anywhere near) that is not right in front of the car
@@ -400,13 +463,25 @@ async function boot() {
       const p = walkPose(w.w, w.s), h = p.heading + (w.dir < 0 ? Math.PI : 0), rx = -Math.cos(p.heading), rz = Math.sin(p.heading);
       // step aside from the car (pedestrians are never hit)
       const dx = p.x + rx * w.side - state.x, dz = p.z + rz * w.side - state.z, d = Math.hypot(dx, dz);
-      if (d < 7 && Math.abs(state.speed) > .5) w.dodge = Math.min(3.2, w.dodge + dt * 6 * Math.sign(dx * rx + dz * rz || 1));
+      // step aside from an approaching car at a human sidestep (2.6 m/s): a slow car is always avoided, a fast one may not be
+      if (d < 9 && Math.abs(state.speed) > .5) w.dodge = Math.max(-3.2, Math.min(3.2, w.dodge + dt * 2.6 * Math.sign(dx * rx + dz * rz || 1)));
       else w.dodge *= Math.exp(-dt * .8);
       const lat = w.side + w.dodge;
       w.x = p.x + rx * lat; w.z = p.z + rz * lat;
       if (raster.solid(raster.at(w.x, w.z))) { w.x = p.x; w.z = p.z; }
       w.e.enabled = true;
       w.e.setPosition(w.x, Math.abs(Math.sin(t * 7 + w.speed * 9)) * .04, w.z); w.e.setEulerAngles(0, h * degrees, 0);
+      // hit by the player's car (its outline, 0.3 m of body radius): a ragdoll thrown with the car's velocity
+      if (Math.abs(state.speed) > 2.5 && !(state.fly && state.fly.y > 1.4)) {
+        const fx = Math.sin(state.heading), fz = Math.cos(state.heading), ox = w.x - state.x, oz = w.z - state.z;
+        const along = ox * fx + oz * fz, side = ox * fz - oz * fx;
+        if (Math.abs(along) < player.length / 2 + .3 && Math.abs(side) < player.width + .3) {
+          const vx = fx * state.speed + fz * (state.vLat || 0), vz = fz * state.speed - fx * (state.vLat || 0);
+          w.rag = makeRagdoll(w.x, w.z, h); strike(w.rag, vx, vz, player.bike ? 1.05 : .82);
+          w.slot = ragdolls.take(w, w.outfit); w.e.enabled = false;
+          state.speed *= .94; state.lastImpact = Math.max(state.lastImpact || 0, Math.abs(state.speed) * 260);
+        }
+      }
     }
   }
   // district traffic: the I-95 rigs, driven on the street graph
@@ -444,7 +519,9 @@ async function boot() {
   // ---- state
   const state = { mode: 'garage', place: 'garage', view: 'chase', ...initialVehicle({ x: GX, z: GZ, heading: 0 }) };
   const vehicle = () => Object.assign(player, { world: { surfaceAt: state.place === 'highway' ? highwaySurface : surfaceAt } });
+  const RUN_KEY = 'tokyo-slipstream-grove-i95-run', GARAGE_HINT = byId('startHint').textContent;
   const run = { score: 0, combo: 0, comboT: 0, best: 0, distance: 0, startZ: 0 };
+  try { const saved = JSON.parse(localStorage.getItem(RUN_KEY) || 'null'); if (saved && Number.isFinite(saved.best)) { run.best = saved.best; run.last = saved.last; } } catch {}
   const lap = { idx: 0, on: false, start: 0, checkpoints: 0, last: null, best: null, current: null };
   const T = design.track, trackLen = []; { let a = 0; T.center.forEach((p, i) => { if (i) a += Math.hypot(p[0] - T.center[i - 1][0], p[1] - T.center[i - 1][1]); trackLen.push(a); }); }
 
@@ -456,7 +533,7 @@ async function boot() {
   const orbit = { yaw: .6, pitch: .22, dist: 7.5, drag: null, lastInput: 0 };
   let auto = null;      // test autopilot input (localhost debug hook)
   const isPressed = k => { for (const a of keys.values()) if (a === k) return true; for (const a of touches.values()) if (a === k) return true; return false; };
-  const driveKeys = { KeyW: 'gas', ArrowUp: 'gas', KeyS: 'reverse', ArrowDown: 'reverse', Space: 'handbrake', KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', KeyQ: 'lookLeft', KeyE: 'lookRight' };
+  const driveKeys = { KeyW: 'gas', ArrowUp: 'gas', KeyS: 'reverse', ArrowDown: 'reverse', Space: 'handbrake', KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', KeyQ: 'lookLeft', KeyE: 'lookRight', KeyI: 'noseDown', KeyK: 'noseUp', KeyZ: 'yawLeft', KeyX: 'yawRight' };
   const freeKeys = { KeyW: 'freeForward', KeyS: 'freeBack', KeyA: 'freeLeft', KeyD: 'freeRight', KeyQ: 'freeDown', KeyE: 'freeUp', ArrowDown: 'freeDown', ArrowUp: 'freeUp', ShiftLeft: 'freeFast', ShiftRight: 'freeFast' };
   const input = () => auto || {
     steer: clamp(Number(isPressed('right')) - Number(isPressed('left')) + stick.x, -1, 1),
@@ -554,6 +631,7 @@ async function boot() {
     world.setVisible(name === 'roam'); highway.setVisible(name === 'highway'); showroom.setVisible(name === 'garage');
     // the residents' garage is indoors: no sun shadows (cascade acne blotched the paint at some showroom angles)
     sun.light.castShadows = name !== 'garage';
+    state.fly = null; showFlightUI(false);
     for (const c of traffic) { c.entity.enabled = false; c.shadow.enabled = false; c.dynamic = false; }
     for (const w of walkers) w.e.enabled = false;
     for (const c of parked) { c.entity.enabled = c.shadow.enabled = false; c.slot = null; }
@@ -567,13 +645,14 @@ async function boot() {
     flash();
   }
   function setPose(x, z, heading, speed = 0) {
-    Object.assign(state, initialVehicle({ x, z, heading }), { speed, contactGrace: 0, damage: state.damage || 0, alignment: state.alignment || 0 });
+    Object.assign(state, initialVehicle({ x, z, heading }), { speed, contactGrace: 0, damage: state.damage || 0, alignment: state.alignment || 0, fly: null });
+    showFlightUI(false);
   }
   function enterGarage() {
     place('garage'); state.mode = 'garage';
     setPose(GX, GZ, 0);
     player.cabin.setView(false);
-    byId('startPanel').hidden = false; byId('stateTitle').textContent = 'Garage · Grove at Grand Bay';
+    byId('startPanel').hidden = false; byId('stateTitle').textContent = 'Garage · Grove at Grand Bay'; byId('startHint').textContent = GARAGE_HINT;
     byId('start').textContent = 'Drive out'; byId('start').disabled = false;
     byId('runHud').hidden = true; byId('banner').hidden = true;
     clearInput();
@@ -593,13 +672,45 @@ async function boot() {
     const speed = Math.max(22, Math.abs(state.speed));
     place('highway');
     setPose(LANES[2], 40, 0, speed);
-    Object.assign(run, { score: 0, combo: 0, comboT: 0, distance: 0, startZ: 40, nearMisses: 0 });
+    Object.assign(run, { score: 0, combo: 0, comboT: 0, distance: 0, startZ: 40, nearMisses: 0 }); HW_SHIFT = 0;
     seedTraffic(true);
     byId('runHud').hidden = false;
   }
+  // ---- Roadster flight
+  const flightInput = () => auto?.flight || {
+    throttleUp: isPressed('gas'), throttleDown: isPressed('reverse'),
+    pitch: Number(isPressed('noseUp')) - Number(isPressed('noseDown')) - stick.y,      // stick: pull back (down) = nose up
+    roll: Number(isPressed('right')) - Number(isPressed('left')) + stick.x,
+    yaw: Number(isPressed('yawRight')) - Number(isPressed('yawLeft'))
+  };
+  function takeOff() {
+    startFlight(state); state.roll = 0; state.pitch = 0;
+    clearInput();                                    // held driving keys/touches cannot carry over as stuck inputs
+    showFlightUI(true); showBanner('Airborne', 'W/S throttle · I/K pitch · A/D roll · Z/X rudder', 3);
+  }
+  function flyStep(dt) {
+    const r = flightStep(state, flightInput(), flightWorld, dt);
+    state.surface = state.fly ? 'air' : state.surface;
+    if (state.fly) { state.roll = state.fly.bank; state.speed = state.fly.V; }   // cockpit view keeps part of the bank; the speedo, dash and engine read airspeed
+    if (r.impact > 3) { state.lastImpact = Math.max(state.lastImpact || 0, r.impact * 1300); (state.impacts ??= []).push({ x: state.x, z: state.z, j: r.impact * 1300 }); state.damage = Math.min(1, (state.damage || 0) + Math.min(.4, r.impact / 60)); }
+    if (state.fly?.outside > .05 && bannerT <= 0) showBanner('Closed airspace', 'Turn back towards Coconut Grove', 2.5);
+    if (r.landed) {
+      clearInput(); showFlightUI(false); state.roll = 0; state.pitch = 0; state.surface = raster.surface(raster.at(state.x, state.z))?.name || state.surface;
+      showBanner(r.gentle ? 'Touchdown' : 'Hard landing', r.gentle ? `Sink ${r.descent.toFixed(1)} m/s · back to driving` : `Sink ${r.descent.toFixed(1)} m/s · impact`, 3);
+    }
+  }
+  function showFlightUI(on) {
+    document.body.classList.toggle('flying', !!on); if (on) document.body.classList.remove('can-lift');
+    const fh = byId('flightHud'); if (fh) fh.hidden = !on;
+  }
+  function rebaseHighway() {
+    state.z -= PERIOD; run.startZ -= PERIOD; HW_SHIFT++;
+    for (const c of traffic) if (c.z !== undefined) c.z -= PERIOD;
+    effects.clear(); dust.clear();
+  }
   function returnToGrove() {
     const speed = Math.min(Math.abs(state.speed), 26);
-    run.best = Math.max(run.best, run.score);
+    endRun();
     place('roam');
     const hw = data.layout.highway, h = headingOf(hw[0], hw[1]), d = 80;
     const ux = Math.sin(h), uz = Math.cos(h), rx = -Math.cos(h), rz = Math.sin(h);   // right of travel is (-cos h, sin h)
@@ -752,14 +863,23 @@ async function boot() {
   }
 
   // ---- camera
-  let camDist = 7.9, chaseYaw = null, lastChaseAt = 0, viewRoll = 0, chaseDistance = 7.9, cockpitFov = 76, cockpitLookYaw = 0;
+  let flyRoll = 0, camDist = 7.9, chaseYaw = null, lastChaseAt = 0, viewRoll = 0, chaseDistance = 7.9, cockpitFov = 76, cockpitLookYaw = 0;
   const v1 = new pc.Vec3(), v2 = new pc.Vec3();
+  const qa = new pc.Quat(), qb = new pc.Quat();
   function placeScene(dt) {
-    player.root.setPosition(state.x, .018, state.z); player.root.setEulerAngles(0, state.heading * degrees, 0);
-    playerShadow.setPosition(state.x, .012, state.z); playerShadow.setEulerAngles(0, state.heading * degrees, 0);
+    if (state.fly) {
+      // flying: height, heading, pitch (nose up = negative x rotation) and bank (right wing down = positive z)
+      qa.setFromEulerAngles(0, state.heading * degrees, 0); qb.setFromEulerAngles(-state.fly.pitch * degrees, 0, 0); qa.mul(qb); qb.setFromEulerAngles(0, 0, state.fly.bank * degrees); qa.mul(qb);
+      player.root.setPosition(state.x, .018 + state.fly.y, state.z); player.root.setRotation(qa);
+      playerShadow.setPosition(state.x, .012 + Math.min(.02, state.fly.y), state.z); playerShadow.setEulerAngles(0, state.heading * degrees, 0);
+      const sh = Math.max(.25, 1 - state.fly.y / 60); playerShadow.setLocalScale(sh, 1, sh);
+    } else {
+      player.root.setPosition(state.x, .018, state.z); player.root.setEulerAngles(0, state.heading * degrees, 0);
+      playerShadow.setPosition(state.x, .012, state.z); playerShadow.setEulerAngles(0, state.heading * degrees, 0); playerShadow.setLocalScale(1, 1, 1);
+    }
     player.setBrake?.(state.mode === 'driving' && (isPressed('handbrake') || (isPressed('reverse') && state.speed > .5)));
     player.setTreads?.(state.wheelTravel || 0);
-    poseRig(player, { steer: state.wheelAngle, roll: state.roll, pitch: state.pitch, heave: state.suspension,
+    poseRig(player, { steer: state.wheelAngle, roll: state.fly ? 0 : state.roll, pitch: state.fly ? 0 : state.pitch, heave: state.fly ? 0 : state.suspension,
       spin: player.wheels.map(w => ((w.front ? state.wheelTravel : (state.rearTravel ?? state.wheelTravel)) / w.radius) % (Math.PI * 2)) });
     if (state.place === 'garage' && !free.enabled) {
       // showroom orbit: slow auto-turn until dragged
@@ -780,8 +900,8 @@ async function boot() {
       camera.camera.fov = cockpitFov;
       player.cabin.update({ ...state, speed: Math.abs(state.speed), gas: isPressed('gas'), brake: isPressed('reverse') });
       v1.copy(player.cabin.eye); player.body.getWorldTransform().transformPoint(v1, v1); camera.setPosition(v1);
-      v2.set(player.cabin.eye.x, player.cabin.eye.y - .06, 38); player.body.getWorldTransform().transformPoint(v2, v2); camera.lookAt(v2);
-      viewRoll += (state.roll * .6 - viewRoll) * (1 - Math.exp(-4 * Math.min(dt, .05)));
+      v2.set(player.cabin.eye.x, player.cabin.eye.y - (player.cabin.lookDrop ?? .06), 38); player.body.getWorldTransform().transformPoint(v2, v2); camera.lookAt(v2);
+      viewRoll += (state.roll * (player.cabin.viewRollShare ?? .6) - viewRoll) * (1 - Math.exp(-4 * Math.min(dt, .05)));
       camera.rotateLocal(0, 0, -viewRoll * degrees);
       if (mouseLook.yaw || mouseLook.pitch) { camera.rotateLocal(0, mouseLook.yaw * degrees, 0); camera.rotateLocal(mouseLook.pitch * degrees, 0, 0); }
       // Q / E: look out of the side windows, eased in and out like the route game (v109 feel)
@@ -802,10 +922,14 @@ async function boot() {
         if (raster.at(x, z) === S.BUILDING) { Rc = Math.max(1.2, d - .9); break; }
       }
       camDist += (Rc - camDist) * (Rc < camDist ? 1 : 1 - Math.exp(-2.5 * cdt));
-      v1.set(state.x - Math.sin(yaw) * Math.cos(elev) * camDist, Math.max(.3, 1.17 + Math.sin(elev) * camDist), state.z - Math.cos(yaw) * Math.cos(elev) * camDist);
+      const fy = state.fly ? state.fly.y : 0, fp = state.fly ? state.fly.pitch * .6 : 0;   // flying: the camera trails along the climb or dive
+      const back = state.fly ? camDist * 1.35 : camDist;
+      v1.set(state.x - Math.sin(yaw) * Math.cos(elev + fp) * back, Math.max(.3, fy + 1.17 + Math.sin(elev - fp * 0) * back - Math.sin(fp) * back), state.z - Math.cos(yaw) * Math.cos(elev + fp) * back);
+      if (state.fly) v1.y = Math.max(v1.y, heightMap.at(v1.x, v1.z) + 1.5);           // never inside a roof
       camera.setPosition(v1);
       const ahead = 12.5 * Math.max(0, Math.cos(mouseLook.yaw)) * Math.max(0, Math.cos(mouseLook.pitch * 1.6));
-      camera.lookAt(state.x + Math.sin(yaw) * ahead, 1.17, state.z + Math.cos(yaw) * ahead + (elev > 1.45 ? .001 : 0));
+      camera.lookAt(state.x + Math.sin(yaw) * ahead, fy + 1.17 + Math.sin(fp) * ahead, state.z + Math.cos(yaw) * ahead + (elev > 1.45 ? .001 : 0));
+      if (state.fly) { flyRoll += (state.fly.bank * .25 - flyRoll) * (1 - Math.exp(-3 * cdt)); camera.rotateLocal(0, 0, -flyRoll * degrees); } else flyRoll = 0;
     }
     atmosphere.sky.setPosition(camera.getPosition());
     if (state.place !== 'garage') {
@@ -841,7 +965,21 @@ async function boot() {
     else if (state.place === 'highway') setPose(LANES[2], state.z, 0, 0);
     effects.clear(); dust.clear(); chaseYaw = null; player.repair?.();
   }
-  function tryGarage() { if (state.place === 'roam' && Math.hypot(state.x - design.garage.entry.x, state.z - design.garage.entry.z) < 30) enterGarage(); else if (state.place === 'roam') showBanner('Garage', 'Drive back to Grove at Grand Bay (the yellow marker on the map) to change cars', 3); }
+  // Garage button / G: straight to the Grand Bay garage from anywhere (free roam or the endless I-95), same car and
+  // paint, no reload. Leaving I-95 this way ends the run and keeps its result (best is saved across visits).
+  function tryGarage() {
+    if (state.place === 'garage' || state.mode !== 'driving' && state.mode !== 'paused') return;
+    if (state.mode === 'paused') setPaused(false);
+    let note = null;
+    if (state.place === 'highway') note = endRun();
+    enterGarage();
+    if (note) byId('startHint').textContent = note;
+  }
+  function endRun() {
+    run.best = Math.max(run.best, run.score); run.last = run.score;
+    try { localStorage.setItem(RUN_KEY, JSON.stringify({ best: run.best, last: run.last })); } catch {}
+    return `I-95 run ended: ${Math.round(run.score).toLocaleString('en-US')} pts · best ${Math.round(run.best).toLocaleString('en-US')}. Pick a car, then drive out.`;
+  }
   addEventListener('keydown', e => {
     if (e.ctrlKey || e.altKey || e.metaKey || e.target.closest?.('select, input')) return;
     if (e.code === 'KeyF' && !e.repeat && state.place !== 'garage') { e.preventDefault(); toggleFree(); return; }
@@ -950,13 +1088,19 @@ async function boot() {
       if (state.place === 'highway') driveTraffic(dt);
       else if (state.place === 'roam') driveDistrict(dt, now / 1000);
       const sceneryNear = state.place === 'roam' ? parked.filter(c => c.slot && Math.abs(c.x - state.x) < 30 && Math.abs(c.z - state.z) < 30) : [];
-      advanceVehicle(state, input(), vehicle(), active, dt, sceneryNear);
+      if (state.fly) flyStep(dt);
+      else {
+        advanceVehicle(state, input(), vehicle(), active, dt, sceneryNear);
+        // the Roadster lifts off: at rotation speed, nose up (K, or Lift off on touch)
+        if (state.place === 'roam' && player.carId === 'roadster' && canTakeOff(state) && (isPressed('noseUp') || isPressed('liftoff'))) takeOff();
+      }
       if (state.place === 'roam') { roamTriggers(dt); trackLaps(now); if (now - lastParkAt > 1000) { lastParkAt = now; assignParking(false); } }
       else if (state.place === 'highway') {
         const e = exitOf(state.z), into = state.z - e.z0;
         if (e.type.open && into > EXIT_LEN - 70 && state.x - HX < -EDGE - .6) returnToGrove();
         else if (!e.type.open && into > 0 && into < 40 && state.x - HX < -EDGE - .6 && bannerT <= 0) showBanner(e.type.title + ' · Coming soon', 'This exit opens in a future update', 2.5);
         if (bannerT > 0) { bannerT -= dt; if (bannerT <= 0) byId('banner').hidden = true; }
+        if (state.z > REBASE_AT) rebaseHighway();
         highway.update(state.z);
       }
     } else if (state.place === 'garage') {
@@ -1008,6 +1152,18 @@ async function boot() {
         const cur = lap.current !== null && lap.on ? ((now - lap.start) / 1000).toFixed(1) + ' s' : 'cross the line';
         hud.innerHTML = `DIRT LOOP<br>Lap <b>${cur}</b><br>Last ${lap.last ? lap.last.toFixed(2) + ' s' : '—'} · Best ${lap.best ? lap.best.toFixed(2) + ' s' : '—'}`;
       } else hud.hidden = true;
+      const fh = byId('flightHud');
+      if (state.fly && fh) {
+        const f = state.fly, touch = getComputedStyle(document.querySelector('.touch')).display !== 'none';
+        fh.innerHTML = `FLIGHT · Roadster${f.stall ? ' · <b class="warn">STALL</b>' : ''}<br>ALT <b>${Math.round(f.y)}</b> m · ${Math.round(f.V * 3.6)} km/h · ${f.vy >= 0 ? '+' : ''}${f.vy.toFixed(1)} m/s` +
+          `<br>THR ${Math.round(f.throttle * 100)}% · PITCH ${Math.round(f.pitch * 57.3)}° · BANK ${Math.round(f.bank * 57.3)}°` +
+          `<br><small>${touch ? 'Stick: pitch and roll · Gas / Brake: throttle' : 'W/S throttle · I/K nose down/up · A/D roll · Z/X rudder'}</small>`;
+      } else if (fh && state.place === 'roam' && player.carId === 'roadster' && state.mode === 'driving') {
+        const ready = canTakeOff(state); fh.hidden = false;
+        fh.innerHTML = `ROADSTER FLIGHT<br>${ready ? '<b>Ready</b> · pull up to take off' : `Take off above ${Math.round(FLIGHT.rotate * 3.6)} km/h · ${Math.round(Math.abs(state.speed) * 3.6)} now`}` +
+          `<br><small>K or Lift off: nose up · MIA runways work best</small>`;
+        document.body.classList.toggle('can-lift', ready);
+      } else if (fh) { fh.hidden = true; document.body.classList.remove('can-lift'); }
     }
   });
 
@@ -1015,7 +1171,7 @@ async function boot() {
     globalThis.__groveDebug = {
       app, camera, state, data, design, raster, world, traffic, lap, run, roadGraph, parked, HX, walkers, slots, get player() { return player; }, get swaps() { return swaps; },
       get trafficCount() { return trafficCount; },
-      setAuto(v) { auto = v; }, driveOut, enterGarage, enterHighway, returnToGrove, swapCar, setPose,
+      setAuto(v) { auto = v; }, takeOff, heightMap, flightWorld, driveOut, enterGarage, enterHighway, returnToGrove, swapCar, setPose,
       teleport(x, z, h, speed = 0) { setPose(x, z, h, speed); chaseYaw = null; },
       setView(v) { if (state.view !== v) changeCamera(); },
       look(x, y, z, tx, ty, tz) { if (!free.enabled) toggleFree(); free.position.set(x, y, z); const dx = tx - x, dy = ty - y, dz = tz - z; free.yaw = Math.atan2(dx, dz); free.pitch = Math.atan2(dy, Math.hypot(dx, dz)); },

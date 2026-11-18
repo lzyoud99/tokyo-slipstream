@@ -108,6 +108,40 @@ export function trafficPose(car) {
   return Object.assign(car, pose);
 }
 
+/* Claude: motorcycle steering (Ninja H2), replacing the car's steering model for bikes.
+ *  - parking speed (< 3 m/s): the bars steer directly (kinematic, up to 0.55 rad of bar);
+ *  - road speed (> 9 m/s): the rider's input is a lean angle. The lean sets the turn, as a balanced turn does:
+ *    yaw rate = g tan(lean) / v, so the same lean turns tightly when slow and gently in a fast sweeper;
+ *  - between the two the regimes blend;
+ *  - maximum lean comes from the tyres: tan(lean) <= lateral grip / g (surface and downforce included), up to 55
+ *    degrees. Braking uses part of the grip (friction circle), so braking while leaned over stands the bike up a
+ *    little and widens the line rather than tucking the front;
+ *  - the bike tips in at a limited roll rate (quicker at low speed, slower at high speed, as the wheels' gyroscopic
+ *    effect grows), passes smoothly through upright from one side to the other, and eases upright when the input
+ *    is released. The bike does not slide sideways (w decays). */
+function bikeSteer(state, cmd, u, aMax, brakeDecel, vehicle, dt) {
+  const v = Math.abs(u), wb = vehicle.wheelbase || 1.46, g = 9.81;
+  const k = clamp((v - 3) / 6, 0, 1);                                        // 0 = handlebar steering, 1 = lean steering
+  // direct steering at walking pace
+  state.bikeBar = approach(state.bikeBar || 0, cmd * .55, 6, dt);
+  const rDirect = u / wb * Math.tan(-state.bikeBar);
+  // lean steering: target from the input within the grip left after braking
+  const latGrip = Math.sqrt(Math.max(0, aMax * aMax - Math.min(aMax * .95, brakeDecel) ** 2));
+  const maxLean = Math.min(.96, Math.atan(latGrip / g)) * k;
+  const target = -cmd * maxLean;                                             // + lean = turning towards +r (sign of the car's yaw for -steer)
+  const rate = clamp(3.2 - v * .035, 1.1, 3.2);                              // rad/s roll rate the rider can produce
+  const lean0 = state.lean || 0, want = clamp((target - lean0) * 5, -rate, rate);
+  state.leanRate = approach(state.leanRate || 0, want, 14, dt);
+  let lean = clamp(lean0 + state.leanRate * dt, -maxLean - .02, maxLean + .02);
+  if (Math.abs(lean) > maxLean) lean = approach(lean, Math.sign(lean) * maxLean, 4, dt);   // over the limit (braking): stand up a little
+  state.lean = lean;
+  const rLean = v > .5 ? Math.sign(u) * g * Math.tan(lean) / Math.max(v, 3) : 0;
+  const r = rDirect * (1 - k) + rLean * k;
+  // the bars: direct angle when slow, the small kinematic angle of the turn when fast
+  state.bikeBarShown = (1 - k) * state.bikeBar + k * clamp(-Math.atan(wb * r / Math.max(v, 1)), -.3, .3);
+  return { r, w: (state.vLat || 0) * Math.exp(-8 * dt) };
+}
+
 function step(state, input, vehicle, traffic, scenery, dt) {
   const speedBefore = state.speed;
   const headingBefore = state.heading;
@@ -199,6 +233,7 @@ function step(state, input, vehicle, traffic, scenery, dt) {
   u = Math.sign(u) * Math.max(0, Math.abs(u) - resistance * dt);
   if (handbrake && Math.abs(u) < .4 && Math.abs(w) < .4) { u = 0; w = 0; r *= .8; }   // held: the car stops
   u = clamp(u, -12, PF ? PF.top * 1.03 : 80);
+  if (vehicle.bike) ({ r, w } = bikeSteer(state, cmd, u, aMax, braking * brakeDecel, vehicle, dt));
   state.longAccel = (u - speedBefore) / dt;
   state.speed = u; state.vLat = w; state.yawRate = r;
   // Visual steering follows the car's actual motion, not the key: the front wheels point along the front
@@ -207,7 +242,7 @@ function step(state, input, vehicle, traffic, scenery, dt) {
   {
     const a = (vehicle.wheelbase || 2.5) * .52, moving = clamp((Math.abs(u) - 1) / 3, 0, 1);
     const actual = Math.abs(u) > .3 ? -Math.atan2(w + a * r, Math.abs(u)) * Math.sign(u) : 0;   // steerAngle sign (+steer gives -yaw)
-    state.wheelTurn = clamp(state.steerAngle * (1 - moving) + actual * moving, -.55, .55);
+    state.wheelTurn = vehicle.bike ? clamp(state.bikeBarShown || 0, -.55, .55) : clamp(state.steerAngle * (1 - moving) + actual * moving, -.55, .55);
     state.wheelAngle = -state.wheelTurn;                      // road-wheel angle for the rig (+ = left)
   }
   // Sequential 6-speed: gear and rpm for the dash and the engine sound (shift points from the v109 car).
@@ -444,11 +479,8 @@ function step(state, input, vehicle, traffic, scenery, dt) {
   // Roll only once the car is actually turning: speed x yaw rate (v109's load), not the instantaneous
   // lateral acceleration, which jumps the moment the front tyres load up. Contacts use the full value.
   const rollLoad = hit ? lateralAcceleration : state.speed * state.yawRate;
-  if (vehicle.bike) {
-    // A bike leans INTO the turn: the angle that balances the cornering load, tan(lean) = u r / g (capped
-    // at 50 degrees), from the actual turn, quickly (rate 7) like a rider tipping in.
-    state.roll = approach(state.roll, clamp(-Math.atan2(state.speed * state.yawRate, 9.81), -.87, .87), 7, dt);
-  } else state.roll = approach(state.roll, clamp(rollLoad * .0065, -.075, .075), 6, dt);
+  if (vehicle.bike) state.roll = -(state.lean || 0);   // the lean (bikeSteer) is the roll: bike and rider lean together
+  else state.roll = approach(state.roll, clamp(rollLoad * .0065, -.075, .075), 6, dt);
   state.pitch = approach(state.pitch, clamp(-longitudinalAcceleration * .0028, -.05, .05), 5, dt);
   state.kerbKick = Math.max(0, (state.kerbKick || 0) - dt * .4);
   state.suspension = approach(state.suspension, (hit ? -.025 : 0) + (state.kerbKick > .035 ? .04 : 0) - (state.surfaceGrip < .7 ? .01 * Math.sin(state.traveled * 4) : 0), 11, dt);

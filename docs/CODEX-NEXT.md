@@ -1,22 +1,30 @@
-# For Codex: deploy v110.33 beta and keep bug-testing
+# For Codex: deploy v110.34 beta and retest
 
-The owner has approved this deploy and a continued QA pass.
+1. **Deploy** branch `v110-beta` (the commit titled "Release v110.34 beta") to the **beta** site, as before. Don't touch `main` or the live site. Confirm **V110.34 BETA** on `grove.html` and `playcanvas.html`, and **v110.34** on `index.html`.
+2. **Retest the v110.33 findings** (details in `docs/V110-VISUAL-HANDOFF.md`, section v110.34):
+   - Garage button and G from the far district and from endless I‑95 (car and paint kept, run result saved), then drive out.
+   - Ninja H2: first-person (cluster, bars, hands, mirrors, horizon in corners) and chase. Steering at parking speed, tight turns, a fast sweeper, left-right flicks and braking while leaned.
+   - Rennsport paint about 6.5 km down endless I‑95 (traffic off), front three-quarter angle, compared with the start.
+   - Endless I‑95 roadside buildings standing on ground, near the start and several km in.
+   - Grove I‑95:
+     - drive against both walls along the length;
+     - drive up to both barricades;
+     - the east-side city is visible from the motorway and unreachable;
+     - the north end still starts the endless run before its barricade.
+   - Mary Street (x −48, z 3), overhead and from the driver's seat: closed at the wall, markings stay on Mary Street.
+   - Batmobile and Revuelto first-person at 76°; phone 844 × 390 (pedals clear of the dashboard) and 390 × 844.
+   - Recheck: endless I‑95 divider from both sides, the normal Coconut Grove exit, the rightmost through lane, Heavy traffic near the garage (x −262, z −74).
+3. **New features to test:**
+   - **Roadster flight:** controls are listed in the page footer and the flight HUD. At MIA:
+     - take off from 09/27;
+     - climb, then bank both ways;
+     - fly slowly into a stall and recover;
+     - land on a runway and drive on;
+     - make a hard landing;
+     - fly into and over buildings;
+     - try to leave the airspace;
+     - repeat on the touch layout.
+   - **Pedestrian ragdolls:** hit pedestrians at different speeds and angles. Check how bodies tumble and come to rest, against walls, and that they are cleared afterwards.
+4. **Report** as before, as `Tokyo-Slipstream-v110.34-QA.zip`.
 
-1. **Deploy.** Publish branch `v110-beta` at commit `053bcad` ("Release v110.33 beta") to the **beta** site, the same way you published v110.28–v110.32. Don't touch `main` or the live site. Afterwards, confirm the beta pages show **V110.33 BETA** (`grove.html`, `playcanvas.html`) and **v110.33** (`index.html`).
-
-2. **Retest what v110.33 fixed** (details in `docs/V110-VISUAL-HANDOFF.md`, sections v110.32 and v110.33). Run the same method as your v110.31 retest:
-   - **Endless I‑95 exit divider:** replay your case (Rennsport, x −3.6, z 1204, heading −1.2, 12 m/s). Also drive at it from the exit-lane side, take the Coconut Grove exit normally, and drive past the exit in the rightmost through lane. `tools/grove/highway-divider-test.py` automates this; serve `dist/` on :8765 or pass a URL.
-   - **Moving traffic overlaps:** Heavy traffic, player parked at the Grove garage, about 18 s of polls, the same audit as `traffic-live.json`. Earlier failures clustered at x −262, z −74 and around SW 27th Ave / S Bayshore Dr. The in-repo equivalent (`node tools/grove/test-grove.mjs`, line "heavy traffic at the garage") reports 0/14,400 ticks.
-   - **First-person views:** Revuelto and Batmobile at default FOV, Drive out, then C.
-   - **Portrait phone (390 × 844, cockpit):** the 3D view should now stop above the stick and pedals, so the full instrument panel shows.
-   - **Mary Street / I‑95 junction (freecam near x −48, z 3):** side-street markings stop at the I‑95 edge, with a broken give-way line across the street's mouth.
-
-3. **Keep bug-testing.** Use the same roster, landmark, world-scan and highway passes as the v110.30 and v110.31 reports. Also cover what they marked out of scope where you can:
-   - a manually driven Regatta Park lap
-   - long endless-I‑95 runs (several km; check the car paint for flicker far from the origin)
-   - landscape phone layout
-   - camera turns while driving, for frame time
-
-4. **Report** in the same format: fix-first list, verified improvements, then coverage and limits, with screenshots and JSON. Call it `Tokyo-Slipstream-v110.33-QA.zip` so it can be handed back to Claude.
-
-`node tools/grove/test-grove.mjs` and `node tools/grove/drive-test.mjs` run the map and driving checks without a browser. All of them pass at `053bcad`.
+Map, drive, wall, bike, flight and ragdoll checks run in Node: `node tools/grove/<test>.mjs`. Browser checks: `tools/grove/highway-divider-test.py` with `dist/` served on :8765.

@@ -1,0 +1,60 @@
+/* Ninja H2 steering and lean (node tools/grove/bike-test.mjs): the real physics with the motorcycle model. */
+import { advanceVehicle, initialVehicle } from '../../dist/playcanvas-physics.mjs';
+globalThis.localStorage ??= { getItem: () => null, setItem() {} };
+const flat = { grip: 1, name: 'asphalt' }, world = { surfaceAt: () => flat };
+const bike = { bike: true, wheelbase: 1.46, width: .42, length: 2.1, mass: 318, perf: null, world };
+const deg = r => (r * 180 / Math.PI).toFixed(1);
+let fail = 0; const out = (ok, name, info) => { if (!ok) fail++; console.log((ok ? 'OK  ' : 'FAIL') + ' ' + name.padEnd(46) + ' ' + info); };
+// hold speed (cruise) and steer; returns the steady radius and lean
+function hold(v, steer, secs = 4, brake = 0) {
+  const st = { ...initialVehicle({ x: 0, z: 0, heading: 0 }), speed: v, contactGrace: 0 };
+  let leanMax = 0, maxRate = 0, prev = 0;
+  for (let t = 0; t < secs; t += 1 / 120) {
+    const gas = !brake && st.speed < v ? 1 : 0;
+    advanceVehicle(st, { steer, gas, reverse: brake, handbrake: false }, bike, [], 1 / 120);
+    if (!brake && st.speed > v + .3) st.speed = v;   // cruise control for the steady-state measurement
+    const l = st.lean || 0; maxRate = Math.max(maxRate, Math.abs(l - prev) * 120); prev = l; leanMax = Math.max(leanMax, Math.abs(l));
+  }
+  const R = Math.abs(st.speed / (st.yawRate || 1e-9));
+  return { st, R, lean: st.lean || 0, leanMax, maxRate, roll: st.roll };
+}
+// 1. parking speed: direct bars, tight
+for (const s of [1, -1]) { const r = hold(2, s, 3); out(r.R < 4 && Math.abs(r.lean) < .1, `walking pace, full ${s > 0 ? 'right' : 'left'} bar`, `radius ${r.R.toFixed(1)} m · lean ${deg(r.lean)}°`); }
+// 2. town and fast sweeper: lean-driven; radius grows with speed; leans into the turn, both ways the same
+const town = hold(14, 1), townL = hold(14, -1), fast = hold(40, 1), fastL = hold(40, -1);
+out(town.R > 4 && town.R < 40 && Math.abs(town.lean + townL.lean) < .02 && Math.sign(town.lean) !== Math.sign(townL.lean), '50 km/h full lean, right and left', `radius ${town.R.toFixed(1)} / ${townL.R.toFixed(1)} m · lean ${deg(town.lean)}° / ${deg(townL.lean)}°`);
+out(fast.R > town.R * 3 && Math.abs(fast.lean) > .6, '144 km/h full lean (a fast sweeper)', `radius ${fast.R.toFixed(0)} / ${fastL.R.toFixed(0)} m · lean ${deg(fast.lean)}°`);
+out(Math.sign(town.roll) === -Math.sign(town.lean) && Math.abs(Math.abs(town.roll) - Math.abs(town.lean)) < 1e-6, 'bike roll = lean (rider and bike together)', `roll ${deg(town.roll)}°`);
+// 3. quick left-right flick at 25 m/s: passes through upright smoothly, roll rate stays within the rider's limit
+{
+  const st = { ...initialVehicle({ x: 0, z: 0, heading: 0 }), speed: 25, contactGrace: 0 }; let prev = 0, maxRate = 0, maxJerk = 0, prevRate = 0, crossings = 0, samples = [];
+  for (let t = 0; t < 4; t += 1 / 120) {
+    const steer = t < 1 ? 1 : t < 2 ? -1 : t < 3 ? 1 : 0;
+    advanceVehicle(st, { steer, gas: st.speed < 25 ? .5 : 0, reverse: 0 }, bike, [], 1 / 120);
+    const l = st.lean, rate = (l - prev) * 120; if (Math.sign(l) !== Math.sign(prev) && prev) crossings++;
+    maxRate = Math.max(maxRate, Math.abs(rate)); maxJerk = Math.max(maxJerk, Math.abs(rate - prevRate) * 120); prev = l; prevRate = rate;
+    if (Math.abs(t % .5) < 1 / 120) samples.push(deg(l));
+  }
+  out(crossings >= 2 && maxRate < 3.3 && maxJerk < 60, 'left-right-left flicks at 90 km/h', `lean every 0.5 s: ${samples.join(' ')}° · peak roll rate ${maxRate.toFixed(2)} rad/s`);
+  // 4. release: eases upright
+  out(Math.abs(st.lean) < .05, 'bars released -> eases upright within 1 s', `lean ${deg(st.lean)}° after 1 s`);
+}
+// 5. braking hard while leaned over at 30 m/s: the bike stands up a little, nothing jumps, it slows
+{
+  const st = { ...initialVehicle({ x: 0, z: 0, heading: 0 }), speed: 30, contactGrace: 0 }; let leanBefore = 0, maxJump = 0, prev = 0;
+  for (let t = 0; t < 3; t += 1 / 120) {
+    const braking = t > 1.5 ? 1 : 0;
+    advanceVehicle(st, { steer: 1, gas: braking ? 0 : (st.speed < 30 ? .6 : 0), reverse: braking }, bike, [], 1 / 120);
+    if (Math.abs(t - 1.5) < 1 / 240) leanBefore = st.lean;
+    maxJump = Math.max(maxJump, Math.abs(st.lean - prev)); prev = st.lean;
+  }
+  out(Math.abs(st.lean) <= Math.abs(leanBefore) + .01 && st.speed < 20 && maxJump < .05, 'hard braking while leaned at 108 km/h', `lean ${deg(leanBefore)}° -> ${deg(st.lean)}° · speed ${(st.speed * 3.6).toFixed(0)} km/h`);
+}
+// 6. the car model is unchanged for cars
+{
+  const car = { wheelbase: 2.55, width: .96, length: 4.55, perf: null, mass: 1400, world };
+  const st = { ...initialVehicle({ x: 0, z: 0, heading: 0 }), speed: 20, contactGrace: 0 };
+  for (let t = 0; t < 2; t += 1 / 120) advanceVehicle(st, { steer: 1, gas: .3 }, car, [], 1 / 120);
+  out(st.lean === undefined && Math.abs(st.roll) < .08, 'cars still use the car model', `roll ${deg(st.roll)}° · yaw rate ${st.yawRate.toFixed(2)} rad/s`);
+}
+process.exitCode = fail ? 1 : 0;

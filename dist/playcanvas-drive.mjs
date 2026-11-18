@@ -1,3 +1,4 @@
+import { bikeCockpit } from './playcanvas-bikecockpit.mjs';
 import * as pc from './vendor/playcanvas-2.24.1.min.mjs';
 import { Geometry, attach, buildWorld } from './playcanvas-world.mjs';
 import { laneCenters, nearestRoad, roadPose, startDistance } from './playcanvas-route.mjs';
@@ -57,17 +58,7 @@ function garageUI(choice) {
 
 /* Claude: first person on a bike is the rider's helmet view: no cabin, the bike's tank, bars and screen
  * below; the rider model hides while you are in it. Same interface as the car cabin. */
-function bikeView(app, bike) {
-  const layer = new pc.Layer({ name: 'Bike helmet view' });
-  app.scene.layers.insertOpaque(layer, app.scene.layers.layerList.length);
-  const seat = bike.seat || { y: .82, z: -.25 };
-  return {
-    layer, triangles: 0, root: null,
-    eye: new pc.Vec3(0, seat.y + .4, seat.z + .12),                          // tucked in: tank, bars and dash below
-    setView(cockpit) { bike.rider.enabled = !cockpit; },
-    update() {}
-  };
-}
+function bikeView(app, bike) { return bikeCockpit(app, bike); }   // playcanvas-bikecockpit.mjs
 
 function buildPlayer(app, skyLayer) {
   const choice = chosenCar();
@@ -410,12 +401,12 @@ function boot() {
       cockpitOffset.copy(player.cabin.eye);
       player.body.getWorldTransform().transformPoint(cockpitOffset, cockpitOffset);
       camera.setPosition(cockpitOffset);
-      lookOffset.set(player.cabin.eye.x, player.cabin.eye.y - .06, 38);
+      lookOffset.set(player.cabin.eye.x, player.cabin.eye.y - (player.cabin.lookDrop ?? .06), 38);
       player.body.getWorldTransform().transformPoint(lookOffset, lookOffset);
       camera.lookAt(lookOffset);
       // v109 first-person tilt: the view rolls with 60% of the body roll, smoothed (rate 4).
       const nowRoll = performance.now(), rollDt = Math.min(.05, (nowRoll - (lastRollAt || nowRoll)) / 1000); lastRollAt = nowRoll;
-      viewRoll += (state.roll * .6 - viewRoll) * (1 - Math.exp(-4 * rollDt));
+      viewRoll += (state.roll * (player.cabin.viewRollShare ?? .6) - viewRoll) * (1 - Math.exp(-4 * rollDt));
       camera.rotateLocal(0, 0, -viewRoll * 180 / Math.PI);
       // Right-drag looks around the cabin (head turn up to 150 degrees each way, up and down).
       if (mouseLook.yaw || mouseLook.pitch) { camera.rotateLocal(0, mouseLook.yaw * 180 / Math.PI, 0); camera.rotateLocal(mouseLook.pitch * 180 / Math.PI, 0, 0); }   // full turn, up and down

@@ -88,6 +88,7 @@ export function buildRaster(data, design, cell = 1) {
   for (const r of data.roads) stroke(r.p, r.w, S.ROAD, c => c !== S.OUT || insideStreet(r));
   // I-95 (on the district edge, so painted over OUT) and its ramps
   stroke(design.i95.dense, design.i95.width, S.ROAD, () => true);   // the same curve the renderer draws
+  stroke(design.i95.extN.slice(0, 13), design.i95.width, S.ROAD, () => true);   // north of the end, up to the barricade
   for (const j of data.layout.junctions) stroke(j.road, 9, S.ROAD, () => true);
   // a mapped building that the roads mostly cover (OSM areas along I-95 and its ramps) is dropped entirely: its
   // remaining cells become pavement and the renderer skips it (b.skip), so nothing is drawn where you can drive
@@ -276,7 +277,48 @@ export function buildRaster(data, design, cell = 1) {
     accessLanes.push([land, [best.x, best.z]]); stroke([land, [best.x, best.z]], 3.4, S.PAVE, c => c === S.GRASS);
   }
   // I-95 jersey barriers
-  for (const b of design.barriers) stroke(b, .8, S.BARRIER, () => true);
+  // 1.5 m: a thin stroke along a cell boundary could paint no cells at all (a hole in the wall); 1.5 m always seals
+  for (const b of design.barriers) stroke(b, 1.5, S.BARRIER, () => true);
+  // Designated connections: a street pocket that only ever met the motorway at grade (no ramp) would be sealed off by
+  // the solid inner wall. Where such a pocket's street reaches the wall, the wall opens (one opening per pocket, the
+  // street end nearest the carriageway) so the neighbourhood stays playable; everywhere else the wall stays closed.
+  // design.barriers is split at each opening (so the drawn wall has the same gap) and the openings are listed in
+  // design.i95.connections for the junction markings.
+  design.i95.connections = [];
+  {
+    const drive = c => c === S.ROAD || c === S.PAVE || c === S.DIRT || c === S.DOCK || c === S.RUNWAY || c === S.KERB;
+    const flood = () => { const seen = new Uint8Array(W * H), q = [], g = design.garage.exit;
+      const start = Math.floor(g.z - z0) * W + Math.floor(g.x - x0); seen[start] = 1; q.push(start);
+      while (q.length) { const i = q.pop(), x = i % W, y = (i - x) / W;
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const nx = x + dx, ny = y + dy; if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue; const j = ny * W + nx; if (!seen[j] && drive(codes[j])) { seen[j] = 1; q.push(j); } } }
+      return seen; };
+    const wallLine = design.barriers.filter(b => b.length > 40 && b !== design.i95.outerWall);   // the inner runs
+    const nearest = p => { let best = null; for (const b of wallLine) for (let i = 1; i < b.length; i++) { const a = b[i - 1], c = b[i], dx = c[0] - a[0], dz = c[1] - a[1], l2 = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dz) / l2)), q = [a[0] + dx * t, a[1] + dz * t], d = Math.hypot(q[0] - p[0], q[1] - p[1]); if (!best || d < best.d) best = { d, q }; } return best; };
+    for (let round = 0; round < 12; round++) {
+      const seen = flood(); let cand = null;
+      for (const r of data.roads) for (const p of r.p) {
+        const ci = Math.floor(p[1] - z0) * W + Math.floor(p[0] - x0); if (ci < 0 || ci >= W * H || codes[ci] !== S.ROAD || seen[ci]) continue;
+        const w = nearest(p); if (w && w.d < 10 && (!cand || w.d < cand.w.d)) cand = { p, w, r };
+      }
+      if (!cand) break;
+      // open: the street to the wall and through it onto the carriageway's edge, street width (min 8 m)
+      const hwN = design.i95.dense.reduce((m, q) => Math.hypot(q[0] - cand.w.q[0], q[1] - cand.w.q[1]) < Math.hypot(m[0] - cand.w.q[0], m[1] - cand.w.q[1]) ? q : m), dx = cand.w.q[0] - hwN[0], dz = cand.w.q[1] - hwN[1], l = Math.hypot(dx, dz) || 1;
+      const edge = [hwN[0] + dx / l * 11, hwN[1] + dz / l * 11], width = Math.max(8, cand.r.w);
+      stroke([cand.p, cand.w.q, edge], width, S.ROAD, c => c === S.BARRIER || c === S.GRASS || c === S.TREE || c === S.KERB || c === S.PAVE);
+      design.i95.connections.push({ at: cand.w.q, street: cand.r.n || cand.r.c, from: cand.p, width, edge });
+    }
+    // split the drawn inner walls at the openings
+    if (design.i95.connections.length) {
+      const out = [];
+      for (const b of design.barriers) {
+        if (!wallLine.includes(b)) { out.push(b); continue; }
+        let run = [];
+        for (const p of b) { const gap = design.i95.connections.some(c => Math.hypot(c.at[0] - p[0], c.at[1] - p[1]) < c.width / 2 + 1.5); if (gap) { if (run.length > 1) out.push(run); run = []; } else run.push(p); }
+        if (run.length > 1) out.push(run);
+      }
+      design.barriers.length = 0; design.barriers.push(...out);
+    }
+  }
   function insideStreet() { return false; }
   function near(line, p, d) {
     for (let i = 1; i < line.length; i++) { const a = line[i - 1], b = line[i], dx = b[0] - a[0], dz = b[1] - a[1], l2 = dx * dx + dz * dz || 1;

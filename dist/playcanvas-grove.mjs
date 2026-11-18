@@ -204,12 +204,15 @@ export function buildGroveWorld(app, data, design, raster) {
   majors.forEach((r, i) => addSegs(r.p, r.w, i));
   addSegs(design.i95.dense, design.i95.width, -2); for (const j of data.layout.junctions) addSegs(j.road, 9, -1);
   const segDist = (p, s2) => { const dx = s2.b[0] - s2.a[0], dz = s2.b[1] - s2.a[1], l2 = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((p[0] - s2.a[0]) * dx + (p[1] - s2.a[1]) * dz) / l2)); return Math.hypot(s2.a[0] + dx * t - p[0], s2.a[1] + dz * t - p[1]); };
+  // (I-95 masks out to the far face of its wall, 12.9 + 0.32 m, plus 0.5 m: no street line touches the barrier)
   const maskFor = (w, rank) => p => { const cx = Math.floor(p[0] / G2), cz = Math.floor(p[1] / G2);
     for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) for (const s2 of segGrid.get((cx + dx) + ',' + (cz + dz)) || []) {
       if (s2.rank === rank || !(s2.w > w || (s2.w === w && s2.rank < rank) || s2.rank < 0)) continue;
-      if (segDist(p, s2) < s2.w / 2 + .3) return true;
+      if (segDist(p, s2) < (s2.rank === -2 ? 13.75 : s2.w / 2 + .3)) return s2.rank === -2 ? 'i95' : 'road';
     }
     return false; };
+  const openTo95 = p => design.i95.connections.some(c => Math.hypot(c.at[0] - p[0], c.at[1] - p[1]) < 25)
+    || data.layout.junctions.some(j => j.road.some(q => Math.hypot(q[0] - p[0], q[1] - p[1]) < 18));
   majors.forEach((r, rank) => {
     const y = .03 + (roadIndex++ % 24) * .0012, mask = maskFor(r.w, rank);
     ribbon(r.p, r.w, y, '#ffffff', { kind: 'road' });
@@ -219,14 +222,26 @@ export function buildGroveWorld(app, data, design, raster) {
     if (r.w >= 9) { dashes(r.p, .14, y + .004, '#f2f2ee', 1e9, 0, r.w / 2 - .35, mask); dashes(r.p, .14, y + .004, '#f2f2ee', 1e9, 0, -(r.w / 2 - .35), mask); }
     // give-way line at each end that opens onto a wider road: walk in from the end to the first unmasked metre
     for (const end of [0, 1]) {
-      const pts = end ? [...r.p].reverse() : r.p; if (!mask(pts[0])) continue;
+      const pts = end ? [...r.p].reverse() : r.p, what = mask(pts[0]); if (!what) continue;
+      const closed = what === 'i95' && !openTo95(pts[0]);   // meets the motorway wall with no opening: a dead end
       let walked = 0;
       for (let i = 1; i < pts.length && walked < 40; i++) {
         const a = pts[i - 1], b = pts[i], l = Math.hypot(b[0] - a[0], b[1] - a[1]); let found = null;
         for (let t = 0; t <= l; t += .5) { const q = [a[0] + (b[0] - a[0]) * t / l, a[1] + (b[1] - a[1]) * t / l]; if (!mask(q)) { found = q; break; } }
         walked += l;
         if (found) { const ux = (b[0] - a[0]) / l, uz = (b[1] - a[1]) / l, nx = -uz, nz = ux, half = r.w / 2 - .3, at = [found[0] + ux * .4, found[1] + uz * .4];
-          for (let k = -half; k < half; k += .9) ribbon([[at[0] + nx * k, at[1] + nz * k], [at[0] + nx * Math.min(half, k + .55), at[1] + nz * Math.min(half, k + .55)]], .3, y + .005, '#f2f2ee', { kind: 'lit' });
+          if (closed) {
+            // dead end at the wall: a solid end line across the street, and a red/white chevron board on the wall
+            ribbon([[at[0] - nx * half, at[1] - nz * half], [at[0] + nx * half, at[1] + nz * half]], .45, y + .005, '#f2f2ee', { kind: 'lit' });
+            const wallAt = [at[0] - ux * 1.2, at[1] - uz * 1.2], c2 = chunkOf(...wallAt), hb = Math.atan2(ux, uz);   // boards face along the street (box width runs across it)
+            // two rows of chevron boards across the street mouth (0.9-2.1 m: readable over the bonnet from the street)
+            const span = Math.min(half, 3.2), nb = Math.max(4, Math.round(span * 2 / .6));
+            for (const [yb, ph] of [[.9, 0], [1.55, 1]]) for (let k = 0; k < nb; k++) { const t = -span + (k + .5) * (2 * span / nb), col = (k + ph) % 2 ? '#f4f2ec' : '#c8202f';
+              c2.lit.box(wallAt[0] + nx * t, yb, wallAt[1] + nz * t, 2 * span / nb - .04, .55, .05, col, col, hb); }
+            for (const t of [-span - .1, span + .1]) c2.lit.box(wallAt[0] + nx * t, 0, wallAt[1] + nz * t, .09, 2.2, .09, '#9aa0a5', '#9aa0a5', hb);
+            c2.glow.box(wallAt[0] - nx * span, 2.22, wallAt[1] - nz * span, .2, .2, .2, '#ffb43a'); c2.glow.box(wallAt[0] + nx * span, 2.22, wallAt[1] + nz * span, .2, .2, .2, '#ffb43a');
+            triangles += 80;
+          } else for (let k = -half; k < half; k += .9) ribbon([[at[0] + nx * k, at[1] + nz * k], [at[0] + nx * Math.min(half, k + .55), at[1] + nz * Math.min(half, k + .55)]], .3, y + .005, '#f2f2ee', { kind: 'lit' });
           break; }
       }
     }
@@ -241,15 +256,117 @@ export function buildGroveWorld(app, data, design, raster) {
       for (const k of [1, 2]) dashes(hw, .14, .055, '#f4f4f0', 3, 9, s * (.9 + k * 3.65));
     }
     for (const j of data.layout.junctions) { const p = spline(j.road, false, 3); ribbon(p, 9, .05, '#d9d9d6', { kind: 'road' }); }
-    // jersey barriers
-    for (const b of design.barriers) for (let i = 1; i < b.length; i++) {
+    // jersey barriers (both sides of I-95 and the closures: design.barriers, the same lines the raster makes solid)
+    const jersey = b => { for (let i = 1; i < b.length; i++) {
       const a = b[i - 1], c = b[i], c2 = chunkOf(a[0], a[1]);
       c2.lit.loft([0, Math.hypot(c[0] - a[0], c[1] - a[1])], [[.32, .12, 0, .82], [.32, .12, 0, .82]], '#b9b8b1', '#c9c8c1', (x, y, z) => {
         const h = headingOf(a, c); return [a[0] + Math.cos(h) * x + Math.sin(h) * z, y, a[1] - Math.sin(h) * x + Math.cos(h) * z];
       });
       triangles += 10;
-    }
+    } };
+    for (const b of design.barriers) jersey(b);
+    triangles += i95Beyond(hw, W);
   }
+  /* ---------- I-95 beyond the playable district (drawn only; the wall and the map edge keep the car out):
+   * the motorway carries on 900 m past both ends, closed by barricades across every lane; east of the outer wall a
+   * strip of city: ground, a frontage street with streetlights, utility poles and wires, palms and shrubs, cross
+   * streets and two rows of buildings. Nothing here is placed inside the district outline or the airport site. */
+  function i95Beyond(hw, W) {
+    let tris = 0;
+    const offsetLine = (pts, d) => pts.map((p, i) => { const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)], h = headingOf(a, b); return [p[0] - Math.cos(h) * d, p[1] + Math.sin(h) * d]; });   // + = ribbon normal (left of travel)
+    const pip = (poly, p) => { let c = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const [ax, az] = poly[i], [bx, bz] = poly[j]; if ((az > p[1]) !== (bz > p[1]) && p[0] < (bx - ax) * (p[1] - az) / (bz - az) + ax) c = !c; } return c; };
+    const blocked = p => pip(data.outline, p) || pip(data.layout.airport.siteRing, p);
+    const R = rnd(4242);
+    // the continuations: carriageway, markings, walls on both sides, lights
+    for (const ext of [design.i95.extN, design.i95.extS]) {
+      ribbon(ext, W, .045, '#d9d9d6', { kind: 'road' });
+      for (const o of [-.3, .3]) dashes(ext, .15, .055, '#e7c24a', 1e9, 0, o);
+      for (const sd of [-1, 1]) { dashes(ext, .18, .055, '#f4f4f0', 1e9, 0, sd * (W / 2 - .6)); for (const k of [1, 2]) dashes(ext, .14, .055, '#f4f4f0', 3, 9, sd * (.9 + k * 3.65)); }
+      for (const sd of [-1, 1]) jerseyLine(offsetLine(ext, sd * 12.9));
+    }
+    function jerseyLine(b) { for (let i = 1; i < b.length; i++) { const a = b[i - 1], c = b[i], c2 = chunkOf(a[0], a[1]);
+      c2.lit.loft([0, Math.hypot(c[0] - a[0], c[1] - a[1])], [[.32, .12, 0, .82], [.32, .12, 0, .82]], '#b9b8b1', '#c9c8c1', (x, y, z) => { const h = headingOf(a, c); return [a[0] + Math.cos(h) * x + Math.sin(h) * z, y, a[1] - Math.sin(h) * x + Math.cos(h) * z]; }); tris += 10; } }
+    // barricades: jersey row (solid, in design.barriers for the north one; the south closing line already was),
+    // Type III boards in orange and white, posts, amber lamps, a ROAD CLOSED panel facing the approach, cones
+    for (const cl of design.i95.closures) {
+      const [a, b] = cl.line, nx = (b[0] - a[0]) / 26.4, nz = (b[1] - a[1]) / 26.4, c2 = chunkOf(...cl.p);
+      // the approach comes from the district: towards the closure along +u for north (extN runs outwards), same for south
+      const u = [Math.sin(cl.h), Math.cos(cl.h)], back = [cl.p[0] - u[0] * 1.2, cl.p[1] - u[1] * 1.2];
+      for (let k = 0; k < 26; k++) {
+        const t = -13 + k + .5, x = back[0] + nx * t, z = back[1] + nz * t;
+        for (const [y, ph] of [[1.05, 0], [1.45, 1], [1.85, 0]]) c2.lit.box(x, y, z, .98, .26, .06, (k + ph) % 2 ? '#f4f2ec' : '#e8641e', (k + ph) % 2 ? '#f4f2ec' : '#e8641e', cl.h);
+        if (k % 4 === 0) { c2.lit.box(x, 0, z, .1, 2.05, .1, '#e8e6e0', '#e8e6e0', cl.h); c2.glow.box(x, 2.08, z, .22, .22, .22, '#ffb43a'); }
+        tris += 40;
+      }
+      // ROAD CLOSED panel over the middle lanes
+      const g = new Geometry(), w = 10, h = 2.6, cx = back[0] - u[0] * .1, cz = back[1] - u[1] * .1, P = (s2, y) => [cx + nx * s2, y, cz + nz * s2], nn = [-u[0], 0, -u[1]];
+      g.polygon([P(w / 2, 2.4), P(-w / 2, 2.4), P(-w / 2, 2.4 + h), P(w / 2, 2.4 + h)], '#ffffff', [nn, nn, nn, nn]);
+      attach(app, 'Closure sign ' + cl.id, [[g.mesh(device, [1, 1, 0, 1, 0, 0, 1, 0]), unlitTextured(canvasTexture(device, textCanvas(['ROAD CLOSED', cl.label], { w: 640, h: 166, bg: '#e8641e', border: '#ffffff' }), 'Road closed ' + cl.id))]], root);
+      for (const s2 of [-w / 2 - .2, w / 2 + .2]) c2.lit.box(cx + nx * s2, 0, cz + nz * s2, .14, 5.05, .14, '#9aa0a5', '#9aa0a5', cl.h);
+      // a taper of cones across the lanes before it, and a ROAD CLOSED AHEAD panel on the shoulder 160 m out
+      for (let k = 0; k < 14; k++) { const t = -11 + k * 1.7, d = 14 + k * 3.2, x = cl.p[0] - u[0] * d + nx * t, z = cl.p[1] - u[1] * d + nz * t;
+        c2.lit.ellipsoid(x, .38, z, .22, .38, .22, '#ee6a1f', 6, 3); c2.lit.box(x, 0, z, .5, .04, .5, '#202020'); tris += 30; }
+      const ap = [cl.p[0] - u[0] * 160 + nx * 11.5, cl.p[1] - u[1] * 160 + nz * 11.5], g2 = new Geometry(), P2 = (s2, y) => [ap[0] + nx * s2, y, ap[1] + nz * s2];
+      g2.polygon([P2(2.2, 2.2), P2(-2.2, 2.2), P2(-2.2, 4.4), P2(2.2, 4.4)], '#ffffff', [nn, nn, nn, nn]);
+      attach(app, 'Closure ahead ' + cl.id, [[g2.mesh(device, [1, 1, 0, 1, 0, 0, 1, 0]), unlitTextured(canvasTexture(device, textCanvas(['ROAD CLOSED', 'AHEAD'], { w: 400, h: 200, bg: '#e8641e', border: '#202020', fg: '#202020' }), 'Closed ahead ' + cl.id))]], root);
+      chunkOf(...ap).lit.box(ap[0], 0, ap[1], .12, 2.2, .12, '#9aa0a5', '#9aa0a5', cl.h);
+      tris += 20;
+    }
+    // the city strip: along the outer side of the playable stretch, and both sides of the continuations
+    const strips = [[hw, design.i95.inner], [design.i95.extN, 1], [design.i95.extN, -1], [design.i95.extS, 1], [design.i95.extS, -1]];
+    for (const [line, sd] of strips) {
+      const off = d => offsetLine(line, sd * d);
+      // ground: from the wall out to 261 m, only where it is outside the district (segment by segment)
+      for (let i = 1; i < line.length; i++) {
+        const seg = [line[i - 1], line[i]], mid = off(20).slice(i - 1, i + 1);
+        if (blocked(mid[0]) || blocked(mid[1])) continue;
+        ribbon(seg, 248, .012, '#5f8b4b', { kind: 'lit', offset: sd * 137 });   // 13-261 m: from the wall's foot
+      }
+      // frontage street 42 m out with kerbs, centre line and streetlights; utility poles 28 m out
+      const front = off(42), poles = off(27);
+      const runs = []; let run = [];
+      for (let i = 0; i < front.length; i++) { if (blocked(front[i]) || blocked(off(18)[i])) { if (run.length > 1) runs.push(run); run = []; } else run.push(front[i]); }
+      if (run.length > 1) runs.push(run);
+      for (const r of runs) {
+        ribbon(r, 12, .022, '#c8c3b8', { kind: 'lit' }); ribbon(r, 9, .03, '#ffffff', { kind: 'road' }); dashes(r, .12, .04, '#e7c24a', 3, 5);
+        for (let i = 0; i < r.length; i += 8) { const p = r[i], q = r[Math.min(r.length - 1, i + 1)], h = headingOf(p, q), lx = p[0] + Math.cos(h) * 5.6 * sd, lz = p[1] - Math.sin(h) * 5.6 * sd, c2 = chunkOf(lx, lz);
+          c2.lit.beam([lx, 0, lz], [lx, 8, lz], .09, '#7e858b', 6); c2.lit.beam([lx, 8, lz], [lx - Math.cos(h) * 2 * sd, 8.2, lz + Math.sin(h) * 2 * sd], .06, '#7e858b', 5);
+          c2.glow.box(lx - Math.cos(h) * 2.2 * sd, 8.05, lz + Math.sin(h) * 2.2 * sd, .4, .12, .7, '#fff3d0'); tris += 40; }
+      }
+      let lastPole = null;
+      for (let i = 0; i < poles.length; i += 7) {
+        const p = poles[i]; if (blocked(p)) { lastPole = null; continue; }
+        const c2 = chunkOf(...p), h = headingOf(line[Math.max(0, i - 1)], line[Math.min(line.length - 1, i + 1)]);
+        c2.lit.beam([p[0], 0, p[1]], [p[0], 11, p[1]], .14, '#6e5a44', 6); c2.lit.box(p[0], 10.2, p[1], 2.4, .14, .14, '#6e5a44', '#6e5a44', h); tris += 22;
+        if (lastPole) for (const k of [-1, 0, 1]) { const ox = Math.cos(h) * k, oz = -Math.sin(h) * k; c2.lit.beam([lastPole[0] + ox, 10.35, lastPole[1] + oz], [p[0] + ox, 10.35, p[1] + oz], .015, '#262626', 3); tris += 6; }
+        lastPole = p;
+        // palms and shrubs between the poles and the frontage street
+        if (R() < .6) { const q = off(33 + R() * 4)[i]; if (!blocked(q)) { const H2 = 7 + R() * 4; c2.lit.beam([q[0], 0, q[1]], [q[0], H2, q[1]], .2, '#8f7a5c', 5);
+          for (let f = 0; f < 6; f++) { const a2 = f / 6 * Math.PI * 2, dx = Math.cos(a2) * 3, dz = Math.sin(a2) * 3; c2.lit.polygon([[q[0], H2, q[1]], [q[0] + dx - dz * .15, H2 - 1.2, q[1] + dz + dx * .15], [q[0] + dx + dz * .15, H2 - 1.2, q[1] + dz - dx * .15]], f % 2 ? '#2f7a36' : '#3f8c3c'); }
+          tris += 20; } }
+        if (R() < .5) { const q = off(22 + R() * 3)[i]; if (!blocked(q)) { c2.lit.ellipsoid(q[0], .7, q[1], 1.6, .9, 1.6, '#4f8a45', 6, 3); tris += 30; } }
+      }
+      // two rows of buildings (shops and houses in front, offices and condos behind) and a cross street every ~230 m
+      for (let i = 4; i < line.length - 4; i += 9) {
+        const a = line[i - 1], b = line[i + 1], h = headingOf(a, b), u = [Math.sin(h), Math.cos(h)], n = [-Math.cos(h) * sd, Math.sin(h) * sd];
+        if (i % 38 < 9) {   // cross street
+          const p0 = [line[i][0] + n[0] * 46, line[i][1] + n[1] * 46], p1 = [line[i][0] + n[0] * 255, line[i][1] + n[1] * 255];
+          if (!blocked(p0) && !blocked(p1)) { ribbon([p0, p1], 11, .021, '#c8c3b8', { kind: 'lit' }); ribbon([p0, p1], 8, .029, '#ffffff', { kind: 'road' }); }
+          continue;
+        }
+        for (const [d0, d1, tall] of [[62, 110, false], [130, 240, true]]) {
+          const w = 16 + R() * 18, dep = 14 + R() * (tall ? 26 : 16), d = d0 + dep / 2 + R() * Math.max(0, d1 - d0 - dep), c = [line[i][0] + n[0] * d, line[i][1] + n[1] * d];
+          const ring = [[-w / 2, -dep / 2], [w / 2, -dep / 2], [w / 2, dep / 2], [-w / 2, dep / 2]].map(([x, z]) => [c[0] + u[0] * x + n[0] * z, c[1] + u[1] * x + n[1] * z]);
+          if (ring.some(blocked) || blocked(c)) continue;
+          const roll = R(), kind = tall ? (roll < .55 ? 'condo' : 'office') : roll < .45 ? 'shop' : roll < .75 ? 'deco' : 'villa';
+          const H = tall ? 18 + R() * (R() < .3 ? 60 : 24) : kind === 'villa' ? 6 : 4 + R() * 8, c2 = chunkOf(...c);
+          tris += addBuilding({ wall: c2.bldg, trim: c2.lit, rail: c2.rail, tri }, ring, { h: H, kind, seed: Math.floor(R() * 1e9), faces: () => !tall });
+        }
+      }
+    }
+    return tris;
+  }
+
   // ---------- airport
   const A = data.layout.airport;
   {
