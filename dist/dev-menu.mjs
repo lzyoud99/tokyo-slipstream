@@ -6,13 +6,14 @@ import { devFlags } from './playcanvas-physics.mjs';
  *   Infinite boost   the Roadster's jet tank never runs down
  *   Invincible       no damage: no dents, no power loss, no bent steering
  *   No-clip          drive through traffic, walls and buildings (the edge of the map stays closed)
+ *   Hitboxes         the collision overlay (collision-overlay.mjs): every collider around the car
  *   Power            x1 / x2 / x4 engine power (top speed raised with it)
  *   Unlock all cars  every car in the garage, the secret one included
  * Pages read `dev` (and the physics reads devFlags) every frame. */
 const DEV_HASH = '531d0717cf3012e092c4c6258004f677cae3fa5b80483dd849f33bf94d581d49';
 const KEY = 'tokyo-slipstream-dev', UNLOCK = 'tokyo-slipstream-dev-unlocked';
 const load = () => { try { return JSON.parse(sessionStorage.getItem(KEY) || '{}') || {}; } catch { return {}; } };
-export const dev = Object.assign({ infiniteBoost: false, invincible: false, noclip: false, power: 1, allCars: false }, load());
+export const dev = Object.assign({ infiniteBoost: false, invincible: false, noclip: false, power: 1, allCars: false, hitboxes: false }, load());
 const save = () => { try { sessionStorage.setItem(KEY, JSON.stringify(dev)); } catch {} };
 const sync = () => { devFlags.noclip = dev.noclip; devFlags.power = dev.power; };
 sync();
@@ -42,6 +43,7 @@ export function installDevMenu({ onUnlockCars = () => {}, onChange = () => {} } 
       <label><input type="checkbox" data-k="infiniteBoost"> Infinite boost (jets)</label>
       <label><input type="checkbox" data-k="invincible"> Invincible (no damage)</label>
       <label><input type="checkbox" data-k="noclip"> No-clip</label>
+      <label><input type="checkbox" data-k="hitboxes"> Hitboxes (collision overlay)</label>
       <label>Power <select data-k="power"><option value="1">×1</option><option value="2">×2</option><option value="4">×4</option></select></label>
       <label><input type="checkbox" data-k="allCars"> Unlock all cars</label>
       <div class="row"><button type="button" data-a="reset">Reset</button><button type="button" data-a="close">Close · Esc</button></div>`;
@@ -51,7 +53,7 @@ export function installDevMenu({ onUnlockCars = () => {}, onChange = () => {} } 
       el.addEventListener('change', () => { dev[k] = el.type === 'checkbox' ? el.checked : Number(el.value); save(); sync(); if (k === 'allCars' && dev.allCars) api.cb.onUnlockCars(); api.cb.onChange(dev); el.blur(); });
     }
     p.querySelector('[data-a=close]').onclick = () => p.remove();
-    p.querySelector('[data-a=reset]').onclick = () => { Object.assign(dev, { infiniteBoost: false, invincible: false, noclip: false, power: 1, allCars: dev.allCars }); save(); sync(); api.cb.onChange(dev); panel(); };
+    p.querySelector('[data-a=reset]').onclick = () => { Object.assign(dev, { infiniteBoost: false, invincible: false, noclip: false, power: 1, allCars: dev.allCars, hitboxes: false }); save(); sync(); api.cb.onChange(dev); panel(); };
     document.body.appendChild(p);
   }
   function gate() {

@@ -527,10 +527,12 @@ function worldContact(state, vehicle, prev, dt) {
     return false;
   };
   // swept test: a fast sideways step can carry the outline across a thin wall within one physics step
+  let hitPose = null;                                       // where along the sweep the outline first met a solid
   const sweptBlocked = () => {
-    if (blocked(state.x, state.z, state.heading)) return true;
     const n = Math.ceil(Math.hypot(state.x - prev.x, state.z - prev.z) / .25);
-    for (let i = 1; i < n; i++) { const t = i / n; if (blocked(prev.x + (state.x - prev.x) * t, prev.z + (state.z - prev.z) * t, prev.heading + (state.heading - prev.heading) * t)) return true; }
+    for (let i = 1; i < n; i++) { const t = i / n, x = prev.x + (state.x - prev.x) * t, z = prev.z + (state.z - prev.z) * t, h = prev.heading + (state.heading - prev.heading) * t;
+      if (blocked(x, z, h)) { hitPose = { x, z, h }; return true; } }
+    if (blocked(state.x, state.z, state.heading)) { hitPose = { x: state.x, z: state.z, h: state.heading }; return true; }
     return false;
   };
   let hit = false;
@@ -538,7 +540,42 @@ function worldContact(state, vehicle, prev, dt) {
     hit = true;
     const fx = Math.sin(state.heading), fz = Math.cos(state.heading);
     let vx = fx * state.speed + fz * state.vLat, vz = fz * state.speed - fx * state.vLat;
-    if (!blocked(state.x, prev.z, state.heading)) { state.z = prev.z; vz = 0; }
+    // v110.39: slide along the wall at any angle. The contact normal is the mean direction from the car's centre to
+    // the outline points that are inside a solid; only the velocity into the wall is removed, and the car carries on
+    // along the tangent (a glancing scrape keeps its speed instead of snagging on a diagonal wall).
+    let nx = 0, nz = 0;
+    { const HP = hitPose || { x: state.x, z: state.z, h: state.heading };
+      const hx = Math.sin(HP.h), hz = Math.cos(HP.h), sol = (x, z) => { const sf = W.surfaceAt(x, z); return sf.solid && !(devFlags.noclip && sf.name !== 'outside') ? 1 : 0; };
+      // the wall's own normal, where the sweep met it: the solidity gradient around each outline point touching it
+      for (const [lx, lz] of pts) { const px = HP.x + hz * lx + hx * lz, pz = HP.z - hx * lx + hz * lz; if (!sol(px, pz)) continue;
+        for (const d of [.5, 1.2]) { nx += sol(px + d, pz) - sol(px - d, pz); nz += sol(px, pz + d) - sol(px, pz - d); } }
+      if (Math.hypot(nx, nz) < 1e-6) for (const [lx, lz] of pts) { const wx = hz * lx + hx * lz, wz = -hx * lx + hz * lz; if (sol(HP.x + wx, HP.z + wz)) { nx += wx; nz += wz; } } }
+    const nl = Math.hypot(nx, nz), vn = nl > 1e-6 ? (vx * nx + vz * nz) / nl : 0;
+    let slid = false;
+    if (nl > 1e-6 && vn > 0) {
+      nx /= nl; nz /= nl;
+      const tx = vx - vn * nx, tz = vz - vn * nz;
+      // walls are 1 m raster staircases: a slide along a diagonal one may catch a step corner, so try a small push off
+      // the wall (2 to 25 cm) as well, with the heading as it is or already turned along the wall
+      let want = Math.atan2(tx, tz); if (Math.abs(Math.atan2(Math.sin(want - state.heading), Math.cos(want - state.heading))) > Math.PI / 2) want += Math.PI;
+      const eTan = Math.atan2(Math.sin(want - state.heading), Math.cos(want - state.heading)), hTry = Math.abs(eTan) < .6 ? [state.heading, state.heading + eTan * .5] : [state.heading];
+      search: for (const push of [.02, .12, .25]) for (const k of [1, .5]) for (const hh of hTry) {
+        const px = prev.x + tx * dt * k - nx * push, pz = prev.z + tz * dt * k - nz * push;
+        if (!blocked(px, pz, hh)) { state.x = px; state.z = pz; vx = tx; vz = tz; if (hh !== state.heading) { state.heading = hh; state.yawRate *= .5; } slid = true; break search; }
+      }
+    }
+    if (slid) {
+      // the wall pushes the corner that touches it: a glancing contact turns the car parallel to the wall (the
+      // heading follows the tangent), so a scrape stays a scrape instead of the tyres steering it back into the wall
+      const tl = Math.hypot(vx, vz);
+      if (tl > 2) {
+        let want = Math.atan2(vx, vz); const e0 = Math.atan2(Math.sin(want - state.heading), Math.cos(want - state.heading));
+        if (Math.abs(e0) > Math.PI / 2) want += Math.PI;                                    // reversing along the wall
+        const e = Math.atan2(Math.sin(want - state.heading), Math.cos(want - state.heading));
+        if (Math.abs(e) < .6) { const turn = e * Math.min(1, dt * 14); if (!blocked(state.x, state.z, state.heading + turn)) { state.heading += turn; state.yawRate *= .5; } }
+      }
+    }
+    else if (!blocked(state.x, prev.z, state.heading)) { state.z = prev.z; vz = 0; }
     else if (!blocked(prev.x, state.z, state.heading)) { state.x = prev.x; vx = 0; }
     else {
       state.x = prev.x; state.z = prev.z; vx *= .2; vz *= .2;
@@ -554,8 +591,12 @@ function worldContact(state, vehicle, prev, dt) {
       }
     }
     const impact = Math.hypot(fx * state.speed + fz * state.vLat - vx, fz * state.speed - fx * state.vLat - vz);
-    const scrub = Math.exp(-3 * dt);                       // scraping along the wall
-    state.speed = (vx * fx + vz * fz) * scrub; state.vLat = (vx * fz - vz * fx) * scrub;
+    const fx2 = Math.sin(state.heading), fz2 = Math.cos(state.heading);
+    // scraping along the wall: friction grows with how squarely the car meets it (a 4-degree brush keeps most of its
+    // speed, a square hit loses it)
+    const vAll = Math.hypot(fx * state.speed + fz * state.vLat, fz * state.speed - fx * state.vLat) || 1;
+    const scrub = Math.exp(-(.35 + 5 * clamp(Math.max(0, vn) / vAll, 0, 1)) * dt);
+    state.speed = (vx * fx2 + vz * fz2) * scrub; state.vLat = (vx * fz2 - vz * fx2) * scrub;
     state.yawRate *= Math.exp(-8 * dt);
     if (impact > 2) state.lastImpact = Math.max(state.lastImpact || 0, impact * 1300 * .8);
     if (impact > 6) (state.impacts ??= []).push({ x: state.x + fx * L, z: state.z + fz * L, j: impact * 1300 });

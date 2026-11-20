@@ -658,3 +658,34 @@ The averages above p95 come from one-off spikes, such as shader compiles on a vi
 - **Tests:**
   - New: `tools/grove/suspension-test.mjs` (11), `tools/grove/relief-test.mjs` (4).
   - All existing tests pass. The bike test's walking-pace lock is now 38°.
+
+## v110.40: sandbox phase 1 part 2: collision overlay, hitbox audit, tunnelling, wall slides (Claude)
+
+- **Collision overlay** (`dist/collision-overlay.mjs`). Turn it on with the dev menu's "Hitboxes" or `grove.html?hitboxes`. It draws every collider around the car through the scene:
+  - red: solid raster borders as 1.2 m walls (buildings, walls and barriers, water, trees, the map edge);
+  - orange: prop colliders at their real radius and height;
+  - green: the player's physics box at sill and roof height;
+  - yellow: traffic and parked-car boxes;
+  - cyan: each wheel's contact and travel (red when the wheel is unloaded);
+  - white: raised kerb edges.
+- **Collider inventory (Grove):**
+
+  | Source | Colliders | Status |
+  |---|---|---|
+  | Drive raster, 1 m cells | buildings, I-95 walls / divider / closures, dirt-loop fences, parked jets (fuselage and engines), water, map edge, tree trunks | fitted. Trunk cells are 1 m against a ~0.4 m trunk, so the car can stop up to ~0.3 m short of the visible trunk (conservative) |
+  | Prop colliders (new, `dist/grove-colliders.mjs`) | road and ramp sign posts, the I-95 north gantry and dirt-loop gantry legs, south-closure bollards, traffic-signal poles (141 props) | registered where they are drawn, at least 0.25 m radius so the 0.4 m outline sampling and 0.25 m sweep cannot miss them |
+  | Vehicle boxes | player (half width = model bounds, length = bounds), traffic, parked | box = model bounds. Mirrors are included in the width, so it is slightly generous |
+  | Flight | `grove-flight.mjs` height map: roofs, trees, walls, airport, jets | unchanged (jets-test) |
+
+  Not yet colliders: streetlights, bus shelters and benches, the dirt loop's tyre stacks, dock posts. These are small, mostly off the carriageway, and next in line.
+- **Tunnelling and contact, with the real physics** (`tools/grove/collision-test.mjs`, 11 checks):
+  - 134 m/s (420 km/h plus boost) into the I-95 wall at 90°, 30° and 8°, at 60 and 10 fps: 80 runs, never through or inside.
+  - Head on into 11 towers at 60 and 10 fps.
+  - Sign posts and signal poles at 60 m/s, struck centre and corner.
+  - Reversing into a wall.
+  - Head on with traffic at 45 + 28 m/s, at 60 and 10 fps.
+  - Spawn and recovery points clear.
+- **Wall slides fixed (snagging).**
+  - Problem: a glancing 4° brush at 100 m/s used to stop the car dead or spin it. The contact could only slide along world x or z, and its "normal" pointed along the heading. On a diagonal raster wall both failed, and the speed was cut every step.
+  - Fix: the wall's normal is now the solidity gradient at the exact pose where the sweep met it. Only the velocity into the wall is removed. The slide may push 2–25 cm off the wall's raster stair-steps, and a glancing contact turns the car parallel to the wall. Scraping friction scales with the impact angle.
+  - Result: the 4° brush at 100 m/s keeps 356 km/h and runs on along the wall. Square hits still stop.

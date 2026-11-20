@@ -4,6 +4,7 @@ import { updateJets, airborne, JETS } from './roadster-jets.mjs';
 import { dev, installDevMenu } from './dev-menu.mjs';
 import { boostStep } from './boost.mjs';
 import { rigSuspension } from './vehicle-suspension.mjs';
+import { makeCollisionOverlay } from './collision-overlay.mjs';
 import { installHud109 } from './hud109.mjs';
 import { buildThrusters } from './roadster-thrusters.mjs';
 import { makeRagdoll, strike, stepRagdoll, RAGDOLL } from './grove-ragdoll.mjs';
@@ -256,7 +257,7 @@ function buildShowroom(app, textCanvas) {
 // Traffic signals: a pole on the right before each approach, a mast arm over the lane and a three-lamp head facing
 // the approaching cars. Dark lamps are part of the static mesh; the lit lamps of each (signal, group, colour) are
 // one small mesh switched on by the phase.
-function buildSignals(app, lights) {
+function buildSignals(app, lights, propColliders = null) {
   const device = app.graphicsDevice, root = new pc.Entity('Traffic signals'); app.root.addChild(root);
   const poles = new Geometry(), lamps = new Map();
   const COL = { red: '#ff3b2f', amber: '#ffb020', green: '#3dff8a' };
@@ -267,6 +268,7 @@ function buildSignals(app, lights) {
     const back = Math.max(7, a.w / 2 + 5), side = a.w / 2 + 1.2, lane = a.e.oneway ? 0 : Math.max(1.3, Math.min(3.2, a.w / 4));
     const px = l.x - fx * back + rx * side, pz = l.z - fz * back + rz * side, hx = l.x - fx * back + rx * lane, hz = l.z - fz * back + rz * lane;
     poles.beam([px, 0, pz], [px, 6, pz], .11, '#3d4246', 6);
+    propColliders?.add(px, pz, .2, 6, 'signal pole');
     poles.beam([px, 5.85, pz], [hx, 5.85, hz], .06, '#3d4246', 5);
     poles.box(hx, 4.65, hz, .38, 1.15, .3, '#22262a', '#22262a', H);
     poles.box(px, 0, pz, .4, .2, .4, '#8f8d88');
@@ -396,11 +398,14 @@ async function boot() {
   const highway = buildHighway(app, textCanvas);
   const showroom = buildShowroom(app, textCanvas);
   const loadMs = performance.now() - t0;
-  const surfaceAt = (x, z) => SURFACE[raster.at(x, z)];
+  // the drive surface: the raster plus the props it cannot hold (posts, poles, gantry legs: grove-colliders.mjs)
+  const POST = { name: 'post', grip: 0, solid: true };
+  const surfaceAt = (x, z) => world.props.hit(x, z, state.jet ? state.jet.alt : 0) ? POST : SURFACE[raster.at(x, z)];
   // district street life
   const roadGraph = buildRoadGraph(data, raster), streets = makeTraffic(roadGraph);
   const slots = parkingSlots(data, raster), walks = walkways(data, raster);
-  const signals = buildSignals(app, roadGraph.lights);
+  const signals = buildSignals(app, roadGraph.lights, world.props);
+  const overlay = makeCollisionOverlay(app, { raster, props: world.props, relief: world.relief, solidCode: c => !!SURFACE[c]?.solid });
   const walkers = buildWalkers(app, 24);
 
   // ---- player (rebuilt live in the garage)
@@ -548,6 +553,7 @@ async function boot() {
   const AIR = { ...SURFACE[S.ROAD], name: 'air' }, ROOF = { ...SURFACE[S.PAVE], name: 'roof' };
   const jetSurfaceAt = (x, z) => {
     const c = raster.at(x, z), j = state.jet;
+    if (world.props.hit(x, z, j ? j.alt : 0)) return POST;
     if (!j || j.alt <= 0 || c === S.OUT) return SURFACE[c];
     const top = jetFloor(x, z);
     if (j.alt >= top - .05) return j.alt > top + .1 ? AIR : top > .6 ? ROOF : SURFACE[c];
@@ -1168,6 +1174,7 @@ async function boot() {
       if (lastThrusters && lastThrusters !== live) lastThrusters.update(null, dt, false); lastThrusters = live;
       live?.update(state.jet, Math.min(.05, dt), state.mode === 'driving' && state.place !== 'garage' && !free.enabled, { x: state.x, z: state.z, heading: state.heading });
     }
+    if ((dev.hitboxes || overlay.on) && state.place === 'roam') overlay.draw({ state, player, cars: traffic.slice(0, trafficCount), parked: parked.filter(c => c.slot), force: dev.hitboxes });
     { // the v109 HUD: speed, gear, revs, boost (or the Roadster's jet tank)
       const on = state.mode === 'driving' && state.place !== 'garage' && !free.enabled; hud109.setDriving(on);
       if (on) { const kmh = Math.abs(state.speed) * 3.6, g = audio.gauge ? audio.gauge(kmh) : { gear: 1, rev: 0 }, j = state.jet, rocket = hasJets();
@@ -1210,7 +1217,7 @@ async function boot() {
     globalThis.__groveDebug = {
       app, camera, state, data, design, raster, world, traffic, lap, run, roadGraph, parked, HX, walkers, slots, get player() { return player; }, get swaps() { return swaps; },
       get trafficCount() { return trafficCount; },
-      setAuto(v) { auto = v; }, input: () => input(), hitWalker, ragdolls, heightMap, jetFloor, driveOut, enterGarage, enterHighway, returnToGrove, swapCar, setPose,
+      setAuto(v) { auto = v; }, input: () => input(), hitWalker, overlay, ragdolls, heightMap, jetFloor, driveOut, enterGarage, enterHighway, returnToGrove, swapCar, setPose,
       teleport(x, z, h, speed = 0) { setPose(x, z, h, speed); chaseYaw = null; },
       setView(v) { if (state.view !== v) changeCamera(); },
       look(x, y, z, tx, ty, tz) { if (!free.enabled) toggleFree(); free.position.set(x, y, z); const dx = tx - x, dy = ty - y, dz = tz - z; free.yaw = Math.atan2(dx, dz); free.pitch = Math.atan2(dy, Math.hypot(dx, dz)); },

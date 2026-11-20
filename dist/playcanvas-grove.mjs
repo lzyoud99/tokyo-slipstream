@@ -1,4 +1,5 @@
 import { buildRelief, RELIEF } from './grove-relief.mjs';
+import { makePropColliders } from './grove-colliders.mjs';
 import * as pc from './vendor/playcanvas-2.24.1.min.mjs';
 import { Geometry, attach, material, palm, shadeTree } from './playcanvas-world.mjs';
 import { asphaltMaterial, waterMaterial } from './playcanvas-atmosphere.mjs';
@@ -252,6 +253,7 @@ export function buildGroveWorld(app, data, design, raster) {
   // Sidewalk top 0.13 m over the road, a lighter kerb-top strip with a bevelled face to the road, an outer face to
   // the verge, and each end ramps down over 0.6 m (a curb cut at every junction, driveway and access lane).
   const relief = buildRelief(data, design, raster);
+  const props = makePropColliders();   // posts, legs and bollards the raster cannot hold (grove-colliders.mjs)
   {
     const Y0 = .034, top = Y0 + RELIEF.kerb, inner = RELIEF.bevel, cut = .6;
     const P = (run, s, lat, y) => [run.a[0] + run.fx * s + run.rx * lat * run.side, y, run.a[1] + run.fz * s + run.rz * lat * run.side];
@@ -570,6 +572,7 @@ export function buildGroveWorld(app, data, design, raster) {
     // start / finish gantry with the track name
     const s0 = T.center[0], h = T.start.heading, cx = Math.cos(h), cz = -Math.sin(h), g = chunkOf(...s0).lit, half = T.width / 2 + 1;
     for (const sd of [-1, 1]) g.beam([s0[0] + cx * sd * half, 0, s0[1] + cz * sd * half], [s0[0] + cx * sd * half, 7.4, s0[1] + cz * sd * half], .16, '#3a3d40', 6);
+    for (const sd of [-1, 1]) props.add(s0[0] + cx * sd * half, s0[1] + cz * sd * half, .1, 7.4, 'gantry leg');
     const tex = canvasTexture(device, textCanvas(['REGATTA PARK', 'DIRT LOOP'], { bg: '#7a3b18', border: '#f2d29a' }), 'Dirt loop sign');
     sign(s0[0], s0[1], 6.6, h, T.width + 1, 1.7, tex);
     ribbon([[s0[0] + cx * T.width / 2, s0[1] + cz * T.width / 2], [s0[0] - cx * T.width / 2, s0[1] - cz * T.width / 2]], .6, .02, '#f2f2ee', { kind: 'lit' });
@@ -585,7 +588,7 @@ export function buildGroveWorld(app, data, design, raster) {
     const e = attach(app, 'Sign', [[g.mesh(device, [0, 1, 1, 1, 1, 0, 0, 0, 1, 0, 0, 0, 0, 1, 1, 1]), unlitTextured(tex)]], root);
     e.setPosition(x, 0, z); e.setEulerAngles(0, heading * 180 / Math.PI, 0);
     const cx = Math.cos(heading) * a, cz = -Math.sin(heading) * a;
-    if (posts) for (const s of [-1, 1]) chunkOf(x, z).lit.beam([x + cx * s * .9, 0, z + cz * s * .9], [x + cx * s * .9, y - b, z + cz * s * .9], .1, '#4a4e52', 6);
+    if (posts) for (const s of [-1, 1]) { chunkOf(x, z).lit.beam([x + cx * s * .9, 0, z + cz * s * .9], [x + cx * s * .9, y - b, z + cz * s * .9], .1, '#4a4e52', 6); props.add(x + cx * s * .9, z + cz * s * .9, .06, y + b, 'sign post'); }
     return e;
   }
   // I-95 gantries: the endless run and the future destinations at the north end; the closed south end
@@ -593,6 +596,7 @@ export function buildGroveWorld(app, data, design, raster) {
     const N = design.i95.north, hw = data.layout.highway, p = [hw[0][0] + (hw[1][0] - hw[0][0]) * .35, hw[0][1] + (hw[1][1] - hw[0][1]) * .35];
     const h = headingOf(hw[1], hw[0]), cx = Math.cos(h), cz = -Math.sin(h), g = chunkOf(...p).lit;
     for (const s of [-1, 1]) g.beam([p[0] + cx * s * 13, 0, p[1] + cz * s * 13], [p[0] + cx * s * 13, 7.6, p[1] + cz * s * 13], .22, '#6c7378', 8);
+    for (const s of [-1, 1]) props.add(p[0] + cx * s * 13, p[1] + cz * s * 13, .14, 7.6, 'gantry leg');
     g.box(p[0], 7.2, p[1], 26.5, .5, .5, '#6c7378', '#6c7378', h);
     const t1 = canvasTexture(device, textCanvas(['I-95 NORTH', 'Endless run →'], { w: 512, h: 160 }), 'I-95 N');
     const t2 = canvasTexture(device, textCanvas(['West Palm Beach', 'Coming soon'], { w: 512, h: 160 }), 'WPB');
@@ -603,6 +607,7 @@ export function buildGroveWorld(app, data, design, raster) {
     const closed = canvasTexture(device, textCanvas(['ROAD CLOSED', 'I-95 South · future map'], { bg: '#c25b18', border: '#ffffff' }), 'Closed');
     sign(s.x - Math.sin(hs) * 6, s.z - Math.cos(hs) * 6, 2.2, hs, 10, 2.2, closed, true);
     for (let k = -5; k <= 5; k++) chunkOf(s.x, s.z).lit.beam([s.x + sx * k * 2.2, 0, s.z + sz * k * 2.2], [s.x + sx * k * 2.2, 1, s.z + sz * k * 2.2], .3, k % 2 ? '#e8742a' : '#f4f4f0', 8);
+    for (let k = -5; k <= 5; k++) props.add(s.x + sx * k * 2.2, s.z + sz * k * 2.2, .17, 1, 'bollard');
     // ramp signs
     for (const j of data.layout.junctions) {
       const e = j.road.at(-1), b = j.road[0], h2 = headingOf(e, b);
@@ -707,7 +712,7 @@ export function buildGroveWorld(app, data, design, raster) {
 
   let frame = 0;
   return {
-    root, triangles, buildingKinds: kinds, relief, chunkEntities, beacons, garageDoor, minimap, water, textCanvas,
+    root, triangles, buildingKinds: kinds, relief, props, chunkEntities, beacons, garageDoor, minimap, water, textCanvas,
     update(camera, phase) {
       frame++;
       const p = camera.getPosition();
