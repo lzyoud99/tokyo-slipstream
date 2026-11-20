@@ -1,3 +1,46 @@
+# For Codex: deploy v110.41 beta and retest (Coconut Grove sandbox, phase 1, parts 1–3)
+
+Commits:
+- `8161db2` v110.39: suspension, relief, steering, drivetrains
+- `f39f847` v110.40: collision overlay, props, tunnelling, wall slides
+- `f9121b5` v110.41: local damage, debris, structure, breakdown, wrecks, recovery, garage repair
+
+Details are in `docs/V110-VISUAL-HANDOFF.md`, sections v110.39 to v110.41.
+
+1. **Deploy** branch `v110-beta` (the commit titled "Sandbox v110.41 …") to the **beta** site, as before. Don't touch `main` or the live site. Confirm **V110.41 BETA** on `grove.html` and `playcanvas.html`, and **v110.41** on `index.html`.
+2. **Retest (Grove first; Medium on the MacBook):**
+   - **Suspension and kerbs:**
+     - drive onto the raised sidewalks of South Bayshore, Main Highway and Grand Ave at 10, 30 and 60 km/h, square and at an angle;
+     - curb cuts at junctions and driveways are flush;
+     - body dive, squat and roll in Rennsport vs Civic vs RS Q8 vs Raptor;
+     - Roadster landings compress;
+     - no invisible bumps anywhere you do not see a kerb.
+   - **Steering:**
+     - full lock and U-turns at parking speed;
+     - high speed stays calm;
+     - wheels return gradually when released;
+     - Civic pushes wide under power; RWD cars hold drifts; AWD cars less so.
+   - **Collision:**
+     - turn on the dev menu's Hitboxes (or `grove.html?hitboxes`) and check that boxes, posts and walls match what you see;
+     - scrape the I-95 walls at shallow angles at speed: the car slides along without stopping dead;
+     - hit sign posts, signal poles and gantry legs;
+     - boost into walls;
+     - low frame rate.
+   - **Damage:**
+     - parking scrapes vs hard hits on the front, sides and rear;
+     - panels loosen, rattle and tear off, and the debris tumbles and settles;
+     - look into the exposed bays and cabins from close up and from the chase camera;
+     - an engine failing to dead (the car coasts), fire, the rare explosion;
+     - R recovers you nearby, repaired; the garage repairs;
+     - repeat crash / repair cycles;
+     - watch frame rate with debris around.
+   - Report clipping, falling-through or invisible-blocker cases with the location, car, direction, speed and steps.
+3. **Report** as `Tokyo-Slipstream-v110.41-QA.zip`.
+
+---
+
+Earlier (v110.38) instructions, still valid for the retest items:
+
 # For Codex: deploy v110.38 beta and retest
 
 v110.38 changes:
