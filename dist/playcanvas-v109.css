@@ -1,0 +1,86 @@
+/* Claude: v110.38 brings back the v109 UI (style.css) on the PlayCanvas pages. This file only adds what the 3D pages
+ * need on top of it: the WebGL canvas in v109's game frame, the action buttons in the menu panels, the touch stick
+ * and pedals, the Grove's map / banner / run cards, fullscreen, and the Roadster lift button. */
+#scene { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; outline: none; }
+.game { background: #0c1020; }
+.game canvas.weather-fx, .game .weather-flash { z-index: 1; }
+.game .vignette, .game .grain { z-index: 1; }
+.game-top, .hero, .bottom-hud, .beta-stats, .pause-btn, .touch, #minimap, #banner, #runHud, #flightHud, #nearMiss { z-index: 3; }
+#fade { z-index: 6; }
+/* the hero (lobby) carries the game's start controls */
+.hero .edition { text-transform: uppercase; }
+.hero .start-btn:disabled { opacity: .6; cursor: progress; }
+.hero-links { display: flex; flex-wrap: wrap; gap: 8px 18px; margin-top: 16px; font-size: 9px; letter-spacing: 1.6px; font-weight: 700; }
+.hero-links a, .hero-links button { color: #c8cdf0; text-decoration: none; text-transform: uppercase; padding: 0; font: inherit; letter-spacing: inherit; }
+.hero-links a:hover, .hero-links button:hover { color: var(--lime); }
+.hero .start-hint#startHint { max-width: 420px; line-height: 1.6; font-size: 10px; color: #9aa1cf; }
+#failure { color: #ff8b7b; font-size: 11px; max-width: 360px; }
+.game.playing .hero { display: none; }
+/* speed unit + surface */
+#surface { display: block; font-size: 7px; letter-spacing: 1px; color: #6771b0; margin-top: 2px; text-transform: uppercase; }
+/* menu panels: selects and action buttons in v109's style */
+.pc-field { display: flex; align-items: center; gap: 10px; }
+.pc-field select { background: #0f122a; color: #ebddca; border: 1px solid #373f70; padding: 8px 9px; border-radius: 3px; font: 600 9px var(--font); min-width: 150px; }
+.pc-field .edition-toggle { display: flex; align-items: center; gap: 6px; font-size: 9px; letter-spacing: 1px; color: #9aa1cf; text-transform: uppercase; }
+.pc-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.pc-actions button, .pc-actions a { font-size: 8px; font-weight: 700; letter-spacing: 1.2px; padding: 10px 13px; border-radius: 3px; border: 1px solid #373f70; color: #d9cfe9; background: #0f122a; text-transform: uppercase; text-decoration: none; }
+.pc-actions button[aria-pressed="true"] { background: var(--lime); color: #151a3b; border-color: var(--lime); }
+.menu-panel .keys-help { font-size: 9px; color: #7d85ba; letter-spacing: .6px; line-height: 1.7; margin: 0; flex-basis: 100%; }
+.freecam-keys { font-size: 9px; color: #f1ccd9; margin: 0; }
+.menu-hints .keys-inline { color: #6f78b6; }
+/* beta stats: v109's diagnostics card */
+.beta-stats a { color: var(--lime); }
+/* touch: stick bottom-left, pedals bottom-right, inside the game frame */
+.touch { display: none; position: absolute; left: 14px; right: 14px; bottom: 96px; justify-content: space-between; align-items: flex-end; pointer-events: none; }
+.touch-pedals { display: flex; gap: 8px; align-items: flex-end; }
+.touch-pedals button { height: 52px; min-width: 52px; padding: 0 12px; border: 1px solid #7680c666; background: #0f122c8c; border-radius: 8px; pointer-events: auto; touch-action: none; font-size: 9px; font-weight: 700; letter-spacing: 1px; color: var(--white); user-select: none; -webkit-user-select: none; }
+.touch-pedals [data-drive="gas"] { color: #101328; background: var(--lime); border-color: var(--lime); }
+.touch-pedals [data-drive="boost"] { color: var(--lime); }
+#driveStick { width: clamp(78px, 20vw, 102px); aspect-ratio: 1; position: relative; border: 1px solid #7680c6; border-radius: 50%; background: #0f122c8c; touch-action: none; pointer-events: auto; user-select: none; }
+#driveStick span { position: absolute; width: 45%; aspect-ratio: 1; left: 27.5%; top: 27.5%; transform: translate(var(--stick-x, 0px), var(--stick-y, 0px)); border: 1px solid var(--lime); border-radius: 50%; background: color-mix(in srgb, var(--lime) 55%, #0f122c); pointer-events: none; }
+@media (pointer: coarse) { .game.playing .touch { display: flex; } .game.playing .desktop-controls { display: none; } }
+/* the Roadster's Lift button (route game: body.has-jets; Grove: body.can-lift) */
+.touch-pedals [data-drive="lift"] { display: none; background: #1f6d8f; }
+body.has-jets .touch-pedals [data-drive="lift"], body.can-lift .touch-pedals [data-drive="lift"] { display: inline-block; }
+/* Grove overlays inside the frame */
+#minimap { position: absolute; inset: auto 24px 110px auto; width: 170px; height: 170px; border-radius: 50%; border: 2px solid #ffffffa6; box-shadow: 0 4px 18px #0007; background: #1a2622; }
+#banner { position: absolute; left: 50%; top: 232px; transform: translateX(-50%); padding: 9px 18px; border-radius: 3px; background: #0b0f27e8; border: 1px solid #323967; color: var(--white); font: 700 11px var(--font); letter-spacing: 1.6px; text-transform: uppercase; text-align: center; pointer-events: none; }
+#banner small { display: block; font-weight: 500; color: var(--lime); margin-top: 4px; letter-spacing: 1px; }
+#runHud, #flightHud { position: absolute; left: 34px; top: 120px; padding: 10px 14px; border-radius: 3px; background: #0b0f27cc; border: 1px solid #323967; color: var(--white); font: 600 11px var(--font); letter-spacing: .8px; line-height: 1.6; pointer-events: none; min-width: 170px; }
+#flightHud { top: 210px; }
+#runHud b, #flightHud b { color: var(--lime); font-family: var(--display); font-style: italic; font-size: 15px; }
+#flightHud .warn { color: #ff6b5e; } #flightHud small { color: #9aa1cf; font-weight: 500; }
+#nearMiss { position: absolute; left: 50%; top: 30%; transform: translateX(-50%); color: var(--lime); font: 800 italic 40px var(--display); text-shadow: 0 3px 16px #0009; pointer-events: none; opacity: 0; transition: opacity .25s; }
+#fade { position: absolute; inset: 0; background: #000; opacity: 0; pointer-events: none; transition: opacity .28s; }
+body.in-garage #minimap, body.in-garage .touch { display: none; }
+/* fullscreen: only the game frame */
+:root:fullscreen .topbar, :root:fullscreen body > footer, :root:fullscreen #garageSettings { display: none; }
+:root:fullscreen .game { margin: 0; height: 100svh; border: 0; border-radius: 0; }
+@media (max-width: 700px) {
+  #minimap { width: 104px; height: 104px; inset: 92px 14px auto auto; }
+  #runHud, #flightHud { left: 20px; top: 92px; font-size: 9px; min-width: 0; padding: 7px 10px; }
+  #flightHud { top: 170px; }
+  #banner { top: 64px; max-width: 70%; font-size: 9px; }
+  .touch { bottom: 80px; }
+  .hero-links { font-size: 8px; }
+}
+@media (max-height: 500px) and (pointer: coarse) {
+  .touch-pedals { flex-direction: column; align-items: stretch; }
+  .touch-pedals button { height: 40px; }
+  #minimap { width: 84px; height: 84px; }
+}
+.topbar nav .nav-link { display: flex; align-items: center; font-size: 11px; letter-spacing: 1.6px; font-weight: 700; color: #777eb0; text-decoration: none; padding: 0 3px; }
+.topbar nav .nav-link span { font-size: 8px; vertical-align: super; margin-left: 5px; color: #525b94; }
+.topbar nav .nav-link:hover { color: var(--white); }
+.game:not(.playing) .pause-btn { display: none; }
+.game:not(.playing) .boost-hud { visibility: hidden; }
+/* phones: no diagnostics card over the view; touch controls above the speed readout; landscape gives the game the
+   whole screen height (the top bar scrolls away) and the pause button moves to the top centre, clear of the pedals */
+@media (max-width: 700px), (max-height: 500px) { .beta-stats { display: none; } }
+@media (max-width: 700px) and (pointer: coarse) { .touch { bottom: 132px; } }
+@media (max-height: 500px) {
+  .game { height: 100svh; min-height: 0; margin: 0 0 10px; border-radius: 0; }
+  .pause-btn { right: auto; left: 50%; top: 14px; transform: translateX(-50%); }
+  .game-top { top: 12px; }
+  .touch { bottom: 70px; }
+}

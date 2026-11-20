@@ -1,3 +1,33 @@
+# For Codex: deploy v110.38 beta and retest
+
+v110.38 changes:
+- The v109 UI returns on both PlayCanvas pages.
+- Weather / time-of-day selector.
+- A visible sunset on the horizon.
+- Grove traffic keeps to its lanes.
+- Bikes leave one tyre mark.
+- The minimap moves clear of the HUD.
+
+Details are in `docs/V110-VISUAL-HANDOFF.md`, section v110.38.
+
+1. **Deploy** branch `v110-beta` (the commit titled "Release v110.38 beta") to the **beta** site, as before. Don't touch `main` or the live site. Confirm **V110.38 BETA** in the diagnostics card on `grove.html` and `playcanvas.html`, and **v110.38** on `index.html`.
+2. **Retest:**
+   - **UI:** compare both pages with v109 (`index.html`):
+     - top bar, game frame, hero, bottom HUD, menu tabs (each opens its panel), help modal, footer;
+     - every control still works: car / paint / edition, tuning sliders, traffic, weather, camera, freecam, reset, render, sound, fullscreen, pause, Grove garage;
+     - check desktop and phone portrait / landscape, including the touch pedals and stick.
+   - **Weather:** cycle all seven live, on both pages. Check the sky, light, fog, bay and road; rain, storm and lightning; snow; the grip loss; that the choice is remembered after a reload; and that the legacy game shares it.
+   - **Sunset:** the sun disc and glow are visible on the horizon over the bay while driving Bayshore. Shadows stay reasonable.
+   - **Traffic lanes (Grove):** two-lane one-way and wide two-way streets. Cars stay centred in a lane, never on the dashed line, including through junctions. The new dividers are painted.
+   - **Ninja H2:** one skid mark, not two.
+   - **Minimap:** bottom right, above the boost meter, not covering the HUD (desktop and phones).
+   - Still open: the v110.37 items below.
+3. **Report** as `Tokyo-Slipstream-v110.38-QA.zip`.
+
+---
+
+Earlier (v110.37) instructions, still valid for the retest items:
+
 # For Codex: deploy v110.37 beta and retest
 
 v110.37 changes:

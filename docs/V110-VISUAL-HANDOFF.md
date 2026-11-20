@@ -596,3 +596,31 @@ Regressions: `test-grove` (with Heavy traffic at the garage 0/14,400 and the bas
   - `jets-test.mjs` adds 4 boost checks (20 OK).
   - `bike-test.mjs` was rewritten for v109's lean: walking pace 0°, 16 km/h about 1°, at most 24.1° at any speed (10 OK).
   - test-grove, drive-test, wall-test and ragdoll-test still pass.
+
+## v110.38: the v109 UI, weather / time of day, a visible sunset, lane-keeping traffic, one bike tyre mark (Claude)
+
+- **v109 UI on both PlayCanvas pages.** `playcanvas.html` and `grove.html` are rebuilt around v109's page (`style.css`, Miami theme), plus `dist/playcanvas-v109.css` for the 3D-only pieces.
+  - Top bar: brand, DRIVE / HOW TO PLAY / the other world, Miami clock.
+  - The framed game view with v109's route badge, weather readout, vignette and grain.
+  - The "CHASE THE HORIZON." hero with the start button.
+  - v109's bottom HUD: speed, gear, rev bar, key hints and the OVERBOOST / THRUST meter.
+  - The menu strip: GARAGE, TUNING, TRAFFIC, SETTINGS, AUDIO / VIDEO.
+  - v109's help modal and footer.
+  - Every element the games use keeps its id. `dist/ui109.mjs` runs the tabs, help, clock and weather.
+  - Touch stick and pedals sit inside the frame while driving. Fullscreen shows only the game frame.
+- **Weather / time of day** (SETTINGS → WEATHER / TIME). This is v109's list, shared with the legacy game through `tokyo-slipstream-weather`: Sunset (default), Clear night, Clear day, Rain, Storm, Dense fog, Snow.
+  - It changes live, without a reload. The sky and bay shaders take the palette as uniforms, and the sun, ambient light, fog, road tint and cameras are registered and updated (`setWeather` in `playcanvas-atmosphere.mjs`).
+  - Night has stars and a moon. Rain and storm streaks lean with speed, the storm adds lightning, and snow streams towards you (`dist/weatherfx.mjs`).
+  - Grip follows v109: rain ×0.78, storm ×0.64, fog ×0.88, snow ×0.5, on both cornering and braking (`weatherFlags`).
+  - `?time=day` still opens on Clear day.
+- **A visible sunset.**
+  - The sunset sun sits about 3.5° up, ahead and to the right over the bay on the Bayshore run.
+  - It has a large disc drawn after the horizon haze, a warm glow band along the skyline, and a glitter path on the water.
+  - The shading light keeps the sun's direction but sits about 22° up, so shadows stay short.
+- **Traffic keeps to its lanes** (Grove district, `grove-traffic.mjs` `lanesOf`).
+  - One-way streets 6.5 m and wider have two lanes either side of the dashed line. Before, cars drove on the line.
+  - Two-way streets 12.8 m and wider have two lanes each way, with a new dashed divider painted between them. Before, cars sat on the line between them.
+  - Each car keeps its lane from street to street, eases across at junctions, and follows only the car ahead in its own lane.
+  - New check in `test-grove.mjs`: 2,827 of 2,827 mid-street samples sit on a lane centre (±0.3 m).
+- **Bikes leave one tyre mark,** from the rear tyre on the centreline and narrower. Cars still leave two.
+- **Minimap** now sits clear of the OVERBOOST meter, inside the frame above it.

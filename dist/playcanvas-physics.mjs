@@ -12,6 +12,8 @@ const WHEELBASE_FEEL = 2.6;          // v109 handling wheelbase (feel), m
 const TRACTION = 1;                  // v109 c.traction/10.65 for the 911 (clamped .75..1.3)
 // Claude: developer switches (dev-menu.mjs): drive through things, engine power multiplier
 export const devFlags = { noclip: false, power: 1 };
+// Weather grip (v109 WEATHERS: rain .78, storm .64, fog .88, snow .5), set by the pages from the weather selector.
+export const weatherFlags = { grip: 1 };
 export const handlingTuning = (() => {
   // driftSensitivity / spinSensitivity: 0 = never, .5 = default (realistic), 1 = very loose.
   const t = { steeringSensitivity: 10, steerRamp: -3, brakeForce: 1, driftSensitivity: .5, spinSensitivity: .5 };
@@ -175,7 +177,7 @@ function step(state, input, vehicle, traffic, scenery, dt) {
   // Surface under the car (previous step): asphalt 1, concrete sidewalk / promenade .9, grass .55.
   const surf = state.surfaceGrip ?? 1;
   const PF = vehicle.perf || null;                                 // per-car v109 stats (null: the Rennsport tune)
-  const mu = 1.05 * TRACTION * (PF ? PF.grip : 1) * (1 + .9 * snap), aMax = gN * mu * aero * surf;   // v109 grip (incl. its snappy settings)
+  const mu = 1.05 * TRACTION * (PF ? PF.grip : 1) * (1 + .9 * snap) * weatherFlags.grip, aMax = gN * mu * aero * surf;   // v109 grip (incl. its snappy settings)
   // Longitudinal weight transfer (from last step's acceleration): braking loads the front, unloads the rear.
   const transfer = clamp(-(state.longAccel || 0) * .45 / Lw_ / gN * .5, -.12, .15);   // tyres and springs soak up half
   const frontLoad = Math.max(.85, 1 + transfer / .48), rearLoad = Math.max(.85, 1 - transfer / .52);
@@ -232,7 +234,7 @@ function step(state, input, vehicle, traffic, scenery, dt) {
   // brakes, rolling resistance and drag on speed along the car (v109 values)
   // Brakes limited by tyre grip (ABS): ~1.5 g on slicks, more with downforce; the brake slider scales the
   // pedal and the tyre limit. Engine braking when you lift off. Aero drag grows with speed squared.
-  const brakeDecel = (PF ? PF.brake : 1) * Math.min(21 * T.brakeForce, gN * 1.5 * aero * surf * Math.min(1.25, Math.max(.6, T.brakeForce)));
+  const brakeDecel = (PF ? PF.brake : 1) * Math.min(21 * T.brakeForce, gN * 1.5 * aero * surf * weatherFlags.grip * Math.min(1.25, Math.max(.6, T.brakeForce)));
   const engineBrake = !gas && !handbrake && Math.abs(u) > 3 ? 1.1 * Math.min(1, Math.abs(u) / 20) : 0;
   const offRoad = state.surfaceDrag ?? (surf < .7 ? 2.2 : 0);          // grass drags (open world: per surface)
   const resistance = .48 + (Math.abs(u) * .035 + u * u * .00035) * (PF ? PF.resist : 1) + braking * brakeDecel + engineBrake + offRoad;

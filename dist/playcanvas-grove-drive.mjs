@@ -1144,9 +1144,12 @@ async function boot() {
       const v = Math.hypot(state.speed, state.vLat || 0), driving = state.mode === 'driving' && state.place !== 'garage';
       const loose = (state.surfaceLoose || 0) > .4, soft = (state.surfaceDrag || 0) > 1;
       const sliding = driving && (state.sliding || 0) > 0 && v > 2;
-      for (const [k, lx] of [['L', .86], ['R', -.86]]) {
-        const [x, z] = wheelAt(lx, -1.082);
-        if (sliding && !loose && !soft) effects.emit('p' + k, x, z, state.heading, .3, Math.min(1, state.sliding / 3), dt); else effects.end('p' + k);
+      // a bike leaves one mark (its rear tyre, on the centreline), a car two
+      const bike = !!player.bike, rearZ = bike ? Math.min(...player.wheels.map(w => w.center[2])) : -1.082;
+      if (bike) { effects.end('pR'); dust.end('dR'); }
+      for (const [k, lx] of bike ? [['L', 0]] : [['L', .86], ['R', -.86]]) {
+        const [x, z] = wheelAt(lx, rearZ);
+        if (sliding && !loose && !soft) effects.emit('p' + k, x, z, state.heading, bike ? .16 : .3, Math.min(1, state.sliding / 3), dt); else effects.end('p' + k);
         if (driving && (loose || soft) && v > 3) dust.emit('d' + k, x, z, state.heading, .34, loose ? Math.min(1, v / 20 + (state.sliding || 0) / 2) : Math.min(.4, v / 40), dt); else dust.end('d' + k);
       }
       effects.update(dt); dust.update(dt);
@@ -1162,7 +1165,7 @@ async function boot() {
       live?.update(state.jet, Math.min(.05, dt), state.mode === 'driving' && state.place !== 'garage' && !free.enabled, { x: state.x, z: state.z, heading: state.heading });
     }
     { // the v109 HUD: speed, gear, revs, boost (or the Roadster's jet tank)
-      const on = state.mode === 'driving' && state.place !== 'garage' && !free.enabled; document.body.classList.toggle('is-driving', on);
+      const on = state.mode === 'driving' && state.place !== 'garage' && !free.enabled; hud109.setDriving(on);
       if (on) { const kmh = Math.abs(state.speed) * 3.6, g = audio.gauge ? audio.gauge(kmh) : { gear: 1, rev: 0 }, j = state.jet, rocket = hasJets();
         hud109.update({ kmh, reverse: state.speed < -.15, gear: g.gear, rev: g.rev, boost: rocket ? (j ? j.fuel : 100) : state.boostTank ?? 100, lit: !!state.boostLit, label: rocket ? 'THRUST' : 'OVERBOOST',
           text: rocket ? (j && j.thrust ? 'COLD-GAS THRUST' : j && j.lift ? 'LIFT JETS' : j && j.turn ? 'TURN JETS' : airborne(state) ? 'DESCENDING / JETS OFF' : 'B THRUST / SPACE LIFT / Q E ROLL') : '' }); }

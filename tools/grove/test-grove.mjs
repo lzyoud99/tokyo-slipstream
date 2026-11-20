@@ -5,7 +5,7 @@
 import fs from 'fs';
 import { buildDesign } from '../../dist/grove-design.mjs';
 import { buildRaster, reachable, nearest, snapMarkers, S, ROAD_ONLY } from '../../dist/grove-raster.mjs';
-import { buildRoadGraph, makeTraffic, parkingSlots, walkways, poseOn, laneOf } from '../../dist/grove-traffic.mjs';
+import { buildRoadGraph, makeTraffic, parkingSlots, walkways, poseOn, laneOf, lanesOf } from '../../dist/grove-traffic.mjs';
 const overlapScan = { ticks: 0, frames: 0 };
 // two moving cars whose 4.6 x 1.9 m hitboxes intersect (separating-axis test on the two headings)
 function anyOverlap(cars) {
@@ -73,11 +73,15 @@ for (const [name, p] of checks) {
   const graph = buildRoadGraph(data, R), tr = makeTraffic(graph);
   let seed = 9; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   const cars = Array.from({ length: 40 }, () => ({ length: 4.6, width: .95 })); tr.setFleet(cars); cars.forEach(c => tr.place(c, null));
-  const start = cars.map(c => [c.x, c.z]); let off = 0, samples = 0, redStops = 0, runRed = 0;
+  const start = cars.map(c => [c.x, c.z]); let off = 0, samples = 0, redStops = 0, runRed = 0, laneSamples = 0, laneMiss = 0, multiLane = 0;
   for (let i = 0; i < 60 * 120; i++) {
     tr.update(cars, 1 / 60, i / 60, null);
     for (const c of cars) { if (c.recycle) { c.recycle = false; tr.place(c, null); } if (c.atLight === 'red' && c.speed < .3) redStops++; if (c.atLight === 'red' && c.speed > 8 && c.edge.L - c.s < 6) runRed++; }
     if (i % 30 === 0) for (const c of cars) { samples++; const k = R.at(c.x, c.z); if (k !== S.ROAD && k !== S.PAVE) off++; }
+    // lanes (v110.38): away from junctions, every car sits on one of its street's lane centres, never between two
+    if (i % 30 === 0 && i > 600) for (const c of cars) { if (c.dynamic || c.s < 20 || c.edge.L - c.s < 20) continue;
+      const p = poseOn(c.edge, c.s, c.dir, 0), lat = (c.x - p.x) * -Math.cos(p.heading) + (c.z - p.z) * Math.sin(p.heading);
+      const L = lanesOf(c.edge), miss = Math.min(...L.map(l => Math.abs(l - lat))); laneSamples++; if (miss > .3) laneMiss++; if (L.length > 1) multiLane++; }
     if (i % 3 === 0) { overlapScan.ticks++; if (anyOverlap(cars)) { overlapScan.frames++; } }
   }
   overlapScan.frames = overlapScan.frames || 0;
@@ -85,6 +89,8 @@ for (const [name, p] of checks) {
   const ok = moved >= 34 && off / samples < .03 && redStops > 0 && overlapScan.frames === 0;
   if (!ok) fail++;
   console.log((ok ? 'OK  ' : 'FAIL') + ' district traffic'.padEnd(37), `${graph.edges.length} streets, ${graph.lights.length} signals · ${moved}/40 cars travelled · ${(100 - off / samples * 100).toFixed(1)}% on the road · stopped at red lights · ${runRed} late reds · moving overlaps in ${overlapScan.frames}/${overlapScan.ticks} ticks`);
+  { const lok = laneSamples > 200 && laneMiss / laneSamples < .01 && multiLane > 20; if (!lok) fail++;
+    console.log((lok ? 'OK  ' : 'FAIL') + ' traffic keeps to its lanes'.padEnd(37), `${laneSamples - laneMiss}/${laneSamples} mid-street samples on a lane centre (±0.3 m) · ${multiLane} on two-lane streets`); }
   console.log('     parking slots ' + parkingSlots(data, R, rnd).length + ' · walkways ' + walkways(data, R).length + ' · driveways ' + R.driveways.length + ' · turning circles ' + R.culdesacs.length + ' · trees ' + R.trees.length);
 }
 // QA (v110.31 retest): Heavy traffic around the parked player at the garage, mixed cars and 11 m buses, as in the

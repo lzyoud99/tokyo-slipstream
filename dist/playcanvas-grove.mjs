@@ -219,6 +219,7 @@ export function buildGroveWorld(app, data, design, raster) {
     if (r.w >= 9 && !r.o) { dashes(r.p, .12, y + .004, '#e7c24a', 1e9, 0, .14, mask); dashes(r.p, .12, y + .004, '#e7c24a', 1e9, 0, -.14, mask); }
     else if (r.o && r.w >= 6.5) dashes(r.p, .12, y + .004, '#f2f2ee', 3, 6, 0, mask);
     else if (!r.o) dashes(r.p, .11, y + .004, '#e7c24a', 3, 5, 0, mask);
+    if (!r.o && r.w >= 12.8) for (const sd of [-1, 1]) dashes(r.p, .12, y + .004, '#f2f2ee', 3, 6, sd * r.w / 4, mask);   // two lanes each way (grove-traffic lanesOf)
     if (r.w >= 9) { dashes(r.p, .14, y + .004, '#f2f2ee', 1e9, 0, r.w / 2 - .35, mask); dashes(r.p, .14, y + .004, '#f2f2ee', 1e9, 0, -(r.w / 2 - .35), mask); }
     // give-way line at each end that opens onto a wider road: walk in from the end to the first unmasked metre
     for (const end of [0, 1]) {

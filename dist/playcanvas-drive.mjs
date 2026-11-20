@@ -738,7 +738,7 @@ function boot() {
       live?.update(state.jet, Math.min(.05, dt), state.mode === 'driving' && !free.enabled, { x: state.x, z: state.z, heading: state.heading });
     }
     { // the v109 HUD: speed, gear, revs, boost (or the Roadster's jet tank)
-      const on = state.mode === 'driving' && !free.enabled; document.body.classList.toggle('is-driving', on);
+      const on = state.mode === 'driving' && !free.enabled; hud109.setDriving(on);
       if (on) { const kmh = Math.abs(state.speed) * 3.6, g = audio.gauge(kmh), j = state.jet, rocket = player.carId === 'roadster';
         hud109.update({ kmh, reverse: state.speed < -.15, gear: g.gear, rev: g.rev, boost: rocket ? (j ? j.fuel : 100) : state.boostTank ?? 100, lit: !!state.boostLit, label: rocket ? 'THRUST' : 'OVERBOOST',
           text: rocket ? (j && j.thrust ? 'COLD-GAS THRUST' : j && j.lift ? 'LIFT JETS' : j && j.turn ? 'TURN JETS' : airborne(state) ? 'DESCENDING / JETS OFF' : 'B THRUST / SPACE LIFT / Q E ROLL') : '' }); }
@@ -759,11 +759,14 @@ function boot() {
     {
       const fdt = Math.min(.05, dt), wheelAt = (b, lx, lz) => [b.x + lx * Math.cos(b.heading) + lz * Math.sin(b.heading), b.z - lx * Math.sin(b.heading) + lz * Math.cos(b.heading)];
       const sliding = state.mode === 'driving' && (state.sliding || 0) > 0 && Math.hypot(state.speed, state.vLat || 0) > 2;
-      for (const [k, lx] of [['pL', .86], ['pR', -.86]]) {
+      // a bike leaves one mark (its rear tyre, on the centreline), a car two
+      const bike = !!player.bike, rearZ = bike ? Math.min(...player.wheels.map(w => w.center[2])) : -1.082;
+      for (const [k, lx] of bike ? [['pL', 0]] : [['pL', .86], ['pR', -.86]]) {
         if (!sliding) { effects.end(k); continue; }
-        const [x, z] = wheelAt(state, lx, -1.082);
-        effects.emit(k, x, z, state.heading, .3, Math.min(1, state.sliding / 3), fdt);
+        const [x, z] = wheelAt(state, lx, rearZ);
+        effects.emit(k, x, z, state.heading, bike ? .16 : .3, Math.min(1, state.sliding / 3), fdt);
       }
+      if (bike) effects.end('pR');
       for (const car of activeTraffic) {
         for (const [side, lx] of [['L', car.width * .8], ['R', -car.width * .8]]) {
           const k = 't' + car.index + side;

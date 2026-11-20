@@ -22,13 +22,15 @@ const CYCLE = 2 * (PHASE.green + PHASE.amber + PHASE.allRed);
  * middle is dropped (e.dead). Cars reaching a cut end are recycled. */
 const DRIVABLE = new Set([S.ROAD, S.PAVE, S.KERB, S.DOCK, S.RUNWAY]);
 function clipLanes(e, raster) {
-  const lane = laneOf(e), n = Math.max(2, Math.ceil(e.L)), ok = [];
+  const lanes = lanesOf(e), n = Math.max(2, Math.ceil(e.L)), ok = [];
   for (let i = 0; i <= n; i++) {
     const s = e.L * i / n; let good = true;
     for (const dir of e.oneway ? [1] : [1, -1]) {
-      const p = poseOn(e, dir > 0 ? s : e.L - s, dir, lane), f = [Math.sin(p.heading), Math.cos(p.heading)], r = [-f[1], f[0]];
-      // the car's footprint at this point: centre and both sides (1 m out)
-      for (const k of [0, -1, 1]) if (!DRIVABLE.has(raster.at(p.x + r[0] * k, p.z + r[1] * k))) good = false;
+      for (const lane of lanes) {
+        const p = poseOn(e, dir > 0 ? s : e.L - s, dir, lane), f = [Math.sin(p.heading), Math.cos(p.heading)], r = [-f[1], f[0]];
+        // the car's footprint at this point: centre and both sides (1 m out)
+        for (const k of [0, -1, 1]) if (!DRIVABLE.has(raster.at(p.x + r[0] * k, p.z + r[1] * k))) good = false;
+      }
     }
     ok.push(good);
   }
@@ -132,7 +134,18 @@ export function poseOn(e, s, dir, lateral) {
   const h = dir > 0 ? hd(a, b) : hd(b, a);
   return { x: x - Math.cos(h) * lateral, z: z + Math.sin(h) * lateral, heading: h };
 }
-export const laneOf = e => e.oneway ? Math.min(1.6, e.w / 4) * 0 : Math.max(1.3, Math.min(3.2, e.w / 4));
+/* v110.38: real lanes, matching the painted markings (playcanvas-grove.mjs). Offsets to the right of travel:
+ *   one-way, 6.5 m and wider: two lanes either side of the dashed centre line (before, cars drove on the line);
+ *   one-way, narrower: one lane down the middle;
+ *   two-way, 12.8 m and wider: two lanes each way, inner and kerb side of a dashed divider (before, cars sat on
+ *     the line between them at a fixed 3.2 m);
+ *   two-way, narrower: one lane each way, centred in its half. */
+export const lanesOf = e => {
+  if (e.oneway) return e.w >= 6.5 ? [-e.w / 4, e.w / 4] : [0];
+  const half = e.w / 2;
+  return half >= 6.4 ? [half * .25, half * .75] : [Math.max(1.3, Math.min(3.2, e.w / 4))];
+};
+export const laneOf = e => lanesOf(e).at(-1);          // the kerb-side lane (stop lines, tests)
 
 // oriented boxes (length x 2*width, heading convention as above) closer than `margin`; `dims` lends a pose its size
 export function boxesOverlap(a, b, margin = 0, dims = a) {
@@ -167,13 +180,19 @@ export function makeTraffic(graph, rnd = Math.random) {
       const e = randomEdge(near, minD, maxD) || randomEdge(near, 0, maxD * 2) || usable[0];
       const dir = e.oneway ? 1 : rnd() < .5 ? 1 : -1;
       if (e.L < 18 && tries < 20) continue;
-      Object.assign(car, { edge: e, dir, s: 8 + rnd() * Math.max(1, e.L - 16), speed: e.speed * .6, cruise: e.speed * (.85 + rnd() * .25), dynamic: false, external: true, stopped: 0, w: 0, next: null });
+      Object.assign(car, { laneIx: rnd() < .5 ? 0 : 1, lat: undefined, edge: e, dir, s: 8 + rnd() * Math.max(1, e.L - 16), speed: e.speed * .6, cruise: e.speed * (.85 + rnd() * .25), dynamic: false, external: true, stopped: 0, w: 0, next: null });
       pose(car); car.heading = car.targetHeading;
       if (!fleet.some(o => o !== car && o.x !== undefined && Math.hypot(o.x - car.x, o.z - car.z) < 14)) return;
     }
   }
-  function pose(car) {
-    const p = poseOn(car.edge, car.s, car.dir, laneOf(car.edge));
+  // the car's lane on its street (it keeps its lane index from street to street); after a junction it eases across
+  // to the new street's lane instead of jumping sideways
+  const laneTarget = car => { const L = lanesOf(car.edge); return L[Math.min(car.laneIx || 0, L.length - 1)]; };
+  function pose(car, dt = 0) {
+    const want = laneTarget(car);
+    if (car.lat === undefined || !dt) car.lat = want;
+    else car.lat += Math.max(-1, Math.min(1, want - car.lat)) * Math.min(1, dt * Math.max(1.2, car.speed * .35));
+    const p = poseOn(car.edge, car.s, car.dir, car.lat);
     car.x = p.x; car.z = p.z; car.targetHeading = p.heading;
   }
   // next edge at the node the car is driving into
@@ -213,7 +232,7 @@ export function makeTraffic(graph, rnd = Math.random) {
       let target = c.cruise;
       // the car ahead on this edge, same direction
       for (const o of byEdge.get(e) || []) {
-        if (o === c || o.dir !== c.dir) continue;
+        if (o === c || o.dir !== c.dir || Math.abs((o.lat ?? 0) - (c.lat ?? 0)) > 1.6) continue;   // the car ahead in this lane
         const gap = (o.s - c.s) - (c.length + o.length) / 2;
         if (o.s > c.s && gap < 40) target = Math.min(target, gap < 0 ? 0 : follow(c, o, gap));
       }
@@ -284,7 +303,7 @@ export function makeTraffic(graph, rnd = Math.random) {
       c.braking = target < c.speed - .3;
       c.speed += Math.max(-7 * dt, Math.min(2.4 * dt, target - c.speed));
       if (c.speed < 0) c.speed = 0;
-      const before = { s: c.s, edge: c.edge, dir: c.dir, next: c.next, x: c.x, z: c.z, heading: c.heading };
+      const before = { s: c.s, edge: c.edge, dir: c.dir, next: c.next, x: c.x, z: c.z, heading: c.heading, lat: c.lat };
       c.s += c.speed * dt;
       c.wheelTravel = (c.wheelTravel || 0) + c.speed * dt;
       if (c.s >= e.L) {
@@ -292,7 +311,7 @@ export function makeTraffic(graph, rnd = Math.random) {
         if (!nx) { c.recycle = true; c.s = e.L - .01; c.speed = 0; }
         else { const over = c.s - e.L; c.edge = nx.e; c.dir = nx.dir; c.s = Math.min(over, nx.e.L - .1); c.cruise = nx.e.speed * (.85 + rnd() * .25); }
       }
-      pose(c);
+      pose(c, dt);
       // turn smoothly toward the lane direction
       const dh = Math.atan2(Math.sin(c.targetHeading - c.heading), Math.cos(c.targetHeading - c.heading));
       c.heading += dh * Math.min(1, dt * 6);
@@ -310,7 +329,7 @@ export function makeTraffic(graph, rnd = Math.random) {
           const r = (c.length + o.length) / 2 + 3;   // two 11 m buses touch with their centres 10 m apart
           if (o === c || o.x === undefined || Math.abs(o.x - c.x) > r || Math.abs(o.z - c.z) > r) continue;
           if (boxesOverlap(c, o) && !boxesOverlap(b0, o, 0, c)) {
-            Object.assign(c, { s: b0.s, edge: b0.edge, dir: b0.dir, next: b0.next, x: b0.x, z: b0.z, heading: b0.heading, speed: 0 });
+            Object.assign(c, { s: b0.s, edge: b0.edge, dir: b0.dir, next: b0.next, x: b0.x, z: b0.z, heading: b0.heading, lat: b0.lat, speed: 0 });
             c.targetHeading = c.heading; changed = true; break;
           }
         }
