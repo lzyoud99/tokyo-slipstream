@@ -155,8 +155,13 @@ function step(state, input, vehicle, traffic, scenery, dt) {
   // Speed-sensitive lock: generous at parking speed, small at highway speed (capped at 1.2 rad).
   // v109 capped this at 1.2 rad, which with free heading would spin the car on the spot at parking speed;
   // 0.55 rad (about a 4.2 m turning radius) only differs below ~22 km/h, where grip doesn't limit the turn.
-  const lock = Math.min(.55, (.45 + (.055 - .45) * clamp(v / 75, 0, 1)) * Math.sqrt(T.steeringSensitivity) * (1 + .35 * snap));
-  state.steerAngle = approach(state.steerAngle || 0, cmd * ramp * lock, 5 + 4 * steerPower * (1 + 3 * snap), dt);
+  // v110.39: full lock at parking speed (about 35 degrees on a car; less on long trucks, vehicle.lockMax), tapering to a
+  // small, controllable angle at speed; letting go returns the wheels progressively (self-aligning grows with speed)
+  const L0 = vehicle.lockMax || .6;
+  const lockCurve = Math.max(.45 + (.055 - .45) * clamp(v / 75, 0, 1), L0 - (L0 - .45) * clamp(v / 8, 0, 1));   // full lock below ~30 km/h, the v109 curve above
+  const lock = Math.min(L0 * 1.1, lockCurve * Math.sqrt(T.steeringSensitivity) * (1 + .35 * snap));
+  const steerRate = (5 + 4 * steerPower * (1 + 3 * snap)) * (cmd ? 1 : clamp(.35 + v / 12, .35, 1));   // released: a slow return when parking, the full rate above ~28 km/h
+  state.steerAngle = approach(state.steerAngle || 0, cmd * ramp * lock, steerRate, dt);
   state.steering = clamp(state.steerAngle / Math.max(.001, lock), -1, 1);
   state.wheelAngle = -state.steerAngle;                       // road-wheel angle for the rig (+ = left)
   const gas = Number(input.gas || 0), reverse = Number(input.reverse || 0), handbrake = !!input.handbrake;
@@ -177,7 +182,7 @@ function step(state, input, vehicle, traffic, scenery, dt) {
   // Surface under the car (previous step): asphalt 1, concrete sidewalk / promenade .9, grass .55.
   const surf = state.surfaceGrip ?? 1;
   const PF = vehicle.perf || null;                                 // per-car v109 stats (null: the Rennsport tune)
-  const mu = 1.05 * TRACTION * (PF ? PF.grip : 1) * (1 + .9 * snap) * weatherFlags.grip, aMax = gN * mu * aero * surf;   // v109 grip (incl. its snappy settings)
+  const mu = 1.05 * TRACTION * (PF ? PF.grip : 1) * (1 + .9 * snap) * weatherFlags.grip * (state.suspGrip ?? 1), aMax = gN * mu * aero * surf;   // v109 grip (incl. its snappy settings)
   // Longitudinal weight transfer (from last step's acceleration): braking loads the front, unloads the rear.
   const transfer = clamp(-(state.longAccel || 0) * .45 / Lw_ / gN * .5, -.12, .15);   // tyres and springs soak up half
   const frontLoad = Math.max(.85, 1 + transfer / .48), rearLoad = Math.max(.85, 1 - transfer / .52);
@@ -213,14 +218,16 @@ function step(state, input, vehicle, traffic, scenery, dt) {
     // lifting off or catching the slide ends it. Normal cornering never starts one (stiff, grippy rear).
     if (state.drifting && (Math.abs(alphaR) < .07 || !gas)) state.driftEnd = (state.driftEnd || 0) + dt; else state.driftEnd = 0;
     if (state.driftEnd > .25) state.drifting = false;
-    const sustain = state.drifting ? gas * D * 1.4 * clamp((Math.abs(alphaR) - .05) / .1, 0, 1) : 0;
+    // drivetrain: rear drive holds a drift on the throttle; all-wheel drive less so; front drive cannot (it pushes wide)
+    const dt2 = vehicle.drive === 'awd' ? .55 : vehicle.drive === 'fwd' ? 0 : 1;
+    const sustain = state.drifting ? gas * D * 1.4 * dt2 * clamp((Math.abs(alphaR) - .05) / .1, 0, 1) : 0;
     // loose surfaces (the Regatta Park dirt loop): the rear lets go earlier and slides more progressively
     const capR = 1.3 * aMax * rearLoad * m * a / Lw * Math.max(.15, 1 - sustain) * (1 - .22 * (state.surfaceLoose || 0));
     FyR = -capR * Math.tanh(alphaR / (.06 + .05 * (state.surfaceLoose || 0)));
     slideR = state.drifting || Math.abs(betaNow) > .2 ? clamp((Math.abs(alphaR) - .06) / .12, 0, 1) : 0;
   }
   // front tyre: the lateral force that gives the requested yaw, within the front's grip
-  const capF = 1.05 * aMax * frontLoad * m * b / Lw;
+  const capF = 1.05 * aMax * frontLoad * m * b / Lw * (vehicle.drive === 'fwd' ? 1 - .22 * gas : 1);   // front drive: power understeer
   const MzNeed = Iz * (rTarget - r) * 9 * (1 + 2 * snap) * .5;
   const FyF = clamp((MzNeed + b * FyR) / a, -capF, capF);
   if (fade > 0) {

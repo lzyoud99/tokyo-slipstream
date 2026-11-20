@@ -2,6 +2,7 @@ import { bikeCockpit } from './playcanvas-bikecockpit.mjs';
 import { updateJets, airborne } from './roadster-jets.mjs';
 import { dev, installDevMenu } from './dev-menu.mjs';
 import { boostStep } from './boost.mjs';
+import { rigSuspension } from './vehicle-suspension.mjs';
 import { installHud109 } from './hud109.mjs';
 import { buildThrusters } from './roadster-thrusters.mjs';
 import * as pc from './vendor/playcanvas-2.24.1.min.mjs';
@@ -406,7 +407,9 @@ function boot() {
     player.setBrake?.(state.mode === 'driving' && (isPressed('handbrake') || (isPressed('reverse') && state.speed > .5) || isPressed('brake')));
     placeShadow(playerShadow, p);
     player.setTreads?.(state.wheelTravel || 0);   // Claude: RaptorTrax tread belts
-    poseRig(player, {
+    const sus = rigSuspension(player, state, dt, { base: state.jet ? state.jet.alt : 0, flying: airborne(state) });   // v110.39 suspension
+    poseRig(player, sus ? { steer: state.wheelAngle, roll: sus.roll, pitch: sus.pitch, heave: sus.heave, travel: sus.travel,
+      spin: player.wheels.map(wheel => ((wheel.front ? state.wheelTravel : (state.rearTravel ?? state.wheelTravel)) / wheel.radius) % (Math.PI * 2)) } : {
       steer: state.wheelAngle, roll: airborne(state) ? 0 : state.roll, pitch: state.pitch, heave: state.suspension,
       spin: player.wheels.map(wheel => ((wheel.front ? state.wheelTravel : (state.rearTravel ?? state.wheelTravel)) / wheel.radius) % (Math.PI * 2))   // locked rears stop
     });

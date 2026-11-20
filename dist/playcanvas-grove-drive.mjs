@@ -3,6 +3,7 @@ import { buildHeightMap } from './grove-flight.mjs';
 import { updateJets, airborne, JETS } from './roadster-jets.mjs';
 import { dev, installDevMenu } from './dev-menu.mjs';
 import { boostStep } from './boost.mjs';
+import { rigSuspension } from './vehicle-suspension.mjs';
 import { installHud109 } from './hud109.mjs';
 import { buildThrusters } from './roadster-thrusters.mjs';
 import { makeRagdoll, strike, stepRagdoll, RAGDOLL } from './grove-ragdoll.mjs';
@@ -496,7 +497,7 @@ async function boot() {
       w.x = p.x + rx * lat; w.z = p.z + rz * lat;
       if (raster.solid(raster.at(w.x, w.z))) { w.x = p.x; w.z = p.z; }
       w.e.enabled = true;
-      w.e.setPosition(w.x, Math.abs(Math.sin(t * 7 + w.speed * 9)) * .04, w.z); w.e.setEulerAngles(0, h * degrees, 0);
+      w.e.setPosition(w.x, (world.relief ? world.relief.heightAt(w.x, w.z) : 0) + Math.abs(Math.sin(t * 7 + w.speed * 9)) * .04, w.z);   // on the raised sidewalks w.e.setEulerAngles(0, h * degrees, 0);
       // hit by the player's car (its outline, 0.3 m of body radius): a ragdoll thrown with the car's velocity
       if (Math.abs(state.speed) > 2.5 && !((state.jet?.alt || 0) > 1.4)) {
         const fx = Math.sin(state.heading), fz = Math.cos(state.heading), ox = w.x - state.x, oz = w.z - state.z;
@@ -904,7 +905,10 @@ async function boot() {
     player.setBrake?.(state.mode === 'driving' && (isPressed('handbrake') || (isPressed('reverse') && state.speed > .5)));
     player.setTreads?.(state.wheelTravel || 0);
     const up = airborne(state);
-    poseRig(player, { steer: state.wheelAngle, roll: up ? 0 : state.roll, pitch: up ? 0 : state.pitch, heave: up ? 0 : state.suspension,
+    // v110.39: independent-wheel suspension over the ground relief (raised sidewalks and kerbs), weight transfer, landings
+    const sus = rigSuspension(player, state, dt, { heightAt: state.place === 'roam' ? world.relief?.heightAt : null, base: state.jet ? state.jet.alt - (state.jet.floor || 0) : 0, flying: up });
+    poseRig(player, sus ? { steer: state.wheelAngle, roll: sus.roll, pitch: sus.pitch, heave: sus.heave, travel: sus.travel,
+      spin: player.wheels.map(w => ((w.front ? state.wheelTravel : (state.rearTravel ?? state.wheelTravel)) / w.radius) % (Math.PI * 2)) } : { steer: state.wheelAngle, roll: up ? 0 : state.roll, pitch: up ? 0 : state.pitch, heave: up ? 0 : state.suspension,
       spin: player.wheels.map(w => ((w.front ? state.wheelTravel : (state.rearTravel ?? state.wheelTravel)) / w.radius) % (Math.PI * 2)) });
     if (state.place === 'garage' && !free.enabled) {
       // showroom orbit: slow auto-turn until dragged

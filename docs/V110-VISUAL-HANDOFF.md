@@ -624,3 +624,37 @@ Regressions: `test-grove` (with Heavy traffic at the garage 0/14,400 and the bas
   - New check in `test-grove.mjs`: 2,827 of 2,827 mid-street samples sit on a lane centre (±0.3 m).
 - **Bikes leave one tyre mark,** from the rear tyre on the centreline and narrower. Cars still leave two.
 - **Minimap** now sits clear of the OVERBOOST meter, inside the frame above it.
+
+## v110.39: Coconut Grove sandbox, phase 1 part 1: suspension, ground relief, steering, drivetrains (Claude)
+
+**Baseline** (commit `1c337b5`, before these changes). Grove, Rennsport, Heavy traffic; headless Chromium with the software renderer (SwiftShader), so the CPU times count and the wall times do not.
+
+| Phase | CPU ms avg | CPU ms p95 | Draw calls |
+|---|---|---|---|
+| Straight from the garage | 21.6 | 34.7 | 1082 |
+| Full-lock tight turn | 131.8 | 36.4 | 925 |
+| Cockpit pan | 201.8 | 39.9 | 1886 |
+
+The averages above p95 come from one-off spikes, such as shader compiles on a view change. The cockpit doubles the draw calls because of the mirrors. The car ended stopped against something after the tight turn (2 contacts). Script: `scratchpad/sbx/baseline.py` (CPU per frame via `app.on('frameend')`).
+
+- **Independent-wheel suspension** (`dist/vehicle-suspension.mjs`, both pages):
+  - The sprung body (heave, pitch, roll) sits on four spring-damper corners. They have ride height, bump and droop travel, a progressive bump stop, an anti-roll bar, and wheels that leave the ground.
+  - The tyre is modelled as a 0.33 m round profile with some compliance, so it climbs a kerb over about 0.25 m instead of launching.
+  - Weight transfer comes from mass, centre of gravity, wheelbase and track: braking dives, acceleration squats, cornering rolls outward.
+  - Classes: track, sport, road, muscle, SUV, truck, heavy, bike. Measured roll at 0.8 g: SUV 7.0°, road car 4.0°, Rennsport class 0.8°.
+  - Jet landings compress, and a stiff car reaches its bump stop. Contacts jolt the body.
+  - Wheels that are light or in the air cost grip (`state.suspGrip`).
+  - Wheels animate their travel.
+- **Ground relief** (`dist/grove-relief.mjs`):
+  - The main streets (tertiary and up) get raised 0.13 m sidewalks, 1.9 m wide, with a bevelled kerb face. They are drawn from exactly the runs the suspension reads (869 runs, 16 km).
+  - Curb cuts with 0.6 m ramps at every junction, driveway, access lane, turning circle and I-95 connection. All 1,012 street ends are flush.
+  - Residential streets keep flush edges, as in the real Grove; parked cars sit half on the verge there.
+  - Pedestrians walk on the slabs.
+- **Steering:**
+  - Full lock at parking speed: about 0.6 rad on cars, less on the Raptor, G63 and Batmobile.
+  - Above about 30 km/h the v109 curve is unchanged, so high speed stays controllable.
+  - The return to centre is slow when parking and at full rate above about 28 km/h.
+- **Drivetrains:** rear drive holds a drift on the throttle. All-wheel drive (911 Turbo S, GT-R, Chiron, Revuelto, RS Q8, G63, Raptor, Roadster) holds it about half as well. Front drive (Civic) cannot, and pushes wide under power.
+- **Tests:**
+  - New: `tools/grove/suspension-test.mjs` (11), `tools/grove/relief-test.mjs` (4).
+  - All existing tests pass. The bike test's walking-pace lock is now 38°.

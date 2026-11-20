@@ -1,3 +1,4 @@
+import { buildRelief, RELIEF } from './grove-relief.mjs';
 import * as pc from './vendor/playcanvas-2.24.1.min.mjs';
 import { Geometry, attach, material, palm, shadeTree } from './playcanvas-world.mjs';
 import { asphaltMaterial, waterMaterial } from './playcanvas-atmosphere.mjs';
@@ -247,6 +248,32 @@ export function buildGroveWorld(app, data, design, raster) {
       }
     }
   });
+  // v110.39: raised sidewalks and kerbs on the main streets (grove-relief.mjs): the same runs the suspension drives on.
+  // Sidewalk top 0.13 m over the road, a lighter kerb-top strip with a bevelled face to the road, an outer face to
+  // the verge, and each end ramps down over 0.6 m (a curb cut at every junction, driveway and access lane).
+  const relief = buildRelief(data, design, raster);
+  {
+    const Y0 = .034, top = Y0 + RELIEF.kerb, inner = RELIEF.bevel, cut = .6;
+    const P = (run, s, lat, y) => [run.a[0] + run.fx * s + run.rx * lat * run.side, y, run.a[1] + run.fz * s + run.rz * lat * run.side];
+    for (const run of relief.runs) {
+      const g = chunkOf(run.a[0] + run.fx * (run.s0 + run.s1) / 2, run.a[1] + run.fz * (run.s0 + run.s1) / 2).lit;
+      const i0 = run.w / 2, i1 = i0 + inner, k1 = i0 + .28, o = i0 + RELIEF.walk, s0 = run.s0, s1 = run.s1, a0 = s0 + cut, a1 = Math.max(a0 + .1, s1 - cut);
+      const up = [0, 1, 0], toRoad = [-run.rx * run.side, 0, -run.rz * run.side], out = [run.rx * run.side, 0, run.rz * run.side];
+      const quad = (pts, n, col) => { g.polygon(pts, col, [n, n, n, n]); triangles += 2; };
+      // tops: kerb strip and sidewalk, full height between the ramps
+      quad([P(run, a0, i1, top), P(run, a0, k1, top), P(run, a1, k1, top), P(run, a1, i1, top)], up, '#e6e2d9');
+      quad([P(run, a0, k1, top), P(run, a0, o, top), P(run, a1, o, top), P(run, a1, k1, top)], up, '#c9c4b8');
+      // the ramps down at both ends (curb cuts)
+      for (const [e0, e1] of [[s0, a0], [a1, s1]]) {
+        const lowFirst = e0 === s0, y0 = lowFirst ? Y0 + .004 : top, y1 = lowFirst ? top : Y0 + .004;
+        quad([P(run, e0, i1, y0), P(run, e0, o, y0), P(run, e1, o, y1), P(run, e1, i1, y1)], up, '#c3beb2');
+      }
+      // the kerb face (bevelled) toward the road, and the outer face toward the verge
+      quad([P(run, a0, i0, Y0), P(run, a0, i1, top), P(run, a1, i1, top), P(run, a1, i0, Y0)], toRoad, '#aaa497');
+      quad([P(run, a0, o, top), P(run, a0, o, Y0), P(run, a1, o, Y0), P(run, a1, o, top)], out, '#9f998c');
+    }
+  }
+
   // I-95: concrete, three lanes each way, double yellow median, solid edge lines; ramps
   {
     const hw = design.i95.dense, W = design.i95.width;   // same curve as the raster and the barriers
@@ -680,7 +707,7 @@ export function buildGroveWorld(app, data, design, raster) {
 
   let frame = 0;
   return {
-    root, triangles, buildingKinds: kinds, chunkEntities, beacons, garageDoor, minimap, water, textCanvas,
+    root, triangles, buildingKinds: kinds, relief, chunkEntities, beacons, garageDoor, minimap, water, textCanvas,
     update(camera, phase) {
       frame++;
       const p = camera.getPosition();

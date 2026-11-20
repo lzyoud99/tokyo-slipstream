@@ -523,6 +523,8 @@ export function cockpitFit(model) {
 /* Per-car performance from the v109 stats, relative to the Rennsport tune (which keeps its own values):
  * power-to-weight scales the power-limited acceleration, traction the grip, brake the braking, and the drag
  * is solved so the car tops out at its v109 top speed. */
+// v110.39 drivetrains (physics: drift sustain, power understeer); everything else is rear drive
+export const DRIVETRAIN = { gtr: 'awd', chiron: 'awd', revuelto: 'awd', rsq8: 'awd', g63: 'awd', raptor: 'awd', roadster: 'awd', porsche: 'awd', civic: 'fwd' };
 export function performance(e) {
   const base = 478000 / 1640, power = (e.power / e.mass) / base, top = e.top / 3.6;
   // multiplier on the speed-dependent resistance (.035 u + .00035 u^2) so drive = resistance at the top speed
@@ -664,7 +666,7 @@ export function buildCar(app, { id = 'rennsport', paint = 'silver', special = fa
     ...rig, model, bounds: b, cockpitShell, cockpitOuter, mirrorGlass: model.mirrorGlass, carId: id, entry, special: !rennsport && edition === true,
     fit: cockpitFit(model), openTop, plow: modelId === 'raptor' && edition === true,   // RaptorTrax plows through traffic (v109)
     mass: rennsport ? undefined : entry.mass, perf: rennsport ? null : performance(entry),
-    width: b.max[0], length: b.max[2] - b.min[2],
+    width: b.max[0], length: b.max[2] - b.min[2], drive: DRIVETRAIN[id] || 'rwd', lockMax: id === 'raptor' || id === 'g63' ? .52 : id === 'batmobile' ? .5 : .6,
     animate: demoMotion(rig, RENNSPORT.limits)
   };
 }
