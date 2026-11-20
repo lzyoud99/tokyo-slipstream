@@ -84,3 +84,8 @@ body.in-garage #minimap, body.in-garage .touch { display: none; }
   .game-top { top: 12px; }
   .touch { bottom: 70px; }
 }
+/* the damage card (v110.41): appears once the car is hurt */
+#damageHud { position: absolute; left: 34px; bottom: 150px; z-index: 3; padding: 8px 12px; border-radius: 3px; background: #0b0f27d9; border: 1px solid #323967; pointer-events: none; font: 600 9px var(--font); letter-spacing: 1.4px; color: #c3c8ef; }
+#damageHud b { display: block; font: 700 italic 15px var(--display); letter-spacing: .5px; color: var(--white); margin-bottom: 2px; }
+#damageHud.warn b { color: #ffb020; } #damageHud.bad { border-color: #ff5a4a88; } #damageHud.bad b { color: #ff6a5a; }
+@media (max-width: 700px) { #damageHud { left: 20px; bottom: 210px; } }

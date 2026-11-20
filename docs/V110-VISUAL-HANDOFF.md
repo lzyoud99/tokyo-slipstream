@@ -689,3 +689,48 @@ The averages above p95 come from one-off spikes, such as shader compiles on a vi
   - Problem: a glancing 4° brush at 100 m/s used to stop the car dead or spin it. The contact could only slide along world x or z, and its "normal" pointed along the heading. On a diagonal raster wall both failed, and the speed was cut every step.
   - Fix: the wall's normal is now the solidity gradient at the exact pose where the sweep met it. Only the velocity into the wall is removed. The slide may push 2–25 cm off the wall's raster stair-steps, and a glancing contact turns the car parallel to the wall. Scraping friction scales with the impact angle.
   - Result: the 4° brush at 100 m/s keeps 356 km/h and runs on along the wall. Square hits still stop.
+
+## v110.41: sandbox phase 1 part 3: local damage, detachable panels, exposed structure, breakdown, wrecks, recovery (Claude)
+
+The old "squish" (one dent field over the whole body) is replaced by local panel damage.
+- **Panels** (`dist/vehicle-panels.mjs`): each car's painted shell is cut into ten panels.
+  - The panels: front and rear bumper, hood, rear lid, four fenders, two doors. The shell keeps the roof, pillars, sills and glass.
+  - The split is measured from the car itself: axles, wheel radius, beltline (the windscreen base), rear glass, half width.
+  - All 19 garage cars get all ten panels in the right places (`damage-test.mjs`).
+  - Note: the model's faces are in its own frame (+x = right). The rig mirrors x, and the panels are classified in the rig frame.
+- **Damage states:** each hit lands on the panel nearest the impact, with neighbours within 0.9 m getting a share, scaled by impulse against that panel's strength.
+  - The states run scraped, then dented (a local dent on that panel only), then loose (it sags on its hinge and rattles with speed), then torn off.
+  - A parking scrape under 2.5 kN s only scrapes the paint.
+- **Debris** (`dist/vehicle-damage-rig.mjs`):
+  - A torn-off panel becomes a rigid body. It keeps the car's momentum plus a kick, tumbles, bounces, slides, is stopped by walls and settles.
+  - It has thickness: a 22 mm inner skin in e-coat grey, plus a rim along its open edges.
+  - At most ten pieces are active; the oldest settled ones are hidden.
+  - The car's own collision box is unchanged; the exposed structure stays solid.
+- **What a panel uncovers** is built the first time that panel comes off, per car layout:
+  - **Under the hood:** front-engine cars get an engine bay (inner fenders, firewall, block, cam covers — V8 pairs, red on the Hellcat — intake, air box, battery, coolant tank, strut towers, radiator). The 911 / Rennsport, the mid-engined cars and the Roadster get a front trunk.
+  - **Under the rear lid:** a flat-six with its fan shroud on the 911s, a V8 / V12 on the mid-engined cars, a boot otherwise.
+  - **Behind the bumpers:** beams, crash cans, radiator and intercooler cores; exhausts at the rear except on the EV.
+  - **Behind the fenders:** wheel liners, struts and arms.
+  - **Behind a door:** a closed cabin (floor, dash, bulkheads, headliner, seats, wheel). The opposite door's inside shows only while that door is still on.
+- **Mechanicals:**
+  - Engine health falls with hits near the engine: full at its end of the car, a third at the doors, little from the far end. EVs take 45% from anywhere.
+  - Hits also wear the drivetrain and the nearest suspension corner. A worn corner costs grip and pulls the steering towards that side.
+  - The physics reads `state.enginePower`, `state.damageGrip` and `state.alignment`.
+  - A dead engine stalls the car: it coasts and brakes normally, and boost is off.
+- **Breakdown → fire → catastrophic wreck:**
+  - A failing engine smokes.
+  - A dead engine hit hard again (over 26 kN s) catches fire, with flames over the engine.
+  - A fire left 14 s, or a further very heavy hit (over 62 kN s), explodes the car: a fireball, every remaining panel thrown off, the body charred, the car disabled.
+  - One huge hit on a healthy car does not explode it.
+- **Feedback:**
+  - Banners for torn-off panels, loose panels, engine dead, fire and destroyed.
+  - A damage card (`#damageHud`): status, engine %, suspension %, panels off. Amber when the engine is weak, red for dead, fire or destroyed.
+- **Recovery and repair:**
+  - **R** recovers the car upright on the nearest clear road within ~40 m (garage exit if none), repaired.
+  - Entering the garage (drive in, or G) repairs it: panels back on their hinges, dents out, debris cleared, materials restored, structure hidden, engine and suspension restored.
+  - Repeated crash, repair, crash cycles leave no stale parts (`debrisRoots` 0 after repair in the browser test).
+- **Both pages:**
+  - The Bayshore run uses the same rig (its R resets as before).
+  - Bikes keep their old dent.
+  - Traffic cars do not use panel damage yet (see Unresolved).
+- **Tests:** `tools/grove/damage-test.mjs` (11) covers the roster split, scrape, front and side locality, escalation, front versus rear engine, stall, fire and explosion, the one-huge-hit rule, suspension pull and debris.

@@ -1,6 +1,8 @@
 import * as pc from './vendor/playcanvas-2.24.1.min.mjs';
 import { Geometry, attach } from './playcanvas-world.mjs';
 import { buildV109Traffic } from './playcanvas-traffic.mjs';
+import { PANELS, ENGINE, panelFrame, panelOf } from './vehicle-panels.mjs';
+import { installPanels } from './vehicle-damage-rig.mjs';
 
 /* Vehicles for the PlayCanvas build: the player's Porsche 911 GT3 R Rennsport and the traffic.
  *
@@ -464,7 +466,7 @@ export const PAINTS = { silver: '#c8d3d2', red: '#dc655a', blue: '#75a7c6', yell
 
 /* Wheel assemblies measured from the model's own wheel parts (one cluster per corner, ground-touching
  * parts only, so a spare wheel is ignored). Returned in rig space (X mirrored). */
-function measureWheels(model) {
+export function measureWheels(model) {
   const corners = {};
   for (const p of model.parts) {
     if (p.component !== 'wheel' || !p.v.length) continue;
@@ -588,8 +590,15 @@ export function buildCar(app, { id = 'rennsport', paint = 'silver', special = fa
   // Tracked vehicles (RaptorTrax): the rollers stay in the body; the tread belts are animated separately.
   const tracked = !!(model.treads && model.treads.length);
   const skipPart = tracked ? part => !!part.tread : part => part.component === 'wheel';
-  const groups = partsToGeometry(source, model, skipPart, [0, 0, 0],
-    face => face.material !== 'glass' && onGlass(face));   // nothing at all under the windows: no depth fight in sunlight
+  // v110.41: the painted shell is cut into body panels (vehicle-panels.mjs): each face goes to the panel it sits on,
+  // measured from this car's axles, wheels, beltline and glass; the shell keeps the rest (roof, pillars, sills, glass)
+  const fitP = cockpitFit(model), wheelsP = rennsport ? RENNSPORT.wheels : measureWheels(model), PFR = panelFrame(model, wheelsP, fitP);
+  const panelKey = face => { const pts = face.points || [], n = face.normal || [0, 0, 0]; if (!pts.length) return null;
+    // faces are in the model's own frame (+x = the car's right); the rig mirrors x (+x = left), and so do the panels
+    const c = [0, 0, 0]; for (const q of pts) { c[0] -= q[0] / pts.length; c[1] += q[1] / pts.length; c[2] += q[2] / pts.length; } return panelOf(c, [-n[0], n[1], n[2]], PFR); };
+  const baseSkip = face => face.material !== 'glass' && onGlass(face);   // nothing at all under the windows: no depth fight in sunlight
+  const groups = partsToGeometry(source, model, skipPart, [0, 0, 0], face => baseSkip(face) || panelKey(face) !== null);
+  const panelGroups = PANELS.map(p => [p, partsToGeometry(source, model, skipPart, [0, 0, 0], face => baseSkip(face) || panelKey(face) !== p)]);
   const body = geometryMeshes(app.graphicsDevice, groups);
   // Cockpit shell: the same body with the window areas opened (inner surfaces are drawn from inside).
   // Single-sided, so from inside only the inner pass (cabin) shows the shell; the outer pass still shows the
@@ -658,6 +667,9 @@ export function buildCar(app, { id = 'rennsport', paint = 'silver', special = fa
     }
   };
   rig.repair = () => { for (const [mesh, pos] of originals) { mesh.setPositions(pos); mesh.update(); } originals.clear(); };
+  // local panel damage, debris, exposed structure, breakdown and wrecks (vehicle-damage-rig.mjs); replaces rig.dent's
+  // whole-body squish for driving hits (rig.dent stays for the legacy callers)
+  installPanels(app, rig, { id, panelGroups, F: PFR, layout: ENGINE[id] || 'front', meshesOf: g => geometryMeshes(app.graphicsDevice, g), wheels: wheelsP });
   const cockpitOuter = attach(app, 'Rennsport shell (cockpit view)', shellOuter.meshes, rig.bodyPivot);
   cockpitOuter.setLocalPosition(-cg[0], -cg[1], -cg[2]);
   cockpitOuter.enabled = false;

@@ -651,7 +651,7 @@ async function boot() {
     const wasStarted = !!audio.started;
     audio.close(); audio = buildAudio(engineFor(player.carId, player.special));
     if (wasStarted) { audio.start(); audio.started = true; }
-    state.damage = 0; state.alignment = 0;
+    state.damage = 0; state.alignment = 0; state.enginePower = 1; state.damageGrip = 1;
     syncGarageUI();
     swaps++;
   }
@@ -696,6 +696,8 @@ async function boot() {
   function enterGarage() {
     place('garage'); state.mode = 'garage';
     setPose(GX, GZ, 0);
+    // the garage repairs the car: panels back on, dents out, debris cleared, engine and suspension restored
+    player.repair?.(); effects.end('engine'); state.damage = 0; state.alignment = 0; state.enginePower = 1; state.damageGrip = 1; damageHud(player.damageState?.() || { panels: {}, susp: [1], engine: 1 });
     player.cabin.setView(false);
     byId('startPanel').hidden = false; byId('stateTitle').textContent = 'Garage · Grove at Grand Bay'; byId('startHint').textContent = GARAGE_HINT;
     byId('start').textContent = 'Drive out'; byId('start').disabled = false;
@@ -826,6 +828,29 @@ async function boot() {
   let nearMissT = 0;
   function showNearMiss(text) { const el = byId('nearMiss'); el.textContent = text; el.style.opacity = '1'; nearMissT = 1.1; }
   let bannerT = 0;
+  // what the damage system reports: banners for the big moments, the damage card for the state of the car
+  const PANEL_NAMES = { bumperF: 'Front bumper', bumperR: 'Rear bumper', hood: 'Hood', lidR: 'Rear lid', fenderFL: 'Front-left fender', fenderFR: 'Front-right fender', fenderRL: 'Rear-left fender', fenderRR: 'Rear-right fender', doorL: 'Left door', doorR: 'Right door' };
+  function announceDamage(ev) {
+    for (const e of ev) {
+      if (e.kind === 'explode') showBanner('Vehicle destroyed', 'R: recover a repaired car here · G: garage', 6);
+      else if (e.kind === 'fire') showBanner('Engine fire', 'Get clear: it can explode · R recovers · G garage', 4);
+      else if (e.kind === 'stall') showBanner('Engine dead', 'The car coasts · R recovers (repaired) · G garage', 4);
+      else if (e.kind === 'panel' && e.to === 'off') showBanner(PANEL_NAMES[e.panel] + ' torn off', '', 2);
+      else if (e.kind === 'panel' && e.to === 'loose' && e.from !== 'off') showBanner(PANEL_NAMES[e.panel] + ' hanging loose', '', 1.6);
+    }
+  }
+  let lastDamageKey = '';
+  function damageHud(D) {
+    const el = byId('damageHud'); if (!el) return;
+    const off = Object.values(D.panels).filter(p => p.state === 'off').length, worst = Math.min(...D.susp);
+    const show = D.engine < .97 || off || worst < .97 || D.destroyed || Object.values(D.panels).some(p => p.state !== 'ok');
+    const status = D.destroyed ? 'DESTROYED' : D.burning ? 'ON FIRE' : D.stalled ? 'ENGINE DEAD' : D.engine < .35 ? 'ENGINE FAILING' : D.engine < .7 ? 'ENGINE DAMAGED' : 'BODY DAMAGE';
+    const key = [show, status, Math.round(D.engine * 20), off, Math.round(worst * 20)].join();
+    if (key === lastDamageKey) return; lastDamageKey = key;
+    el.hidden = !show; if (!show) return;
+    el.className = D.destroyed || D.burning || D.stalled ? 'bad' : D.engine < .5 ? 'warn' : '';
+    el.innerHTML = `<b>${status}</b><span>ENGINE ${Math.round(D.engine * 100)}% · SUSPENSION ${Math.round(worst * 100)}% · ${off ? off + ' PANEL' + (off > 1 ? 'S' : '') + ' OFF' : 'PANELS ON'}</span>`;
+  }
   function showBanner(title, sub, secs = 0) { const b = byId('banner'); b.innerHTML = `${title}${sub ? `<small>${sub}</small>` : ''}`; b.hidden = false; bannerT = secs; }
 
   // ---- roam: markers, garage door, I-95 north end, dirt-loop laps
@@ -996,7 +1021,14 @@ async function boot() {
   }
   function setPaused(p) { if (state.mode === 'garage') return; state.mode = p ? 'paused' : 'driving'; byId('pause').textContent = p ? 'Resume · P' : 'Pause · P'; if (p) clearInput(); }
   function reset() {
-    if (state.place === 'roam') { const e = design.garage.exit; setPose(e.x, e.z, e.heading); garageCooldown = 2.5; }
+    // recovery (v110.41): upright on the nearest clear road within ~40 m (the garage exit only if none), repaired
+    if (state.place === 'roam') {
+      const clear = (x, z, hh) => { const fx = Math.sin(hh), fz = Math.cos(hh); for (const [lx, lz] of [[0, 0], [1.1, 2.6], [-1.1, 2.6], [1.1, -2.6], [-1.1, -2.6], [0, 2.6], [0, -2.6]]) { const c = raster.at(x + fz * lx + fx * lz, z - fx * lx + fz * lz); if (c !== S.ROAD && c !== S.RUNWAY) return false; } return true; };
+      let spot = null;
+      for (let r = 0; r <= 40 && !spot; r += 2) for (let k = 0; k < Math.max(1, Math.round(r * 1.5)) && !spot; k++) { const a = k / Math.max(1, Math.round(r * 1.5)) * Math.PI * 2, x = state.x + Math.sin(a) * r, z = state.z + Math.cos(a) * r;
+        for (const hh of [state.heading, state.heading + Math.PI / 2, state.heading - Math.PI / 2]) if (clear(x, z, hh) && !traffic.slice(0, trafficCount).some(c => Math.hypot(c.x - x, c.z - z) < 6)) { spot = [x, z, hh]; break; } }
+      if (spot) setPose(spot[0], spot[1], spot[2], 0); else { const e = design.garage.exit; setPose(e.x, e.z, e.heading); garageCooldown = 2.5; }
+    }
     else if (state.place === 'highway') setPose(LANES[2], state.z, 0, 0);
     effects.clear(); dust.clear(); chaseYaw = null; player.repair?.();
   }
@@ -1146,8 +1178,21 @@ async function boot() {
     while (state.impacts?.length) {
       const hit = state.impacts.shift(), dx = hit.x - state.x, dz = hit.z - state.z, h = state.heading;
       if (dev.invincible) continue;                                   // developer: no damage
-      player.dent?.(dx * Math.cos(h) - dz * Math.sin(h), dx * Math.sin(h) + dz * Math.cos(h), hit.j);
-      state.damage = Math.min(1, (state.damage || 0) + Math.min(1, hit.j / 22000) * .25);
+      const lx = dx * Math.cos(h) - dz * Math.sin(h), lz = dx * Math.sin(h) + dz * Math.cos(h);
+      // v110.41: local panel damage (vehicle-damage-rig.mjs): scrapes, dents, loose and torn-off panels, the engine
+      const vel = [Math.sin(h) * state.speed + Math.cos(h) * (state.vLat || 0), 0, Math.cos(h) * state.speed - Math.sin(h) * (state.vLat || 0)];
+      const ev = player.hitPanels ? player.hitPanels(lx, lz, hit.j, vel) : (player.dent?.(lx, lz, hit.j), []);
+      announceDamage(ev);
+      if (!player.hitPanels) state.damage = Math.min(1, (state.damage || 0) + Math.min(1, hit.j / 22000) * .25);
+    }
+    // damage over time: loose panels rattle, debris flies and settles, smoke and fire; what the physics feels
+    if (player.updateDamage) {
+      const hd = state.heading;
+      player.updateDamage(dt, { speed: Math.abs(state.speed), groundAt: (x, z) => world.relief ? world.relief.heightAt(x, z) : 0, solid: (x, z) => !!SURFACE[raster.at(x, z)]?.solid,
+        onSmoke: (ez, k) => { effects.emit('engine', state.x + Math.sin(hd) * ez, state.z + Math.cos(hd) * ez, hd, .9, Math.min(1, .35 + k), dt); } });
+      const fx = player.damageEffects(); state.enginePower = fx.power; state.damageGrip = fx.grip; state.alignment = Math.max(-.04, Math.min(.04, fx.pull));
+      const D = player.damageState(); if (!(D.smoke > 0 || D.burning || D.destroyed)) effects.end('engine');
+      damageHud(D);
     }
     // tyres: rubber on tarmac when sliding; ruts and dust on dirt and grass whenever rolling
     {
@@ -1217,7 +1262,8 @@ async function boot() {
     globalThis.__groveDebug = {
       app, camera, state, data, design, raster, world, traffic, lap, run, roadGraph, parked, HX, walkers, slots, get player() { return player; }, get swaps() { return swaps; },
       get trafficCount() { return trafficCount; },
-      setAuto(v) { auto = v; }, input: () => input(), hitWalker, overlay, ragdolls, heightMap, jetFloor, driveOut, enterGarage, enterHighway, returnToGrove, swapCar, setPose,
+      setAuto(v) { auto = v; }, input: () => input(), hitWalker, overlay,
+      freeCam(x, y, z, yaw, pitch) { if (!free.enabled) byId('freeCamera').click(); free.position.set(x, y, z); free.yaw = yaw; free.pitch = pitch; }, ragdolls, heightMap, jetFloor, driveOut, enterGarage, enterHighway, returnToGrove, swapCar, setPose,
       teleport(x, z, h, speed = 0) { setPose(x, z, h, speed); chaseYaw = null; },
       setView(v) { if (state.view !== v) changeCamera(); },
       look(x, y, z, tx, ty, tz) { if (!free.enabled) toggleFree(); free.position.set(x, y, z); const dx = tx - x, dy = ty - y, dz = tz - z; free.yaw = Math.atan2(dx, dz); free.pitch = Math.atan2(dy, Math.hypot(dx, dz)); },

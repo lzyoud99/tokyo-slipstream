@@ -753,10 +753,22 @@ function boot() {
       const hit = state.impacts.shift(), dx = hit.x - state.x, dz = hit.z - state.z, h = state.heading;
       const lx = dx * Math.cos(h) - dz * Math.sin(h), lz = dx * Math.sin(h) + dz * Math.cos(h);
       if (dev.invincible) continue;                                   // developer: no damage
+      // v110.41: local panel damage (vehicle-damage-rig.mjs); older rigs (bikes) keep the whole-body dent
+      if (player.hitPanels) { const hh = state.heading; player.hitPanels(lx, lz, hit.j, [Math.sin(hh) * state.speed, 0, Math.cos(hh) * state.speed]); continue; }
       player.dent?.(lx, lz, hit.j);
       const k = Math.min(1, hit.j / 22000);
       state.damage = Math.min(1, (state.damage || 0) + k * .25);
       if (lz > 1.2) state.alignment = Math.max(-.035, Math.min(.035, (state.alignment || 0) + Math.sign(lx) * k * .012));
+    }
+    if (player.updateDamage) {
+      const hd = state.heading;
+      player.updateDamage(Math.min(.05, dt), { speed: Math.abs(state.speed), onSmoke: (ez, k) => effects.emit('engine', state.x + Math.sin(hd) * ez, state.z + Math.cos(hd) * ez, hd, .9, Math.min(1, .35 + k), Math.min(.05, dt)) });
+      const fx = player.damageEffects(), D = player.damageState(); state.enginePower = fx.power; state.damageGrip = fx.grip; state.alignment = Math.max(-.04, Math.min(.04, fx.pull));
+      if (!(D.smoke > 0 || D.burning || D.destroyed)) effects.end('engine');
+      const el = document.getElementById('damageHud');
+      if (el) { const off = Object.values(D.panels).filter(p => p.state === 'off').length, show = D.engine < .97 || off || D.destroyed || Object.values(D.panels).some(p => p.state !== 'ok');
+        el.hidden = !show; if (show) { el.className = D.destroyed || D.burning || D.stalled ? 'bad' : D.engine < .5 ? 'warn' : '';
+          const txt = `<b>${D.destroyed ? 'DESTROYED · R TO RESET' : D.burning ? 'ON FIRE' : D.stalled ? 'ENGINE DEAD · R TO RESET' : D.engine < .7 ? 'ENGINE DAMAGED' : 'BODY DAMAGE'}</b><span>ENGINE ${Math.round(D.engine * 100)}% · ${off} PANELS OFF</span>`; if (el.innerHTML !== txt) el.innerHTML = txt; } }
     }
     // Tyre effects: skid marks and smoke from sliding rear wheels (player and knocked traffic).
     {

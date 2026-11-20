@@ -182,18 +182,18 @@ function step(state, input, vehicle, traffic, scenery, dt) {
   // Surface under the car (previous step): asphalt 1, concrete sidewalk / promenade .9, grass .55.
   const surf = state.surfaceGrip ?? 1;
   const PF = vehicle.perf || null;                                 // per-car v109 stats (null: the Rennsport tune)
-  const mu = 1.05 * TRACTION * (PF ? PF.grip : 1) * (1 + .9 * snap) * weatherFlags.grip * (state.suspGrip ?? 1), aMax = gN * mu * aero * surf;   // v109 grip (incl. its snappy settings)
+  const mu = 1.05 * TRACTION * (PF ? PF.grip : 1) * (1 + .9 * snap) * weatherFlags.grip * (state.suspGrip ?? 1) * (state.damageGrip ?? 1), aMax = gN * mu * aero * surf;   // v109 grip (incl. its snappy settings)
   // Longitudinal weight transfer (from last step's acceleration): braking loads the front, unloads the rear.
   const transfer = clamp(-(state.longAccel || 0) * .45 / Lw_ / gN * .5, -.12, .15);   // tyres and springs soak up half
   const frontLoad = Math.max(.85, 1 + transfer / .48), rearLoad = Math.max(.85, 1 - transfer / .52);
   let u = state.speed, w = state.vLat || 0, r = state.yawRate || 0;
   const delta = -state.steerAngle + (state.alignment || 0);           // front road-wheel angle, + toward +side (bent steering pulls)
   // Power-limited acceleration (~400 kW / 1300 kg): 1.2 g off the line, falling off with speed.
-  let drive = handbrake ? 0 : gas && speedBefore >= 0 ? Math.min(11.8 * (PF ? PF.grip * Math.min(1, PF.power ** .6) : 1) * Math.sqrt(devFlags.power), 360 * (PF ? PF.power : 1) * devFlags.power / Math.max(Math.abs(speedBefore), 1)) * gas * Math.min(1, .45 + .55 * surf) * (1 - .35 * (state.damage || 0)) : !gas && speedBefore <= 0 ? -6.7 * reverse : 0;
+  let drive = handbrake ? 0 : gas && speedBefore >= 0 ? Math.min(11.8 * (PF ? PF.grip * Math.min(1, PF.power ** .6) : 1) * Math.sqrt(devFlags.power), 360 * (PF ? PF.power : 1) * devFlags.power / Math.max(Math.abs(speedBefore), 1)) * gas * Math.min(1, .45 + .55 * surf) * (state.enginePower ?? (1 - .35 * (state.damage || 0))) : !gas && speedBefore <= 0 ? -6.7 * reverse : 0;
   /* Boost (v109 overboost, B): +20% engine power and a push of its own (5.5 m/s2 times the grip; the Roadster's
    * cold-gas thrust is 35 m/s2), up to 15% over the car's top speed. The page decides whether it is lit (tank). */
   const topBase = (PF ? PF.top * 1.03 : 80) * (devFlags.power > 1 ? 1 + .25 * Math.log2(devFlags.power) : 1);
-  const boosting = !!input.boost && gas > 0 && !handbrake && speedBefore >= 0;
+  const boosting = !!input.boost && gas > 0 && !handbrake && speedBefore >= 0 && (state.enginePower ?? 1) > 0;
   state.boosting = boosting;
   if (boosting) {
     const ceiling = topBase * 1.15, limiter = clamp((ceiling - speedBefore) / 3, 0, 1);
