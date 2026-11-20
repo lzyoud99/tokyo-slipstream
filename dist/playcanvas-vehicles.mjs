@@ -527,7 +527,7 @@ export function performance(e) {
   const base = 478000 / 1640, power = (e.power / e.mass) / base, top = e.top / 3.6;
   // multiplier on the speed-dependent resistance (.035 u + .00035 u^2) so drive = resistance at the top speed
   const resist = clamp((360 * power / top - .48) / (.035 * top + .00035 * top * top), .2, 3);
-  return { power, top, resist, grip: clamp(e.traction / 10.65, .75, 1.3), brake: e.brake / 12, mass: e.mass };
+  return { power, top, resist, grip: clamp(e.traction / 10.65, .75, 1.3), brake: e.brake / 12, mass: e.mass, electric: !!e.electric };
 }
 
 export function buildRennsport(app, opts = {}) { return buildCar(app, { ...opts, id: 'rennsport' }); }
@@ -570,7 +570,7 @@ function buildBike(app, entry, id, paint, parent) {
   riderEntity.render.castShadows = true;
   rig.dent = () => {}; rig.repair = () => {};
   const b = model.bounds;
-  return { ...rig, model, bounds: b, carId: id, entry, special: false, bike: true, rider: riderEntity,
+  return { ...rig, model, bounds: b, carId: id, entry, special: false, bike: true, rider: riderEntity, paint: PAINTS[paint] || paint,
     seat: model.seat, mass: entry.mass, perf: performance(entry), width: Math.max(.35, b.max[0]), length: b.max[2] - b.min[2] };
 }
 

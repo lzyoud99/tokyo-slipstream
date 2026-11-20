@@ -67,6 +67,22 @@ for (const alt of [0, 3]) {
   let outside = false; run(6, { lift: true }, { steer: 0, gas: 1 }, [], () => { if (R.at(st.x, st.z) === S.OUT) outside = true; });
   out(!outside, 'the edge of the map stays closed at 12 m', `never outside · now ${st.x.toFixed(0)},${st.z.toFixed(0)}`);
 }
+// 8. boost (B): an ordinary car runs harder and faster on its tank, then the extra speed bleeds off; the Roadster thrusts
+{
+  const { boostStep } = await import('../../dist/boost.mjs');
+  const porsche = { ...car, perf: { power: 1, top: 330 / 3.6, resist: 1, grip: 1, brake: 1, mass: 1640, electric: false } };
+  const h0 = Math.atan2(rw.from[0] - rw.to[0], rw.from[1] - rw.to[1]);
+  const go = (secs, b, rocket = false, veh = porsche, pin = false) => { for (let t = 0; t < secs; t += dt) { if (pin) { st.x = rw.to[0] + 60; st.z = rw.to[1]; } const lit = boostStep(st, b, dt, rocket); advanceVehicle(st, { steer: 0, gas: 1, boost: lit, rocket }, veh, [], dt); if (rocket) updateJets(st, { thrust: lit }, dt, env); } };
+  fresh(rw.to[0] + 60, rw.to[1], h0, 30); st.jet = null; go(2, false); const plain = st.speed;
+  fresh(rw.to[0] + 60, rw.to[1], h0, 30); st.jet = null; go(2, true); const boosted = st.speed, tank = st.boostTank;
+  out(boosted > plain + 5 && Math.abs(tank - 48) < 1, 'B: boost accelerates harder, tank drains 26 %/s', `${(plain * 3.6).toFixed(0)} vs ${(boosted * 3.6).toFixed(0)} km/h after 2 s · tank ${tank.toFixed(0)}%`);
+  go(3, true); const empty = st.boostTank; go(5, false); const refill = st.boostTank;
+  out(empty === 0 && refill > 55, 'tank empties, then refills 12 %/s', `${empty}% -> ${refill.toFixed(0)}% after 5 s`);
+  fresh(rw.to[0] + 60, rw.to[1], h0, 330 / 3.6); st.jet = null; st.boostTank = 100; go(4, true, false, porsche, true); const fast = st.speed * 3.6; go(3, false, false, porsche, true); const after = st.speed * 3.6;
+  out(fast > 345 && fast < 330 * 1.03 * 1.15 + 1 && after < fast - 15, 'over top speed on boost, bleeds off after', `${fast.toFixed(0)} km/h boosting (top 330) -> ${after.toFixed(0)} km/h 3 s after`);
+  fresh(rw.to[0] + 60, rw.to[1], h0, 20); st.jet = null; go(1, true, true, car); const rv = st.speed, fuel = st.jet.fuel;
+  out(rv > 20 + 25 && Math.abs(fuel - 67) < 1.5, 'Roadster: cold-gas thrust from the jet tank (33 %/s)', `20 -> ${rv.toFixed(1)} m/s in 1 s · jet tank ${fuel.toFixed(0)}%`);
+}
 // 7. developer flags: no-clip through a building at ground level; power x4 accelerates harder
 {
   const b = data.buildings.find(q => !q.skip && q.h > 20), c = b.p.reduce((m, p) => [m[0] + p[0] / b.p.length, m[1] + p[1] / b.p.length], [0, 0]);

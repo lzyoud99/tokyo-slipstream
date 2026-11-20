@@ -2,6 +2,9 @@ import { bikeCockpit } from './playcanvas-bikecockpit.mjs';
 import { buildHeightMap } from './grove-flight.mjs';
 import { updateJets, airborne, JETS } from './roadster-jets.mjs';
 import { dev, installDevMenu } from './dev-menu.mjs';
+import { boostStep } from './boost.mjs';
+import { installHud109 } from './hud109.mjs';
+import { buildThrusters } from './roadster-thrusters.mjs';
 import { makeRagdoll, strike, stepRagdoll, RAGDOLL } from './grove-ragdoll.mjs';
 import * as pc from './vendor/playcanvas-2.24.1.min.mjs';
 import { Geometry, attach, material } from './playcanvas-world.mjs';
@@ -401,6 +404,7 @@ async function boot() {
 
   // ---- player (rebuilt live in the garage)
   let player = buildPlayer(app, atmosphere.layer, chosenCar());
+  const hud109 = installHud109(); let lastThrusters = null;
   const playerCache = new Map([[JSON.stringify(player.choice), player]]);
   const setCameraLayers = () => { camera.camera.layers = [atmosphere.layer.id, pc.LAYERID_WORLD, player.cabin.layer.id]; };
   setCameraLayers();
@@ -563,12 +567,12 @@ async function boot() {
   const orbit = { yaw: .6, pitch: .22, dist: 7.5, drag: null, lastInput: 0 };
   let auto = null;      // test autopilot input (localhost debug hook)
   const isPressed = k => { for (const a of keys.values()) if (a === k) return true; for (const a of touches.values()) if (a === k) return true; return false; };
-  const driveKeys = { KeyW: 'gas', ArrowUp: 'gas', KeyS: 'reverse', ArrowDown: 'reverse', Space: 'lift', ShiftLeft: 'handbrake', ShiftRight: 'handbrake', KeyA: 'left', ArrowLeft: 'arrowLeft', KeyD: 'right', ArrowRight: 'arrowRight', KeyQ: 'lookLeft', KeyE: 'lookRight' };
+  const driveKeys = { KeyW: 'gas', ArrowUp: 'gas', KeyS: 'reverse', ArrowDown: 'reverse', Space: 'lift', ShiftLeft: 'handbrake', ShiftRight: 'handbrake', KeyA: 'left', ArrowLeft: 'arrowLeft', KeyD: 'right', ArrowRight: 'arrowRight', KeyQ: 'lookLeft', KeyE: 'lookRight', KeyB: 'boost' };
   const freeKeys = { KeyW: 'freeForward', KeyS: 'freeBack', KeyA: 'freeLeft', KeyD: 'freeRight', KeyQ: 'freeDown', KeyE: 'freeUp', ArrowDown: 'freeDown', ArrowUp: 'freeUp', ShiftLeft: 'freeFast', ShiftRight: 'freeFast' };
   const input = () => auto || {
     steer: clamp(Number(isPressed('right') || (!jetArrows() && isPressed('arrowRight'))) - Number(isPressed('left') || (!jetArrows() && isPressed('arrowLeft'))) + stick.x, -1, 1),
     gas: isPressed('gas') ? 1 : Math.max(0, stick.y), handbrake: isPressed('handbrake') || (!hasJets() && isPressed('lift')),
-    reverse: isPressed('reverse') ? 1 : Math.max(0, -stick.y)
+    reverse: isPressed('reverse') ? 1 : Math.max(0, -stick.y), boostReq: isPressed('boost')
   };
   // the Roadster's jets (v109): Space lifts; Q/E (and the arrows while lifting or up) roll
   const hasJets = () => player?.carId === 'roadster';
@@ -711,11 +715,11 @@ async function boot() {
     byId('runHud').hidden = false;
   }
   // ---- Roadster jets (v109): updated every frame the Roadster is driven, on the ground or up
-  function jetStep(dt) {
+  function jetStep(dt, thrust = false) {
     const roll = Number(isPressed('lookRight') || (jetArrows() && isPressed('arrowRight'))) - Number(isPressed('lookLeft') || (jetArrows() && isPressed('arrowLeft'))) + (airborne(state) ? stick.x * 0 : 0);
     const wasUp = airborne(state);
     if (dev.infiniteBoost && state.jet) state.jet.fuel = 100;
-    const j = updateJets(state, { lift: isPressed('lift') || auto?.lift, roll: auto?.roll ?? roll }, dt, { floorAt: state.place === 'roam' ? jetFloor : () => 0 });
+    const j = updateJets(state, { lift: isPressed('lift') || auto?.lift, roll: auto?.roll ?? roll, thrust }, dt, { floorAt: state.place === 'roam' ? jetFloor : () => 0 });
     if (airborne(state) !== wasUp) showFlightUI(airborne(state));   // no mode switch: it keeps driving, so held keys stay held
     return j;
   }
@@ -1093,6 +1097,7 @@ async function boot() {
     const portrait = innerHeight > innerWidth * 1.15;
     let cut = 0;
     if (shown && portrait) { const top = touchBox.getBoundingClientRect().top; cut = Math.max(0, Math.min(.45, (canvas.getBoundingClientRect().bottom - top) / Math.max(1, canvas.clientHeight))); }
+    if (player?.cabin) player.cabin.bottomCut = viewCut;   // the Ninja's v109 rider view sits on the 3D viewport's bottom edge
     if (Math.abs(cut - viewCut) > .005) { viewCut = cut; camera.camera.rect = new pc.Vec4(0, cut, 1, 1 - cut); document.body.classList.toggle('view-cut', cut > 0); }
   };
   addEventListener('resize', fitViewport); setInterval(fitViewport, 400);
@@ -1110,8 +1115,10 @@ async function boot() {
       if (state.place === 'highway') driveTraffic(dt);
       else if (state.place === 'roam') driveDistrict(dt, now / 1000);
       const sceneryNear = state.place === 'roam' ? parked.filter(c => c.slot && Math.abs(c.x - state.x) < 30 && Math.abs(c.z - state.z) < 30) : [];
-      advanceVehicle(state, input(), vehicle(), active, dt, sceneryNear);
-      if (hasJets() && state.place !== 'garage') jetStep(dt); else if (state.jet) state.jet = null;
+      const inp = { ...input() }, rocket = hasJets() && state.place !== 'garage';
+      inp.boost = boostStep(state, inp.boostReq && inp.gas > 0 && !inp.handbrake && state.place !== 'garage', dt, rocket); inp.rocket = rocket;
+      advanceVehicle(state, inp, vehicle(), active, dt, sceneryNear);
+      if (hasJets() && state.place !== 'garage') jetStep(dt, inp.boost); else if (state.jet) state.jet = null;
       if (state.place === 'roam') { roamTriggers(dt); trackLaps(now); if (now - lastParkAt > 1000) { lastParkAt = now; assignParking(false); } }
       else if (state.place === 'highway') {
         const e = exitOf(state.z), into = state.z - e.z0;
@@ -1149,6 +1156,17 @@ async function boot() {
     else world.water.setParameter('phase', now * .001);
     atmosphere.material.setParameter('phase', now * .001);
     placeScene(dt);
+    { // the Roadster's thrusters (lift, turn, thrust plumes), animated every frame
+      const live = player.carId === 'roadster' ? (player.thrusters ??= buildThrusters(app, player)) : null;
+      if (lastThrusters && lastThrusters !== live) lastThrusters.update(null, dt, false); lastThrusters = live;
+      live?.update(state.jet, Math.min(.05, dt), state.mode === 'driving' && state.place !== 'garage' && !free.enabled, { x: state.x, z: state.z, heading: state.heading });
+    }
+    { // the v109 HUD: speed, gear, revs, boost (or the Roadster's jet tank)
+      const on = state.mode === 'driving' && state.place !== 'garage' && !free.enabled; document.body.classList.toggle('is-driving', on);
+      if (on) { const kmh = Math.abs(state.speed) * 3.6, g = audio.gauge ? audio.gauge(kmh) : { gear: 1, rev: 0 }, j = state.jet, rocket = hasJets();
+        hud109.update({ kmh, reverse: state.speed < -.15, gear: g.gear, rev: g.rev, boost: rocket ? (j ? j.fuel : 100) : state.boostTank ?? 100, lit: !!state.boostLit, label: rocket ? 'THRUST' : 'OVERBOOST',
+          text: rocket ? (j && j.thrust ? 'COLD-GAS THRUST' : j && j.lift ? 'LIFT JETS' : j && j.turn ? 'TURN JETS' : airborne(state) ? 'DESCENDING / JETS OFF' : 'B THRUST / SPACE LIFT / Q E ROLL') : '' }); }
+    }
     if (state.place === 'roam' && now - lastMini > 100) { lastMini = now; drawMinimap(); }
     if (now - lastHud > 250) {
       lastHud = now;
@@ -1176,7 +1194,7 @@ async function boot() {
         const j = state.jet || { alt: 0, fuel: 100, floor: 0 }, touch = getComputedStyle(document.querySelector('.touch')).display !== 'none';
         fh.hidden = false; document.body.classList.add('can-lift');
         fh.innerHTML = `ROCKET · ALT <b>${(j.alt).toFixed(1)}</b> m${j.floor > .6 ? ' (roof)' : ''}<br>JETS <b>${Math.round(j.fuel)}%</b>${j.fuel < 15 ? ' <b class="warn">LOW</b>' : ''}` +
-          `<br><small>${touch ? 'Hold Lift to rise · Drift button: drift' : 'Hold Space to rise · Q/E roll · Shift drift'}</small>`;
+          `<br><small>${touch ? 'Hold Lift to rise · Boost: thrust · Drift button: drift' : 'Hold Space to rise · Q/E roll · B thrust · Shift drift'}</small>`;
       } else if (fh) { fh.hidden = true; document.body.classList.remove('can-lift'); }
     }
   });

@@ -18,12 +18,14 @@ function hold(v, steer, secs = 4, brake = 0) {
   const R = Math.abs(st.speed / (st.yawRate || 1e-9));
   return { st, R, lean: st.lean || 0, leanMax, maxRate, roll: st.roll };
 }
-// 1. parking speed: direct bars, tight
-for (const s of [1, -1]) { const r = hold(2, s, 3); out(r.R < 4 && Math.abs(r.lean) < .1, `walking pace, full ${s > 0 ? 'right' : 'left'} bar`, `radius ${r.R.toFixed(1)} m · lean ${deg(r.lean)}°`); }
-// 2. town and fast sweeper: lean-driven; radius grows with speed; leans into the turn, both ways the same
+// v109 model (v110.37): car-style steering, the lean is half the cornering angle, capped at 24 degrees
+// 1. parking speed and town: the front wheel turns it, it hardly leans
+for (const s of [1, -1]) { const r = hold(2, s, 3); out(r.R < 5 && Math.abs(r.lean) < .05 && Math.abs(r.st.bikeBarShown) > .3, `walking pace, full ${s > 0 ? 'right' : 'left'} bar`, `radius ${r.R.toFixed(1)} m · lean ${deg(r.lean)}° · bars ${deg(r.st.bikeBarShown)}°`); }
+{ const r = hold(4.5, 1, 3); out(Math.abs(r.lean) < .14 && Math.abs(r.st.bikeBarShown) > .25, '16 km/h tight turn: mostly bars, little lean', `radius ${r.R.toFixed(1)} m · lean ${deg(r.lean)}° · bars ${deg(r.st.bikeBarShown)}°`); }
+// 2. town and fast sweeper: leans into the turn (same sign as the yaw), both ways the same, never past 24 degrees
 const town = hold(14, 1), townL = hold(14, -1), fast = hold(40, 1), fastL = hold(40, -1);
-out(town.R > 4 && town.R < 40 && Math.abs(town.lean + townL.lean) < .02 && Math.sign(town.lean) !== Math.sign(townL.lean), '50 km/h full lean, right and left', `radius ${town.R.toFixed(1)} / ${townL.R.toFixed(1)} m · lean ${deg(town.lean)}° / ${deg(townL.lean)}°`);
-out(fast.R > town.R * 3 && Math.abs(fast.lean) > .6, '144 km/h full lean (a fast sweeper)', `radius ${fast.R.toFixed(0)} / ${fastL.R.toFixed(0)} m · lean ${deg(fast.lean)}°`);
+out(Math.abs(town.lean + townL.lean) < .02 && Math.sign(town.lean) === Math.sign(town.st.yawRate) && Math.abs(town.lean) < .43, '50 km/h full lock, right and left', `radius ${town.R.toFixed(1)} / ${townL.R.toFixed(1)} m · lean ${deg(town.lean)}° / ${deg(townL.lean)}°`);
+out(fast.R > town.R && Math.abs(fast.lean) <= .421 && fast.leanMax <= .43 && Math.abs(fast.lean) > .2, '144 km/h full lock: capped near 24°', `radius ${fast.R.toFixed(0)} / ${fastL.R.toFixed(0)} m · lean ${deg(fast.lean)}° (max ${deg(fast.leanMax)}°)`);
 out(Math.sign(town.roll) === -Math.sign(town.lean) && Math.abs(Math.abs(town.roll) - Math.abs(town.lean)) < 1e-6, 'bike roll = lean (rider and bike together)', `roll ${deg(town.roll)}°`);
 // 3. quick left-right flick at 25 m/s: passes through upright smoothly, roll rate stays within the rider's limit
 {
@@ -35,7 +37,7 @@ out(Math.sign(town.roll) === -Math.sign(town.lean) && Math.abs(Math.abs(town.rol
     maxRate = Math.max(maxRate, Math.abs(rate)); maxJerk = Math.max(maxJerk, Math.abs(rate - prevRate) * 120); prev = l; prevRate = rate;
     if (Math.abs(t % .5) < 1 / 120) samples.push(deg(l));
   }
-  out(crossings >= 2 && maxRate < 3.3 && maxJerk < 60, 'left-right-left flicks at 90 km/h', `lean every 0.5 s: ${samples.join(' ')}° · peak roll rate ${maxRate.toFixed(2)} rad/s`);
+  out(crossings >= 2 && maxRate < 3.3 && maxJerk < 60 && samples.every(x => Math.abs(x) <= 24.2), 'left-right-left flicks at 90 km/h', `lean every 0.5 s: ${samples.join(' ')}° · peak roll rate ${maxRate.toFixed(2)} rad/s`);
   // 4. release: eases upright
   out(Math.abs(st.lean) < .05, 'bars released -> eases upright within 1 s', `lean ${deg(st.lean)}° after 1 s`);
 }

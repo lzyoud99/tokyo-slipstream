@@ -566,3 +566,33 @@ Regressions: `test-grove` (with Heavy traffic at the garage 0/14,400 and the bas
     - The dev gate refuses a wrong password.
     - Every toggle works: infinite boost keeps the tank full; invincible takes 0 damage from a 40 kN·s hit.
     - Neither page shows errors.
+
+## v110.37: thrusters, boost, turbo whoosh, the v109 look, Ninja like v109 (Claude)
+
+- **Roadster thrusters** (`dist/roadster-thrusters.mjs`, both pages). Each plume has a white core, a cyan sheath and a faint halo. They are additive and unlit, flicker every frame, and roll and pitch with the body.
+  - Four lift jets fire straight down under the floor while Space lifts. A glow pad lights the ground beneath them when the car is within 6 m of it.
+  - A side turn jet fires outward on the side opposite the roll (Q/E).
+  - Two tail plumes fire while B thrusts.
+- **Boost is back** (`dist/boost.mjs`, physics `input.boost`). This is v109's OVERBOOST on **B**, with a **Boost** touch button.
+  - Effect: +20% engine power, an extra push of 5.5 m/s² × grip, and up to 15% over the car's top speed. When you let go, the extra speed bleeds off through drag instead of snapping back.
+  - Ordinary cars have their own tank: it drains at 26 %/s and refills at 12 %/s once B is released.
+  - The Roadster's B is cold-gas thrust (35 m/s²) taken from the shared jet tank at 33 %/s.
+  - The dev menu's Infinite boost covers both tanks.
+- **Turbo sound** (`playcanvas-engine109.mjs`, every turbo car):
+  - The sine whistle is replaced by spool air: noise through a resonant band-pass whose centre sweeps from about 350 Hz to 2.4 kHz with shaft speed, a wider low band for body, and only a trace of whistle.
+  - Blow-off is a band-passed "pssh" that falls in pitch.
+  - Boost spools the turbo harder. The engine now receives the `boost` and `thrust` inputs, which v110 used to leave at 0: the Batmobile turbine is heard on boost and the Roadster's jets hiss.
+  - Offline render, turbo layer only: spectral flatness 0.22 → 0.42, and the 3.9 kHz tone peak is gone.
+- **The v109 look:**
+  - The golden-hour palette is the default (`?time=day` brings back the clear day). Lilac sky over peach haze, a warm low sun, a lit violet road instead of near-black, softer purple shadows, and sunset water.
+  - v109's vignette and film grain sit over the 3D view.
+  - The page theme follows v109: Barlow / Barlow Condensed, navy panels and sunset pink.
+  - The v109 driving HUD (`dist/hud109.mjs`): big italic speed, gear box and skewed rev bar; the OVERBOOST / THRUST meter with its status line.
+- **Ninja H2 like v109** (`bikeSteer` in the physics, `dist/ninja-cockpit109.mjs`):
+  - It steers with the cars' steering: big bar angles at parking speed, small ones at speed. At low speed the front wheel turns it.
+  - The lean is v109's: half the cornering angle, small corrections stay upright, capped at 24°, on a critically damped spring. It fades in between about 10 and 45 km/h. The old model leaned up to about 55°.
+  - First person is v109's rider view, ported as a 2D overlay drawn over the road: smoked double-bubble screen, tach and LCD, green fork caps, clip-on bars, gloves, painted tank, mirrors. The 3D bike is hidden under it.
+- **Tests:**
+  - `jets-test.mjs` adds 4 boost checks (20 OK).
+  - `bike-test.mjs` was rewritten for v109's lean: walking pace 0°, 16 km/h about 1°, at most 24.1° at any speed (10 OK).
+  - test-grove, drive-test, wall-test and ragdoll-test still pass.

@@ -1,3 +1,4 @@
+@import url('https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,500;0,600;0,700;1,600;1,700;1,800&family=Barlow:wght@400;500;600;700&display=swap');
 :root {
   color-scheme: dark;
   font: 14px system-ui, sans-serif;
@@ -110,3 +111,58 @@ body.freecam #scene:active { cursor: grabbing; }
 /* Claude: the Roadster's Lift (jets) touch button shows only when the Roadster is driven (route game) */
 .jet-lift { display: none; }
 body.has-jets .jet-lift { display: inline-block; background: #1f6d8f; }
+
+/* ---- v110.37: the v109 look (style.css): Barlow / Barlow Condensed, deep navy panels, sunset pink accents ---- */
+:root { --v109-bg: #090b1a; --v109-line: #262c55; --v109-muted: #8088bc; --v109-accent: #ff6fa8; --v109-warm: #ff9a6b; --v109-white: #f7f1e9;
+  --v109-display: 'Barlow Condensed', 'Arial Narrow', Impact, sans-serif; font-family: 'Barlow', system-ui, sans-serif; color: var(--v109-white); background: var(--v109-bg); }
+button, select { background: #0f1230e6; border: 1px solid #3a4275; border-radius: 3px; letter-spacing: .04em; }
+button:hover { background: #1a1f48; }
+:focus-visible { outline-color: var(--v109-accent); }
+.route, .diagnostics, .start { background: #0b0f27e8; border: 1px solid #323967; border-radius: 3px; box-shadow: 0 10px 40px #0006; }
+.route a { color: var(--v109-accent); text-transform: uppercase; letter-spacing: .18em; font-size: .62rem; font-weight: 600; }
+.route h1 { font-family: var(--v109-display); font-style: italic; font-weight: 800; letter-spacing: -.01em; font-size: clamp(1.25rem, 2.4vw, 2rem); }
+.route p { color: var(--v109-muted); letter-spacing: .16em; font-size: .62rem; font-weight: 600; }
+.diagnostics strong { color: var(--v109-accent); font-family: var(--v109-display); letter-spacing: .08em; text-transform: uppercase; }
+.start h2 { font-family: var(--v109-display); font-style: italic; font-weight: 800; font-size: 2.3rem; letter-spacing: -.01em; }
+.start button { background: var(--v109-accent); color: #101328; border: 0; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; font-size: .78rem; padding: .7rem 1rem; }
+.driving { background: linear-gradient(0deg, #070918f5, #090b1ae0); border-top: 1px solid var(--v109-line); }
+.speed output { font-family: var(--v109-display); font-style: italic; font-weight: 700; }
+.speed span, .keys, .controls label { color: var(--v109-muted); letter-spacing: .06em; }
+.steering-tuning label { color: var(--v109-muted); text-transform: uppercase; letter-spacing: .1em; font-size: .66rem; font-weight: 600; }
+.steering-tuning output { color: var(--v109-accent); font-family: var(--v109-display); font-size: .95rem; }
+.steering-tuning input { accent-color: var(--v109-accent); }
+a { color: var(--v109-accent); }
+/* the classic v109 driving HUD */
+#hud109 { position: fixed; left: 1.6rem; right: 1.6rem; bottom: calc(var(--driving-height, 8rem) + 1rem); display: flex; justify-content: space-between; align-items: flex-end; pointer-events: none; z-index: 2; text-shadow: 0 2px 18px #07091799; }
+body:not(.is-driving) #hud109 { display: none; }
+#hud109 .h-label { font-size: .58rem; letter-spacing: .2em; color: #c3c8ef; font-weight: 600; display: flex; align-items: center; gap: .45rem; }
+#hud109 .h-line { display: flex; align-items: center; gap: .8rem; height: 4.6rem; }
+#hud109 strong { font-family: var(--v109-display); font-size: 5rem; line-height: 1; font-style: italic; font-weight: 600; letter-spacing: -.02em; font-variant-numeric: tabular-nums; color: var(--v109-white); }
+#hud109 .h-line > div { display: flex; flex-direction: column; gap: .3rem; }
+#hud109 .h-gear { border: 1px solid #8a93d488; border-radius: 2px; min-width: 1.6rem; text-align: center; padding: .1rem; font-size: .95rem; font-weight: 500; color: var(--v109-accent); background: #0b0f2766; }
+#hud109 .h-line span { font-size: .58rem; letter-spacing: .12em; color: #c3c8ef; }
+#hud109 .h-rev { display: flex; gap: 3px; width: 11rem; margin-top: .35rem; }
+#hud109 .h-rev i { height: 4px; flex: 1; background: #1d234899; transform: skewX(-19deg); }
+#hud109 .h-rev i.lit { background: var(--v109-accent); box-shadow: 0 0 7px #ff6fa844; }
+#hud109 .h-rev i:nth-last-child(-n+3).lit { background: var(--v109-warm); }
+#hud109 .h-boost { width: min(15rem, 30vw); }
+#hud109 .h-boost .h-label i { width: 6px; height: 6px; border-radius: 50%; background: var(--v109-accent); }
+#hud109 .h-boost em { font-style: normal; }
+#hud109 .h-boost b { margin-left: auto; color: #f0e2cf; font-weight: 500; font-variant-numeric: tabular-nums; }
+#hud109 .h-track { height: 4px; background: #2e356588; margin-top: .7rem; }
+#hud109 .h-track i { display: block; height: 100%; width: 100%; background: var(--v109-accent); transition: width .1s; }
+#hud109 small { display: block; font-size: .52rem; letter-spacing: .18em; color: #9aa2d6; margin-top: .55rem; }
+body.boosting #hud109 strong { color: var(--v109-accent); }
+body.boosting #hud109 .h-track i { box-shadow: 0 0 14px var(--v109-accent); }
+@media (max-width: 650px), (max-height: 500px) {
+  #hud109 { left: .7rem; right: .7rem; }
+  #hud109 strong { font-size: 3.1rem; } #hud109 .h-line { height: 3rem; } #hud109 .h-rev { width: 7.5rem; }
+  #hud109 .h-boost { width: 8.5rem; }
+}
+@media (pointer: coarse) { #hud109 { bottom: calc(var(--driving-height, 8rem) + 6.4rem); } }
+/* touch Boost button (both pages) */
+[data-drive="boost"] { color: var(--v109-accent); border-color: #ff6fa877; }
+/* v109's vignette and film grain over the 3D view */
+.v109-vignette, .v109-grain { position: fixed; inset: 0; pointer-events: none; }
+.v109-vignette { background: linear-gradient(0deg, #060814b0, transparent 22%, transparent 82%, #07091838), radial-gradient(ellipse at 50% 55%, transparent 58%, #0608144d 100%); }
+.v109-grain { opacity: .045; background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' opacity='.8' filter='url(%23n)'/%3E%3C/svg%3E"); }

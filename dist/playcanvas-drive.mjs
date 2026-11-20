@@ -1,6 +1,9 @@
 import { bikeCockpit } from './playcanvas-bikecockpit.mjs';
 import { updateJets, airborne } from './roadster-jets.mjs';
 import { dev, installDevMenu } from './dev-menu.mjs';
+import { boostStep } from './boost.mjs';
+import { installHud109 } from './hud109.mjs';
+import { buildThrusters } from './roadster-thrusters.mjs';
 import * as pc from './vendor/playcanvas-2.24.1.min.mjs';
 import { Geometry, attach, buildWorld } from './playcanvas-world.mjs';
 import { laneCenters, nearestRoad, roadPose, startDistance } from './playcanvas-route.mjs';
@@ -98,7 +101,7 @@ const driveKeys = {
   // Shift drifts (handbrake) on every car; Space lifts the Roadster on its jets (v109) and is the handbrake on the rest
   KeyW: 'gas', ArrowUp: 'gas', KeyS: 'reverse', ArrowDown: 'reverse', Space: 'lift', ShiftLeft: 'handbrake', ShiftRight: 'handbrake',
   KeyA: 'left', ArrowLeft: 'arrowLeft', KeyD: 'right', ArrowRight: 'arrowRight',
-  KeyQ: 'lookLeft', KeyE: 'lookRight'
+  KeyQ: 'lookLeft', KeyE: 'lookRight', KeyB: 'boost'   // B: boost (v109 overboost; the Roadster's cold-gas thrust)
 };
 const freeKeys = {
   KeyW: 'freeForward', KeyS: 'freeBack', KeyA: 'freeLeft', KeyD: 'freeRight',
@@ -148,7 +151,8 @@ function boot() {
     return entity;
   }
   const effects = buildEffects(app);
-  const audio = buildAudio(engineFor(player.carId, player.special));   // Claude: each car's own v109 engine (verbatim)
+  const audio = buildAudio(engineFor(player.carId, player.special));
+  const hud109 = installHud109(); let lastThrusters = null;   // Claude: each car's own v109 engine (verbatim)
   const playerShadow = shadow('Player contact shadow', player.width, player.length);
 
   const state = {
@@ -349,7 +353,10 @@ function boot() {
     }
     const jets = player.carId === 'roadster'; document.body.classList.toggle('has-jets', jets);
     const jetArrows = jets && (isPressed('lift') || airborne(state));
+    const gasIn = isPressed('gas') ? 1 : Math.max(0, stick.y), hbIn = isPressed('handbrake') || (!jets && isPressed('lift'));
+    const lit = boostStep(state, isPressed('boost') && gasIn > 0 && !hbIn, dt, jets);
     advanceVehicle(state, {
+      boost: lit, rocket: jets,
       steer: Math.max(-1, Math.min(1, Number(isPressed('right') || (!jetArrows && isPressed('arrowRight'))) - Number(isPressed('left') || (!jetArrows && isPressed('arrowLeft'))) + stick.x)),
       gas: isPressed('gas') ? 1 : Math.max(0, stick.y),
       brake: isPressed('brake'), handbrake: isPressed('handbrake') || (!jets && isPressed('lift')),
@@ -357,7 +364,7 @@ function boot() {
     }, player, activeTraffic, dt, world.obstacles(route.distance));
     // the Roadster's jets: Space lifts, Q/E (and the arrows while up) roll; it passes over traffic when high enough
     if (jets && dev.infiniteBoost && state.jet) state.jet.fuel = 100;
-    if (jets) updateJets(state, { lift: isPressed('lift'), roll: Number(isPressed('lookRight') || (jetArrows && isPressed('arrowRight'))) - Number(isPressed('lookLeft') || (jetArrows && isPressed('arrowLeft'))) }, dt);
+    if (jets) updateJets(state, { lift: isPressed('lift'), thrust: lit, roll: Number(isPressed('lookRight') || (jetArrows && isPressed('arrowRight'))) - Number(isPressed('lookLeft') || (jetArrows && isPressed('arrowLeft'))) }, dt);
     else state.jet = null;
   }
 
@@ -725,6 +732,17 @@ function boot() {
     lastFrame = now;
     if (free.enabled) moveFreeCamera(Math.min(.05, dt));
     else if (state.mode === 'driving') simulate(Math.min(.05, dt));
+    { // the Roadster's thrusters (lift, turn, thrust plumes), animated every frame
+      const live = player.carId === 'roadster' ? (player.thrusters ??= buildThrusters(app, player)) : null;
+      if (lastThrusters && lastThrusters !== live) lastThrusters.update(null, dt, false); lastThrusters = live;
+      live?.update(state.jet, Math.min(.05, dt), state.mode === 'driving' && !free.enabled, { x: state.x, z: state.z, heading: state.heading });
+    }
+    { // the v109 HUD: speed, gear, revs, boost (or the Roadster's jet tank)
+      const on = state.mode === 'driving' && !free.enabled; document.body.classList.toggle('is-driving', on);
+      if (on) { const kmh = Math.abs(state.speed) * 3.6, g = audio.gauge(kmh), j = state.jet, rocket = player.carId === 'roadster';
+        hud109.update({ kmh, reverse: state.speed < -.15, gear: g.gear, rev: g.rev, boost: rocket ? (j ? j.fuel : 100) : state.boostTank ?? 100, lit: !!state.boostLit, label: rocket ? 'THRUST' : 'OVERBOOST',
+          text: rocket ? (j && j.thrust ? 'COLD-GAS THRUST' : j && j.lift ? 'LIFT JETS' : j && j.turn ? 'TURN JETS' : airborne(state) ? 'DESCENDING / JETS OFF' : 'B THRUST / SPACE LIFT / Q E ROLL') : '' }); }
+    }
     audio.update(state, isPressed('gas') ? 1 : Math.max(0, stick.y), state.mode === 'driving' && !free.enabled,
       state.view === 'cockpit' && !free.enabled, isPressed('brake') || isPressed('handbrake') || (isPressed('reverse') && state.speed > .5));
     // Crash damage: dents where the car was hit; heavy damage costs power, front hits bend the steering.

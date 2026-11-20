@@ -1,3 +1,47 @@
+# For Codex: deploy v110.37 beta and retest
+
+v110.37 changes:
+- Roadster thruster animations.
+- Boost is back on B, with a Boost touch button.
+- Turbo sound: a whoosh instead of a tone, on every turbo car.
+- Graphics revamp to v109's golden-hour look, with v109's HUD and page theme.
+- Ninja H2 leans like v109, and its first-person view is v109's rider view.
+
+Details are in `docs/V110-VISUAL-HANDOFF.md`, section v110.37.
+
+1. **Deploy** branch `v110-beta` (the commit titled "Release v110.37 beta") to the **beta** site, as before. Don't touch `main` or the live site. Confirm **V110.37 BETA** on `grove.html` and `playcanvas.html`, and **v110.37** on `index.html`.
+2. **Retest:**
+   - **Look:** both pages at sunset by default; `?time=day` still gives the clear day. Compare against v109 (`index.html`): sky, haze, road colour, vignette and grain, HUD (speed, gear, rev bar, OVERBOOST meter), panels and fonts. Check phone portrait and landscape: the HUD must not cover the touch buttons.
+   - **Boost:**
+     - Hold B with throttle on several cars: faster, above top speed, meter drains and refills, status line.
+     - Boost touch button.
+     - Roadster: B is cold-gas thrust from the jet tank.
+     - Dev menu Infinite boost.
+   - **Thrusters (Roadster):**
+     - lift plumes under the car and the ground glow (orbit the camera to the side, or use a low chase);
+     - Q/E side jets;
+     - B tail plumes;
+     - no plumes on the ground at rest, in the garage, or on other cars after a swap.
+   - **Turbo sound:**
+     - Porsche Turbo S, GT-R, Supra, AMG, Chiron, Miata LS: spool is air rather than a whistle;
+     - a blow-off "pssh" on lift;
+     - boost spools it harder;
+     - Batmobile turbine on boost;
+     - the Roadster jets hiss.
+   - **Ninja H2:**
+     - parking-lot turns: the bars turn, almost no lean;
+     - town corners: moderate lean;
+     - fast sweepers: no more than about 24°;
+     - left-right flicks;
+     - braking while leaned.
+     - First person (C): v109's rider view (tach, LCD, fork caps, gloves, tank, mirrors) sits above the control bar, and the 3D bike is hidden under it. Check desktop, phone landscape and portrait.
+   - Still open: the v110.36 items below (jets, Shift drift, dev menu).
+3. **Report** as `Tokyo-Slipstream-v110.37-QA.zip`.
+
+---
+
+Earlier (v110.36) instructions, still valid for the retest items:
+
 # For Codex: deploy v110.36 beta and retest
 
 v110.36 brings back v109's Roadster jets in place of the plane flight. Shift is now drift on every car, and a simplified dev menu is back. See `docs/V110-VISUAL-HANDOFF.md`, section v110.36.

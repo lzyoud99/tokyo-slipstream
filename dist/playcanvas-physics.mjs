@@ -121,27 +121,22 @@ export function trafficPose(car) {
  *  - the bike tips in at a limited roll rate (quicker at low speed, slower at high speed, as the wheels' gyroscopic
  *    effect grows), passes smoothly through upright from one side to the other, and eases upright when the input
  *    is released. The bike does not slide sideways (w decays). */
-function bikeSteer(state, cmd, u, aMax, brakeDecel, vehicle, dt) {
-  const v = Math.abs(u), wb = vehicle.wheelbase || 1.46, g = 9.81;
-  const k = clamp((v - 3) / 6, 0, 1);                                        // 0 = handlebar steering, 1 = lean steering
-  // direct steering at walking pace
-  state.bikeBar = approach(state.bikeBar || 0, cmd * .55, 6, dt);
-  const rDirect = u / wb * Math.tan(-state.bikeBar);
-  // lean steering: target from the input within the grip left after braking
-  const latGrip = Math.sqrt(Math.max(0, aMax * aMax - Math.min(aMax * .95, brakeDecel) ** 2));
-  const maxLean = Math.min(.96, Math.atan(latGrip / g)) * k;
-  const target = -cmd * maxLean;                                             // + lean = turning towards +r (sign of the car's yaw for -steer)
-  const rate = clamp(3.2 - v * .035, 1.1, 3.2);                              // rad/s roll rate the rider can produce
-  const lean0 = state.lean || 0, want = clamp((target - lean0) * 5, -rate, rate);
-  state.leanRate = approach(state.leanRate || 0, want, 14, dt);
-  let lean = clamp(lean0 + state.leanRate * dt, -maxLean - .02, maxLean + .02);
-  if (Math.abs(lean) > maxLean) lean = approach(lean, Math.sign(lean) * maxLean, 4, dt);   // over the limit (braking): stand up a little
-  state.lean = lean;
-  const rLean = v > .5 ? Math.sign(u) * g * Math.tan(lean) / Math.max(v, 3) : 0;
-  const r = rDirect * (1 - k) + rLean * k;
-  // the bars: direct angle when slow, the small kinematic angle of the turn when fast
-  state.bikeBarShown = (1 - k) * state.bikeBar + k * clamp(-Math.atan(wb * r / Math.max(v, 1)), -.3, .3);
-  return { r, w: (state.vLat || 0) * Math.exp(-8 * dt) };
+/* v110.37: the Ninja H2 steers and leans as in v109 (game.js handling()). It follows the same steering as the cars
+ * (speed-sensitive lock: big bar angles at parking speed, small ones at speed), so at low speed it is the front wheel
+ * that turns it, not a lean. The lean is drawn from the cornering load: half the angle a real bike would need
+ * (atan(lateral acceleration / g)), small corrections stay upright, capped near 24 degrees, and it follows a
+ * low-passed target on a critically damped spring (no snaps, no overshoot). */
+function bikeSteer(state, cmd, u, r, w, dt) {
+  const latAcc = u * r, raw = Math.atan2(latAcc, 9.81);
+  const slow = clamp((Math.abs(u) - 3) / 9, 0, 1) ** 1.5;                     // below ~45 km/h the bars do the turning, it stays nearly upright
+  const tgt = clamp((raw - .03 * Math.tanh(raw / .03)) * .5, -.42, .42) * slow;
+  state.bikeLeanTarget = (state.bikeLeanTarget || 0) + (tgt - (state.bikeLeanTarget || 0)) * (1 - Math.exp(-dt * 6));
+  const wn = 5.5, n = Math.max(1, Math.ceil(dt / .01)), h = dt / n;
+  let lean = state.lean || 0, vel = state.leanRate || 0;
+  for (let i = 0; i < n; i++) { vel += (wn * wn * (state.bikeLeanTarget - lean) - 2 * wn * vel) * h; lean += vel * h; }
+  state.lean = lean; state.leanRate = vel;
+  state.bikeBar = state.steerAngle || 0; state.bikeBarShown = state.bikeBar;   // the bars show the real steering angle
+  return { r, w };
 }
 
 function step(state, input, vehicle, traffic, scenery, dt) {
@@ -187,7 +182,16 @@ function step(state, input, vehicle, traffic, scenery, dt) {
   let u = state.speed, w = state.vLat || 0, r = state.yawRate || 0;
   const delta = -state.steerAngle + (state.alignment || 0);           // front road-wheel angle, + toward +side (bent steering pulls)
   // Power-limited acceleration (~400 kW / 1300 kg): 1.2 g off the line, falling off with speed.
-  const drive = handbrake ? 0 : gas && speedBefore >= 0 ? Math.min(11.8 * (PF ? PF.grip * Math.min(1, PF.power ** .6) : 1) * Math.sqrt(devFlags.power), 360 * (PF ? PF.power : 1) * devFlags.power / Math.max(Math.abs(speedBefore), 1)) * gas * Math.min(1, .45 + .55 * surf) * (1 - .35 * (state.damage || 0)) : !gas && speedBefore <= 0 ? -6.7 * reverse : 0;
+  let drive = handbrake ? 0 : gas && speedBefore >= 0 ? Math.min(11.8 * (PF ? PF.grip * Math.min(1, PF.power ** .6) : 1) * Math.sqrt(devFlags.power), 360 * (PF ? PF.power : 1) * devFlags.power / Math.max(Math.abs(speedBefore), 1)) * gas * Math.min(1, .45 + .55 * surf) * (1 - .35 * (state.damage || 0)) : !gas && speedBefore <= 0 ? -6.7 * reverse : 0;
+  /* Boost (v109 overboost, B): +20% engine power and a push of its own (5.5 m/s2 times the grip; the Roadster's
+   * cold-gas thrust is 35 m/s2), up to 15% over the car's top speed. The page decides whether it is lit (tank). */
+  const topBase = (PF ? PF.top * 1.03 : 80) * (devFlags.power > 1 ? 1 + .25 * Math.log2(devFlags.power) : 1);
+  const boosting = !!input.boost && gas > 0 && !handbrake && speedBefore >= 0;
+  state.boosting = boosting;
+  if (boosting) {
+    const ceiling = topBase * 1.15, limiter = clamp((ceiling - speedBefore) / 3, 0, 1);
+    drive = drive * (PF && PF.electric ? 1 : 1.2) + (input.rocket ? 35 : 5.5 * Math.min(1, surf)) * gas * limiter;
+  }
   const braking = Math.max(Number(input.brake || 0), speedBefore > 0 ? reverse : speedBefore < 0 ? gas : 0);
   const fade = clamp((Math.abs(u) - 1.2) / 2.5, 0, 1);               // tyre model fades in above walking pace
   // v109 steering: the yaw rate the driver asks for, limited by grip (understeer at the limit).
@@ -234,8 +238,10 @@ function step(state, input, vehicle, traffic, scenery, dt) {
   const resistance = .48 + (Math.abs(u) * .035 + u * u * .00035) * (PF ? PF.resist : 1) + braking * brakeDecel + engineBrake + offRoad;
   u = Math.sign(u) * Math.max(0, Math.abs(u) - resistance * dt);
   if (handbrake && Math.abs(u) < .4 && Math.abs(w) < .4) { u = 0; w = 0; r *= .8; }   // held: the car stops
-  u = clamp(u, -12, (PF ? PF.top * 1.03 : 80) * (devFlags.power > 1 ? 1 + .25 * Math.log2(devFlags.power) : 1));
-  if (vehicle.bike) ({ r, w } = bikeSteer(state, cmd, u, aMax, braking * brakeDecel, vehicle, dt));
+  // over the normal top speed (after boost) the extra bleeds off through drag instead of snapping back
+  if (u > topBase && !boosting) u = Math.max(topBase, u - (2.5 + (u - topBase) * .6) * dt);
+  u = clamp(u, -12, topBase * (boosting || u > topBase ? 1.15 : 1));
+  if (vehicle.bike) ({ r, w } = bikeSteer(state, cmd, u, r, w, dt));
   state.longAccel = (u - speedBefore) / dt;
   state.speed = u; state.vLat = w; state.yawRate = r;
   // Visual steering follows the car's actual motion, not the key: the front wheels point along the front

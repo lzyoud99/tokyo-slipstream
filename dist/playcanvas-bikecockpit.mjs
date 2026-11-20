@@ -1,5 +1,6 @@
 import * as pc from './vendor/playcanvas-2.24.1.min.mjs';
 import { Geometry, attach, material } from './playcanvas-world.mjs';
+import { ninjaCockpit109 } from './ninja-cockpit109.mjs';
 
 /* Claude: Ninja H2 first-person (the rider's helmet view). Built on the bike's leaning body, so the cockpit, the
  * bike and the camera lean together; the camera itself only rolls part of the lean (drivers apply viewRollShare),
@@ -113,14 +114,22 @@ export function bikeCockpit(app, bike) {
     g2.fillText((st.rpm ? Math.round(rpm / 100) * 100 : 0).toLocaleString('en-US') + ' rpm', 330, 258);
     tex.upload();
   };
+  const overlay = ninjaCockpit109(app.graphicsDevice.canvas);
   return {
     layer, triangles: tris, root, eye,
     lookDrop: 6.7,            // the view looks ~10 degrees down: the road ahead and the cluster both in frame at 76 degrees
     viewRollShare: .32,       // the camera rolls a third of the lean (helmet held level), the bike leans fully
-    setView(cockpit) { bike.rider.enabled = !cockpit; root.enabled = cockpit; },
+    /* v110.37: the rider's view is v109's (ninja-cockpit109.mjs, a 2D overlay over the road); the 3D bike, rider and
+     * the older 3D cockpit are hidden under it */
+    setView(cockpit) {
+      bike.rider.enabled = !cockpit; root.enabled = false;
+      for (const r of bike.bodyPivot.findComponents('render')) if (r.entity !== bike.rider) r.enabled = !cockpit;
+      overlay.show(cockpit);
+    },
+    bottomCut: 0,
     update(st) {
       bars.setLocalEulerAngles(0, (st.wheelTurn !== undefined ? -st.wheelTurn : st.wheelAngle || 0) * 57.2958, 0);
-      const now = performance.now(); if (now - last > 90) { last = now; draw(st); }
+      overlay.update({ rpmFrac: (st.rpm || 1200) / 14000, gear: st.gear === -1 ? 'R' : st.gear <= 0 ? 'N' : st.gear ?? 1, kmh: Math.abs(st.speed || 0) * 3.6, paint: bike.paint || '#c4ef6a', pitch: st.bikePitch || 0 }, this.bottomCut || 0);
     }
   };
 }

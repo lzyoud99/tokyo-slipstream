@@ -1,6 +1,6 @@
 import * as pc from './vendor/playcanvas-2.24.1.min.mjs';
 
-/* Lighting presets. Clear day is the default; ?time=sunset brings back the dusk look.
+/* Lighting presets. Since v110.37 the v109 golden hour (sunset) is the default; ?time=day brings back the clear day.
  * sun: direction toward the sun (world space, +Y up). All colours linear-ish sRGB triples. */
 export const PALETTES = {
   day: {
@@ -11,17 +11,19 @@ export const PALETTES = {
     waterDeep: [.06, .42, .56], waterShallow: [.20, .70, .74], waterSky: [.66, .84, .94], glitter: [1, .98, .92],
     asphaltNear: [.21, .23, .29], asphaltFar: [.36, .39, .46]
   },
+  /* v110.37: the v109 look (its "perfection"): golden-hour Bayshore, low warm sun over the bay, lilac sky deepening
+   * overhead, peach haze at the horizon, a lit violet road rather than near-black, soft purple shadows. */
   sunset: {
-    sun: [.79, .085, -.62], sunColor: [1, .79, .65], sunIntensity: 1.33,
-    ambient: [.37, .30, .39], fog: [.80, .52, .47], fogStart: 130, fogEnd: 580, clear: [.83, .53, .46],
-    skyZenith: [.14, .14, .29], skyHorizon: [.98, .62, .44], sunGlow: [1, .76, .49],
-    cloudLit: [.98, .70, .55], cloudShade: [.42, .28, .42], cloudCover: .52,
-    waterDeep: [.12, .14, .26], waterShallow: [.42, .28, .40], waterSky: [.88, .55, .5], glitter: [1, .76, .5],
-    asphaltNear: [.14, .117, .185], asphaltFar: [.40, .27, .34]
+    sun: [.79, .12, -.62], sunColor: [1, .8, .66], sunIntensity: 1.36,
+    ambient: [.45, .35, .47], fog: [.88, .6, .55], fogStart: 140, fogEnd: 640, clear: [.88, .6, .55],
+    skyZenith: [.29, .21, .43], skyHorizon: [1, .66, .46], sunGlow: [1, .8, .52],
+    cloudLit: [1, .75, .6], cloudShade: [.56, .37, .52], cloudCover: .5,
+    waterDeep: [.28, .21, .38], waterShallow: [.52, .35, .48], waterSky: [.96, .63, .55], glitter: [1, .83, .56],
+    asphaltNear: [.35, .27, .39], asphaltFar: [.56, .4, .48]
   }
 };
 export const timeOfDay = (() => {
-  try { return new URLSearchParams(location.search).get('time') === 'sunset' ? 'sunset' : 'day'; } catch { return 'day'; }
+  try { return new URLSearchParams(location.search).get('time') === 'day' ? 'day' : 'sunset'; } catch { return 'sunset'; }
 })();
 export const palette = PALETTES[timeOfDay];
 const v3 = a => `vec3(${a.map(x => x.toFixed(4)).join(',')})`;

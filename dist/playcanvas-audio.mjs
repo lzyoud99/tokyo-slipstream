@@ -75,7 +75,8 @@ export function buildAudio(car = { model: 'porsche', special: true }) {
     if (!ctx || !nodes) return;
     const t = ctx.currentTime, set = (p, v, tc = .05) => p.setTargetAtTime(v, t, tc);
     const now = performance.now() / 1000, dt = lastT ? now - lastT : 0; lastT = now;
-    engine109?.update(Math.abs(state.speed || 0) * 3.6, throttle > .05, !!brake, dt, driving);
+    const j = state.jet;   // v110.37: boost spools the turbo (and lights the Batmobile turbine); the Roadster's jets hiss
+    engine109?.update(Math.abs(state.speed || 0) * 3.6, throttle > .05, !!brake, dt, driving, { boost: driving && !!state.boostLit, thrust: driving && !!(j && (j.lift || j.turn || j.thrust)) });
     const v = Math.hypot(state.speed || 0, state.vLat || 0);
     const slide = driving ? Math.min(1, (state.sliding || 0) / 2) * Math.min(1, v / 8) : 0;
     const chirp = Math.sin(t * 48) * Math.sin(t * 31);
@@ -102,5 +103,10 @@ export function buildAudio(car = { model: 'porsche', special: true }) {
   function suspend() { if (ctx && ctx.state === 'running') ctx.suspend(); }
   // Claude: release the audio context (a live car swap builds a new engine)
   function close() { if (ctx) { try { ctx.close(); } catch {} } ctx = null; nodes = null; engine109 = null; }
-  return { start, update, toggleMute, suspend, close, get muted() { return muted; } };
+  /* gear and revs for the v109 HUD (from the v109 gearbox when the engine runs; estimated otherwise) */
+  function gauge(kmh) {
+    if (engine109) return { gear: engine109.electric ? 'D' : engine109.gear, rev: Math.min(1, engine109.rev) };
+    const g = Math.min(7, 1 + Math.floor(kmh / 48)); return { gear: g, rev: Math.min(1, .25 + (kmh - (g - 1) * 48) / 48 * .7) };
+  }
+  return { start, update, toggleMute, suspend, close, gauge, get muted() { return muted; } };
 }

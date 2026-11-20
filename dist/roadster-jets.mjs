@@ -4,7 +4,7 @@
  *   Q / E         (or the left/right arrows while the jets are lit or the car is up) roll the car with the turn jets,
  *                 2.4 rad/s, right round if you keep going. A banked car is pushed sideways by its jets; after release
  *                 the sideways drift fades. Back on the wheels the roll settles to upright.
- *   tank          firing jets use the shared tank (lift 14 %/s, turn jets 7 %/s); it refills at 9 %/s when idle.
+ *   tank          firing jets use the shared tank (lift 14 %/s, turn jets 7 %/s, B thrust 33 %/s); it refills at 9 %/s when idle.
  * The ground under the car can be raised (env.floorAt: a roof it is over); the car rests on it and drives across it.
  * Heading convention as in the physics: forward = (sin h, cos h); the right of travel is (-cos h, sin h). */
 export const JETS = { rise: 3, fall: 2.8, ceiling: 12, rollRate: 2.4, strafe: 6.5, clearTraffic: 1.4 };
@@ -28,9 +28,10 @@ export function updateJets(state, inp, dt, env = {}) {
     j.turn = 0;
   }
   // only firing jets use the tank; idle, it refills
-  const use = (j.lift ? 14 : 0) + (j.turn ? 7 : 0);
+  j.thrust = !!inp.thrust && j.fuel > 0;
+  const use = (j.lift ? 14 : 0) + (j.turn ? 7 : 0) + (j.thrust ? 33 : 0);
   if (use) j.fuel = Math.max(0, j.fuel - use * dt);
-  else if (!liftRequested && !turnRequested) j.fuel = Math.min(100, j.fuel + 9 * dt);
+  else if (!liftRequested && !turnRequested && !inp.thrust) j.fuel = Math.min(100, j.fuel + 9 * dt);
   // a banked car under power is pushed sideways; after release the drift fades
   if (grounded) j.strafe = 0;
   else {
