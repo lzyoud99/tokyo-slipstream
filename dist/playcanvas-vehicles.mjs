@@ -60,7 +60,7 @@ const KIND = {
 };
 
 /* Convert VehicleModels parts into one Geometry per material kind, skipping parts by predicate. */
-export function partsToGeometry(source, model, skip = () => false, offset = [0, 0, 0], skipFace = null, singleSided = false) {
+export function partsToGeometry(source, model, skip = () => false, offset = [0, 0, 0], skipFace = null, singleSided = false, recolor = null) {
   const out = new Map();
   const all = source.faces(model);
   let k = 0;
@@ -88,7 +88,9 @@ export function partsToGeometry(source, model, skip = () => false, offset = [0, 
       if (!face.triangles.length) continue;
       if (skipFace && skipFace(face)) continue;
       if (globalThis.__onlyColor && face.color !== globalThis.__onlyColor) continue;   // dev: isolate one decal colour
-      const kind = KIND[face.material] || 'trim';
+      let kind = KIND[face.material] || 'trim', tint = source.material(model, face);
+      const rc = recolor && recolor(face, part);                        // garage trim (garage-tune.mjs)
+      if (rc) { tint = rc[0]; kind = rc[1]; }
       // Keep every mesh under 65,536 vertices (16-bit indices): start a new piece of the group when full.
       let key = kind, piece = 0;
       while (out.has(key) && out.get(key).positions.length / 3 > 60000) key = kind + '#' + (++piece);
@@ -124,7 +126,6 @@ export function partsToGeometry(source, model, skip = () => false, offset = [0, 
         for (const p of pts) { p[0] += n[0] * push; p[1] += n[1] * push; p[2] += n[2] * push; }
         normals = pts.map(() => n);
       }
-      const tint = source.material(model, face);
       g.polygon(pts, tint, normals, face.triangles);
       if (face.twoSided && !singleSided) g.polygon(pts, tint, normals.map(nm => nm.map(v => -v)), face.triangles);
     }
@@ -557,13 +558,13 @@ function bikeWheels(model) {
   return { specs, parts };
 }
 
-function buildBike(app, entry, id, paint, parent) {
+function buildBike(app, entry, id, paint, parent, rims = null) {
   const source = globalThis.VehicleModels, device = app.graphicsDevice;
   const model = source.get(id, PAINTS[paint] || paint, false, 2), rider = source.get('rider', '#c4ef6a', false, 2);
   const { specs, parts } = bikeWheels(model);
   const body = geometryMeshes(device, partsToGeometry(source, model, p => parts.has(p)));
   const wheels = specs.map(w => ({ ...w, geometry: { R: w.R, width: w.width, rim: w.R * .72, disc: w.disc, spokes: 3, side: 1, detail: 2,
-    caliperA: w.front ? -2.05 : -2.15, colors: { caliper: '#c4232f', caliperFace: '#de3a43', spoke: '#1c2226', spokeFace: '#2a3238' } } }));
+    caliperA: w.front ? -2.05 : -2.15, colors: { caliper: '#c4232f', caliperFace: '#de3a43', spoke: '#1c2226', spokeFace: '#2a3238', ...(rims || {}) } } }));
   // Pivot on the ground: the whole bike (wheels and rider too) leans about its contact line.
   const cg = [0, 0, 0];
   const rig = makeRig(app, model.name || entry.name, body, wheels, cg, parent);
@@ -578,10 +579,10 @@ function buildBike(app, entry, id, paint, parent) {
     seat: model.seat, mass: entry.mass, perf: performance(entry), width: Math.max(.35, b.max[0]), length: b.max[2] - b.min[2] };
 }
 
-export function buildCar(app, { id = 'rennsport', paint = 'silver', special = false, detail = 1, parent, livery = 'full' } = {}) {
+export function buildCar(app, { id = 'rennsport', paint = 'silver', special = false, detail = 1, parent, livery = 'full', rims = null, recolor = null, calipers = null } = {}) {
   const source = globalThis.VehicleModels;
   const entry = GARAGE[id] || GARAGE.rennsport;
-  if (entry.bike) return buildBike(app, entry, id, paint, parent);
+  if (entry.bike) return buildBike(app, entry, id, paint, parent, rims);
   const modelId = entry.model || id, rennsport = id === 'rennsport';
   const edition = rennsport ? (livery === 'clean' ? 'clean' : true) : special && !entry.noEdition && source.editions[modelId] ? true : false;
   const model = enlargeMirrors(source.get(modelId, rennsport ? null : PAINTS[paint] || paint, edition, Math.max(detail, 2)));
@@ -597,8 +598,8 @@ export function buildCar(app, { id = 'rennsport', paint = 'silver', special = fa
     // faces are in the model's own frame (+x = the car's right); the rig mirrors x (+x = left), and so do the panels
     const c = [0, 0, 0]; for (const q of pts) { c[0] -= q[0] / pts.length; c[1] += q[1] / pts.length; c[2] += q[2] / pts.length; } return panelOf(c, [-n[0], n[1], n[2]], PFR); };
   const baseSkip = face => face.material !== 'glass' && onGlass(face);   // nothing at all under the windows: no depth fight in sunlight
-  const groups = partsToGeometry(source, model, skipPart, [0, 0, 0], face => baseSkip(face) || panelKey(face) !== null);
-  const panelGroups = PANELS.map(p => [p, partsToGeometry(source, model, skipPart, [0, 0, 0], face => baseSkip(face) || panelKey(face) !== p)]);
+  const groups = partsToGeometry(source, model, skipPart, [0, 0, 0], face => baseSkip(face) || panelKey(face) !== null, false, recolor);
+  const panelGroups = PANELS.map(p => [p, partsToGeometry(source, model, skipPart, [0, 0, 0], face => baseSkip(face) || panelKey(face) !== p, false, recolor)]);
   const body = geometryMeshes(app.graphicsDevice, groups);
   // Cockpit shell: the same body with the window areas opened (inner surfaces are drawn from inside).
   // Single-sided, so from inside only the inner pass (cabin) shows the shell; the outer pass still shows the
@@ -615,7 +616,7 @@ export function buildCar(app, { id = 'rennsport', paint = 'silver', special = fa
     return (n[1] > .55 && c[1] > .6 && Math.abs(c[0]) < fit0.halfW * .82 || c[1] > .4 && Math.abs(c[0]) < fit0.halfW * .74)
       && c[2] < fit0.wsZ + .05 && c[2] > fit0.wsZ - 1.85;
   };
-  const shellGroups = partsToGeometry(source, model, skipPart, [0, 0, 0], face => glassCut(face) || deck(face), true);
+  const shellGroups = partsToGeometry(source, model, skipPart, [0, 0, 0], face => glassCut(face) || deck(face), true, recolor);
   const shellOuter = geometryMeshes(app.graphicsDevice, shellGroups);
   const cockpitShell = shellOuter.meshes.map(([mesh]) => mesh);
   const offroad = ['g63', 'raptor', 'rsq8'].includes(modelId), measured = rennsport ? RENNSPORT.wheels : measureWheels(model);
@@ -624,7 +625,7 @@ export function buildCar(app, { id = 'rennsport', paint = 'silver', special = fa
     geometry: { R: w.R, width: w.width, rim: rennsport ? RENNSPORT.rim : w.R * (offroad ? .58 : .66), disc: w.disc,
       spokes: rennsport || modelId === 'porsche' ? 10 : offroad ? 6 : 5, side: w.side, detail: 2,
       caliperA: w.front ? -2.05 : -2.15,
-      colors: offroad ? { caliper: '#3a3f44', caliperFace: '#4d5359' } : { caliper: '#c4232f', caliperFace: '#de3a43' } }
+      colors: { ...(offroad ? { caliper: '#3a3f44', caliperFace: '#4d5359' } : { caliper: '#c4232f', caliperFace: '#de3a43' }), ...(rims || {}), ...(calipers || {}) } }
   }));
   const axleZ = measured.map(w => w.center[2]), height = model.bounds ? model.bounds.max[1] : 1.36;
   const cg = rennsport ? RENNSPORT.cg : [0, Math.min(.75, height * .34), (Math.max(...axleZ) + Math.min(...axleZ)) / 2 + .05];

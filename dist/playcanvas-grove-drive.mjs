@@ -3,7 +3,8 @@ import { buildHeightMap } from './grove-flight.mjs';
 import { updateJets, airborne, JETS } from './roadster-jets.mjs';
 import { dev, installDevMenu } from './dev-menu.mjs';
 import { boostStep } from './boost.mjs';
-import { rigSuspension } from './vehicle-suspension.mjs';
+import { rigSuspension, CHASSIS, CLASS_OF } from './vehicle-suspension.mjs';
+import { UPGRADES, UPGRADE_LABEL, RIMS, TRIMS, loadMods, saveMods, tunedPerf, suspOverrides, rideDrop, caliperColors, trimRecolor, modsSummary } from './garage-tune.mjs';
 import { makeCollisionOverlay } from './collision-overlay.mjs';
 import { installHud109 } from './hud109.mjs';
 import { buildThrusters } from './roadster-thrusters.mjs';
@@ -40,12 +41,17 @@ function chosenCar() {
   let c = {};
   try { c = JSON.parse(localStorage.getItem(CAR_KEY) || '{}') || {}; } catch {}
   if (GARAGE[c.id]?.secret && !batUnlocked()) c.id = 'rennsport';
-  return { id: GARAGE[c.id] ? c.id : 'rennsport', paint: PAINTS[c.paint] ? c.paint : 'silver', special: !!c.special };
+  const id = GARAGE[c.id] ? c.id : 'rennsport', m = storedMods(id);
+  return { id, paint: m.paint || (PAINTS[c.paint] || /^#[0-9a-f]{6}$/i.test(c.paint || '') ? c.paint : 'silver'), special: !!c.special, rims: m.rims, trim: m.trim, brakes: m.tune.brakes };
 }
+// v110.42 garage customization, saved per car (garage-tune.mjs)
+const storage = (() => { try { return localStorage; } catch { return null; } })();
+const storedMods = id => loadMods(storage, id, PAINTS);
+const paintHex = p => PAINTS[p] || p;
 
 function bikeView(app, bike) { return bikeCockpit(app, bike); }   // playcanvas-bikecockpit.mjs
 function buildPlayer(app, skyLayer, choice) {
-  const car = buildCar(app, { ...choice, detail: 2 });
+  const car = buildCar(app, { ...choice, detail: 2, rims: RIMS[choice.rims]?.colors || null, recolor: trimRecolor(choice.trim, paintHex(choice.paint)), calipers: caliperColors(choice.brakes || 0) });
   if (car.bike) return { ...car, choice, cabin: bikeView(app, car), wheelbase: Math.abs(car.wheels[0].center[2] - car.wheels[1].center[2]) };
   const cabin = buildCabin(app, car.body, skyLayer, { cockpitShell: car.cockpitShell, cockpitOuter: car.cockpitOuter, mirrorGlass: car.mirrorGlass,
     fit: car.carId === 'rennsport' ? null : car.fit, openTop: car.openTop,
@@ -209,8 +215,9 @@ function buildShowroom(app, textCanvas) {
   const wall = (a, b, col) => { const n = [b[1] - a[1], 0, a[0] - b[0]]; const l = Math.hypot(n[0], n[2]); const nn = [n[0] / l, 0, n[2] / l];
     g.polygon([[a[0], 0, a[1]], [b[0], 0, b[1]], [b[0], H, b[1]], [a[0], H, a[1]]], col, [nn, nn, nn, nn].map(v => v.map(x => -x))); };
   wall([GX - R, GZ - R], [GX + R, GZ - R], '#b9bbb8'); wall([GX + R, GZ - R], [GX + R, GZ + R], '#b9bbb8');
-  wall([GX + R, GZ + R], [GX - R, GZ + R], '#b9bbb8'); wall([GX - R, GZ + R], [GX - R, GZ - R], '#b9bbb8');
-  for (const [a, b] of [[[GX - R, GZ - R], [GX + R, GZ - R]], [[GX + R, GZ - R], [GX + R, GZ + R]], [[GX + R, GZ + R], [GX - R, GZ + R]], [[GX - R, GZ + R], [GX - R, GZ - R]]]) {
+  // the back wall has the ramp tunnel's mouth in it (6.7 m wide, full height)
+  wall([GX + R, GZ + R], [GX + 3.5, GZ + R], '#b9bbb8'); wall([GX - 3.5, GZ + R], [GX - R, GZ + R], '#b9bbb8'); wall([GX - R, GZ + R], [GX - R, GZ - R], '#b9bbb8');
+  for (const [a, b] of [[[GX - R, GZ - R], [GX + R, GZ - R]], [[GX + R, GZ - R], [GX + R, GZ + R]], [[GX + R, GZ + R], [GX + 3.5, GZ + R]], [[GX - 3.5, GZ + R], [GX - R, GZ + R]], [[GX - R, GZ + R], [GX - R, GZ - R]]]) {
     const d = [b[0] - a[0], b[1] - a[1]], l = Math.hypot(...d), n = [-d[1] / l * .02, d[0] / l * .02];      // painted dado band
     paint.polygon([[a[0] - n[0] * -1, .02, a[1] - n[1] * -1], [b[0] - n[0] * -1, .02, b[1] - n[1] * -1], [b[0] - n[0] * -1, 1.1, b[1] - n[1] * -1], [a[0] - n[0] * -1, 1.1, a[1] - n[1] * -1]], '#2f6f8f');
   }
@@ -235,6 +242,14 @@ function buildShowroom(app, textCanvas) {
   g.polygon([[GX - 3.5, 0, GZ + R - .05], [GX + 3.5, 0, GZ + R - .05], [GX + 3.5, 0, GZ + R + 6], [GX - 3.5, 0, GZ + R + 6]], '#6f7274', [[0, 1, 0], [0, 1, 0], [0, 1, 0], [0, 1, 0]]);
   glow.polygon([[GX - 3.5, 0, GZ + R + 6], [GX + 3.5, 0, GZ + R + 6], [GX + 3.5, H + 1.5, GZ + R + 6], [GX - 3.5, H + 1.5, GZ + R + 6]], '#f4ecd8');
   for (let k = 0; k < 3; k++) paint.polygon([[GX - .6, .014, GZ + R - 6 + k * 1.6], [GX + .6, .014, GZ + R - 6 + k * 1.6], [GX, .014, GZ + R - 5 + k * 1.6]], '#f2f2ee', [[0, 1, 0], [0, 1, 0], [0, 1, 0]]);
+  // v110.42: the ramp is a drivable tunnel (walls, ceiling, lights): you drive in from the street door down it, and
+  // out up it to daylight; arrows the other way on its other lane
+  for (const sx of [-1, 1]) g.polygon([[GX + sx * 3.5, 0, GZ + R], [GX + sx * 3.5, 0, GZ + R + 6], [GX + sx * 3.5, H, GZ + R + 6], [GX + sx * 3.5, H, GZ + R]], '#a9aba8', Array(4).fill([-sx, 0, 0]));
+  g.polygon([[GX - 3.5, H, GZ + R], [GX + 3.5, H, GZ + R], [GX + 3.5, H, GZ + R + 6], [GX - 3.5, H, GZ + R + 6]], '#8c8e8c', Array(4).fill([0, -1, 0]));
+  glow.box(GX, H - .05, GZ + R + 3, .18, .04, 5, '#f6f3ea');
+  paint.polygon([[GX - .06, .014, GZ + R - 8], [GX + .06, .014, GZ + R - 8], [GX + .06, .014, GZ + R + 6], [GX - .06, .014, GZ + R + 6]], '#f2c230', Array(4).fill([0, 1, 0]));
+  // your open bay: a gold P and a stop line on the far side of the turntable
+  paint.polygon([[GX - 2.2, .014, GZ - 4.4], [GX + 2.2, .014, GZ - 4.4], [GX + 2.2, .014, GZ - 4.1], [GX - 2.2, .014, GZ - 4.1]], '#ffd374', Array(4).fill([0, 1, 0]));
   // turntable in your bay
   const N = 48, tt = new Geometry();
   for (let i = 0; i < N; i++) { const a0 = i / N * Math.PI * 2, a1 = (i + 1) / N * Math.PI * 2;
@@ -250,7 +265,17 @@ function buildShowroom(app, textCanvas) {
   for (const [x, z] of [[-8, -6], [8, -6], [-8, 6], [8, 6]]) { const light = new pc.Entity('Garage light'); light.addComponent('light', { type: 'omni', color: new pc.Color(1, .97, .92), intensity: .9, range: 14, castShadows: false }); light.setPosition(GX + x, H - .3, GZ + z); root.addChild(light); }
   // bays for other residents' cars (filled by the page)
   const bays = [[1, -3], [1, -1], [1, 2], [-1, -3], [-1, 3], [1, 3]].map(([side, k]) => ({ x: GX + side * (R - 2.9), z: GZ + k * 3 - .65, heading: side > 0 ? -Math.PI / 2 : Math.PI / 2 }));
-  return { root, table, bays, setVisible(v) { root.enabled = v; } };
+  // what the car hits in here (v110.42): the walls (open to the ramp tunnel), the columns and the parked residents' cars
+  const cols = []; for (const cx of [-8, 8]) for (const cz of [-8, 0, 8]) cols.push([GX + cx, GZ + cz]);
+  const solidAt = (x, z) => {
+    const lx = x - GX, lz = z - GZ;
+    if (lz > R - .15) return !(Math.abs(lx) < 3.35 && lz < R + 9);            // the tunnel (its daylight end is the exit trigger)
+    if (Math.abs(lx) > R - .15 || lz < -R + .15) return true;
+    for (const [cx, cz] of cols) if ((x - cx) ** 2 + (z - cz) ** 2 < .4 * .4) return true;
+    for (const b of bays) if (Math.abs(x - b.x) < 2.35 && Math.abs(z - b.z) < 1.02) return true;
+    return false;
+  };
+  return { root, table, bays, R, H, solidAt, setVisible(v) { root.enabled = v; } };
 }
 
 /* ------------------------------------------------------------------ street furniture for the district */
@@ -548,6 +573,10 @@ async function boot() {
 
   // ---- state
   const state = { mode: 'garage', place: 'garage', view: 'chase', ...initialVehicle({ x: GX, z: GZ, heading: 0 }) };
+  // parked in your bay (or being turned to face the ramp): showroom orbit camera, bay panel, no driving controls
+  const inBay = () => state.place === 'garage' && (state.mode === 'garage' || state.mode === 'leaving');
+  let lastParked = null;
+  const syncParked = () => { const p = inBay(); if (p !== lastParked) { lastParked = p; document.body.classList.toggle('in-bay', p); } };
   // up on the jets the car clears whatever is lower than it (walls, cars' paths, roofs it is above, the bay) and drives
   // on air; anything taller still stops it, and outside the map stays closed at any height
   const AIR = { ...SURFACE[S.ROAD], name: 'air' }, ROOF = { ...SURFACE[S.PAVE], name: 'roof' };
@@ -559,7 +588,9 @@ async function boot() {
     if (j.alt >= top - .05) return j.alt > top + .1 ? AIR : top > .6 ? ROOF : SURFACE[c];
     return SURFACE[c];
   };
-  const vehicle = () => Object.assign(player, { world: { surfaceAt: state.place === 'highway' ? highwaySurface : hasJets() ? jetSurfaceAt : surfaceAt } });
+  const WALL = SURFACE[S.BUILDING], FLOOR = { ...SURFACE[S.PAVE], name: 'concrete' };
+  const garageSurface = (x, z) => showroom.solidAt(x, z) ? WALL : FLOOR;
+  const vehicle = () => Object.assign(player, { world: { surfaceAt: state.place === 'highway' ? highwaySurface : state.place === 'garage' ? garageSurface : hasJets() ? jetSurfaceAt : surfaceAt } });
   const RUN_KEY = 'tokyo-slipstream-grove-i95-run', GARAGE_HINT = byId('startHint').textContent;
   const run = { score: 0, combo: 0, comboT: 0, best: 0, distance: 0, startZ: 0 };
   try { const saved = JSON.parse(localStorage.getItem(RUN_KEY) || 'null'); if (saved && Number.isFinite(saved.best)) { run.best = saved.best; run.last = saved.last; } } catch {}
@@ -625,15 +656,36 @@ async function boot() {
   const fillCars = () => { carSel.innerHTML = Object.entries(GARAGE).filter(([, e]) => !e.secret || batUnlocked()).map(([id, e]) => `<option value="${id}">${e.name}</option>`).join(''); carSel.value = player.choice.id; };
   installDevMenu({ onUnlockCars: () => { try { sessionStorage.setItem(BAT_KEY, '1'); } catch {} fillCars(); } });   // developer menu: type devdevdevdevdev
   paintSel.innerHTML = Object.keys(PAINTS).map(k => `<option value="${k}">${k[0].toUpperCase() + k.slice(1)}</option>`).join('');
+  // the car's saved customization (garage-tune.mjs): looks are part of the build (choice), upgrades are applied live
+  let mods = storedMods(player.choice.id); if (!mods.paint) mods.paint = player.choice.paint;
+  function applyTune() {
+    if (!('basePerf' in player)) player.basePerf = player.perf ?? null;
+    const t = mods.tune, cls = CLASS_OF[player.carId] || 'road';
+    player.perf = tunedPerf(player.basePerf, t);
+    player.suspTune = suspOverrides(CHASSIS[cls] || CHASSIS.road, t.susp); player.susp = null;   // rebuilt with the new springs next frame
+    player.rideDrop = rideDrop(t.susp);
+  }
+  const visualOf = (id, m, special) => ({ id, paint: m.paint, special: !!special && id !== 'rennsport', rims: m.rims, trim: m.trim, brakes: m.tune.brakes >= 2 ? 2 : m.tune.brakes });
+  let savedAt = 0;
+  function commitMods(patch, rebuild = true) {
+    mods = { ...mods, ...patch, tune: { ...mods.tune, ...(patch.tune || {}) } };
+    saveMods(storage, player.choice.id, mods); savedAt = performance.now();
+    const next = visualOf(player.choice.id, mods, player.choice.special);
+    if (rebuild && JSON.stringify(next) !== JSON.stringify(player.choice)) swapCar(next); else { applyTune(); syncGarageUI(); }
+  }
   function syncGarageUI() {
-    const c = player.choice; fillCars(); paintSel.value = c.paint; special.checked = c.special;
+    const c = player.choice; fillCars(); special.checked = c.special;
+    if (!PAINTS[c.paint]) { if (!paintSel.querySelector('option[value="custom"]')) paintSel.insertAdjacentHTML('beforeend', '<option value="custom">Custom</option>'); paintSel.value = 'custom'; }
+    else paintSel.value = c.paint;
     const edition = globalThis.VehicleModels?.editions?.[c.id];
     special.closest('label').hidden = c.id === 'rennsport' || !edition || GARAGE[c.id].noEdition;
     if (edition) byId('editionName').textContent = GARAGE[c.id].editionName || edition.name;
     paintSel.closest('label').hidden = c.id === 'rennsport' || c.special;
+    byId('garageSummary').textContent = GARAGE[c.id].name.split(' ').slice(0, 2).join(' ');
+    bay.sync();
   }
   function swapCar(choice) {
-    try { localStorage.setItem(CAR_KEY, JSON.stringify(choice)); } catch {}
+    try { localStorage.setItem(CAR_KEY, JSON.stringify({ id: choice.id, paint: choice.paint, special: choice.special })); } catch {}
     const cockpit = state.view === 'cockpit';
     // Cars are kept (hidden) rather than destroyed: the vehicle builder shares wheel meshes between builds, so a
     // destroyed car would take meshes the next one still uses. Re-picking a car shows the kept one instantly.
@@ -652,14 +704,54 @@ async function boot() {
     audio.close(); audio = buildAudio(engineFor(player.carId, player.special));
     if (wasStarted) { audio.start(); audio.started = true; }
     state.damage = 0; state.alignment = 0; state.enginePower = 1; state.damageGrip = 1;
+    applyTune();
     syncGarageUI();
     swaps++;
   }
   let swaps = 0;
-  const readChoice = () => ({ id: carSel.value, paint: paintSel.value, special: special.checked && carSel.value !== 'rennsport' });
-  carSel.addEventListener('change', () => swapCar({ ...readChoice(), special: false }));
-  paintSel.addEventListener('change', () => swapCar(readChoice()));
-  special.addEventListener('change', () => swapCar(readChoice()));
+  // a different car: its own saved paint, wheels, trim and upgrades
+  function pickCar(id) { mods = storedMods(id); if (!mods.paint) mods.paint = player.choice.paint; swapCar(visualOf(id, mods, false)); }
+  carSel.addEventListener('change', () => pickCar(carSel.value));
+  paintSel.addEventListener('change', () => { if (paintSel.value !== 'custom') commitMods({ paint: paintSel.value }); });
+  special.addEventListener('change', () => swapCar(visualOf(player.choice.id, mods, special.checked)));
+
+  // ---- your bay (v110.42): the 3D car on the turntable is the preview; every change is built and saved at once
+  const bay = (() => {
+    const el = byId('bayPanel'), esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+    const chips = (name, list, cur) => list.map(([v, label, sw]) => `<button type="button" data-${name}="${v}" aria-pressed="${String(v) === String(cur)}"${sw ? ` style="--sw:${sw}"` : ''}>${sw ? '<i></i>' : ''}${esc(label)}</button>`).join('');
+    const bar = (label, v, max, txt) => `<div class="bay-stat"><span>${label}</span><b style="--v:${Math.max(4, Math.min(100, v / max * 100)).toFixed(1)}%"><i></i></b><em>${txt}</em></div>`;
+    function render() {
+      const c = player.choice, e = GARAGE[c.id], D = player.damageState?.(), PF = player.perf, B = player.basePerf ?? null;
+      const top = (PF ? PF.top * 1.03 : 80) * 3.6, kw = (PF ? PF.power : 1) * 478 / 1640 * (e.mass || 1640) | 0;
+      const bad = D ? Object.values(D.panels || {}).filter(p => p.state && p.state !== 'ok').length : 0, eng = D ? Math.round((D.engine ?? 1) * 100) : 100;
+      const damaged = bad > 0 || eng < 100 || (D?.susp || []).some(v => v < 1);
+      const paintable = c.id !== 'rennsport' && !c.special, looks = !e.bike;
+      el.innerHTML = `<header><small>YOUR BAY · P1 · GROVE AT GRAND BAY</small><b>${esc(e.name)}</b><span class="bay-saved" ${performance.now() - savedAt < 2500 ? '' : 'hidden'}>Saved ✓</span></header>
+        <label class="bay-row"><span>Car</span><select data-car aria-label="Car">${carSel.innerHTML}</select></label>
+        ${paintable ? `<div class="bay-row"><span>Paint</span><div class="bay-chips swatches">${chips('paint', Object.entries(PAINTS).map(([k, v]) => [k, k[0].toUpperCase() + k.slice(1), v]), c.paint)}<label class="bay-custom" style="--sw:${paintHex(c.paint)}"><i></i>Custom<input type="color" data-custom value="${/^#/.test(paintHex(c.paint)) ? paintHex(c.paint) : '#c8d3d2'}" aria-label="Custom paint"></label></div></div>` : `<p class="bay-note">${c.id === 'rennsport' ? 'Rennsport: its race livery stays on.' : 'Special edition: its own finish.'}</p>`}
+        <div class="bay-row"><span>Wheels</span><div class="bay-chips swatches">${chips('rims', Object.entries(RIMS).map(([k, r]) => [k, r.name, r.colors ? r.colors.spokeFace : '#454b52']), c.rims)}</div></div>
+        ${looks ? `<div class="bay-row"><span>Trim</span><div class="bay-chips">${chips('trim', Object.entries(TRIMS).map(([k, t]) => [k, t.name]), c.trim)}</div></div>` : ''}
+        ${Object.keys(UPGRADES).filter(k => !(e.bike && k === 'susp')).map(k => `<div class="bay-row"><span>${UPGRADE_LABEL[k]}</span><div class="bay-chips seg">${chips('up-' + k, UPGRADES[k].map((u, i) => [i, u.name]), mods.tune[k])}</div></div>`).join('')}
+        <div class="bay-stats">${bar('Power', kw, 1300, kw + ' kW')}${bar('Top speed', top, 560, Math.round(top) + ' km/h')}${bar('Grip', PF ? PF.grip : 1, 1.6, '×' + (PF ? PF.grip : 1).toFixed(2))}${bar('Braking', PF ? PF.brake : 1, 1.5, '×' + (PF ? PF.brake : 1).toFixed(2))}</div>
+        <div class="bay-repair ${damaged ? 'bad' : ''}"><span>${damaged ? `Damage: ${bad} panel${bad === 1 ? '' : 's'} · engine ${eng}%` : 'No damage'}</span><button type="button" data-repair ${damaged ? '' : 'disabled'}>Repair</button></div>
+        <p class="bay-note">${esc(modsSummary(mods))} · saved for this car</p>`;
+      el.querySelector('[data-car]').value = c.id;
+    }
+    el.addEventListener('click', ev => {
+      const b = ev.target.closest('button'); if (!b) return;
+      if (b.dataset.paint) commitMods({ paint: b.dataset.paint });
+      else if (b.dataset.rims) commitMods({ rims: b.dataset.rims });
+      else if (b.dataset.trim) commitMods({ trim: b.dataset.trim });
+      else if ('repair' in b.dataset) { player.repair?.(); effects.end('engine'); Object.assign(state, { damage: 0, alignment: 0, enginePower: 1, damageGrip: 1 }); savedAt = 0; render(); damageHud(player.damageState?.() || { panels: {}, susp: [1], engine: 1 }); }
+      else for (const k of Object.keys(UPGRADES)) if (b.dataset['up-' + k] !== undefined || b.getAttribute('data-up-' + k) !== null) commitMods({ tune: { [k]: Number(b.getAttribute('data-up-' + k)) } });
+    });
+    el.addEventListener('change', ev => {
+      if (ev.target.matches('[data-car]')) pickCar(ev.target.value);
+      else if (ev.target.matches('[data-custom]')) commitMods({ paint: ev.target.value.toLowerCase() });
+    });
+    return { sync() { if (!el.hidden) render(); }, show(on) { el.hidden = !on; if (on) render(); }, render };
+  })();
+  applyTune();
   let typed = '';
   addEventListener('keydown', e => {
     if (e.key.length !== 1) return;
@@ -682,7 +774,7 @@ async function boot() {
     for (const c of parked) { c.entity.enabled = c.shadow.enabled = false; c.slot = null; }
     signals.root.enabled = name === 'roam';
     effects.clear(); dust.clear(); byId('banner').hidden = true; bannerT = 0;
-    document.body.classList.toggle('in-garage', name === 'garage');
+    document.body.classList.toggle('in-garage', name === 'garage');      // in the room (driving or parked); in-bay: parked
     byId('minimap').hidden = name !== 'roam';
     byId('placeName').textContent = name === 'garage' ? 'Grove at Grand Bay · Garage' : name === 'highway' ? 'I-95 North · Endless' : 'Coconut Grove';
     app.scene.fog.end = name === 'highway' ? 900 : 640;
@@ -702,12 +794,36 @@ async function boot() {
     byId('startPanel').hidden = false; byId('stateTitle').textContent = 'Garage · Grove at Grand Bay'; byId('startHint').textContent = GARAGE_HINT;
     byId('start').textContent = 'Drive out'; byId('start').disabled = false;
     byId('runHud').hidden = true; byId('banner').hidden = true;
-    clearInput();
+    clearInput(); bayMove = null; bay.show(true);
   }
-  function driveOut() {
-    place('roam');
+  // v110.42 drive-in: through the street door and down the ramp tunnel into the room, under your own control; stop on
+  // the turntable in your bay to park (the bay opens), or turn round and drive back up the ramp to leave
+  function enterGarageDriving(speed = 4) {
+    place('garage'); state.mode = 'driving';
+    setPose(GX, GZ + showroom.R + 5.2, Math.PI, Math.min(Math.abs(speed), 5));
+    byId('startPanel').hidden = true; byId('runHud').hidden = true; bay.show(false);
+    player.cabin.setView(state.view === 'cockpit');
+    garageCooldown = 2; showBanner('Grove at Grand Bay · P1', 'Stop on the turntable in your bay · or drive back up the ramp', 4);
+  }
+  // parked: the car eases onto the centre of the turntable, then the bay opens
+  let bayMove = null;
+  function parkInBay() {
+    state.mode = 'garage'; bayMove = { x: state.x, z: state.z, t: 0 }; state.speed = 0; state.vLat = 0; state.yawRate = 0;
+    player.cabin.setView(false); clearInput();
+    byId('startPanel').hidden = false; byId('stateTitle').textContent = 'Parked · your bay'; byId('startHint').textContent = GARAGE_HINT;
+    byId('start').textContent = 'Drive out'; bay.show(true); byId('banner').hidden = true; bannerT = 0;
+    orbit.yaw = state.heading + Math.PI * .8; orbit.lastInput = performance.now();
+  }
+  // Drive out (button): the turntable turns the car to face the ramp, then it is yours to drive up and out
+  function leaveBay() {
+    if (state.mode !== 'garage') return;
+    state.mode = 'leaving'; bayMove = null; bay.show(false); byId('startPanel').hidden = true;
+    audio.start(); audio.started = true;
+  }
+  function driveOut(speed = 0) {
+    place('roam'); bay.show(false);
     const e = design.garage.exit;
-    setPose(e.x, e.z, e.heading, 0);
+    setPose(e.x, e.z, e.heading, Math.min(speed, 6));
     state.mode = 'driving';
     seedDistrict(); assignParking(true);
     byId('startPanel').hidden = true;
@@ -753,7 +869,7 @@ async function boot() {
     byId('runHud').hidden = true;
     showBanner('Back in Coconut Grove', `I-95 run: ${Math.round(run.score).toLocaleString('en-US')} pts · best ${Math.round(run.best).toLocaleString('en-US')}`, 4);
   }
-  let garageCooldown = 0, highwayCooldown = 0;
+  let garageCooldown = 0, highwayCooldown = 0, doorOpen = 0;
 
   // ---- I-95 traffic
   function seedCar(c, z, lane) {
@@ -853,6 +969,18 @@ async function boot() {
   }
   function showBanner(title, sub, secs = 0) { const b = byId('banner'); b.innerHTML = `${title}${sub ? `<small>${sub}</small>` : ''}`; b.hidden = false; bannerT = secs; }
 
+  // ---- in the garage room: park on the turntable, or leave up the ramp
+  let bayArmed = true;
+  function garageTriggers(dt) {
+    garageCooldown = Math.max(0, garageCooldown - dt);
+    if (bannerT > 0) { bannerT -= dt; if (bannerT <= 0) byId('banner').hidden = true; }
+    const dc = Math.hypot(state.x - GX, state.z - GZ);
+    if (dc > 3) bayArmed = true;
+    if (bayArmed && dc < 1.4 && Math.abs(state.speed) < 1.2) { parkInBay(); return; }
+    // up the ramp: the leading end of the car (nose, or tail when reversing) reaches the daylight at the top
+    const vz = state.speed * Math.cos(state.heading), lead = state.z - GZ + Math.abs(Math.cos(state.heading)) * player.length / 2;
+    if (vz > .3 && lead > showroom.R + 5.4) driveOut(Math.abs(state.speed));
+  }
   // ---- roam: markers, garage door, I-95 north end, dirt-loop laps
   const hw0 = data.layout.highway[0], hwN = headingOf(data.layout.highway[1], data.layout.highway[0]);
   function roamTriggers(dt) {
@@ -863,11 +991,15 @@ async function boot() {
     // the garage door: drive in slowly, facing it
     const G = design.garage, tx = G.door.x - Math.sin(G.door.heading) * 3, tz = G.door.z - Math.cos(G.door.heading) * 3, dd = Math.hypot(state.x - tx, state.z - tz);
     const toDoor = headingOf([state.x, state.z], [G.door.x, G.door.z]);
-    if (!garageCooldown && dd < 3.2 && Math.abs(state.speed) < 9 && Math.cos(toDoor - state.heading) > .5) { enterGarage(); return; }
+    // the roll-up door opens for a car coming at it, and rolls down again behind
+    const facing = Math.cos(toDoor - state.heading);
+    doorOpen = clamp(doorOpen + dt * (dd < 20 && facing > .2 && Math.abs(state.speed) < 22 ? .9 : -.6), 0, 1);
+    world.garageDoor?.setOpen?.(doorOpen * doorOpen * (3 - 2 * doorOpen));
+    if (!garageCooldown && dd < 3.2 && Math.abs(state.speed) < 9 && facing > .5 && doorOpen > .6) { enterGarageDriving(state.speed); return; }
     // banners
     if (bannerT > 0) { bannerT -= dt; if (bannerT <= 0) byId('banner').hidden = true; return; }
     let shown = null;
-    if (dd < 22) shown = ['Garage · Grove at Grand Bay', 'Drive into the door, or press G'];
+    if (dd < 22) shown = ['Garage · Grove at Grand Bay', 'Drive in slowly through the door · or press G'];
     for (const m of design.markers) if (m.radius && Math.hypot(state.x - m.x, state.z - m.z) < m.radius + 18) shown = [m.name, m.text];
     if (state.surface === 'dirt' && lap.on) shown = null;
     const b = byId('banner');
@@ -941,13 +1073,13 @@ async function boot() {
     poseRig(player, sus ? { steer: state.wheelAngle, roll: sus.roll, pitch: sus.pitch, heave: sus.heave, travel: sus.travel,
       spin: player.wheels.map(w => ((w.front ? state.wheelTravel : (state.rearTravel ?? state.wheelTravel)) / w.radius) % (Math.PI * 2)) } : { steer: state.wheelAngle, roll: up ? 0 : state.roll, pitch: up ? 0 : state.pitch, heave: up ? 0 : state.suspension,
       spin: player.wheels.map(w => ((w.front ? state.wheelTravel : (state.rearTravel ?? state.wheelTravel)) / w.radius) % (Math.PI * 2)) });
-    if (state.place === 'garage' && !free.enabled) {
-      // showroom orbit: slow auto-turn until dragged
+    if (inBay() && !free.enabled) {
+      // showroom orbit: slow auto-turn until dragged (kept inside the room)
       if (!orbit.drag && performance.now() - orbit.lastInput > 2500) orbit.yaw += dt * .25;
       const d = Math.max(orbit.dist, player.length * 1.15);
       camera.camera.nearClip = .1; camera.camera.fov = 52;
-      camera.setPosition(GX + Math.sin(orbit.yaw) * Math.cos(orbit.pitch) * d, .4 + Math.sin(orbit.pitch) * d, GZ + Math.cos(orbit.yaw) * Math.cos(orbit.pitch) * d);
-      camera.lookAt(GX, .75, GZ);
+      camera.setPosition(state.x + Math.sin(orbit.yaw) * Math.cos(orbit.pitch) * d, clamp(.4 + Math.sin(orbit.pitch) * d, .3, showroom.H - .35), state.z + Math.cos(orbit.yaw) * Math.cos(orbit.pitch) * d);
+      camera.lookAt(state.x, .75, state.z);
       atmosphere.sky.setPosition(camera.getPosition());
       return;
     }
@@ -977,15 +1109,16 @@ async function boot() {
       const yaw = chaseYaw + mouseLook.yaw, R = chaseDistance, elev = clamp(.25 + mouseLook.pitch, -1.45, 1.5);
       // keep the camera out of buildings: pull it in to the first wall between the car and the camera
       let Rc = R;
-      if (state.place === 'roam') for (let d = 1.2; d <= R; d += .4) {
+      if (state.place === 'roam' || state.place === 'garage') for (let d = 1.2; d <= R; d += .4) {
         const x = state.x - Math.sin(yaw) * Math.cos(elev) * d, z = state.z - Math.cos(yaw) * Math.cos(elev) * d;
-        if (raster.at(x, z) === S.BUILDING) { Rc = Math.max(1.2, d - .9); break; }
+        if (state.place === 'garage' ? showroom.solidAt(x, z) : raster.at(x, z) === S.BUILDING) { Rc = Math.max(1.2, d - .9); break; }
       }
       camDist += (Rc - camDist) * (Rc < camDist ? 1 : 1 - Math.exp(-2.5 * cdt));
       const fy = state.jet ? state.jet.alt : 0, fp = 0;   // the camera rises with the car on its jets
       const back = camDist;
       v1.set(state.x - Math.sin(yaw) * Math.cos(elev + fp) * back, Math.max(.3, fy + 1.17 + Math.sin(elev - fp * 0) * back - Math.sin(fp) * back), state.z - Math.cos(yaw) * Math.cos(elev + fp) * back);
       if (fy > 0) v1.y = Math.max(v1.y, heightMap.at(v1.x, v1.z) + 1.5);               // never inside a roof
+      if (state.place === 'garage') v1.y = Math.min(v1.y, showroom.H - .3);              // under the garage ceiling
       camera.setPosition(v1);
       const ahead = 12.5 * Math.max(0, Math.cos(mouseLook.yaw)) * Math.max(0, Math.cos(mouseLook.pitch * 1.6));
       camera.lookAt(state.x + Math.sin(yaw) * ahead, fy + 1.17 + Math.sin(fp) * ahead, state.z + Math.cos(yaw) * ahead + (elev > 1.45 ? .001 : 0));
@@ -1007,7 +1140,7 @@ async function boot() {
 
   // ---- keyboard, touch, mouse
   function changeCamera() {
-    if (state.place === 'garage') return;
+    if (inBay()) return;
     state.view = state.view === 'chase' ? 'cockpit' : 'chase';
     byId('camera').textContent = (state.view === 'chase' ? 'Chase' : 'Cockpit') + ' · C';
     player.cabin.setView(state.view === 'cockpit');
@@ -1017,7 +1150,7 @@ async function boot() {
     document.body.classList.toggle('freecam', free.enabled);
     byId('freeCamera').setAttribute('aria-pressed', String(free.enabled)); byId('freeCameraHint').hidden = !free.enabled;
     if (free.enabled) { free.position.copy(camera.getPosition()); const f = camera.forward; free.yaw = Math.atan2(f.x, f.z); free.pitch = Math.asin(clamp(f.y, -1, 1)); player.cabin.setView(false); camera.camera.fov = 60; }
-    else player.cabin.setView(state.view === 'cockpit' && state.place !== 'garage');
+    else player.cabin.setView(state.view === 'cockpit' && !inBay());
   }
   function setPaused(p) { if (state.mode === 'garage') return; state.mode = p ? 'paused' : 'driving'; byId('pause').textContent = p ? 'Resume · P' : 'Pause · P'; if (p) clearInput(); }
   function reset() {
@@ -1035,7 +1168,8 @@ async function boot() {
   // Garage button / G: straight to the Grand Bay garage from anywhere (free roam or the endless I-95), same car and
   // paint, no reload. Leaving I-95 this way ends the run and keeps its result (best is saved across visits).
   function tryGarage() {
-    if (state.place === 'garage' || state.mode !== 'driving' && state.mode !== 'paused') return;
+    if (state.place === 'garage') { if (state.mode === 'driving' || state.mode === 'paused') enterGarage(); return; }
+    if (state.mode !== 'driving' && state.mode !== 'paused') return;
     if (state.mode === 'paused') setPaused(false);
     let note = null;
     if (state.place === 'highway') note = endRun();
@@ -1060,7 +1194,7 @@ async function boot() {
     if (e.code === 'KeyP') setPaused(state.mode === 'driving');
     if (e.code === 'KeyR') reset();
     if (e.code === 'KeyG') tryGarage();
-    if (e.code === 'Enter' && state.mode === 'garage') driveOut();
+    if (e.code === 'Enter' && state.place === 'garage') driveOut();
   });
   addEventListener('keyup', e => keys.delete(e.code));
   addEventListener('blur', clearInput);
@@ -1077,7 +1211,7 @@ async function boot() {
     for (const id of touches.keys()) if (!live.has(id)) touches.delete(id);
   }, { capture: true, passive: true });
   canvas.addEventListener('contextmenu', e => e.preventDefault());
-  const zoomBy = k => { if (state.place === 'garage') orbit.dist = clamp(orbit.dist * k, 4.5, 12); else if (state.view === 'cockpit') cockpitFov = clamp(cockpitFov * k, 42, 98); else chaseDistance = clamp(chaseDistance * k, 4.5, 16); };
+  const zoomBy = k => { if (inBay()) orbit.dist = clamp(orbit.dist * k, 4.5, 12); else if (state.view === 'cockpit') cockpitFov = clamp(cockpitFov * k, 42, 98); else chaseDistance = clamp(chaseDistance * k, 4.5, 16); };
   canvas.addEventListener('wheel', e => { if (e.deltaY === 0) return; e.preventDefault(); zoomBy(Math.exp(clamp(e.deltaY * .0015, -.25, .25))); }, { passive: false });
   // two-finger pinch on the view: cockpit field of view, chase distance, showroom orbit (as in the route game)
   let pinch = null;
@@ -1089,7 +1223,7 @@ async function boot() {
   }, { passive: false });
   let lookDrag = null;
   canvas.addEventListener('pointerdown', e => {
-    if (state.place === 'garage' && e.button === 0) { orbit.drag = { id: e.pointerId, x: e.clientX, y: e.clientY }; orbit.lastInput = performance.now(); try { canvas.setPointerCapture(e.pointerId); } catch {} return; }
+    if (inBay() && e.button === 0) { orbit.drag = { id: e.pointerId, x: e.clientX, y: e.clientY }; orbit.lastInput = performance.now(); try { canvas.setPointerCapture(e.pointerId); } catch {} return; }
     if (e.button === 2 && !free.enabled) { mouseLook.drag = { id: e.pointerId, x: e.clientX, y: e.clientY }; try { canvas.setPointerCapture(e.pointerId); } catch {} e.preventDefault(); return; }
     if (free.enabled && e.button === 0) { lookDrag = { id: e.pointerId, x: e.clientX, y: e.clientY }; try { canvas.setPointerCapture(e.pointerId); } catch {} }
   });
@@ -1115,7 +1249,8 @@ async function boot() {
   }
   document.addEventListener('visibilitychange', () => { if (document.hidden) { clearInput(); if (state.mode === 'driving') setPaused(true); } });
 
-  byId('start').addEventListener('click', () => driveOut());
+  byId('start').addEventListener('click', () => state.mode === 'garage' ? leaveBay() : driveOut());
+  byId('skipOut').addEventListener('click', () => { if (state.mode === 'garage' || state.mode === 'leaving' || state.place === 'garage') driveOut(); });
   const soundButton = byId('sound');
   const showSound = () => { soundButton.textContent = (audio.muted ? 'Sound off' : 'Sound on') + ' · M'; soundButton.setAttribute('aria-pressed', String(!audio.muted)); };
   soundButton.addEventListener('click', () => { audio.start(); audio.started = true; audio.toggleMute(); showSound(); }); showSound();
@@ -1135,7 +1270,7 @@ async function boot() {
   const touchBox = document.querySelector('.touch');
   let viewCut = 0;
   const fitViewport = () => {
-    const shown = touchBox && getComputedStyle(touchBox).display !== 'none' && state.place !== 'garage' && !free.enabled;
+    const shown = touchBox && getComputedStyle(touchBox).display !== 'none' && !inBay() && !free.enabled;
     const portrait = innerHeight > innerWidth * 1.15;
     let cut = 0;
     if (shown && portrait) { const top = touchBox.getBoundingClientRect().top; cut = Math.max(0, Math.min(.45, (canvas.getBoundingClientRect().bottom - top) / Math.max(1, canvas.clientHeight))); }
@@ -1170,9 +1305,20 @@ async function boot() {
         if (state.z > REBASE_AT) rebaseHighway();
         highway.update(state.z);
       }
-    } else if (state.place === 'garage') {
-      showroom.table.setEulerAngles(0, 0, 0);
+      else if (state.place === 'garage') garageTriggers(dt);
+    } else if (state.place === 'garage' && state.mode === 'garage' && bayMove) {
+      // parking: ease onto the centre of the turntable
+      bayMove.t = Math.min(1, bayMove.t + dt / .7); const k = bayMove.t * bayMove.t * (3 - 2 * bayMove.t);
+      state.x = bayMove.x + (GX - bayMove.x) * k; state.z = bayMove.z + (GZ - bayMove.z) * k;
+      showroom.table.setEulerAngles(0, 0, 0); if (bayMove.t >= 1) bayMove = null;
+    } else if (state.place === 'garage' && state.mode === 'leaving') {
+      // the turntable turns the car to face the ramp, then it is yours
+      const d = Math.atan2(Math.sin(-state.heading), Math.cos(-state.heading)), step = Math.sign(d) * Math.min(Math.abs(d), 1.5 * dt);
+      state.heading += step; showroom.table.setEulerAngles(0, (state.heading) * degrees, 0);
+      if (Math.abs(d) < .01) { state.heading = 0; state.mode = 'driving'; bayArmed = false; chaseYaw = null; player.cabin.setView(state.view === 'cockpit'); showroom.table.setEulerAngles(0, 0, 0);
+        showBanner('Drive up the ramp', 'The street door opens for you · Enter skips to the street', 3); }
     }
+    syncParked();
     audio.update(state, input().gas || 0, state.mode === 'driving' && !free.enabled, state.view === 'cockpit', !!input().handbrake);
     // crash dents
     while (state.impacts?.length) {
@@ -1221,7 +1367,7 @@ async function boot() {
     }
     if ((dev.hitboxes || overlay.on) && state.place === 'roam') overlay.draw({ state, player, cars: traffic.slice(0, trafficCount), parked: parked.filter(c => c.slot), force: dev.hitboxes });
     { // the v109 HUD: speed, gear, revs, boost (or the Roadster's jet tank)
-      const on = state.mode === 'driving' && state.place !== 'garage' && !free.enabled; hud109.setDriving(on);
+      const on = state.mode === 'driving' && !free.enabled; hud109.setDriving(on);
       if (on) { const kmh = Math.abs(state.speed) * 3.6, g = audio.gauge ? audio.gauge(kmh) : { gear: 1, rev: 0 }, j = state.jet, rocket = hasJets();
         hud109.update({ kmh, reverse: state.speed < -.15, gear: g.gear, rev: g.rev, boost: rocket ? (j ? j.fuel : 100) : state.boostTank ?? 100, lit: !!state.boostLit, label: rocket ? 'THRUST' : 'OVERBOOST',
           text: rocket ? (j && j.thrust ? 'COLD-GAS THRUST' : j && j.lift ? 'LIFT JETS' : j && j.turn ? 'TURN JETS' : airborne(state) ? 'DESCENDING / JETS OFF' : 'B THRUST / SPACE LIFT / Q E ROLL') : '' }); }
@@ -1263,7 +1409,7 @@ async function boot() {
       app, camera, state, data, design, raster, world, traffic, lap, run, roadGraph, parked, HX, walkers, slots, get player() { return player; }, get swaps() { return swaps; },
       get trafficCount() { return trafficCount; },
       setAuto(v) { auto = v; }, input: () => input(), hitWalker, overlay,
-      freeCam(x, y, z, yaw, pitch) { if (!free.enabled) byId('freeCamera').click(); free.position.set(x, y, z); free.yaw = yaw; free.pitch = pitch; }, ragdolls, heightMap, jetFloor, driveOut, enterGarage, enterHighway, returnToGrove, swapCar, setPose,
+      freeCam(x, y, z, yaw, pitch) { if (!free.enabled) byId('freeCamera').click(); free.position.set(x, y, z); free.yaw = yaw; free.pitch = pitch; }, ragdolls, heightMap, jetFloor, driveOut, enterGarage, enterHighway, enterGarageDriving, leaveBay, commitMods, pickCar, get mods() { return mods; }, get showroom() { return showroom; }, get doorOpen() { return doorOpen; }, returnToGrove, swapCar, setPose,
       teleport(x, z, h, speed = 0) { setPose(x, z, h, speed); chaseYaw = null; },
       setView(v) { if (state.view !== v) changeCamera(); },
       look(x, y, z, tx, ty, tz) { if (!free.enabled) toggleFree(); free.position.set(x, y, z); const dx = tx - x, dy = ty - y, dz = tz - z; free.yaw = Math.atan2(dx, dz); free.pitch = Math.atan2(dy, Math.hypot(dx, dz)); },

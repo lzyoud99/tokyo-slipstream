@@ -1,4 +1,31 @@
-# For Codex: deploy v110.41 beta and retest (Coconut Grove sandbox, phase 1, parts 1–3)
+# For Codex: deploy v110.42 beta and retest (Coconut Grove sandbox, phase 1, part 4: the drive-in garage)
+
+Details are in `docs/V110-VISUAL-HANDOFF.md`, section v110.42. The v110.39–v110.41 retest list below still applies.
+
+1. **Deploy** branch `v110-beta` (the commit titled "Sandbox v110.42 …") to the **beta** site, as before. Don't touch `main` or the live site. Confirm **V110.42 BETA** on `grove.html` and `playcanvas.html`, and **v110.42** on `index.html`.
+2. **Retest the garage (Grove; desktop, MacBook Medium, and a phone):**
+   - **Drive in:** drive down the service drive to the Grove at Grand Bay door.
+     - The roll-up door opens as you come at it.
+     - Drive through slowly and down the ramp tunnel into P1.
+     - Stop on the turntable in the gold bay: the car eases to the centre and the bay panel opens.
+     - Try it with the Raptor (tall and wide), the Jesko or Miata (low), the Batmobile (widest) and the Ninja.
+     - Bump the columns, the walls and the residents' cars: you should not drive through any of them.
+   - **Drive out:** the turntable turns the car to the ramp; drive up the tunnel and you come out on the service drive.
+     - Enter, or "Skip to the street", is the instant exit.
+     - G / Garage from anywhere still drops you parked in the bay.
+   - **Customize:** paint (presets and Custom), wheels, trim, and the four upgrades. Each change shows on the turntable car at once, with no reload. Then check:
+     - the stats move;
+     - Repair fixes a damaged car;
+     - switching cars loads that car's own mods;
+     - refreshing the page keeps the car and its mods.
+   - **Upgrades:** compare stock against Stage 3 / Race / Semi-slick / Track on the same car: acceleration, top speed, braking distance, cornering grip, body roll and ride height.
+   - **Phone:** the bay panel is a bottom sheet; the turntable stays visible above it; you can drive in the room with the touch controls.
+   - Report anything that clips, sticks or resets wrongly, with the car, what you did and where.
+3. **Report** as `Tokyo-Slipstream-v110.42-QA.zip`.
+
+---
+
+# (Earlier) For Codex: deploy v110.41 beta and retest (Coconut Grove sandbox, phase 1, parts 1–3)
 
 Commits:
 - `8161db2` v110.39: suspension, relief, steering, drivetrains

@@ -110,7 +110,7 @@ export const gripShare = S => Math.min(1, S.load.reduce((a, b) => a + b, 0) / (S
  * the tyres' grip available while wheels are light or in the air) and state.suspEvent (bottomed / landed). */
 export function rigSuspension(rig, state, dt, opts = {}) {
   if (rig.bike || !rig.wheels?.length) return null;
-  if (!rig.susp) rig.susp = makeSuspension({ mass: rig.mass || 1400, cls: CLASS_OF[rig.carId] || 'road', corners: rig.wheels.map(w => [w.center[0], w.center[2]]) });
+  if (!rig.susp) rig.susp = makeSuspension({ mass: rig.mass || 1400, cls: CLASS_OF[rig.carId] || 'road', corners: rig.wheels.map(w => [w.center[0], w.center[2]]), overrides: rig.suspTune || {} });   // suspTune: garage upgrades
   const S = rig.susp, long = state.longAccel || 0, lat = (state.speed || 0) * (state.yawRate || 0);
   // contacts with walls and traffic jolt the body (an impulse into heave and roll)
   if ((state.contacts || 0) > (S.lastContacts || 0)) { const j = Math.min(1, (state.lastImpact || 3000) / 20000); S.vh += .25 * j; S.vr += (Math.random() - .5) * 1.2 * j; }

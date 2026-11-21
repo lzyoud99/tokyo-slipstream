@@ -734,3 +734,48 @@ The old "squish" (one dent field over the whole body) is replaced by local panel
   - Bikes keep their old dent.
   - Traffic cars do not use panel damage yet (see Unresolved).
 - **Tests:** `tools/grove/damage-test.mjs` (11) covers the roster split, scrape, front and side locality, escalation, front versus rear engine, stall, fire and explosion, the one-huge-hit rule, suspension pull and debris.
+
+## v110.42: sandbox phase 1 part 4: drive-in garage, your bay, customization, saves (Claude)
+
+The garage is now driven, not just teleported into.
+- **The street door** (`dist/playcanvas-grove.mjs`, `garageDoor`):
+  - A roll-up door in the Grove at Grand Bay portal: slats and a bottom rail, hung from the head box.
+  - It rolls up as a car comes at it (within 20 m, facing it, under 80 km/h) and rolls down again behind.
+  - Drive through it slowly (under ~32 km/h, door at least 60% open) to enter.
+  - The banner says "Drive in slowly through the door · or press G".
+- **Ramp tunnel and room** (`buildShowroom` in `dist/playcanvas-grove-drive.mjs`):
+  - You arrive at the top of the ramp tunnel, with walls, ceiling, a lit strip and a centre line, and drive down into P1 yourself.
+  - The room is solid (`showroom.solidAt`, used as the physics surface while in the garage): walls, the six round columns and the residents' parked cars.
+  - The tunnel is 6.7 m wide; the ceiling beams are at 3.05 m.
+- **Your bay:**
+  - The turntable in the gold-outlined bay, with a stop line on its far side.
+  - Stop on it (within 1.4 m of the centre, under ~4 km/h): the car eases onto the centre, the camera switches to the showroom orbit, and the bay panel opens.
+  - **Drive out**: the turntable turns the car to face the ramp, then you drive up the tunnel. The leading end of the car reaching the daylight puts you on the service drive outside the door, at your speed (capped at 6 m/s).
+  - **Skip to the street** (hero link, or Enter anywhere in the garage) is the old instant exit.
+  - **G / Garage** from anywhere still puts you straight in the open bay, parked and repaired. From inside the room while driving, it parks you.
+- **Bay panel** (`#bayPanel`, right side; a bottom sheet on phones): car, paint (8 presets plus any custom colour), wheels, trim, four upgrades, live stats (power, top speed, grip, braking), a damage line with **Repair**, and a summary of the car's mods.
+  - Every click rebuilds or retunes the car on the turntable at once (the 3D preview) and saves it. No reload.
+  - Repairing is now a button in the bay. Driving in keeps your damage until you press it; G still repairs.
+- **Customization** (`dist/garage-tune.mjs`, saved per car in `localStorage['slipstream-grove-mods']`):
+  - **Wheels:** stock, gloss black, chrome, gold, bronze, white (spoke, face, lip and barrel colours); also on the Ninja.
+  - **Trim:**
+    - stock (black);
+    - chrome (window line and mirror caps, metal);
+    - body colour (mirror caps and wing in the paint);
+    - gold accents.
+    - Grilles and intakes stay black.
+    - Built through a new `recolor` hook in `partsToGeometry`, applied to the shell, the panels and the cockpit shell alike.
+  - **Engine** (Stock, Stage 1–3): power ×1.10 / 1.20 / 1.32, top ×1.03 / 1.06 / 1.09. The drag multiplier is re-solved so drive equals resistance at the new top speed.
+  - **Brakes** (Stock / Sport / Race): ×1.12 / 1.25. Race brakes get yellow calipers.
+  - **Tyres** (Street / Sport / Semi-slick): grip ×1.05 / 1.10.
+  - **Suspension** (Stock / Sport / Track):
+    - springs ×1.22 / ×1.45 and anti-roll bars ×1.35 / ×1.7 on the car's chassis class (`rig.suspTune` → `makeSuspension` overrides);
+    - more damping;
+    - the body 18 / 34 mm lower;
+    - grip ×1.02 / ×1.04.
+  - The Rennsport, which has no stats record of its own, gets the same upgrades on its built-in tune.
+  - The car choice (`slipstream-playcanvas-car`) and each car's mods survive a refresh. Switching cars loads that car's own mods.
+- **Tests:**
+  - `tools/grove/garage-test.mjs` (9): stock untouched, Stage 3 power/top/drag balance, brakes/tyres/suspension, the Rennsport, suspension overrides, per-car saves with junk and broken JSON, trim locality, door/tunnel/ceiling clearance for all 20 cars, and caliper/rim finishes.
+  - The browser test drives the full loop: customize in the bay, Drive out (turntable), drive up the ramp to the street, line up on the door, door opens, roll in, drive down, stop on the turntable, park, reload. It then checks the same car, mods and tuned performance.
+- `highway-divider-test.py` and `ragdoll-stress.py` now click `#skipOut` (the instant exit) instead of `#start`.

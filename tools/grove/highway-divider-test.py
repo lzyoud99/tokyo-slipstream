@@ -16,7 +16,7 @@ with sync_playwright() as p:
   b=p.chromium.launch(args=['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist'])
   pg=b.new_page(viewport={'width':480,'height':270}); errs=[]; pg.on('pageerror',lambda e:errs.append(str(e)))
   pg.goto(sys.argv[1] if len(sys.argv) > 1 else 'http://127.0.0.1:8765/grove.html', wait_until='commit', timeout=300000); pg.wait_for_function("()=>globalThis.__groveDebug&&!document.getElementById('start').disabled",timeout=300000)
-  pg.click('#start'); time.sleep(2)
+  pg.click('#skipOut'); time.sleep(2)
   pg.evaluate("__groveDebug.enterHighway()"); time.sleep(2)
   # outline extremes in x (half length 2.3, half width ~1, from the player's own dimensions)
   st=lambda: pg.evaluate("(()=>{const d=__groveDebug,s=d.state,p=d.player,L=p.length/2,B=p.width,ex=Math.abs(Math.sin(s.heading))*L+Math.abs(Math.cos(s.heading))*B;return {place:s.place,x:+s.x.toFixed(2),z:+s.z.toFixed(1),v:+(s.speed*3.6).toFixed(0),surface:s.surface,minX:+(s.x-ex).toFixed(2),maxX:+(s.x+ex).toFixed(2)}})()")

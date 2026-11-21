@@ -10,7 +10,7 @@ with sync_playwright() as p:
   pg=b.new_page(viewport={'width':640,'height':360}); errs=[]
   pg.on('pageerror',lambda e:errs.append(str(e))); pg.on('console',lambda m: errs.append('console: '+m.text) if m.type=='error' else None)
   pg.goto(url); pg.wait_for_function("()=>globalThis.__groveDebug&&!document.getElementById('start').disabled",timeout=300000)
-  pg.click('#start'); time.sleep(2)
+  pg.click('#skipOut'); time.sleep(2)
   check = """(()=>{const d=__groveDebug,ms=d.ragdolls.meshes?d.ragdolls.meshes():[];
     const broken=ms.filter(m=>!m.indexBuffer||!m.indexBuffer[0]||!m.vertexBuffer).length;
     return {cached:ms.length,broken,flying:d.walkers.filter(w=>w.rag).length,outfits:new Set(d.walkers.filter(w=>w.rag).map(w=>w.outfit.join())).size}})()"""
@@ -26,7 +26,7 @@ with sync_playwright() as p:
     r=pg.evaluate(check); print(f'after {hits} impacts:', r, 'errors so far', len(errs))
     ok = ok and r['broken']==0
     # garage round trip: bodies cleared, then back out
-    pg.keyboard.press('g'); time.sleep(2); g=pg.evaluate(check); pg.click('#start'); time.sleep(2)
+    pg.keyboard.press('g'); time.sleep(2); g=pg.evaluate(check); pg.click('#skipOut'); time.sleep(2)
     print('   garage round trip:', g); ok = ok and g['flying']==0 and g['broken']==0
   time.sleep(3); r=pg.evaluate(check)
   print('final', r, 'page errors', len(errs), errs[:2])

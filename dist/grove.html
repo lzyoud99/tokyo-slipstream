@@ -21,15 +21,15 @@
  <section class="game" id="gameShell" aria-label="Tokyo Slipstream 3D driving game">
   <canvas id="scene" tabindex="-1" aria-label="3D driving view of Coconut Grove, Miami"></canvas>
   <div class="vignette"></div><div class="grain"></div>
-  <aside class="beta-stats" aria-label="Performance diagnostics"><strong>V110.41 BETA · OPEN WORLD</strong><pre id="stats">Loading Coconut Grove…</pre></aside>
+  <aside class="beta-stats" aria-label="Performance diagnostics"><strong>V110.42 BETA · OPEN WORLD</strong><pre id="stats">Loading Coconut Grove…</pre></aside>
   <div class="game-top"><div class="route"><span class="route-badge"><span>GROVE</span><br><b>CG</b></span><div><div class="eyebrow">FLORIDA / MIAMI / OPEN WORLD</div><div class="route-title"><strong id="placeName">Coconut Grove</strong> <span>↗</span></div></div></div><div class="weather"><span id="weatherIcon">☀</span><div id="weatherLabel">SUNSET</div><small id="weatherTemp">28°C</small></div></div>
   <div class="hero" id="startPanel" aria-labelledby="stateTitle">
    <div class="edition"><i></i> <span id="stateTitle">Garage · Grove at Grand Bay</span></div>
    <h1>CHASE THE<br><em>HORIZON.</em></h1>
    <p>Free-roam Coconut Grove: the bayfront, the marinas, MIA and I-95.</p>
    <button class="start-btn" id="start" type="button" disabled>Loading…</button>
-   <p class="start-hint" id="startHint">Pick a car, then drive out onto the service drive between the Grand Bay towers. Drive back in at the garage door, or press G (or Garage) from anywhere, to change cars. Drag to turn the showroom view.</p>
-   <div class="hero-links"><button id="startFullscreen" type="button" aria-pressed="false">FULLSCREEN ↗</button><a href="./playcanvas.html">BAYSHORE RUN ↗</a><a href="./index.html">LEGACY RENDERER ↗</a></div>
+   <p class="start-hint" id="startHint">Your bay at Grove at Grand Bay. Pick, paint, fit and repair your car on the right; the turntable is the preview (drag to turn it). Drive out turns you to the ramp and the street door; drive back in through the door, or press G from anywhere.</p>
+   <div class="hero-links"><button id="skipOut" type="button">SKIP TO THE STREET · ENTER</button><button id="startFullscreen" type="button" aria-pressed="false">FULLSCREEN ↗</button><a href="./playcanvas.html">BAYSHORE RUN ↗</a><a href="./index.html">LEGACY RENDERER ↗</a></div>
    <p id="failure" role="alert" hidden></p>
   </div>
   <canvas id="minimap" width="380" height="380" aria-label="Map" hidden></canvas>
@@ -39,6 +39,7 @@
   <div id="nearMiss" aria-live="polite"></div>
   <div id="fade"></div>
   <div id="damageHud" role="status" hidden></div>
+  <aside id="bayPanel" class="bay-panel" aria-label="Your bay: car, paint, wheels, trim, upgrades and repair" hidden></aside>
   <button id="pause" class="pause-btn" type="button" aria-keyshortcuts="P">Pause · P</button>
   <div class="bottom-hud"><div class="speed-wrap"><span class="hud-label">GROUND SPEED</span><div class="speed-line"><strong id="speed">000</strong><div><b id="gear">N</b><span id="speedUnit">KM/H</span><span id="surface"></span></div></div><div class="rev-bar" id="revBar"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div><div class="desktop-controls"><span><kbd>W</kbd> GAS <kbd>A</kbd><kbd>D</kbd> STEER</span><span><kbd>B</kbd> BOOST</span><span><kbd>SHIFT</kbd> DRIFT</span><span><kbd>SPACE</kbd> LIFT / BRAKE</span><span><kbd>C</kbd> VIEW</span><span><kbd>P</kbd> PAUSE</span></div><div class="boost-hud"><span class="hud-label"><i></i> <span id="boostName">OVERBOOST</span> <b id="boostPercent">100%</b></span><div class="boost-track"><i id="boostFill"></i></div><small id="boostStatus">READY WHEN YOU ARE</small></div></div>
   <div class="touch" aria-label="Touch driving controls">

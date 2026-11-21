@@ -642,10 +642,25 @@ export function buildGroveWorld(app, data, design, raster) {
     for (let k = 0; k < 1; k++) lit.polygon([P(-1.6, H - .02, .2 + k * .7), P(1.6, H - .02, .2 + k * .7), P(1.6, H - .02, .45 + k * .7), P(-1.6, H - .02, .45 + k * .7)], '#fff4dc', [down, down, down, down]);
     lit.polygon([P(-W / 2 + .3, .6, -.03), P(W / 2 - .3, .6, -.03), P(W / 2 - .3, .75, -.03), P(-W / 2 + .3, .75, -.03)], '#ffd374', [out, out, out, out]);
     const e = attach(app, 'Garage entrance', [[g.mesh(device), material(.25)], [lit.mesh(device), material(0, false)]], root);
+    // v110.42: a working roll-up door (slats rolling up into the head box), opened by the page as a car comes in.
+    // Built hanging from the head (y from -H to 0) so the entity's vertical scale rolls it up toward the top.
+    const slats = new Geometry(), Pd = (u, y) => { const q = P(u, y + H, .02); return [q[0], y, q[2]]; };
+    for (let k = 0, n = Math.round(H / .24); k < n; k++) {
+      const y0 = -H + k * H / n, y1 = y0 + H / n;
+      slats.polygon([Pd(-W / 2, y0), Pd(W / 2, y0), Pd(W / 2, y1 - .025), Pd(-W / 2, y1 - .025)], k % 2 ? '#c6c9c6' : '#b9bcb9', [out, out, out, out]);
+      slats.polygon([Pd(-W / 2, y1 - .025), Pd(W / 2, y1 - .025), Pd(W / 2, y1), Pd(-W / 2, y1)], '#7f8380', [out, out, out, out]);
+    }
+    slats.polygon([Pd(-W / 2, -H), Pd(W / 2, -H), Pd(W / 2, -H + .12), Pd(-W / 2, -H + .12)], '#2a2d30', [out, out, out, out]);   // bottom rail
+    for (const su of [-.4, .4]) slats.polygon([Pd(su - .25, -H + .55), Pd(su + .25, -H + .55), Pd(su + .25, -H + .7), Pd(su - .25, -H + .7)], '#ffd374', [out, out, out, out]);
+    const door = attach(app, 'Garage roll-up door', [[slats.mesh(device), material(.35)]], root);
+    door.setLocalPosition(0, H, 0);
+    let open = 0;
+    const setOpen = k => { const v = Math.max(0, Math.min(1, k)); if (Math.abs(v - open) < 1e-3 && door.getLocalScale().y !== 1) return; open = v; door.setLocalScale(1, Math.max(.035, 1 - v), 1); };
+    setOpen(0);
     const tex = canvasTexture(device, textCanvas(['GARAGE', 'Grove at Grand Bay · drive in'], { bg: '#111418', border: '#ffd374', fg: '#ffd374' }), 'Garage sign');
     const sp = P(0, 0, D + .06);
     sign(sp[0], sp[2], H + 1.05, h + Math.PI, 5.6, 1.3, tex);
-    return e;
+    return { entity: e, door, setOpen, get open() { return open; } };
   })();
 
   // ---------- landmark signs and future-mode beacons
