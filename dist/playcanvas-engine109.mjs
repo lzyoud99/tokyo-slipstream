@@ -12,7 +12,7 @@ class SlipstreamEngine extends AudioWorkletProcessor {
  static get parameterDescriptors(){return [{name:'rpm',defaultValue:850,minValue:0,maxValue:22000,automationRate:'k-rate'},{name:'load',defaultValue:0,minValue:0,maxValue:1,automationRate:'k-rate'},{name:'speed',defaultValue:0,minValue:0,maxValue:750,automationRate:'k-rate'},{name:'model',defaultValue:0,minValue:0,maxValue:6,automationRate:'k-rate'},{name:'shift',defaultValue:0,minValue:0,maxValue:1,automationRate:'k-rate'},{name:'thrust',defaultValue:0,minValue:0,maxValue:1,automationRate:'k-rate'},{name:'rain',defaultValue:0,minValue:0,maxValue:1,automationRate:'k-rate'},{name:'turbine',defaultValue:0,minValue:0,maxValue:2,automationRate:'k-rate'},{name:'deep',defaultValue:0,minValue:0,maxValue:1,automationRate:'k-rate'},{name:'boost',defaultValue:0,minValue:0,maxValue:1,automationRate:'k-rate'}];}
  constructor(){super();this.bEnv=0;this.phase=0;this.crank=0;this.cam=0;this.event=0;this.pulse=[0,0];this.body=[0,0];this.pipes=[new Float32Array(4096),new Float32Array(4096)];this.cursor=0;this.noise=1234567;this.air=0;this.last=[0,0];this.motorPhase=0;this.spool=0;this.tph=[0,0,0,0];this.tlp=0;this.tbp=0;this.sub=[0,0];this.sub2=[0,0];
   // Per-car engine profile from the game: firing pattern, pipes, tone and forced induction.
-  this.cfg=null;this.cyc=0;this.ev=0;this.scPh=0;this.tSpool=0;this.tPh=0;this.bo=0;this.lastLoad=0;
+  this.cfg=null;this.cyc=0;this.ev=0;this.scPh=0;this.tSpool=0;this.bo=0;this.lastLoad=0;
   this.port.onmessage=e=>{this.cfg=e.data||null;this.ev=0;};}
  random(){this.noise=(Math.imul(this.noise,1664525)+1013904223)|0;return (this.noise>>>0)/2147483648-1;}
  process(inputs,outputs,p){const out=outputs[0];if(!out?.length)return true;const kind=Math.round(p.model[0]),v8=kind>=1&&kind<=3,v12=kind===6,cyl=v12?12:kind===4?4:v8?8:6,load=p.load[0],speed=p.speed[0],cut=p.shift[0]>.5,rpm=p.rpm[0],idle=Math.max(0,1-(rpm-900)/1300)*(1-load),sr=sampleRate;
@@ -34,7 +34,7 @@ class SlipstreamEngine extends AudioWorkletProcessor {
       const red=cf0.red||7000,thr=red*.28,flow=Math.max(0,load-.08)*Math.min(1,Math.max(0,(rpm-thr)/(red*.42))),tgt=Math.min(1,flow*1.15+(p.boost?.[0]||0)*load*.4);
       this.tSpool+=(tgt-this.tSpool)*(tgt>this.tSpool?.35+2.6*flow:.75)/sr;
       this.tDrift=(this.tDrift||0)+((this.random()-.5)*.6-(this.tDrift||0))*.6/sr;
-      this.tPh=(this.tPh+(1400+this.tSpool*2600*(1+this.tDrift*.05))*(cf0.whistle||1)/sr)%1;/* whistle: per-car pitch scale (lower = more of a whir) *//* whistle tops out at 4.5 kHz (was 6 kHz): piercing above that */if(this.lastLoad>.6&&load<.2&&this.tSpool>.4)this.bo=Math.max(this.bo,this.tSpool);this.bo*=1-2.8/sr;}this.lastLoad=load;}const wind=this.air*(Math.min(.20,Math.pow(speed/300,1.7)*.035)+(p.rain?.[0]||0)*.045);const thrust=this.air*(p.thrust?.[0]||0)*.17;
+      if(this.lastLoad>.6&&load<.2&&this.tSpool>.4)this.bo=Math.max(this.bo,this.tSpool);this.bo*=1-2.8/sr;}this.lastLoad=load;}const wind=this.air*(Math.min(.20,Math.pow(speed/300,1.7)*.035)+(p.rain?.[0]||0)*.045);const thrust=this.air*(p.thrust?.[0]||0)*.17;
    const whine=Math.sin(this.crank*6.283*(kind===4?12:v8?9:14))*load*(kind===4?.030:kind===1?.018:kind===3?.012:.007)*Math.min(1,rpm/3000);
    for(let ch=0;ch<out.length;ch++){
     const bank=ch%2;this.pulse[bank]*=pulseDecay;this.body[bank]*=bodyDecay;
@@ -45,17 +45,22 @@ class SlipstreamEngine extends AudioWorkletProcessor {
     const scream=v12?(Math.sin(this.crank*6.283*12+bank*.16)*.035+Math.sin(this.crank*6.283*18)*.016)*load*Math.min(1,rpm/8500):0;
     /* Forced induction is mixed in after the exhaust saturation (below) so it stays clearly audible.
        Supercharger: whine locked to rpm (fundamental + 2nd harmonic + a little airy whirr), louder under load.
-       Turbo: whistle rising with spool, breathy spool air, blow-off hiss on lift, optional flutter chatter. */
+       Turbo: moving noise resonance under load, short hiss and optional flutter on lift. */
     let fi=0;if(cf){
      if(cf.sc){const rev=Math.min(1,rpm/(cf.red||7000)),lv=cf.sc*(.25+load*.75)*(.35+.65*rev)*1.05;/* pulley-locked to rpm (scRatio), kept in the background */this.scAir=(this.scAir||0)+.25*(noise-(this.scAir||0));fi+=(Math.sin(this.scPh*6.283)+.42*Math.sin(this.scPh*12.566+.6)+.6*((noise-this.scAir)*.5))*lv;}
-     if(cf.turbo&&bank===0){/* v110.37: the turbo is air, not a tone. Spool: white noise through a resonant band-pass
-       whose centre sweeps up with shaft speed (~350 Hz to ~2.4 kHz, scaled by the car's whistle), a wide lower band for
-       body, and only a faint trace of whistle on top. Blow-off on lift: a band-passed "pssh" that falls in pitch. */
-      const sp=this.tSpool*this.tSpool,wh=cf0w(cf),fc=(350+this.tSpool*2050*(1+(this.tDrift||0)*.05))*wh,g=Math.min(.95,2*Math.sin(Math.PI*fc/sr)),q=.55;
-      this.tbL=(this.tbL||0)+g*(this.tbB||0);const hp=noise-this.tbL-q*(this.tbB||0);this.tbB=(this.tbB||0)+g*hp;
-      const g2=Math.min(.95,2*Math.sin(Math.PI*fc*.45/sr));this.tcL=(this.tcL||0)+g2*(this.tcB||0);const hp2=noise-this.tcL-1.1*(this.tcB||0);this.tcB=(this.tcB||0)+g2*hp2;
-      const bf=(900+this.bo*2600)*wh,g3=Math.min(.95,2*Math.sin(Math.PI*bf/sr));this.toL=(this.toL||0)+g3*(this.toB||0);const hp3=noise-this.toL-.7*(this.toB||0);this.toB=(this.toB||0)+g3*hp3;
-      this.tFi=(this.tbB*.16+this.tcB*.07)*cf.turbo*sp*(.35+.65*load)+Math.sin(this.tPh*6.283)*cf.turbo*.0045*sp*load+this.toB*this.bo*.2*cf.turbo;}
+     if(cf.turbo&&bank===0){
+      // The whine is a band of filtered noise that rises with shaft speed. No oscillator
+      // is added. The broader shoulder and lift-off hiss sit behind the main resonance.
+      const sp=this.tSpool*this.tSpool,wh=cf0w(cf);
+      const fc=(620+this.tSpool*2480*(1+(this.tDrift||0)*.05))*wh;
+      const g=Math.min(.95,2*Math.sin(Math.PI*fc/sr));
+      this.tbL=(this.tbL||0)+g*(this.tbB||0);const hp=noise-this.tbL-.29*(this.tbB||0);this.tbB=(this.tbB||0)+g*hp;
+      const g2=Math.min(.95,2*Math.sin(Math.PI*fc*.58/sr));
+      this.tcL=(this.tcL||0)+g2*(this.tcB||0);const hp2=noise-this.tcL-1.05*(this.tcB||0);this.tcB=(this.tcB||0)+g2*hp2;
+      const bf=(1300+this.bo*1950)*wh,g3=Math.min(.95,2*Math.sin(Math.PI*bf/sr));
+      this.toL=(this.toL||0)+g3*(this.toB||0);const hp3=noise-this.toL-.78*(this.toB||0);this.toB=(this.toB||0)+g3*hp3;
+      this.tFi=(this.tbB*.135+this.tcB*.026)*cf.turbo*sp*(.28+.72*load)+this.toB*this.bo*.113*cf.turbo;
+     }
      if(cf.turbo){fi+=this.tFi||0;
       if(cf.flutter&&this.bo>.05){this.flPh=((this.flPh||0)+(17+this.bo*10)/sr)%1;fi+=(this.flPh<.35?noise:0)*this.bo*.11*cf.flutter;}}}
     const exhaust=this.last[bank]*(cf?cf.tone:v12?1.02:kind===3?.85:kind===4?.80:v8?1.12:.96)+(cf?0:whine)+noise*load*(cf?.004+.02*(cf.rasp||0):.007)+(cf?0:scream);
