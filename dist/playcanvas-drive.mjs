@@ -1,3 +1,4 @@
+import { installLookSensitivity } from './camera-look.mjs';
 import { bikeCockpit } from './playcanvas-bikecockpit.mjs';
 import { updateJets, airborne } from './roadster-jets.mjs';
 import { dev, installDevMenu } from './dev-menu.mjs';
@@ -113,6 +114,7 @@ const freeKeys = {
 };
 
 function boot() {
+  const lookSensitivity = installLookSensitivity();
   const canvas = byId('scene');
   const app = new pc.Application(canvas, {
     graphicsDeviceOptions: { antialias: true, alpha: false, powerPreference: 'high-performance' }
@@ -443,7 +445,7 @@ function boot() {
       if (chaseYaw === null || cdt === 0) chaseYaw = p.heading;
       const dYaw = Math.atan2(Math.sin(p.heading - chaseYaw), Math.cos(p.heading - chaseYaw));
       chaseYaw = Math.abs(dYaw) > 1.2 ? p.heading - Math.sign(dYaw) * 1.2 : chaseYaw + dYaw * (1 - Math.exp(-3.5 * cdt));
-      const yaw = chaseYaw + mouseLook.yaw, R = chaseDistance, elev = Math.max(-1.45, Math.min(1.5, .25 + mouseLook.pitch));
+      const yaw = chaseYaw + mouseLook.yaw, R = chaseDistance, elev = Math.max(-1.45, Math.min(1.5, .25 - mouseLook.pitch));
       const jy = state.jet ? state.jet.alt : 0;                 // the camera rises with the Roadster on its jets
       const height = Math.max(.3, jy + 1.17 + Math.sin(elev) * R);
       chaseOffset.set(p.x - Math.sin(yaw) * Math.cos(elev) * R, height, p.z - Math.cos(yaw) * Math.cos(elev) * R);
@@ -632,15 +634,15 @@ function boot() {
     if (mouseLook.drag && mouseLook.drag.id === event.pointerId) {
       if (!(event.buttons & 2)) { mouseLook.drag = null; mouseLook.releasedAt = performance.now(); return; }
       // Move the mouse the way you want the view to turn: right turns the view right, up looks up.
-      mouseLook.yaw -= (event.clientX - mouseLook.drag.x) * .006;   // unlimited: keep turning to go all the way round
-      mouseLook.pitch = Math.max(-1.7, Math.min(1.5, mouseLook.pitch - (event.clientY - mouseLook.drag.y) * .005));
+      mouseLook.yaw -= (event.clientX - mouseLook.drag.x) * .006 * lookSensitivity();   // unlimited: keep turning to go all the way round
+      mouseLook.pitch = Math.max(-1.7, Math.min(1.5, mouseLook.pitch - (event.clientY - mouseLook.drag.y) * .005 * lookSensitivity()));
       mouseLook.drag.x = event.clientX; mouseLook.drag.y = event.clientY;
       return;
     }
     if (!lookDrag || lookDrag.id !== event.pointerId) return;
     if (event.pointerType === 'mouse' && !event.buttons) { lookDrag = null; return; }
-    free.yaw -= (event.clientX - lookDrag.x) * .005;
-    free.pitch = Math.max(-1.45, Math.min(1.45, free.pitch - (event.clientY - lookDrag.y) * .005));
+    free.yaw -= (event.clientX - lookDrag.x) * .005 * lookSensitivity();
+    free.pitch = Math.max(-1.45, Math.min(1.45, free.pitch - (event.clientY - lookDrag.y) * .005 * lookSensitivity()));
     lookDrag.x = event.clientX;
     lookDrag.y = event.clientY;
   });

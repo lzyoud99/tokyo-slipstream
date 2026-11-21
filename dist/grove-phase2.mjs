@@ -299,7 +299,7 @@ export function installPhase2(ctx) {
   function placeCamera(dt) {
     const want = person.speed > .4 ? person.heading : footCam.yaw;
     if (person.speed > .4 && !mouseLook.drag && performance.now() - (mouseLook.movedAt || 0) > 2500) footCam.yaw += Math.atan2(Math.sin(want - footCam.yaw), Math.cos(want - footCam.yaw)) * Math.min(1, dt * 2.5);
-    const yaw = footCam.yaw + mouseLook.yaw, el = clamp(.32 + mouseLook.pitch, -.3, 1.3), base = (person.y ?? 0) + 1.55;
+    const yaw = footCam.yaw + mouseLook.yaw, el = clamp(.32 - mouseLook.pitch, -.3, 1.3), base = (person.y ?? 0) + 1.55;
     let d = footCam.dist; for (let s = .6; s <= footCam.dist; s += .3) { if (env.solid(person.x - Math.sin(yaw) * s, person.z - Math.cos(yaw) * s)) { d = Math.max(.6, s - .4); break; } }
     v.set(person.x - Math.sin(yaw) * Math.cos(el) * d, base + Math.sin(el) * d, person.z - Math.cos(yaw) * Math.cos(el) * d);
     v.y = Math.max(v.y, env.groundAt(v.x, v.z) + .3); if (inside) v.y = Math.min(v.y, IH - .2);

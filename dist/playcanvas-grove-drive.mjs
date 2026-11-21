@@ -1,3 +1,4 @@
+import { installLookSensitivity } from './camera-look.mjs';
 import { bikeCockpit } from './playcanvas-bikecockpit.mjs';
 import { buildHeightMap } from './grove-flight.mjs';
 import { updateJets, airborne, JETS } from './roadster-jets.mjs';
@@ -415,6 +416,7 @@ function buildRagdollPool(app, n) {
 }
 
 async function boot() {
+  const lookSensitivity = installLookSensitivity();
   const canvas = byId('scene');
   const app = new pc.Application(canvas, { graphicsDeviceOptions: { antialias: true, alpha: false, powerPreference: 'high-performance' } });
   const device = app.graphicsDevice;
@@ -1259,7 +1261,7 @@ async function boot() {
       const dYaw = Math.atan2(Math.sin(state.heading - chaseYaw), Math.cos(state.heading - chaseYaw));
       chaseYaw = Math.abs(dYaw) > 1.2 ? state.heading - Math.sign(dYaw) * 1.2 : chaseYaw + dYaw * (1 - Math.exp(-3.5 * cdt));
       if (!mouseLook.drag && performance.now() - (mouseLook.movedAt || 0) > 1400) { const k = Math.exp(-2.5 * cdt); mouseLook.yaw = Math.atan2(Math.sin(mouseLook.yaw), Math.cos(mouseLook.yaw)) * k; mouseLook.pitch *= k; }   // v110.48: back behind the car
-      const yaw = chaseYaw + mouseLook.yaw, R = chaseDistance, elev = clamp(.25 + mouseLook.pitch, -1.45, 1.5);
+      const yaw = chaseYaw + mouseLook.yaw, R = chaseDistance, elev = clamp(.25 - mouseLook.pitch, -1.45, 1.5);
       // keep the camera out of buildings: pull it in to the first wall between the car and the camera
       let Rc = R;
       if (state.place === 'roam' || state.place === 'garage') for (let d = 1.2; d <= R; d += .4) {
@@ -1401,16 +1403,16 @@ async function boot() {
   addEventListener('mousemove', e => {
     if (!mouseLookOn() || mouseLook.drag || (!locked() && e.target !== canvas)) return;
     const dx = e.movementX || 0, dy = e.movementY || 0; if (!dx && !dy) return;
-    mouseLook.yaw -= dx * .0035; mouseLook.pitch = clamp(mouseLook.pitch - dy * .003, -1.2, 1.2); mouseLook.movedAt = performance.now();
+    mouseLook.yaw -= dx * .0035 * lookSensitivity(); mouseLook.pitch = clamp(mouseLook.pitch - dy * .003 * lookSensitivity(), -1.2, 1.2); mouseLook.movedAt = performance.now();
   });
   addEventListener('pointermove', e => {
-    if (orbit.drag?.id === e.pointerId) { orbit.yaw -= (e.clientX - orbit.drag.x) * .008; orbit.pitch = clamp(orbit.pitch + (e.clientY - orbit.drag.y) * .005, .02, 1.1); orbit.drag.x = e.clientX; orbit.drag.y = e.clientY; orbit.lastInput = performance.now(); return; }
+    if (orbit.drag?.id === e.pointerId) { orbit.yaw -= (e.clientX - orbit.drag.x) * .008 * lookSensitivity(); orbit.pitch = clamp(orbit.pitch + (e.clientY - orbit.drag.y) * .005 * lookSensitivity(), .02, 1.1); orbit.drag.x = e.clientX; orbit.drag.y = e.clientY; orbit.lastInput = performance.now(); return; }
     if (mouseLook.drag?.id === e.pointerId) {
       if (!(e.buttons & 2)) { mouseLook.drag = null; mouseLook.releasedAt = performance.now(); return; }
-      mouseLook.yaw -= (e.clientX - mouseLook.drag.x) * .006; mouseLook.pitch = clamp(mouseLook.pitch - (e.clientY - mouseLook.drag.y) * .005, -1.7, 1.5);
+      mouseLook.yaw -= (e.clientX - mouseLook.drag.x) * .0035 * lookSensitivity(); mouseLook.pitch = clamp(mouseLook.pitch - (e.clientY - mouseLook.drag.y) * .003 * lookSensitivity(), -1.7, 1.5);
       mouseLook.drag.x = e.clientX; mouseLook.drag.y = e.clientY; return;
     }
-    if (lookDrag?.id === e.pointerId) { free.yaw -= (e.clientX - lookDrag.x) * .005; free.pitch = clamp(free.pitch - (e.clientY - lookDrag.y) * .005, -1.45, 1.45); lookDrag.x = e.clientX; lookDrag.y = e.clientY; }
+    if (lookDrag?.id === e.pointerId) { free.yaw -= (e.clientX - lookDrag.x) * .005 * lookSensitivity(); free.pitch = clamp(free.pitch - (e.clientY - lookDrag.y) * .005 * lookSensitivity(), -1.45, 1.45); lookDrag.x = e.clientX; lookDrag.y = e.clientY; }
   });
   for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) addEventListener(type, e => {
     if (orbit.drag?.id === e.pointerId) orbit.drag = null;
@@ -1521,7 +1523,9 @@ async function boot() {
       if (phase2.police.wanted > 0 && phase2.police.units.length) { const f = phase2.focus(); scare(f.x, f.z, 3); } }
     else audio.siren?.(Infinity);   // no siren outside The Grove (garage, I-95, paused on foot)
     if (now - lastBig > 250) { lastBig = now; phase2.drawBig(); }
-    audio.update(state, input().gas || 0, state.mode === 'driving' && !free.enabled, state.view === 'cockpit', !!input().handbrake);
+    const drivingAudio = state.mode === 'driving' && !free.enabled && !thrown;
+    const pedals = drivingAudio ? input() : null;
+    audio.update(state, pedals?.gas ?? 0, drivingAudio, drivingAudio && state.view === 'cockpit', !!pedals?.handbrake);
     // crash dents
     while (state.impacts?.length) {
       const hit = state.impacts.shift(), dx = hit.x - state.x, dz = hit.z - state.z, h = state.heading;

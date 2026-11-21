@@ -20,7 +20,7 @@
  <section class="game" id="gameShell" aria-label="Slipstream 3D driving game">
   <canvas id="scene" tabindex="-1" aria-label="3D driving view of The Grove"></canvas>
   <div class="vignette"></div><div class="grain"></div>
-  <aside class="beta-stats" aria-label="Performance diagnostics"><strong>V110.49 BETA</strong><pre id="stats">Loading The Grove…</pre></aside>
+  <aside class="beta-stats" aria-label="Performance diagnostics"><strong>V110.50 BETA</strong><pre id="stats">Loading The Grove…</pre></aside>
   <div class="game-top"><div class="route"><div class="route-title"><strong id="placeName">The Grove</strong></div></div><div class="weather"><span id="weatherIcon">☀</span><div id="weatherLabel">SUNSET</div><small id="weatherTemp">28°C</small></div><div class="quick-btns" role="toolbar" aria-label="Quick controls"><button id="qFull" type="button" title="Fullscreen" aria-label="Fullscreen">⛶</button><button id="qGarage" type="button" title="Garage (G)" aria-label="Garage">G</button><button id="qSound" type="button" title="Sound (M)" aria-label="Sound">🔊</button></div></div>
   <div class="hero" id="startPanel" aria-labelledby="stateTitle">
    <div class="edition"><i></i> <span id="stateTitle">Garage</span></div>
@@ -79,12 +79,13 @@
   <div class="pc-actions"><span class="setting-label">VIEW</span><button id="camera" type="button" aria-keyshortcuts="C">Chase · C</button><button id="freeCamera" type="button" aria-keyshortcuts="F" aria-pressed="false">Freecam · F</button><button id="reset" type="button" aria-keyshortcuts="R">Reset · R</button><button id="garageButton" type="button" aria-keyshortcuts="G">Garage · G</button><button id="mapButton" type="button" aria-keyshortcuts="Tab">Map · Tab</button></div>
   <label class="pc-field"><span class="setting-label">RENDER</span><select id="resolution" aria-label="Render resolution"><option value="0.5">50%</option><option value="0.75">75%</option><option value="1" selected>100%</option></select></label>
   <div class="pc-actions"><span class="setting-label">AUDIO</span><button id="sound" type="button" aria-keyshortcuts="M" aria-pressed="true">Sound on · M</button><button id="fullscreen" type="button" aria-pressed="false">Fullscreen</button></div>
+  <label class="range-setting"><span class="range-heading"><span>CAMERA SENSITIVITY</span><output id="lookSensitivityValue" for="lookSensitivity">35%</output></span><input id="lookSensitivity" type="range" min="10" max="100" step="1" value="35" aria-label="Camera sensitivity"></label>
   <p class="freecam-keys" id="freeCameraHint" hidden>Move with WASD or the joystick. Drag to look. Q / E or ↓ / ↑ changes height. Shift is fast.</p>
  </div>
  <div class="menu-hints"><span class="manual-hint">HOLD W / ↑ TO ACCELERATE · B BOOST · SHIFT DRIFT</span><span class="view-shortcut"><kbd>C</kbd> SWITCH VIEW</span></div>
  </section>
 </main>
-<footer><span class="version-label">v110.49 beta</span></footer>
+<footer><span class="version-label">v110.50 beta</span></footer>
 <script src="./vehicle-models.js"></script>
 <script type="module">import { installUi109 } from './ui109.mjs'; installUi109({ speedKmh: () => +(document.getElementById('speed')?.textContent || 0) });</script>
 <script type="module" src="./playcanvas-grove-drive.mjs"></script>
