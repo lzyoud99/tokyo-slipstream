@@ -815,3 +815,50 @@ The garage is now driven, not just teleported into.
   - `handling-test.mjs` (6);
   - `traffic-wreck-test.mjs` (3);
   - `collision-test.mjs` +1 (tree trunks).
+
+## v110.44: street furniture and night lighting, sounds, vehicle audit, Phase 2 on foot (Claude)
+
+### Grove street level (L1)
+- **Streetlights** on every main street (tertiary and up):
+  - 450 of them, staggered on both sidewalks about every 34 m, clear of junctions and driveways;
+  - pole, arm and lamp head, each solid (prop collider);
+  - the lamp lenses glow at night, half-lit at dusk and in rain, fog, storm and snow;
+  - soft warm pools of light on the road once it is properly dark.
+- **Bus shelters** on South Bayshore Drive and Main Highway, about every 220 m: roof, glass back, a lit ad panel and a bench; solid.
+- **Zebra crossings** on every approach to the 42 signalled junctions, between the stop line and the junction mouth.
+- Everything follows the hills.
+
+### Sounds
+A clang when a panel tears off, the explosion boom (once), a thump when the springs bottom (kerbs, landings), the garage door rumble, and the police siren. See `docs/VEHICLE-AUDIT.md`.
+
+### Vehicle audit
+`docs/VEHICLE-AUDIT.md` covers proportions against the real cars, meshes, cockpits (steering wheel direction verified, look and zoom, touch release), and sounds.
+
+### Phase 2: on foot (`grove-onfoot.mjs`, `grove-police.mjs`, `grove-phase2.mjs`)
+- **Enter** (touch: Out / In):
+  - gets you out once the car is nearly stopped (driver's side, or the other side if that one is blocked);
+  - the car stays, parked and solid; Enter beside it gets you back in.
+- **Taking cars:** at any parked car or stopped traffic car, Enter takes it. That's a crime, so a wanted star.
+  - It drives with the same physics, with its own stats by type (sports, SUV, truck, kei and so on). There is no cockpit interior; the cockpit camera sits in the driver's seat.
+  - Your garage car stays where you left it, and G takes you back to the garage in it.
+- **Walking:**
+  - W/S/A/D (or the stick) relative to the camera; Shift (or a full stick) runs at 6.2 m/s; Space jumps;
+  - the right mouse button or a drag looks round; the camera stays out of walls;
+  - you walk on the hills and kerbs, are blocked by buildings, water, posts, trees and cars, and get knocked aside by traffic.
+- **Police:**
+  - Stars (up to 3) for taking a car, hitting a pedestrian, wrecking a car, ramming a police car.
+  - Each star calls in more units (1, 2, 4), black-and-white sedans with flashing red/blue bars and a siren. They are in the collision list, so they ram and you can ram them.
+  - **BUSTED:** a unit within 7 m while you are stopped or on foot, for 3 s. You're put back in the garage in your own car, and the wanted level clears.
+  - **Losing them:** no unit within 160 m for 14 s drops a star.
+  - Units show on both maps.
+- **Pedestrians:** they run away along their path from explosions, wrecks, someone being hit, and police chases.
+- **Map** (Tab or the Map button):
+  - the whole district with landmark names and doors;
+  - click to set a waypoint (click it again to clear);
+  - the route along the streets (shortest, one-way streets respected) is drawn on both maps, a pink beam marks the spot, and it clears on arrival.
+- **Buildings:** CocoWalk, Monty's Raw Bar and Miami City Hall have a lit door. Enter at it takes you into a café interior (off the map, with its own lights); Enter at the way out returns you to the door.
+- **Context prompts** say what Enter would do there.
+- Traffic, parked cars and pedestrians fill in around you on foot as well as driving.
+- **Tests:**
+  - `onfoot-test.mjs` (8): walk and run speeds, walls, cars, a jump, the hills, a waypoint route, busted, losing them.
+  - The browser run covers: out of the car, walk, run, back in, take a parked car, the police come, the map with a waypoint and route, busted to the garage in your own car, into CocoWalk and back out. No page errors.

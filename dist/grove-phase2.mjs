@@ -1,0 +1,285 @@
+/* Phase 2 (v110.44) on the page: on foot, cars, the police, prompts, the map and waypoints, enterable buildings.
+ *
+ *  Enter (or the touch "Out / In" button): out of the car when it is (nearly) stopped; on foot, into your car, or take
+ *    any parked car or stopped traffic car you are standing at (that is a crime: the police come). The car you leave
+ *    stays where you parked it, solid; walk back to it and press Enter.
+ *  On foot: W/S/A/D (or the stick) walk relative to the camera, Shift (or Gas) runs, Space (or Lift) jumps; the right
+ *    mouse button / a drag looks round; R and G work as when driving (G: back to the garage, in your own car).
+ *  Police: grove-police.mjs. Stars on the HUD; sirens and red/blue bars; BUSTED puts you back in the garage.
+ *  Map: Tab (or the Map button) opens the whole district; click to set a waypoint (again to clear it). The route along
+ *    the streets is drawn on both maps, a beam marks the spot, and it clears when you arrive.
+ *  Buildings: CocoWalk, Monty's Raw Bar and Miami City Hall have a lit door you can walk into (an interior off the map).
+ *
+ * ctx (from playcanvas-grove-drive.mjs): see installPhase2's destructuring. */
+import { stepPerson, routeOn, buildPersonRig, PERSON } from './grove-onfoot.mjs';
+import { makePolice } from './grove-police.mjs';
+
+export function installPhase2(ctx) {
+  const { pc, app, camera, state, raster, S, SURFACE, terrain, world, design, roadGraph, traffic, parked, walkers, styles, trafficRig, poseRig,
+    showBanner, byId, gy, onGround, isPressed, stick, mouseLook, clearInput, getPlayer, setPlayer, stolenCar, place, seedDistrict, assignParking,
+    effects, degrees, Geometry, attach, material, audioSfx, garage } = ctx;
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const person = { x: 0, z: 0, heading: 0, y: 0, vx: 0, vz: 0, speed: 0 };
+  const rig = buildPersonRig(pc, app, { Geometry, attach, material });
+  rig.setVisible(false);
+  const police = makePolice();
+  let lastCar = null;            // { obj, x, z, heading } the car you got out of (it stays, solid)
+  let inside = null;             // the building you are in
+  let footCam = { yaw: 0, dist: 4.6 };
+
+  // ---------- doors into buildings: from each landmark's footprint to the first open cell toward the street
+  const DOOR_NAMES = ['CocoWalk', "Monty's Raw Bar", 'Miami City Hall'];
+  const doors = [];
+  for (const name of DOOR_NAMES) {
+    const lm = design.landmarks.find(l => l.name === name); if (!lm) continue;
+    let best = null;
+    for (let k = 0; k < 32; k++) { const a = k / 32 * Math.PI * 2; let inBuilding = false;
+      for (let d = 0; d < 90; d += .5) { const x = lm.x + Math.sin(a) * d, z = lm.z + Math.cos(a) * d, c = raster.at(x, z);
+        if (c === S.BUILDING) inBuilding = true;
+        else if (inBuilding && (c === S.PAVE || c === S.ROAD || c === S.GRASS || c === S.KERB)) { if (!best || d < best.d) best = { d, x, z, heading: a + Math.PI }; break; } } }
+    if (best) doors.push({ name, x: best.x + Math.sin(best.heading + Math.PI) * .8, z: best.z + Math.cos(best.heading + Math.PI) * .8, heading: best.heading });
+  }
+  // a lit door frame and a sign at each (on the hills)
+  const doorRoot = new pc.Entity('Doors'); world.root.addChild(doorRoot);
+  { const g = new Geometry(), lit = new Geometry();
+    for (const d of doors) { const cx = Math.cos(d.heading), cz = -Math.sin(d.heading), fx = Math.sin(d.heading), fz = Math.cos(d.heading), y0 = gy0(d.x, d.z);
+      const P = (u, y, v = 0) => [d.x + cx * u + fx * v, y0 + y, d.z + cz * u + fz * v];
+      for (const u of [-.8, .8]) g.beam(P(u, 0), P(u, 2.3), .06, '#2c2f33', 6);
+      g.beam(P(-.8, 2.3), P(.8, 2.3), .06, '#2c2f33', 6);
+      lit.polygon([P(-.75, .02, -.05), P(.75, .02, -.05), P(.75, 2.25, -.05), P(-.75, 2.25, -.05)], '#ffd9a0', Array(4).fill([-fx, 0, -fz]));
+      lit.polygon([P(-.75, 2.25, -.05), P(.75, 2.25, -.05), P(.75, .02, -.05), P(-.75, .02, -.05)], '#ffd9a0', Array(4).fill([fx, 0, fz])); }
+    if (g.indices.length) attach(app, 'Door frames', [[g.mesh(app.graphicsDevice), material(.3)], [lit.mesh(app.graphicsDevice), material(0, false)]], doorRoot); }
+  function gy0(x, z) { return terrain.at(x, z); }
+
+  // ---------- the interior (off the map, like the garage room): a café-shop with a counter, tables and a door out
+  const IX = 0, IZ = 400, IW = 9, ID = 7, IH = 3.4;
+  const interior = new pc.Entity('Interior'); app.root.addChild(interior); interior.enabled = false;
+  { const g = new Geometry(), glow = new Geometry(), Q = (pts, c, n) => g.polygon(pts, c, Array(pts.length).fill(n));
+    Q([[IX - IW, 0, IZ - ID], [IX - IW, 0, IZ + ID], [IX + IW, 0, IZ + ID], [IX + IW, 0, IZ - ID]], '#b08a63', [0, 1, 0]);
+    Q([[IX - IW, IH, IZ - ID], [IX + IW, IH, IZ - ID], [IX + IW, IH, IZ + ID], [IX - IW, IH, IZ + ID]], '#e9e4da', [0, -1, 0]);
+    const wall = (a, b, col) => { const n = [b[1] - a[1], 0, a[0] - b[0]], l = Math.hypot(n[0], n[2]); g.polygon([[a[0], 0, a[1]], [b[0], 0, b[1]], [b[0], IH, b[1]], [a[0], IH, a[1]]], col, Array(4).fill([-n[0] / l, 0, -n[2] / l])); };
+    wall([IX - IW, IZ - ID], [IX + IW, IZ - ID], '#d9cbb4'); wall([IX + IW, IZ - ID], [IX + IW, IZ + ID], '#cdbca1'); wall([IX + IW, IZ + ID], [IX - IW, IZ + ID], '#d9cbb4'); wall([IX - IW, IZ + ID], [IX - IW, IZ - ID], '#cdbca1');
+    g.box(IX, 0, IZ - ID + 1.2, 10, 1.05, .9, '#5a3b26', '#2b2b2b');                                     // counter
+    for (const [x, z] of [[-5, 1], [-1.5, 2.5], [2.5, 1.5], [5.5, 3]]) { g.beam([IX + x, 0, IZ + z], [IX + x, .74, IZ + z], .05, '#2b2b2b', 6); g.box(IX + x, .74, IZ + z, 1, .05, 1, '#f1ebe0'); }
+    for (const x of [-6, -2, 2, 6]) glow.box(IX + x, IH - .08, IZ, .5, .06, .5, '#fff3d6');
+    glow.polygon([[IX - .8, .02, IZ + ID - .03], [IX + .8, .02, IZ + ID - .03], [IX + .8, 2.25, IZ + ID - .03], [IX - .8, 2.25, IZ + ID - .03]], '#cfe9ff', Array(4).fill([0, 0, -1]));   // the way out
+    attach(app, 'Interior', [[g.mesh(app.graphicsDevice), material(.25)], [glow.mesh(app.graphicsDevice), material(0, false)]], interior);
+    for (const x of [-4, 4]) { const l = new pc.Entity('Interior light'); l.addComponent('light', { type: 'omni', color: new pc.Color(1, .93, .82), intensity: 1.1, range: 12, castShadows: false }); l.setPosition(IX + x, IH - .4, IZ); interior.addChild(l); } }
+  const interiorSolid = (x, z) => Math.abs(x - IX) > IW - .2 || Math.abs(z - IZ) > ID - .2 || (Math.abs(x - IX) < 5.1 && Math.abs(z - (IZ - ID + 1.2)) < .55)
+    || [[-5, 1], [-1.5, 2.5], [2.5, 1.5], [5.5, 3]].some(([tx, tz]) => Math.abs(x - IX - tx) < .55 && Math.abs(z - IZ - tz) < .55);
+
+  // ---------- police cars: traffic-style sedans in black and white with a light bar
+  const policeStyle = styles.find(s => s.type === 'sedan') || styles[0];
+  const policePool = [];
+  function newUnit() {
+    let u = policePool.find(q => !q.inUse);
+    if (!u) {
+      const r = trafficRig(app, policeStyle);
+      const bar = new Geometry(); bar.box(-.35, 0, 0, .55, .12, .22, '#ff2a2a', '#ff2a2a'); bar.box(.35, 0, 0, .55, .12, .22, '#2a6bff', '#2a6bff');
+      const red = new pc.StandardMaterial(), blue = new pc.StandardMaterial(); for (const m of [red, blue]) { m.useLighting = false; m.diffuse.set(0, 0, 0); m.emissiveVertexColor = true; m.update(); }
+      const be = attach(app, 'Light bar', [[bar.mesh(app.graphicsDevice), red]], r.bodyPivot); be.setLocalPosition(0, (policeStyle.height || 1.45) * .6 + .05, -.2);
+      u = { rig: r, entity: r.root, bar: be, barMat: red, width: policeStyle.width, length: policeStyle.length, external: true, police: true, x: 0, z: 0, heading: 0, speed: 0, index: 900 + policePool.length };
+      policePool.push(u);
+    }
+    u.inUse = true; u.rig.root.enabled = true; return u;
+  }
+  const spawnAt = (near, minD, maxD) => {
+    for (let k = 0; k < 60; k++) { const e = roadGraph.edges[Math.floor(Math.random() * roadGraph.edges.length)]; if (e.dead || e.L < 20) continue;
+      const m = e.pts[Math.floor(e.pts.length / 2)], d = Math.hypot(m[0] - near.x, m[1] - near.z);
+      if (d >= minD && d <= maxD) return { x: m[0], z: m[1], heading: Math.atan2(near.x - m[0], near.z - m[1]) }; }
+    return null; };
+
+  // ---------- HUD: prompt, stars, map
+  const prompt = byId('prompt'), wanted = byId('wanted'), bigMap = byId('bigMap');
+  const setPrompt = t => { if (prompt.textContent !== t) { prompt.textContent = t; prompt.hidden = !t; } };
+  let waypoint = null, route = null, routeAt = 0, beam = null;
+  { const g = new Geometry(); for (let i = 0; i < 12; i++) { const a0 = i / 12 * Math.PI * 2, a1 = (i + 1) / 12 * Math.PI * 2;
+      g.polygon([[Math.cos(a0) * 1.4, 0, Math.sin(a0) * 1.4], [Math.cos(a1) * 1.4, 0, Math.sin(a1) * 1.4], [Math.cos(a1) * .9, 60, Math.sin(a1) * .9], [Math.cos(a0) * .9, 60, Math.sin(a0) * .9]], '#ff5fa2'); }
+    const m = material(0, false); m.blendType = pc.BLEND_ADDITIVE; m.opacity = .35; m.depthWrite = false; m.cull = pc.CULLFACE_NONE; m.update();
+    beam = attach(app, 'Waypoint', [[g.mesh(app.graphicsDevice), m]], world.root); beam.enabled = false; }
+  function setWaypoint(p) {
+    waypoint = p; route = null; routeAt = 0; beam.enabled = !!p;
+    if (p) { beam.setPosition(p[0], gy0(p[0], p[1]), p[1]); showBanner('Waypoint set', 'Follow the pink route · Tab: map', 2); }
+  }
+  const focus = () => state.mode === 'onfoot' ? person : state;
+  function drawRoute(g, toScreen, lw) {
+    if (!route) return;
+    g.save(); g.strokeStyle = '#ff5fa2'; g.lineWidth = lw; g.lineJoin = 'round'; g.lineCap = 'round'; g.beginPath();
+    route.forEach((p, i) => { const [x, y] = toScreen(p[0], p[1]); if (i) g.lineTo(x, y); else g.moveTo(x, y); }); g.stroke(); g.restore();
+  }
+  function drawUnits(g, toScreen) { for (const u of police.units) { const [x, y] = toScreen(u.x, u.z); g.fillStyle = Math.floor(performance.now() / 250) % 2 ? '#ff3b3b' : '#3b7bff'; g.beginPath(); g.arc(x, y, 6, 0, Math.PI * 2); g.fill(); } }
+  // the big map: the whole district scaled to the overlay; click to set or clear the waypoint
+  const mm = world.minimap, bctx = bigMap?.getContext('2d');
+  function drawBig() {
+    if (!bigMap || bigMap.hidden) return;
+    const W = bigMap.width, H = bigMap.height, sc = Math.min(W / mm.canvas.width, H / mm.canvas.height), ox = (W - mm.canvas.width * sc) / 2, oy = (H - mm.canvas.height * sc) / 2;
+    const toScreen = (x, z) => { const [mx, my] = mm.toMap(x, z); return [ox + mx * sc, oy + my * sc]; };
+    bctx.fillStyle = '#0b1220'; bctx.fillRect(0, 0, W, H); bctx.drawImage(mm.canvas, ox, oy, mm.canvas.width * sc, mm.canvas.height * sc);
+    drawRoute(bctx, toScreen, 4); drawUnits(bctx, toScreen);
+    bctx.font = 'bold 13px system-ui'; bctx.textAlign = 'center';
+    for (const l of design.landmarks) { const [x, y] = toScreen(l.x, l.z); bctx.fillStyle = 'rgba(10,14,30,.75)'; const w = bctx.measureText(l.name).width + 10; bctx.fillRect(x - w / 2, y - 18, w, 17); bctx.fillStyle = '#e9f4ff'; bctx.fillText(l.name, x, y - 5); }
+    for (const d of doors) { const [x, y] = toScreen(d.x, d.z); bctx.fillStyle = '#ffd9a0'; bctx.fillRect(x - 4, y - 4, 8, 8); }
+    if (waypoint) { const [x, y] = toScreen(...waypoint); bctx.fillStyle = '#ff5fa2'; bctx.beginPath(); bctx.arc(x, y, 9, 0, Math.PI * 2); bctx.fill(); }
+    const f = focus(), [px, py] = toScreen(f.x, f.z); bctx.fillStyle = '#ffffff'; bctx.strokeStyle = '#000'; bctx.lineWidth = 2; bctx.beginPath(); bctx.arc(px, py, 7, 0, Math.PI * 2); bctx.fill(); bctx.stroke();
+    bctx.fillStyle = '#c8cdf0'; bctx.font = '600 13px system-ui'; bctx.textAlign = 'left'; bctx.fillText('Click: set a waypoint (click it again to clear) · Tab / Esc: close', 16, H - 16);
+    bigMap._toWorld = (sx, sy) => { const mx = (sx - ox) / sc, my = (sy - oy) / sc; return [raster.x0 + raster.W * raster.cell - mx * mm.step, raster.z0 + raster.H * raster.cell - my * mm.step]; };
+    bigMap._toScreen = toScreen;
+  }
+  function toggleMap(on = bigMap.hidden) { if (!bigMap) return; bigMap.hidden = !on; document.body.classList.toggle('map-open', on); if (on) { const r = bigMap.getBoundingClientRect(); bigMap.width = Math.round(r.width * devicePixelRatio); bigMap.height = Math.round(r.height * devicePixelRatio); drawBig(); } }
+  bigMap?.addEventListener('click', e => {
+    const r = bigMap.getBoundingClientRect(), sx = (e.clientX - r.left) * bigMap.width / r.width, sy = (e.clientY - r.top) * bigMap.height / r.height, p = bigMap._toWorld(sx, sy);
+    if (waypoint) { const [wx, wy] = bigMap._toScreen(...waypoint); if (Math.hypot(wx - sx, wy - sy) < 24) { setWaypoint(null); drawBig(); return; } }
+    setWaypoint(p); drawBig();
+  });
+
+  // ---------- getting out, getting in, taking cars
+  const leftOf = (h, d) => [Math.cos(h) * d, -Math.sin(h) * d];
+  const free = (x, z) => !raster.solid(raster.at(x, z)) && !world.props.hit(x, z, 0);
+  function exitCar() {
+    if (state.place !== 'roam' || state.mode !== 'driving' || (state.jet?.alt || 0) > .2) return;
+    if (Math.abs(state.speed) > 3) { showBanner('Slow down to get out', '', 1.2); return; }
+    const P = getPlayer(); let spot = null;
+    for (const side of [1, -1]) { const [lx, lz] = leftOf(state.heading, side * (P.width + .75)); if (free(state.x + lx, state.z + lz)) { spot = [state.x + lx, state.z + lz]; break; } }
+    if (!spot) { showBanner('No room to open the door', '', 1.2); return; }
+    state.speed = 0; state.vLat = 0; state.yawRate = 0;
+    lastCar = { obj: P, x: state.x, z: state.z, heading: state.heading, width: P.width, length: P.length };
+    Object.assign(person, { x: spot[0], z: spot[1], heading: state.heading, y: undefined, vx: 0, vz: 0, vy: 0 });
+    footCam.yaw = state.heading; state.mode = 'onfoot'; P.cabin.setView(false); P.setBrake?.(false); clearInput();
+    rig.setVisible(true); setPrompt('');
+  }
+  function enterOwn() {
+    if (!lastCar) return;
+    if (getPlayer() !== lastCar.obj) setPlayer(lastCar.obj);
+    Object.assign(state, { x: lastCar.x, z: lastCar.z, heading: lastCar.heading, speed: 0, vLat: 0, yawRate: 0 });
+    lastCar = null; state.mode = 'driving'; rig.setVisible(false); clearInput(); setPrompt('');
+    getPlayer().cabin.setView(state.view === 'cockpit');
+  }
+  function takeCar(c, kind) {
+    // a parked car, or a stopped traffic car (its driver gets out and runs off): yours now
+    const car = stolenCar(c.style), mine = lastCar;
+    if (kind === 'traffic') { c.recycle = true; } else { if (c.slot) c.slot.taken = true; c.slot = null; c.entity.enabled = c.shadow.enabled = false; c.taken = true; }
+    // your own car stays where you left it
+    if (mine && mine.obj !== getPlayer()) mine.obj.root.enabled = true;
+    setPlayer(car);
+    Object.assign(state, { x: c.x, z: c.z, heading: c.heading, speed: 0, vLat: 0, yawRate: 0 });
+    abandoned = mine && mine.obj.stolen ? null : mine;   // your garage car waits where you parked it
+    if (mine && mine.obj.stolen && mine.obj !== car) mine.obj.root.enabled = false;
+    lastCar = null; state.mode = 'driving'; rig.setVisible(false); clearInput(); setPrompt('');
+    police.crime('steal');
+    showBanner('Car taken', 'The police are on their way · lose them', 2.5);
+  }
+  let abandoned = null;   // your own car, parked where you took another one
+  function nearestCar() {
+    let best = null;
+    const consider = (o, kind) => { const dx = person.x - o.x, dz = person.z - o.z, h = o.heading, lx = dx * Math.cos(h) - dz * Math.sin(h), lz = dx * Math.sin(h) + dz * Math.cos(h);
+      const gap = Math.max(Math.abs(lx) - (o.width || 1), Math.abs(lz) - o.length / 2, 0); if (gap < 1.4 && (!best || gap < best.gap)) best = { o, kind, gap }; };
+    if (lastCar) consider(lastCar, 'own');
+    if (abandoned) consider(abandoned, 'abandoned');
+    for (const c of parked) if (c.slot && !c.taken) consider(c, 'parked');
+    for (const c of traffic) if (c.entity.enabled && !c.dynamic && (c.speed || 0) < 1) consider(c, 'traffic');
+    return best;
+  }
+  function interact() {
+    if (state.mode === 'driving') { exitCar(); return; }
+    if (state.mode !== 'onfoot') return;
+    if (inside) { if (Math.hypot(person.x - IX, person.z - (IZ + ID - .6)) < 2) leaveBuilding(); return; }
+    const d = nearDoor(); if (d) { enterBuilding(d); return; }
+    const n = nearestCar(); if (!n) return;
+    if (n.kind === 'own') enterOwn();
+    else if (n.kind === 'abandoned') { lastCar = abandoned; abandoned = null; enterOwn(); }
+    else takeCar(n.o, n.kind);
+  }
+  const nearDoor = () => doors.find(d => Math.hypot(person.x - d.x, person.z - d.z) < 2.2);
+  function enterBuilding(d) {
+    inside = d; place('interior');
+    Object.assign(person, { x: IX, z: IZ + ID - 1.6, heading: Math.PI, y: 0, vx: 0, vz: 0, vy: 0 }); footCam.yaw = Math.PI;
+    showBanner(d.name, 'Enter at the door to go back out', 2.5);
+  }
+  function leaveBuilding() {
+    const d = inside; inside = null; place('roam'); seedDistrict(); assignParking(true);
+    Object.assign(person, { x: d.x + Math.sin(d.heading) * 1.2, z: d.z + Math.cos(d.heading) * 1.2, heading: d.heading, y: undefined, vx: 0, vz: 0 }); footCam.yaw = d.heading;
+  }
+
+  // ---------- each frame on foot
+  const env = {
+    solid: (x, z) => inside ? interiorSolid(x, z) : (raster.solid(raster.at(x, z)) || !!world.props.hit(x, z, 0)),
+    groundAt: (x, z) => inside ? 0 : gy(x, z) + (world.relief ? world.relief.heightAt(x, z) : 0),
+    cars: []
+  };
+  function updateFoot(dt) {
+    const fwd = Number(isPressed('gas')) - Number(isPressed('reverse')) + stick.y, side = Number(isPressed('right') || isPressed('arrowRight')) - Number(isPressed('left') || isPressed('arrowLeft')) + stick.x;
+    env.cars = inside ? [] : [...(lastCar ? [lastCar] : []), ...(abandoned ? [abandoned] : []), ...parked.filter(c => c.slot && !c.taken && Math.abs(c.x - person.x) < 20 && Math.abs(c.z - person.z) < 20),
+      ...traffic.filter(c => c.entity.enabled && Math.abs(c.x - person.x) < 20 && Math.abs(c.z - person.z) < 20), ...police.units];
+    stepPerson(person, { fwd, side, run: isPressed('handbrake') || Math.hypot(stick.x, stick.y) > .92, jump: isPressed('lift'), yaw: footCam.yaw + mouseLook.yaw }, dt, env);
+    // traffic hitting you: knocked down (a short stumble) and the driver brakes
+    for (const c of traffic) if (c.entity.enabled && (c.speed || 0) > 4 && Math.hypot(c.x - person.x, c.z - person.z) < 2) { const k = Math.atan2(person.x - c.x, person.z - c.z); person.vx = Math.sin(k) * 5; person.vz = Math.cos(k) * 5; person.vy = 2.5; showBanner('Watch the traffic', '', 1.2); }
+    rig.pose(person, person.ground);
+    // what Enter would do here
+    let t = '';
+    if (inside) t = Math.hypot(person.x - IX, person.z - (IZ + ID - .6)) < 2 ? 'Enter: go back outside' : '';
+    else { const d = nearDoor(); if (d) t = 'Enter: go into ' + d.name; else { const n = nearestCar(); if (n) t = n.kind === 'own' || n.kind === 'abandoned' ? 'Enter: get in' : n.kind === 'parked' ? 'Enter: take this car (a crime)' : 'Enter: take this car from its driver (a crime)'; } }
+    setPrompt(t);
+  }
+  // third-person camera behind the person (drag / right mouse looks round); kept out of walls
+  const v = new pc.Vec3();
+  function placeCamera(dt) {
+    const want = person.speed > .4 ? person.heading : footCam.yaw;
+    if (person.speed > .4 && !mouseLook.drag) footCam.yaw += Math.atan2(Math.sin(want - footCam.yaw), Math.cos(want - footCam.yaw)) * Math.min(1, dt * 2.5);
+    const yaw = footCam.yaw + mouseLook.yaw, el = clamp(.32 + mouseLook.pitch, -.3, 1.3), base = (person.y ?? 0) + 1.55;
+    let d = footCam.dist; for (let s = .6; s <= footCam.dist; s += .3) { if (env.solid(person.x - Math.sin(yaw) * s, person.z - Math.cos(yaw) * s)) { d = Math.max(.6, s - .4); break; } }
+    v.set(person.x - Math.sin(yaw) * Math.cos(el) * d, base + Math.sin(el) * d, person.z - Math.cos(yaw) * Math.cos(el) * d);
+    v.y = Math.max(v.y, env.groundAt(v.x, v.z) + .3); if (inside) v.y = Math.min(v.y, IH - .2);
+    camera.setPosition(v); camera.camera.fov = 60; camera.camera.nearClip = .1;
+    camera.lookAt(person.x + Math.sin(yaw) * 2, base, person.z + Math.cos(yaw) * 2);
+  }
+
+  // ---------- police each frame (driving or on foot)
+  let sirenT = 0;
+  function updatePolice(dt) {
+    const f = state.mode === 'onfoot' ? { x: person.x, z: person.z, speed: person.speed, onFoot: true } : { x: state.x, z: state.z, speed: state.speed, onFoot: false };
+    if (state.place !== 'roam' || inside) { for (const u of police.units) u.rig.root.enabled = false; return; }
+    police.update(dt, f, { solid: (x, z) => raster.solid(raster.at(x, z)), spawnAt }, newUnit);
+    for (const u of policePool) if (u.inUse && !police.units.includes(u)) { u.inUse = false; u.rig.root.enabled = false; }
+    const blink = Math.floor(performance.now() / 180) % 2;
+    for (const u of police.units) {
+      u.rig.root.enabled = true; onGround(u.rig.root, u.x, u.z, u.heading);
+      u.wheelTravel = (u.wheelTravel || 0) + u.speed * dt; poseRig(u.rig, { spin: u.rig.wheels.map(w => (u.wheelTravel / w.radius) % (Math.PI * 2)) });
+      u.bar.setLocalScale(blink ? 1 : -1, 1, 1);
+    }
+    // the siren: a two-tone wail while a unit is within 200 m
+    const near = police.units.some(u => !u.leaving && Math.hypot(u.x - f.x, u.z - f.z) < 200);
+    sirenT += dt; if (near && sirenT > .7) { sirenT = 0; audioSfx?.('siren', 1); }
+    for (const e of police.events.splice(0)) {
+      if (e.kind === 'wanted') showBanner('Wanted ' + '★'.repeat(e.stars), e.why === 'steal' ? 'Car theft reported' : e.why === 'pedestrian' ? 'Hit and run' : e.why === 'ramPolice' ? 'Assaulting an officer' : 'Reckless driving', 2.5);
+      else if (e.kind === 'lost-star') showBanner('Losing them', '★'.repeat(e.stars) + ' · stay out of sight', 2);
+      else if (e.kind === 'escaped') showBanner('You lost them', 'Wanted level cleared', 2.5);
+      else if (e.kind === 'busted') { showBanner('BUSTED', 'Back to the garage', 3); setTimeout(() => { inside = null; if (state.mode === 'onfoot') enterOwnOrGarage(); garage(); }, 1200); }
+    }
+    if (wanted) { const s = police.wanted ? '★'.repeat(police.wanted) + '☆'.repeat(3 - police.wanted) : ''; if (wanted.textContent !== s) { wanted.textContent = s; wanted.hidden = !s; } }
+  }
+  function enterOwnOrGarage() { rig.setVisible(false); if (lastCar) { if (getPlayer() !== lastCar.obj) setPlayer(lastCar.obj); lastCar = null; } state.mode = 'driving'; setPrompt(''); }
+
+  // waypoint route upkeep (every 2 s, and arrival)
+  function updateRoute(dt) {
+    if (!waypoint) return;
+    const f = focus();
+    if (Math.hypot(f.x - waypoint[0], f.z - waypoint[1]) < 18) { setWaypoint(null); showBanner('Arrived', '', 1.5); return; }
+    routeAt -= dt; if (routeAt <= 0) { route = routeOn(roadGraph, [f.x, f.z], waypoint); routeAt = 2; }
+    beam.setPosition(waypoint[0], gy0(waypoint[0], waypoint[1]), waypoint[1]);
+  }
+
+  return {
+    person, police, doors, get lastCar() { return lastCar; }, get abandoned() { return abandoned; }, get inside() { return inside; },
+    interact, exitCar, updateFoot, placeCamera, updatePolice, updateRoute, toggleMap, drawBig, setWaypoint, get waypoint() { return waypoint; }, get route() { return route; },
+    focus, drawRoute, drawUnits, interiorRoot: interior, crime: k => police.crime(k),
+    // the garage resets: your own car back (a stolen one is left behind and goes)
+    onGarage() { rig.setVisible(false); inside = null; setPrompt(''); police.clear(); for (const u of police.units) u.leaving = true;
+      if (lastCar && !lastCar.obj.stolen && getPlayer() !== lastCar.obj) setPlayer(lastCar.obj);
+      if (abandoned && getPlayer().stolen) { const s = getPlayer(); setPlayer(abandoned.obj); s.root.enabled = false; }
+      else if (getPlayer().stolen) { const s = getPlayer(); setPlayer(garageCarRef()); s.root.enabled = false; }
+      lastCar = null; abandoned = null; },
+    unitsForPhysics: () => police.units,
+    get onFoot() { return state.mode === 'onfoot'; }
+  };
+  function garageCarRef() { return ctx.garageCar(); }
+}

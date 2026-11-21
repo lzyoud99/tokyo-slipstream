@@ -2,7 +2,7 @@ import { buildRelief, RELIEF } from './grove-relief.mjs';
 import { makePropColliders } from './grove-colliders.mjs';
 import * as pc from './vendor/playcanvas-2.24.1.min.mjs';
 import { Geometry, attach, material, palm, shadeTree } from './playcanvas-world.mjs';
-import { asphaltMaterial, waterMaterial } from './playcanvas-atmosphere.mjs';
+import { asphaltMaterial, waterMaterial, onWeather } from './playcanvas-atmosphere.mjs';
 import { S } from './grove-raster.mjs';
 import { headingOf, spline } from './grove-design.mjs';
 import { addBuilding, facadeMaterial } from './grove-buildings.mjs';
@@ -696,6 +696,66 @@ export function buildGroveWorld(app, data, design, raster, terrain = null) {
     return { m, e, mat };
   });
 
+  // ---------- v110.43 street furniture: streetlights along the main streets (both sides, staggered, every ~34 m on the
+  // sidewalk), bus shelters with a bench along South Bayshore Drive and Main Highway. All of it is solid (prop colliders)
+  // and sits on the hills; the lamps and their pools of light come on at night, half on at dusk and in bad weather.
+  const furniture = { lights: 0, shelters: 0 };
+  {
+    const lens = new Geometry(), pool = new Geometry(), placed = [], free = (x, z, d) => !placed.some(q => (q[0] - x) ** 2 + (q[1] - z) ** 2 < d * d);
+    const sidewalk = (x, z) => { const c = raster.at(x, z); return c === S.PAVE || c === S.GRASS || c === S.KERB || c === S.TREE; };
+    const walk = (pts, every, start, fn) => { let acc = start; for (let i = 1; i < pts.length; i++) { const a = pts[i - 1], b = pts[i], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (!l) continue;
+      while (acc <= l) { fn([a[0] + (b[0] - a[0]) * acc / l, a[1] + (b[1] - a[1]) * acc / l], headingOf(a, b)); acc += every; } acc -= l; } };
+    for (const r of data.roads) {
+      if (!MAJOR.has(r.c) || r.p.length < 2 || /link/.test(r.c)) continue;
+      let k = 0;
+      walk(r.p, 17, 8, (p, h) => {
+        const side = k++ % 2 ? 1 : -1, rx = -Math.cos(h) * side, rz = Math.sin(h) * side, off = r.w / 2 + 1.1;   // right of travel x side
+        const x = p[0] + rx * off, z = p[1] + rz * off;
+        if (!sidewalk(x, z) || !sidewalk(x + rx * .6, z + rz * .6) || !free(x, z, 14)) return;
+        placed.push([x, z]);
+        const g = chunkOf(x, z).lit, top = 7.6, ax = x - rx * 1.9, az = z - rz * 1.9;
+        g.beam([x, 0, z], [x, top, z], .085, '#5b6065', 6); g.box(x, 0, z, .34, .45, .34, '#6f7378');
+        g.beam([x, top - .05, z], [ax, top + .25, az], .05, '#5b6065', 5);
+        g.box(ax, top + .12, az, .62, .16, .3, '#3b3f44', '#3b3f44', h);
+        lens.box(ax, top + .06, az, .5, .05, .22, '#ffffff', '#ffffff', h);
+        // a soft pool: bright under the lamp, fading to nothing at 6 m (vertex colour drives the additive glow)
+        { const R = 6, o = pool.positions.length / 3; pool.positions.push(ax, .09, az); pool.normals.push(0, 1, 0); pool.colors.push(1, 1, 1, 1);
+          for (let i = 0; i < 16; i++) { const a = i / 16 * Math.PI * 2; pool.positions.push(ax + Math.cos(a) * R, .09, az + Math.sin(a) * R); pool.normals.push(0, 1, 0); pool.colors.push(0, 0, 0, 1); }
+          for (let i = 0; i < 16; i++) pool.indices.push(o, o + 1 + (i + 1) % 16, o + 1 + i); }
+        props.add(x, z, .12, top, 'streetlight'); furniture.lights++; triangles += 60;
+      });
+    }
+    // bus shelters on the two main bayfront roads, one every ~220 m along the whole road (OSM splits it into many short
+    // ways, so the spacing is checked against the shelters already placed), kerb side
+    const shelters = [];
+    for (const r of data.roads) {
+      if (!/^(South Bayshore Drive|Main Highway)$/.test(r.n || '') || r.p.length < 2) continue;
+      walk(r.p, 30, 15, (p, h) => {
+        if (shelters.some(q => (q[0] - p[0]) ** 2 + (q[1] - p[1]) ** 2 < 220 * 220)) return;
+        const rx = -Math.cos(h), rz = Math.sin(h), off = r.w / 2 + 2.4, x = p[0] + rx * off, z = p[1] + rz * off, fx = Math.sin(h), fz = Math.cos(h);
+        for (const t of [-1.8, 0, 1.8]) if (!sidewalk(x + fx * t, z + fz * t) || !sidewalk(x + fx * t + rx * 1, z + fz * t + rz * 1)) return;
+        if (!free(x, z, 6)) return; placed.push([x, z]); shelters.push(p);
+        const c = chunkOf(x, z), P = (u, v) => [x + fx * u + rx * v, z + fz * u + rz * v];
+        for (const u of [-1.75, 1.75]) for (const v of [-.6, .6]) { const q = P(u, v); c.lit.beam([q[0], 0, q[1]], [q[0], 2.5, q[1]], .045, '#4b5258', 5); }
+        const roof = P(0, 0); c.lit.box(roof[0], 2.5, roof[1], 1.7, .12, 4.1, '#2f6f8f', '#2f6f8f', h);
+        const back = P(0, .62); c.rail.box(back[0], .15, back[1], .04, 2.2, 3.4, '#bfe0ea', '#bfe0ea', h);           // glass back
+        const ad = P(1.62, 0); c.glow.box(ad[0], .3, ad[1], 1.1, 1.8, .04, '#f4e7c8', '#f4e7c8', h);                  // lit ad panel
+        const bench = P(0, .35); c.lit.box(bench[0], .44, bench[1], .42, .06, 2.6, '#8a6a48', '#9a7a55', h);
+        for (const u of [-1.1, 1.1]) { const q = P(u, .35); c.lit.box(q[0], 0, q[1], .36, .44, .06, '#4b5258', '#4b5258', h); }
+        for (const u of [-1.4, 0, 1.4]) { const q = P(u, .1); props.add(q[0], q[1], .55, 2.6, 'bus shelter'); }
+        furniture.shelters++; triangles += 120;
+      });
+    }
+    lift(lens); lift(pool);
+    const lensMat = new pc.StandardMaterial(); lensMat.diffuse.set(.25, .25, .24); lensMat.useSkybox = false;
+    const poolMat = new pc.StandardMaterial(); poolMat.useLighting = false; poolMat.diffuse.set(0, 0, 0); poolMat.emissive.set(1, .82, .55); poolMat.emissiveVertexColor = true; poolMat.blendType = pc.BLEND_ADDITIVEALPHA; poolMat.depthWrite = false; poolMat.opacity = 0;
+    if (lens.indices.length) attach(app, 'Streetlight lamps', [[lens.mesh(device), lensMat]], root);
+    const poolE = pool.indices.length ? attach(app, 'Streetlight pools', [[pool.mesh(device), poolMat]], root) : null;
+    // lit at night (fully), at dusk and in rain / storm / fog / snow (partly); off by day
+    const NIGHT = { night: 1, storm: .75, fog: .6, rain: .55, snow: .45, sunset: .4 };
+    onWeather(key => { const k = NIGHT[key] || 0; lensMat.emissive.set(1.6 * k, 1.45 * k, 1.05 * k); lensMat.update(); const kp = Math.max(0, (k - .45) / .55); poolMat.opacity = .38 * kp; poolMat.update(); if (poolE) poolE.enabled = kp > 0;   /* pools only once it is properly dark */ furniture.night = k; });
+  }
+
   // ---------- build chunk entities
   const chunkEntities = [];
   for (const c of chunks.values()) {
@@ -735,7 +795,7 @@ export function buildGroveWorld(app, data, design, raster, terrain = null) {
 
   let frame = 0;
   return {
-    root, triangles, buildingKinds: kinds, relief, props, chunkEntities, beacons, garageDoor, minimap, water, textCanvas, ground: TH, terrain,
+    root, triangles, buildingKinds: kinds, relief, props, chunkEntities, beacons, garageDoor, minimap, water, textCanvas, ground: TH, terrain, furniture,
     update(camera, phase) {
       frame++;
       const p = camera.getPosition();

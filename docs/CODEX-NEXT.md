@@ -1,3 +1,33 @@
+# For Codex: deploy v110.44 beta and retest (street furniture, Phase 2 on foot)
+
+Handoff sections v110.43 and v110.44. Confirm **V110.44 BETA** / **v110.44**. Retest on desktop, the MacBook and a phone:
+
+- **On foot:**
+  - Enter to get out and back in;
+  - walk, run and jump up and down the hills;
+  - walk into walls, palms, cars and posts;
+  - traffic going round your parked car.
+- **Taking cars:**
+  - take a parked car and a stopped traffic car;
+  - drive them, crash them;
+  - G takes you back to the garage in your own car;
+  - walk back to your own car instead.
+- **Police:**
+  - one, two and three stars;
+  - get busted by stopping;
+  - lose them by driving away;
+  - ram one;
+  - check the sirens and lights.
+- **Map:** Tab, set and clear waypoints, follow the route, arrive.
+- **Doors:** CocoWalk, Monty's Raw Bar, City Hall: in and out.
+- **Street furniture:**
+  - streetlights and bus shelters solid;
+  - night and dusk lighting;
+  - zebra crossings at the signals.
+- **Phone:** the Out / In button, the stick and buttons on foot, the map.
+
+---
+
 # For Codex: deploy v110.43 beta and retest
 
 v110.43 adds hills to the Grove, per-wheel grip, Ninja wheelies, traffic that goes round wrecks, and traffic damage (handoff section v110.43). Retest:

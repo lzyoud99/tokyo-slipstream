@@ -70,7 +70,25 @@ export function buildAudio(car = { model: 'porsche', special: true }) {
     const cg = ctx.createGain(); cg.gain.setValueAtTime(.55 * k, t); cg.gain.exponentialRampToValueAtTime(.001, t + .22 + .3 * k);
     crunch.connect(cf); cf.connect(cg); cg.connect(nodes.comp); crunch.start(t, Math.random()); crunch.stop(t + .6);
   }
-  let lastContacts = 0;
+  /* v110.43 one-shot effects: 'panel' (a body panel tearing off: a metallic clang and scrape), 'explode' (a deep boom and
+   * a rumble), 'thump' (a kerb or a hard landing bottoming the springs), 'door' (the garage roll-up door rumbling) */
+  function sfx(kind, strength = 1) {
+    if (!ctx || !nodes || muted) return;
+    const t = ctx.currentTime, k = Math.max(.05, Math.min(1, strength));
+    const tone = (type, f0, f1, dur, gain) => { const o = ctx.createOscillator(); o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dur);
+      const g = ctx.createGain(); g.gain.setValueAtTime(gain, t); g.gain.exponentialRampToValueAtTime(.001, t + dur); o.connect(g); g.connect(nodes.comp); o.start(t); o.stop(t + dur + .05); };
+    const hiss = (type, f, q, dur, gain, attack = 0) => { const n = ctx.createBufferSource(); n.buffer = nodes.noise; const fl = ctx.createBiquadFilter(); fl.type = type; fl.frequency.value = f; fl.Q.value = q;
+      const g = ctx.createGain(); g.gain.setValueAtTime(attack ? .001 : gain, t); if (attack) g.gain.linearRampToValueAtTime(gain, t + attack); g.gain.exponentialRampToValueAtTime(.001, t + dur);
+      n.connect(fl); fl.connect(g); g.connect(nodes.comp); n.start(t, Math.random()); n.stop(t + dur + .05); };
+    if (kind === 'panel') { tone('triangle', 520, 380, .45, .22 * k); tone('square', 1310, 900, .18, .05 * k); hiss('bandpass', 2400, 3, .7, .25 * k); }
+    else if (kind === 'explode') { tone('sine', 70, 24, 1.6, 1); hiss('lowpass', 380, .7, 2.4, .9); hiss('bandpass', 1500, .8, .5, .5); }
+    else if (kind === 'thump') { tone('sine', 120, 55, .18, .5 * k); hiss('lowpass', 600, .7, .12, .2 * k); }
+    else if (kind === 'siren') { const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.setValueAtTime(720, t); o.frequency.linearRampToValueAtTime(980, t + .34); o.frequency.linearRampToValueAtTime(720, t + .68);
+      const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 900; f.Q.value = 1.2; const g = ctx.createGain(); g.gain.setValueAtTime(.001, t); g.gain.linearRampToValueAtTime(.09 * k, t + .05); g.gain.linearRampToValueAtTime(.001, t + .7);
+      o.connect(f); f.connect(g); g.connect(nodes.comp); o.start(t); o.stop(t + .72); }
+    else if (kind === 'door') { hiss('bandpass', 180, 1.2, 2.2, .16, .3); tone('sawtooth', 52, 48, 2.2, .03); }
+  }
+  let lastContacts = 0, lastEvent = null;
   function update(state, throttle, driving, cockpit, brake = false) {
     if (!ctx || !nodes) return;
     const t = ctx.currentTime, set = (p, v, tc = .05) => p.setTargetAtTime(v, t, tc);
@@ -92,6 +110,9 @@ export function buildAudio(car = { model: 'porsche', special: true }) {
     set(nodes.wGain.gain, driving ? Math.min(.28, (v / 70) ** 2 * .28) * (cockpit ? .6 : 1) : 0, .2);
     set(nodes.wFilter.frequency, (380 + v * 12) * (cockpit ? .7 : 1), .2);
     if ((state.contacts || 0) > lastContacts) impact(Math.min(1, (state.lastImpact || 3000) / 15000));
+    // the springs bottoming (a kerb taken fast, a landing) thump through the body
+    if (driving && state.suspEvent && state.suspEvent !== lastEvent) sfx('thump', state.suspEvent === 'landed' ? .9 : Math.min(1, v / 15));
+    lastEvent = state.suspEvent;
     lastContacts = state.contacts || 0;
   }
   function toggleMute() {
@@ -108,5 +129,5 @@ export function buildAudio(car = { model: 'porsche', special: true }) {
     if (engine109) return { gear: engine109.electric ? 'D' : engine109.gear, rev: Math.min(1, engine109.rev) };
     const g = Math.min(7, 1 + Math.floor(kmh / 48)); return { gear: g, rev: Math.min(1, .25 + (kmh - (g - 1) * 48) / 48 * .7) };
   }
-  return { start, update, toggleMute, suspend, close, gauge, get muted() { return muted; } };
+  return { start, update, toggleMute, suspend, close, gauge, sfx, get muted() { return muted; } };
 }

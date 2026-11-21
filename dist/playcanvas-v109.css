@@ -116,3 +116,9 @@ body.in-garage #minimap, body.in-bay .touch { display: none; }
 .bay-note { margin: 6px 0 0; color: #7d85ba; font-size: 8px; line-height: 1.6; }
 body.in-bay .hero h1, body.in-bay .hero > p:not(.start-hint):not(#failure) { display: none; }
 @media (max-width: 900px) { .bay-panel { left: 12px; right: 12px; width: auto; top: auto; bottom: 12px; max-height: 44%; } body.in-bay .hero h1, body.in-bay .hero > p:not(.start-hint) { display: none; } body.in-bay .hero .start-hint#startHint { display: none; } }
+/* v110.44 phase 2: the context prompt, the wanted stars, the full map */
+#prompt { position: absolute; left: 50%; bottom: 150px; transform: translateX(-50%); z-index: 4; padding: 8px 16px; border-radius: 3px; background: #0b0f27e6; border: 1px solid #ffd374; color: #ffd374; font: 700 11px var(--font); letter-spacing: 1.2px; text-transform: uppercase; pointer-events: none; white-space: nowrap; }
+#wanted { position: absolute; right: 24px; top: 150px; z-index: 4; font: 900 26px var(--display); letter-spacing: 4px; color: #ffd374; text-shadow: 0 2px 8px #000a; pointer-events: none; }
+#bigMap { position: absolute; inset: 70px 40px 70px 40px; width: calc(100% - 80px); height: calc(100% - 140px); z-index: 6; border-radius: 6px; border: 1px solid #323967; box-shadow: 0 10px 40px #000c; cursor: crosshair; background: #0b1220; }
+.touch-pedals [data-drive="use"] { background: #2a2f5e; }
+@media (max-width: 700px) { #prompt { bottom: 220px; font-size: 9px; } #wanted { top: 200px; right: 16px; font-size: 20px; } #bigMap { inset: 60px 10px; width: calc(100% - 20px); height: calc(100% - 120px); } }
