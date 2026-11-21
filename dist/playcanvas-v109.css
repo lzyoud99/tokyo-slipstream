@@ -200,3 +200,29 @@ body.career-game #prompt { max-width: calc(100% - 32px); white-space: normal; te
   #careerWallet { font-size: 16px; }
   #careerGuide button { padding: 4px 5px; }
 }
+
+body.career-game #minimap { width: clamp(170px, 17vw, 222px); height: clamp(170px, 17vw, 222px); }
+@media (max-width: 700px) {
+  body.career-game #minimap { width: 122px; height: 122px; right: 14px; }
+}
+@media (pointer: coarse) and (orientation: landscape) and (max-height: 600px) {
+  body.career-game #minimap { width: 95px; height: 95px; inset: 62px 14px auto auto; }
+}
+.look-invert input { accent-color: var(--lime); }
+#hotwire { position: absolute; z-index: 5; left: 50%; bottom: 135px; width: min(310px, 76%); transform: translateX(-50%);
+  padding: 12px; color: #fff5df; background: #11182bee; border: 1px solid #ffd374; border-radius: 4px; font: 700 12px var(--font); }
+#hotwire[hidden] { display: none; }
+#hotwireStatus { float: right; }
+.hotwire-track { position: relative; height: 13px; margin: 10px 0; background: #45425a; border-radius: 3px; }
+#hotwireZone { position: absolute; top: 0; bottom: 0; width: 23%; background: #ffd374; border-radius: 2px; }
+#hotwireMarker { position: absolute; top: -2px; bottom: -2px; width: 3px; background: #fff; }
+#hotwireTap { width: 100%; padding: 8px; background: #252a42; border: 1px solid #636b8c; border-radius: 3px; color: inherit; cursor: pointer; }
+@media (pointer: coarse) {
+  #hotwire { bottom: auto; top: 34%; }
+}
+
+@media (pointer: coarse) and (orientation: portrait) and (max-width: 700px) {
+  body.career-game #banner { top: 108px; }
+  body.career-game #prompt { top: 154px; left: 12px; transform: none; max-width: calc(100% - 152px); text-align: left; }
+  body.career-game #minimap { top: 181px; }
+}

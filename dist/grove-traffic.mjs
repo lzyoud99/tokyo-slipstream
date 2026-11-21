@@ -248,7 +248,7 @@ export function makeTraffic(graph, rnd = Math.random) {
     const holder = holds;
     const follow = (c, o, gap) => Math.max(0, o.speed + (gap - 4) / 1.3);
     for (const c of cars) {
-      if (c.dynamic) continue;
+      if (c.dynamic || c.theftHeld) continue;
       const e = c.edge, togo = e.L - c.s;
       let target = c.cruise;
       // the car ahead on this edge, same direction

@@ -1,4 +1,5 @@
 import { installLookSensitivity } from './camera-look.mjs';
+import { compassHeading } from './grove-chop-shop.mjs';
 import { carPrice, dollars, loadCareer, STARTER_CAR } from './grove-career.mjs';
 import { bikeCockpit } from './playcanvas-bikecockpit.mjs';
 import { buildHeightMap } from './grove-flight.mjs';
@@ -417,7 +418,7 @@ function buildRagdollPool(app, n) {
 }
 
 async function boot() {
-  const lookSensitivity = installLookSensitivity();
+  const { scale: lookSensitivity, vertical: lookY } = installLookSensitivity();
   const career = loadCareer(storage);
   const canvas = byId('scene');
   const app = new pc.Application(canvas, { graphicsDeviceOptions: { antialias: true, alpha: false, powerPreference: 'high-performance' } });
@@ -455,7 +456,16 @@ async function boot() {
   const loadMs = performance.now() - t0;
   // the drive surface: the raster plus the props it cannot hold (posts, poles, gantry legs: grove-colliders.mjs)
   const POST = { name: 'post', grip: 0, solid: true };
-  const surfaceAt = (x, z) => world.props.hit(x, z, state.jet ? state.jet.alt : 0) ? POST : SURFACE[raster.codeAt(x, z)];   // v110.47: exact building / wall edges
+  const surfaceAt = (x, z) => {
+    if (world.props.hit(x, z, state.jet?.alt || 0)) return POST;
+    const surface = SURFACE[raster.codeAt(x, z)];
+    const shop = world.chopShop;
+    if (!shop || surface.solid) return surface;
+    const dx = x - shop.x, dz = z - shop.z, fx = Math.sin(shop.heading), fz = Math.cos(shop.heading);
+    const side = Math.abs(dx * fz - dz * fx), along = dx * fx + dz * fz;
+    const apron = Math.hypot(shop.approach[0] - shop.x, shop.approach[1] - shop.z);
+    return ((side < 6 && along >= -6 && along <= 6) || (side < 3.4 && along > 6 && along < apron)) ? SURFACE[S.ROAD] : surface;
+  };   // v110.47: exact building / wall edges
   // district street life
   const roadGraph = buildRoadGraph(data, raster), streets = makeTraffic(roadGraph);
   const slots = parkingSlots(data, raster), walks = walkways(data, raster);
@@ -653,6 +663,7 @@ async function boot() {
     const active = traffic.slice(0, trafficCount);
     streets.update(active, dt, t, state);
     for (const c of active) {
+      if (c.theftHeld) continue;
       if (c.dynamic) {
         slide(c, dt);
         c.stopped = Math.hypot(c.vx, c.vz) < .4 ? (c.stopped || 0) + dt : 0;
@@ -1204,6 +1215,41 @@ async function boot() {
 
   // ---- minimap
   const mini = byId('minimap'), mctx = mini.getContext('2d');
+  const arrows = (() => {
+    const g = new Geometry();
+    g.polygon([[-.95, 0, -.58], [0, 0, 1.1], [.95, 0, -.58], [0, 0, -.03]], '#ffd374');
+    const markerMesh = g.mesh(app.graphicsDevice);
+    const markerMaterial = material(0, false);
+    return Array.from({ length: 16 }, () => {
+      const e = attach(app, 'Chop Shop route arrow', [[markerMesh, markerMaterial]], world.root);
+      e.enabled = false;
+      return e;
+    });
+  })();
+  let arrowRoute = null;
+  function updateRouteArrows() {
+    const points = state.place === 'roam' && phase2.chopWaypoint() ? phase2.route : null;
+    if (points === arrowRoute) return;
+    arrowRoute = points;
+    let next = 7, count = 0;
+    for (let i = 1; points && i < points.length && count < arrows.length; i++) {
+      const a = points[i - 1], b = points[i], dx = b[0] - a[0], dz = b[1] - a[1], len = Math.hypot(dx, dz);
+      if (!len) continue;
+      while (next < len && count < arrows.length) {
+        const x = a[0] + dx * next / len, z = a[1] + dz * next / len;
+        const paved = [S.ROAD, S.PAVE, S.KERB, S.GRASS].includes(raster.at(x, z));
+        if (paved && !raster.solidAt(x, z)) {
+          const arrow = arrows[count++];
+          arrow.setPosition(x, terrain.at(x, z) + (world.relief?.heightAt(x, z) || 0) + .13, z);
+          arrow.setEulerAngles(0, Math.atan2(dx, dz) * degrees, 0);
+          arrow.enabled = true;
+        }
+        next += 8;
+      }
+      next -= len;
+    }
+    for (let i = count; i < arrows.length; i++) arrows[i].enabled = false;
+  }
   function drawMinimap() {
     const F = phase2 ? phase2.focus() : state, W = mini.width, m = world.minimap, span = 520 / m.step, [px, py] = m.toMap(F.x, F.z);
     mctx.save(); mctx.clearRect(0, 0, W, W);
@@ -1220,10 +1266,10 @@ async function boot() {
     }
     // v110.44: the waypoint route and the police on the minimap
     if (phase2) { const toScreen = (x, z) => { const [mx, my] = m.toMap(x, z); return [(mx - px) * k + W / 2, (my - py) * k + W / 2]; }; phase2.drawRoute(mctx, toScreen, 6); phase2.drawUnits(mctx, toScreen); }
-    // player arrow (north up: heading h points along (sin h, cos h) in world = (-sin h, -cos h) on the map)
-    mctx.translate(W / 2, W / 2); mctx.rotate(Math.atan2(-Math.sin(F.heading), -Math.cos(F.heading)) + Math.PI / 2);
+    mctx.translate(W / 2, W / 2);
+    mctx.rotate(compassHeading(m.toMap, F.x, F.z, F.heading));
     mctx.fillStyle = '#ffffff'; mctx.strokeStyle = '#0b1a14'; mctx.lineWidth = 3;
-    mctx.beginPath(); mctx.moveTo(14, 0); mctx.lineTo(-9, 9); mctx.lineTo(-4, 0); mctx.lineTo(-9, -9); mctx.closePath(); mctx.stroke(); mctx.fill();
+    mctx.beginPath(); mctx.moveTo(22, 0); mctx.lineTo(-14, 13); mctx.lineTo(-7, 0); mctx.lineTo(-14, -13); mctx.closePath(); mctx.stroke(); mctx.fill();
     mctx.restore();
     mctx.fillStyle = 'rgba(255,255,255,.85)'; mctx.font = 'bold 22px system-ui'; mctx.textAlign = 'center'; mctx.fillText('N', W / 2, 26);
   }
@@ -1443,16 +1489,16 @@ async function boot() {
   addEventListener('mousemove', e => {
     if (!mouseLookOn() || mouseLook.drag || (!locked() && e.target !== canvas)) return;
     const dx = e.movementX || 0, dy = e.movementY || 0; if (!dx && !dy) return;
-    mouseLook.yaw -= dx * .0035 * lookSensitivity(); mouseLook.pitch = clamp(mouseLook.pitch - dy * .003 * lookSensitivity(), -1.2, 1.2); mouseLook.movedAt = performance.now();
+    mouseLook.yaw -= dx * .0035 * lookSensitivity(); mouseLook.pitch = clamp(mouseLook.pitch - dy * .003 * lookSensitivity() * lookY(), -1.2, 1.2); mouseLook.movedAt = performance.now();
   });
   addEventListener('pointermove', e => {
-    if (orbit.drag?.id === e.pointerId) { orbit.yaw -= (e.clientX - orbit.drag.x) * .008 * lookSensitivity(); orbit.pitch = clamp(orbit.pitch + (e.clientY - orbit.drag.y) * .005 * lookSensitivity(), .02, 1.1); orbit.drag.x = e.clientX; orbit.drag.y = e.clientY; orbit.lastInput = performance.now(); return; }
+    if (orbit.drag?.id === e.pointerId) { orbit.yaw -= (e.clientX - orbit.drag.x) * .008 * lookSensitivity(); orbit.pitch = clamp(orbit.pitch + (e.clientY - orbit.drag.y) * .005 * lookSensitivity() * lookY(), .02, 1.1); orbit.drag.x = e.clientX; orbit.drag.y = e.clientY; orbit.lastInput = performance.now(); return; }
     if (mouseLook.drag?.id === e.pointerId) {
       if (!(e.buttons & 2)) { mouseLook.drag = null; mouseLook.releasedAt = performance.now(); return; }
-      mouseLook.yaw -= (e.clientX - mouseLook.drag.x) * .0035 * lookSensitivity(); mouseLook.pitch = clamp(mouseLook.pitch - (e.clientY - mouseLook.drag.y) * .003 * lookSensitivity(), -1.7, 1.5);
+      mouseLook.yaw -= (e.clientX - mouseLook.drag.x) * .0035 * lookSensitivity(); mouseLook.pitch = clamp(mouseLook.pitch - (e.clientY - mouseLook.drag.y) * .003 * lookSensitivity() * lookY(), -1.7, 1.5);
       mouseLook.drag.x = e.clientX; mouseLook.drag.y = e.clientY; return;
     }
-    if (lookDrag?.id === e.pointerId) { free.yaw -= (e.clientX - lookDrag.x) * .005 * lookSensitivity(); free.pitch = clamp(free.pitch - (e.clientY - lookDrag.y) * .005 * lookSensitivity(), -1.45, 1.45); lookDrag.x = e.clientX; lookDrag.y = e.clientY; }
+    if (lookDrag?.id === e.pointerId) { free.yaw -= (e.clientX - lookDrag.x) * .005 * lookSensitivity(); free.pitch = clamp(free.pitch - (e.clientY - lookDrag.y) * .005 * lookSensitivity() * lookY(), -1.45, 1.45); lookDrag.x = e.clientX; lookDrag.y = e.clientY; }
   });
   for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) addEventListener(type, e => {
     if (orbit.drag?.id === e.pointerId) orbit.drag = null;
@@ -1562,6 +1608,7 @@ async function boot() {
     if (state.place === 'roam' && (state.mode === 'driving' || state.mode === 'onfoot')) { phase2.updatePolice(dt); phase2.updateRoute(dt);
       if (phase2.police.wanted > 0 && phase2.police.units.length) { const f = phase2.focus(); scare(f.x, f.z, 3); } }
     else audio.siren?.(Infinity);   // no siren outside The Grove (garage, I-95, paused on foot)
+    updateRouteArrows();
     if (state.mode === 'driving') {
       if (state.place === 'roam') phase2.updateDrivePrompt();
       else byId('prompt').hidden = true;
@@ -1700,13 +1747,13 @@ async function boot() {
     showBanner(point.name, 'Waypoint set', 2);
     button.blur();
   });
-  if (!phase2.services.bank) guide.querySelector('[data-career="bank"]').hidden = true;
+  for (const key of ['bank', 'chop']) if (!phase2.services[key]) guide.querySelector('[data-career="' + key + '"]').hidden = true;
   resize();
   if (career.garage && career.owns(STARTER_CAR)) enterGarage();
   else {
     phase2.spawnFoot();
     byId('startPanel').hidden = true;
-    showBanner('The Grove', 'Start with a ride. Sell a stolen car or visit Grove Bank.', 5);
+    showBanner('The Grove', 'Start with a ride. Sell a stolen car or visit Bayline Bank.', 5);
   }
   syncWallet();
   app.start();

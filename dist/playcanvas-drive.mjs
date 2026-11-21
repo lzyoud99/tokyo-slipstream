@@ -114,7 +114,7 @@ const freeKeys = {
 };
 
 function boot() {
-  const lookSensitivity = installLookSensitivity();
+  const { scale: lookSensitivity, vertical: lookY } = installLookSensitivity();
   const canvas = byId('scene');
   const app = new pc.Application(canvas, {
     graphicsDeviceOptions: { antialias: true, alpha: false, powerPreference: 'high-performance' }
@@ -635,14 +635,14 @@ function boot() {
       if (!(event.buttons & 2)) { mouseLook.drag = null; mouseLook.releasedAt = performance.now(); return; }
       // Move the mouse the way you want the view to turn: right turns the view right, up looks up.
       mouseLook.yaw -= (event.clientX - mouseLook.drag.x) * .006 * lookSensitivity();   // unlimited: keep turning to go all the way round
-      mouseLook.pitch = Math.max(-1.7, Math.min(1.5, mouseLook.pitch - (event.clientY - mouseLook.drag.y) * .005 * lookSensitivity()));
+      mouseLook.pitch = Math.max(-1.7, Math.min(1.5, mouseLook.pitch - (event.clientY - mouseLook.drag.y) * .005 * lookSensitivity() * lookY()));
       mouseLook.drag.x = event.clientX; mouseLook.drag.y = event.clientY;
       return;
     }
     if (!lookDrag || lookDrag.id !== event.pointerId) return;
     if (event.pointerType === 'mouse' && !event.buttons) { lookDrag = null; return; }
     free.yaw -= (event.clientX - lookDrag.x) * .005 * lookSensitivity();
-    free.pitch = Math.max(-1.45, Math.min(1.45, free.pitch - (event.clientY - lookDrag.y) * .005 * lookSensitivity()));
+    free.pitch = Math.max(-1.45, Math.min(1.45, free.pitch - (event.clientY - lookDrag.y) * .005 * lookSensitivity() * lookY()));
     lookDrag.x = event.clientX;
     lookDrag.y = event.clientY;
   });

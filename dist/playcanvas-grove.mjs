@@ -3,6 +3,7 @@ import { makePropColliders, addTrackColliders } from './grove-colliders.mjs';
 import * as pc from './vendor/playcanvas-2.24.1.min.mjs';
 import { Geometry, attach, material, palm, shadeTree } from './playcanvas-world.mjs';
 import { asphaltMaterial, waterMaterial, onWeather } from './playcanvas-atmosphere.mjs';
+import { findChopShop } from './grove-chop-shop.mjs';
 import { S } from './grove-raster.mjs';
 import { headingOf, spline } from './grove-design.mjs';
 import { addBuilding, facadeMaterial } from './grove-buildings.mjs';
@@ -61,6 +62,12 @@ export function buildGroveWorld(app, data, design, raster, terrain = null) {
   // ---------- materials
   const litMat = material(.12), glossMat = material(.45), glowMat = material(0, false);
   const roadMat = asphaltMaterial(device);
+  onWeather(() => {
+    const { r, g, b } = roadMat.diffuse;
+    const gray = (r + 2 * g + b) / 4;
+    roadMat.diffuse.set(gray * .94, gray, gray * 1.06);
+    roadMat.update();
+  });
   // v109-style facades (grove-buildings.mjs): one atlas for every wall, glossy glass
   const bldgMat = facadeMaterial(device);
   const railMat = (() => { const m = material(.6); m.opacity = .42; m.blendType = pc.BLEND_NORMAL; m.depthWrite = false; m.update(); return m; })();
@@ -152,14 +159,13 @@ export function buildGroveWorld(app, data, design, raster, terrain = null) {
     const STREET = r => r.c !== 'service' && r.c !== 'track';
     for (const r of data.roads) if (STREET(r)) line(r.p, r.w + 3.8, '#c8c3b8');
     for (const c of raster.culdesacs) { g.fillStyle = '#c8c3b8'; g.beginPath(); g.arc(c.x, c.z, c.r + 1.9, 0, Math.PI * 2); g.fill(); }
-    for (const d of raster.driveways) line(d, 3, '#bab3a3', 'butt');
-    for (const d of raster.accessLanes) line(d, 3.4, '#bab3a3', 'butt');
-    for (const r of data.roads) line(r.p, r.w + .5, STREET(r) ? '#e2ded5' : '#b9b5ac');
+    for (const d of raster.driveways) line(d, 3, '#797f84', 'butt');
+    for (const d of raster.accessLanes) line(d, 3.4, '#687179', 'butt');
+    for (const r of data.roads) line(r.p, r.w + .5, STREET(r) ? '#c4c5c4' : '#596168');
     for (const c of raster.culdesacs) { g.fillStyle = '#e2ded5'; g.beginPath(); g.arc(c.x, c.z, c.r + .25, 0, Math.PI * 2); g.fill(); }
-    for (const r of data.roads) line(r.p, r.w, r.c === 'service' ? '#5d6062' : '#505356');
+    for (const r of data.roads) line(r.p, r.w, r.c === 'service' ? '#424c55' : '#42494f');
     for (const c of raster.culdesacs) { g.fillStyle = '#505356'; g.beginPath(); g.arc(c.x, c.z, c.r, 0, Math.PI * 2); g.fill(); }
-    // the Regatta Park loop's run-off apron (the track itself is a mesh)
-    line([...design.track.center, design.track.center[0]], design.track.width + 4, '#8b6a46');
+    // Regatta Park's dedicated dirt circuit uses its own surface mesh.
     // water: the bay (outside the coast) and inland water
     g.globalCompositeOperation = 'destination-out';
     for (const w of data.water) { path([w.p]); g.fill(); }
@@ -169,7 +175,7 @@ export function buildGroveWorld(app, data, design, raster, terrain = null) {
     // tiled grain (blades, grit, stains) blended over the painted ground so it is sharp up close
     const grain = document.createElement('canvas'); grain.width = grain.height = 256;
     { const q = grain.getContext('2d'); q.fillStyle = '#808080'; q.fillRect(0, 0, 256, 256); let sd = 5; const r2 = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
-      for (let i = 0; i < 9000; i++) { const v = Math.round(128 + (r2() - .5) * 120); q.fillStyle = `rgb(${v},${v},${v})`; const x = r2() * 256, y = r2() * 256; q.fillRect(x, y, 1 + r2() * 1.5, 1 + r2() * 2.5); }
+      for (let i = 0; i < 9000; i++) { const v = Math.round(128 + (r2() - .5) * 42); q.fillStyle = `rgb(${v},${v},${v})`; const x = r2() * 256, y = r2() * 256; q.fillRect(x, y, 1 + r2() * 1.5, 1 + r2() * 2.5); }
       for (let i = 0; i < 40; i++) { const x = r2() * 256, y = r2() * 256, rr = 10 + r2() * 30, k = (r2() - .5) * 30; for (const dx of [-256, 0, 256]) for (const dy of [-256, 0, 256]) {
         const gr2 = q.createRadialGradient(x + dx, y + dy, 0, x + dx, y + dy, rr); gr2.addColorStop(0, `rgba(${k > 0 ? 255 : 0},${k > 0 ? 255 : 0},${k > 0 ? 255 : 0},${Math.abs(k) / 255})`); gr2.addColorStop(1, 'rgba(0,0,0,0)'); q.fillStyle = gr2; q.fillRect(x + dx - rr, y + dy - rr, rr * 2, rr * 2); } } }
     const m = new pc.StandardMaterial(); m.diffuseMap = tex; m.opacityMap = tex; m.opacityMapChannel = 'a'; m.alphaTest = .5;
@@ -761,6 +767,38 @@ export function buildGroveWorld(app, data, design, raster, terrain = null) {
   // roadMat tints: road ribbons use vertex colour as a brightness multiplier
   roadMat.diffuseVertexColor = true; roadMat.update();
 
+  const chopShop = findChopShop(raster, TH, props, S);
+  if (chopShop) {
+    const { at, heading } = chopShop;
+    const g = new Geometry(), trim = new Geometry();
+    const box = (mesh, u, v, y, w, h, d, color) => { const p = at(u, v); mesh.box(p[0], y, p[1], w, h, d, color, color, heading); };
+    const solid = (u, v, w, d, top, kind, bottom = 0) => {
+      const p = at(u, v); props.addBox(p[0], p[1], heading, w, d, top, kind, bottom);
+    };
+    box(g, 0, .9, .02, 12.1, .035, 14.1, '#3b4249');
+    const apron = [at(-3.4, 6), at(3.4, 6), at(3.4, Math.hypot(chopShop.approach[0] - chopShop.x, chopShop.approach[1] - chopShop.z)), at(-3.4, Math.hypot(chopShop.approach[0] - chopShop.x, chopShop.approach[1] - chopShop.z))];
+    polyFill(g, apron, .04, '#42494f');
+    for (const u of [-5.85, 5.85]) {
+      box(g, u, 0, .03, .3, 3.65, 12, '#555c62'); solid(u, 0, .3, 12, 3.68, 'Chop Shop wall');
+      box(trim, u * .56, -.3, .075, .11, .02, 7.5, '#ffd374');
+    }
+    box(g, 0, -5.8, .03, 12, 3.65, .35, '#64717b'); solid(0, -5.8, 12, .35, 3.68, 'Chop Shop wall');
+    box(g, 0, 0, 3.66, 12.45, .29, 12.45, '#343c46'); solid(0, 0, 12.45, 12.45, 3.95, 'Chop Shop roof', 3.66);
+    box(g, 0, 5.96, 3.15, 12, .56, .25, '#222a32'); solid(0, 5.96, 12, .25, 3.72, 'Chop Shop header', 3.15);
+    for (const u of [-4.3, 4.3]) {
+      box(trim, u, 0, 3.56, .22, .09, 8, '#fff0b6');
+      box(g, u, -4.4, .06, 1.1, 1.2, 1.1, '#af563c'); solid(u, -4.4, 1.1, 1.1, 1.3, 'Chop Shop equipment');
+    }
+    box(g, 4.55, 2.8, .06, 1.5, .95, 1, '#39464e'); solid(4.55, 2.8, 1.5, 1, 1.03, 'Chop Shop counter');
+    box(trim, 4.55, 4.15, .075, 1.5, .025, .65, '#7bfaba');
+    const [sx, sz] = at(0, 6.13);
+    sign(sx, sz, 3.43, heading, 8.3, .52, canvasTexture(device, textCanvas('CHOP SHOP  /  DROP-OFF', { w: 768, h: 94, bg: '#232b32', fg: '#ffd374', border: '#ffd374', font: 'bold 46px system-ui' }), 'Chop Shop sign'));
+    lift(g, 3); lift(trim, 3);
+    attach(app, 'Chop Shop garage and drop-off', [[g.mesh(device), litMat], [trim.mesh(device), glowMat]], root);
+    chopShop.counter = { x: at(4.55, 4.15)[0], z: at(4.55, 4.15)[1] };
+    chopShop.name = 'Chop Shop';
+  }
+
   // ---------- minimap (north up, 2 m per pixel), drawn once
   const minimap = (() => {
     const step = 2, w = Math.ceil(raster.W * raster.cell / step), h = Math.ceil(raster.H * raster.cell / step);
@@ -781,7 +819,7 @@ export function buildGroveWorld(app, data, design, raster, terrain = null) {
 
   let frame = 0;
   return {
-    root, triangles, buildingKinds: kinds, relief, props, chunkEntities, beacons, garageDoor, minimap, water, textCanvas, ground: TH, terrain, furniture,
+    root, triangles, buildingKinds: kinds, relief, props, chopShop, chunkEntities, beacons, garageDoor, minimap, water, textCanvas, ground: TH, terrain, furniture,
     update(camera, phase) {
       frame++;
       const p = camera.getPosition();

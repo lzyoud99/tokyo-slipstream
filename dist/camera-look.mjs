@@ -13,5 +13,10 @@ export function installLookSensitivity() {
     show();
     try { localStorage.setItem(KEY, slider.value); } catch {}
   });
-  return () => slider.valueAsNumber / 100;
+  const inverted = document.getElementById('invertLookY');
+  try { inverted.checked = localStorage.getItem('slipstream-invert-look-y') !== '0'; } catch {}
+  inverted.addEventListener('change', () => {
+    try { localStorage.setItem('slipstream-invert-look-y', inverted.checked ? '1' : '0'); } catch {}
+  });
+  return { scale: () => slider.valueAsNumber / 100, vertical: () => inverted.checked ? -1 : 1 };
 }
