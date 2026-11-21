@@ -1,3 +1,19 @@
+# For Codex: deploy v110.46 beta and retest
+
+v110.46 adds realistic people and real-size cars (handoff section v110.46, `docs/VEHICLE-AUDIT.md`). Confirm **V110.46 BETA** / **v110.46**, then retest:
+
+- **People:**
+  - walk among pedestrians: shapes, faces, hair, clothes, the walk cycle (knees, arms), turning along their paths, running when scared;
+  - your own person walking, running and jumping;
+  - watch the frame rate where many pedestrians are close.
+- **Cars:**
+  - look at every car in the bay;
+  - check each cockpit (especially the MX-5, now 14% taller, the Zonda, 9% lower, and the Roadster, shorter);
+  - hitboxes with the overlay;
+  - damage panels on two or three cars.
+
+---
+
 # For Codex: deploy v110.45 beta and retest
 
 v110.45 is a finishing pass (handoff section v110.45). Confirm **V110.45 BETA** / **v110.45**, then retest:

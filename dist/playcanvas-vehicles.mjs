@@ -1,4 +1,5 @@
 import * as pc from './vendor/playcanvas-2.24.1.min.mjs';
+import { realScale, scaleModel } from './vehicle-real.mjs';
 import { Geometry, attach } from './playcanvas-world.mjs';
 import { buildV109Traffic } from './playcanvas-traffic.mjs';
 import { PANELS, ENGINE, panelFrame, panelOf } from './vehicle-panels.mjs';
@@ -560,7 +561,7 @@ function bikeWheels(model) {
 
 function buildBike(app, entry, id, paint, parent, rims = null) {
   const source = globalThis.VehicleModels, device = app.graphicsDevice;
-  const model = source.get(id, PAINTS[paint] || paint, false, 2), rider = source.get('rider', '#c4ef6a', false, 2);
+  const raw = source.get(id, PAINTS[paint] || paint, false, 2), model = scaleModel(raw, realScale(id, raw)), rider = source.get('rider', '#c4ef6a', false, 2);
   const { specs, parts } = bikeWheels(model);
   const body = geometryMeshes(device, partsToGeometry(source, model, p => parts.has(p)));
   const wheels = specs.map(w => ({ ...w, geometry: { R: w.R, width: w.width, rim: w.R * .72, disc: w.disc, spokes: 3, side: 1, detail: 2,
@@ -585,7 +586,9 @@ export function buildCar(app, { id = 'rennsport', paint = 'silver', special = fa
   if (entry.bike) return buildBike(app, entry, id, paint, parent, rims);
   const modelId = entry.model || id, rennsport = id === 'rennsport';
   const edition = rennsport ? (livery === 'clean' ? 'clean' : true) : special && !entry.noEdition && source.editions[modelId] ? true : false;
-  const model = enlargeMirrors(source.get(modelId, rennsport ? null : PAINTS[paint] || paint, edition, Math.max(detail, 2)));
+  // v110.46: scaled to the real car's body (vehicle-real.mjs); the Rennsport keeps its tuned race-car constants
+  const raw = source.get(modelId, rennsport ? null : PAINTS[paint] || paint, edition, Math.max(detail, 2)), realS = rennsport ? null : realScale(modelId, raw);
+  const model = enlargeMirrors(scaleModel(raw, realS));
   // Windows and windscreen stay plain shiny black: livery decals lying on the glass are left out.
   const onGlass = underGlass(source, model, true);
   // Tracked vehicles (RaptorTrax): the rollers stay in the body; the tread belts are animated separately.
@@ -637,7 +640,7 @@ export function buildCar(app, { id = 'rennsport', paint = 'silver', special = fa
     // eight phase-shifted tread meshes of v109's trackVariant by distance travelled.
     for (const w of rig.wheels) { w.spin.enabled = false; if (w.caliper) w.caliper.enabled = false; }
     const phases = Array.from({ length: 8 }, (_, k) => {
-      const variant = k ? source.trackVariant(model, k, 8) : model;
+      const variant = k ? scaleModel(source.trackVariant(raw, k, 8), realS) : model;
       const e = attach(app, 'Tread phase ' + k, geometryMeshes(app.graphicsDevice, partsToGeometry(source, variant, part => !part.tread)).meshes, rig.body);
       e.render.castShadows = true; e.enabled = k === 0; return e;
     });
@@ -707,7 +710,8 @@ export const TRAFFIC_MODELS = { sedan: 'ev_sedan', hatch: 'ev_hatch', suv: 'ev_s
   pickup: 'ev_pickup', bus: 'ev_bus' };
 export function modelTrafficStyle(app, type, color, modelId = TRAFFIC_MODELS[type], models = null) {
   const source = globalThis.VehicleModels, device = app.graphicsDevice;
-  const near = models ? models.near : source.get(modelId, color, false, 1), far = models ? models.far : source.get(modelId, color, false, 0);
+  const near0 = models ? models.near : source.get(modelId, color, false, 1), sN = models ? null : realScale(modelId, near0);   // garage-model traffic: real size too
+  const near = scaleModel(near0, sN), far = models ? models.far : scaleModel(source.get(modelId, color, false, 0), sN);
   const skip = part => part.component === 'wheel';
   const body = geometryMeshes(device, partsToGeometry(source, near, skip));
   const bodyFar = geometryMeshes(device, partsToGeometry(source, far, skip));

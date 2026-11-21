@@ -37,7 +37,7 @@ export function stepPerson(p, inp, dt, env) {
   p.vy = (p.vy || 0) - P.g * dt; p.y += p.vy * dt;
   if (p.y < p.ground) { p.y = p.ground; p.vy = 0; }
   p.speed = Math.hypot(p.vx, p.vz);
-  p.phase = ((p.phase || 0) + p.speed * dt * (p.speed > 3 ? 1.35 : 1.9)) % (Math.PI * 2 * 100);
+  p.phase = ((p.phase || 0) + p.speed * dt * (p.speed > 3 ? 2.3 : 4.4)) % (Math.PI * 2 * 100);   // a stride of ~1.4 m walking, ~2.7 m running
   return p;
 }
 

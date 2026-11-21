@@ -11,7 +11,8 @@
  *  Buildings: CocoWalk, Monty's Raw Bar and Miami City Hall have a lit door you can walk into (an interior off the map).
  *
  * ctx (from playcanvas-grove-drive.mjs): see installPhase2's destructuring. */
-import { stepPerson, routeOn, buildPersonRig, PERSON } from './grove-onfoot.mjs';
+import { stepPerson, routeOn, PERSON } from './grove-onfoot.mjs';
+import { buildHumanRig, PLAYER_LOOK } from './grove-people.mjs';
 import { makePolice } from './grove-police.mjs';
 
 export function installPhase2(ctx) {
@@ -20,7 +21,12 @@ export function installPhase2(ctx) {
     effects, degrees, Geometry, attach, material, audioSfx, garage } = ctx;
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const person = { x: 0, z: 0, heading: 0, y: 0, vx: 0, vz: 0, speed: 0 };
-  const rig = buildPersonRig(pc, app, { Geometry, attach, material });
+  // v110.46: you on foot are a full person (grove-people.mjs): the walk / run cycle follows your speed, legs tuck in a jump
+  const human = buildHumanRig(pc, app, { Geometry, attach, material }, PLAYER_LOOK);
+  const rig = {
+    pose(p, ground = 0) { human.root.setPosition(p.x, p.y + .005, p.z); human.root.setEulerAngles(0, p.heading * 180 / Math.PI, 0); human.pose(p.phase || 0, p.speed || 0, { air: p.y > ground + .08 }); },
+    setVisible(v) { human.root.enabled = v; }
+  };
   rig.setVisible(false);
   const police = makePolice();
   let lastCar = null;            // { obj, x, z, heading } the car you got out of (it stays, solid)

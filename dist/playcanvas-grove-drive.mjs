@@ -6,6 +6,7 @@ import { boostStep } from './boost.mjs';
 import { rigSuspension, CHASSIS, CLASS_OF } from './vehicle-suspension.mjs';
 import { buildTerrain } from './grove-terrain.mjs';
 import { installPhase2 } from './grove-phase2.mjs';
+import { makeLook, buildHumanRig, humanGeometry, outfitOf } from './grove-people.mjs';
 import { UPGRADES, UPGRADE_LABEL, RIMS, TRIMS, loadMods, saveMods, tunedPerf, suspOverrides, rideDrop, caliperColors, trimRecolor, modsSummary } from './garage-tune.mjs';
 import { makeCollisionOverlay } from './collision-overlay.mjs';
 import { installHud109 } from './hud109.mjs';
@@ -328,21 +329,16 @@ function buildSignals(app, lights, propColliders = null, terrain = null) {
   return { root, update(t, px, pz) { for (const L of lit) L.e.enabled = Math.abs(L.l.x - px) < 320 && Math.abs(L.l.z - pz) < 320 && signal(L.l, 0, t) === L.st[0] && signal(L.l, 1, t) === L.st[1]; } };
 }
 // Pedestrians: simple low-poly people (legs, torso, arms, head) in six outfits, walking the paths.
+// v110.46 pedestrians (grove-people.mjs): each a different person (height, build, skin, hair, clothes). Close by
+// (under ~55 m) they are articulated and walk with bending knees and swinging arms; further off, one merged mesh each.
 function buildWalkers(app, count) {
   const device = app.graphicsDevice, root = new pc.Entity('Pedestrians'); app.root.addChild(root);
-  const outfits = [['#e85d75', '#2f3e57'], ['#f2f2ee', '#5a6f8a'], ['#3fa7a0', '#e9e1cf'], ['#f0b84c', '#38404a'], ['#7a5cc4', '#d9d4c8'], ['#2f6fd0', '#f1efe8']];
-  const skins = ['#c68c62', '#8d5a3b', '#e8c4a0', '#a86f4c'];
-  const meshes = outfits.map(([shirt, legs], i) => {
-    const g = new Geometry(), skin = skins[i % skins.length];
-    for (const s of [-1, 1]) g.beam([s * .1, 0, 0], [s * .1, .86, 0], .075, legs, 5);
-    g.box(0, .86, 0, .42, .62, .24, shirt, shirt);
-    for (const s of [-1, 1]) g.beam([s * .26, 1.44, 0], [s * .29, .92, .04], .055, shirt, 5);
-    g.ellipsoid(0, 1.66, 0, .12, .14, .13, skin, 8, 5, true);
-    g.ellipsoid(0, 1.73, -.01, .125, .08, .135, ['#2a1f1a', '#4a3527', '#111111', '#7a5a3a'][i % 4], 8, 3);
-    return g.mesh(device);
+  const mat = material(.2), kit = { Geometry, attach, material };
+  return Array.from({ length: count }, (_, i) => {
+    const look = makeLook(i * 7 + 3), e = attach(app, 'Pedestrian', [[humanGeometry(Geometry, look).mesh(device), mat]], root); e.enabled = false; e.render.castShadows = true;
+    const rig = buildHumanRig(pc, app, kit, look, root); rig.root.enabled = false;
+    return { e, rig, look, phase: i * 1.7, w: null, s: 0, dir: 1, side: 0, dodge: 0, speed: 1.05 + (i % 5) * .1 + (look.female ? 0 : .06), outfit: outfitOf(look) };
   });
-  const mat = material(.15);
-  return Array.from({ length: count }, (_, i) => { const e = attach(app, 'Pedestrian', [[meshes[i % meshes.length], mat]], root); e.enabled = false; return { e, w: null, s: 0, dir: 1, side: 0, dodge: 0, speed: 1.15 + (i % 5) * .08, outfit: [...outfits[i % outfits.length], skins[i % skins.length], ['#2a1f1a', '#4a3527', '#111111', '#7a5a3a'][(i % meshes.length) % 4]] }; });
 }
 
 /* Ragdoll bodies (grove-ragdoll.mjs) drawn from unit parts placed between the simulated points each frame:
@@ -510,7 +506,7 @@ async function boot() {
   function hitWalker(w, vx, vz, heading) {
     if (w.rag) { ragdolls.release(w.slot); w.rag = null; }
     w.rag = makeRagdoll(w.x, w.z, heading, gy(w.x, w.z)); phase2?.crime('pedestrian'); scare(w.x, w.z); strike(w.rag, vx, vz, player.bike ? 1.05 : .82);
-    w.slot = ragdolls.take(w, w.outfit); w.e.enabled = false;
+    w.slot = ragdolls.take(w, w.outfit); w.e.enabled = false; w.rig.root.enabled = false;
   }
   app.on('destroy', () => ragdolls.dispose());
   const here = () => phase2?.onFoot ? phase2.person : state;   // v110.44: the district fills in round you, on foot or driving
@@ -540,7 +536,7 @@ async function boot() {
   const scare = (x, z, secs = 8) => { panic.x = x; panic.z = z; panic.until = performance.now() / 1000 + secs; };
   function updateWalkers(dt, t) {
     for (const w of walkers) {
-      if (state.place !== 'roam') { w.e.enabled = false; if (w.rag) { ragdolls.release(w.slot); w.rag = null; } continue; }
+      if (state.place !== 'roam') { w.e.enabled = false; w.rig.root.enabled = false; if (w.rag) { ragdolls.release(w.slot); w.rag = null; } continue; }
       if (w.rag) {
         // struck: the body flies, tumbles and settles; after lying still a while (or once far away) it is cleared
         stepRagdoll(w.rag, Math.min(dt, 1 / 30), wallsAt); ragdolls.draw(w.slot, w.rag);
@@ -552,7 +548,7 @@ async function boot() {
       if (!w.w || far) {
         // a walkway within 60-200 m (or anywhere near) that is not right in front of the car
         const cands = walks.filter(k => { const m = k.pts[Math.floor(k.pts.length / 2)], d = Math.hypot(m[0] - H0.x, m[1] - H0.z); return d > 50 && d < 200; });
-        if (!cands.length) { w.e.enabled = false; continue; }
+        if (!cands.length) { w.e.enabled = false; w.rig.root.enabled = false; continue; }
         w.w = cands[Math.floor(Math.random() * cands.length)]; w.s = Math.random() * w.w.L; w.dir = Math.random() < .5 ? 1 : -1; w.side = (Math.random() - .5) * 1.2;
       }
       // v110.44 panic (an explosion, a wreck, someone hit, a police chase close by): run away along the path
@@ -571,7 +567,12 @@ async function boot() {
       w.x = p.x + rx * lat; w.z = p.z + rz * lat;
       if (raster.solid(raster.at(w.x, w.z))) { w.x = p.x; w.z = p.z; }
       w.e.enabled = true;
-      w.e.setPosition(w.x, gy(w.x, w.z) + (world.relief ? world.relief.heightAt(w.x, w.z) : 0) + Math.abs(Math.sin(t * 7 + w.speed * 9)) * .04, w.z);   // on the raised sidewalks w.e.setEulerAngles(0, h * degrees, 0);
+      // on the ground (hills and raised sidewalks), facing the way they walk; close by, the articulated walk cycle
+      const wy = gy(w.x, w.z) + (world.relief ? world.relief.heightAt(w.x, w.z) : 0), pace = w.speed * (w.fleeing ? 3.4 : 1);
+      w.phase += pace * dt * (pace > 3 ? 2.3 : 4.4);
+      const cam = camera.getPosition(), near = Math.hypot(cam.x - w.x, cam.z - w.z) < 55;
+      w.e.setPosition(w.x, wy, w.z); w.e.setEulerAngles(0, h * degrees, 0); w.e.render.enabled = !near;
+      w.rig.root.enabled = near; if (near) { w.rig.root.setPosition(w.x, wy, w.z); w.rig.root.setEulerAngles(0, h * degrees, 0); w.rig.pose(w.phase, pace); }
       // hit by the player's car (its outline, 0.3 m of body radius): a ragdoll thrown with the car's velocity
       if (Math.abs(state.speed) > 2.5 && !((state.jet?.alt || 0) > 1.4)) {
         const fx = Math.sin(state.heading), fz = Math.cos(state.heading), ox = w.x - state.x, oz = w.z - state.z;
@@ -856,7 +857,7 @@ async function boot() {
     sun.light.castShadows = name !== 'garage';
     state.jet = null; showFlightUI(false);
     for (const c of traffic) { c.entity.enabled = false; c.shadow.enabled = false; c.dynamic = false; }
-    for (const w of walkers) { w.e.enabled = false; if (w.rag) { ragdolls.release(w.slot); w.rag = null; w.slot = null; w.w = null; } }
+    for (const w of walkers) { w.e.enabled = false; w.rig.root.enabled = false; if (w.rag) { ragdolls.release(w.slot); w.rag = null; w.slot = null; w.w = null; } }
     for (const c of parked) { c.entity.enabled = c.shadow.enabled = false; c.slot = null; }
     signals.root.enabled = name === 'roam';
     effects.clear(); dust.clear(); byId('banner').hidden = true; bannerT = 0;

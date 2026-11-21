@@ -902,3 +902,39 @@ A clang when a panel tears off, the explosion boom (once), a thump when the spri
   - Ninja thrown off, then back on;
   - phone: Out / In, walking with the stick.
 - **Fixed during this pass:** the panel merge first crashed the page on load (vertex arrays too big to spread). It was caught by the boot check before any push.
+
+## v110.46: realistic people; every vehicle cross-referenced with the real car (Claude)
+
+### People (`dist/grove-people.mjs`)
+- **One human builder** for the pedestrians, you on foot, and the clothes of struck pedestrians (the ragdolls).
+- **Proportions:** an adult of the look's height (1.56–1.95 m): hip joint at 0.52 H, shoulders at 0.81 H, head 0.13 H.
+- **Body:** a lofted torso (women and men shaped differently: hips, waist, chest, shoulders), tapered limbs, knees and elbows, hands with thumbs, shoes with soles, a neck.
+- **Face:** skull, jaw, nose, ears, eyes, brows.
+- **Hair:** short, buzz, curly, long, bun, cap, bald.
+- **Clothes:**
+  - tops: tees with short sleeves, long-sleeved shirts, tank tops, dresses;
+  - bottoms: jeans, chinos, shorts, skirts (bare legs where they should be).
+- **Variety:** six skin tones, seven hair colours, builds 0.9–1.15, a mixed crowd (in the test 40 pedestrians: 22 women, 18 men, every style).
+- **Walk and run cycle:**
+  - the thighs swing and the knees bend on the forward swing;
+  - the arms swing against the legs with bent elbows (more when running);
+  - the body leans in and bobs, and the hips drop as the legs open, so the planted foot stays down;
+  - in a jump the legs tuck.
+  - The stride follows the ground speed (about 1.4 m walking, 2.7 m running).
+- **Pedestrians within ~55 m of the camera** are articulated (10 meshes). Beyond that, each is one merged mesh in a mid-stride pose.
+- Fixed in passing: pedestrians now turn to face the way they walk (that call had ended up inside a comment).
+- **Tests:** `people-test.mjs` (6): heights and feet down, adult proportions, a varied crowd, knees and elbows bend the right way with the arms against the legs, running vs walking, a person under 2,500 triangles.
+
+### Vehicles cross-referenced with the real cars (`dist/vehicle-real.mjs`, `docs/VEHICLE-AUDIT.md`)
+- **Manufacturer figures** (length, width without mirrors, height, wheelbase, wheel sizes) for all 17 road cars and the Ninja.
+- **Before:**
+  - most bodies were 2–7% short (the overhangs) and 1–3% wide;
+  - the Zonda was 10% too tall and the MX-5 12% too low;
+  - the Roadster was 10% too long.
+- **Scaling:** width and height scale the whole body; the length is made up in the overhangs only, so the wheelbase (already true on these models) and the round wheel arches are unchanged.
+- **After:** every car is within 1.5% on length, width and height (within 0.5% in practice).
+- **Wheelbases:** within 2%, except the Roadster at +5% (Tesla's figures are not final).
+- **Tyre diameters** match the real fitments.
+- Cockpits, panel splits, hitboxes, wheel positions and suspension follow automatically, since all are measured from the model. Garage-model traffic is scaled the same way.
+- **Not scaled:** the Rennsport (tuned constants), the Ninja (rider fit; already within 1%), the Batmobile (film car).
+- **Tests:** `real-test.mjs` (6).
