@@ -1,4 +1,5 @@
 const KEY = 'slipstream-camera-sensitivity';
+const INVERT_Y_KEY = 'slipstream-invert-look-y';
 
 export function installLookSensitivity() {
   const slider = document.getElementById('lookSensitivity');
@@ -14,9 +15,9 @@ export function installLookSensitivity() {
     try { localStorage.setItem(KEY, slider.value); } catch {}
   });
   const inverted = document.getElementById('invertLookY');
-  try { inverted.checked = localStorage.getItem('slipstream-invert-look-y') !== '0'; } catch {}
+  try { inverted.checked = localStorage.getItem(INVERT_Y_KEY) === '1'; } catch {}
   inverted.addEventListener('change', () => {
-    try { localStorage.setItem('slipstream-invert-look-y', inverted.checked ? '1' : '0'); } catch {}
+    try { localStorage.setItem(INVERT_Y_KEY, inverted.checked ? '1' : '0'); } catch {}
   });
   return { scale: () => slider.valueAsNumber / 100, vertical: () => inverted.checked ? -1 : 1 };
 }
