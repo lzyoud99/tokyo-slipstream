@@ -764,5 +764,27 @@ export function trafficRig(app, style, name = style.type) {
       farWheels[i].enabled = next === 0;
     });
   }
-  return { ...rig, style, spinAngle: 0, lod };
+  /* v110.43 damage for traffic: the bodies are shared by every car of a style, so the first hit gives this car its own
+   * copy (near and far body), dented locally from then on; recycle() puts the shared meshes back. */
+  let own = null;
+  const bodies = () => [rig.body, farBody].filter(Boolean).flatMap(e => e.render.meshInstances);
+  function hurt(lx, lz, j) {
+    if (!own) own = bodies().map(mi => { const orig = mi.mesh, copy = cloneMesh(device, orig); mi.mesh = copy; return { mi, orig, copy }; });
+    const k = Math.max(0, Math.min(1, j / 26000)), R = .35 + .6 * k, depth = .03 + .22 * k;
+    const ol = Math.hypot(lx, lz * .45) || 1, ox = lx / ol, oz = lz * .45 / ol, pos = [];
+    for (const { copy } of own) {
+      copy.getPositions(pos); let changed = false;
+      for (let i = 0; i < pos.length; i += 3) { const dx = pos[i] - lx, dy = (pos[i + 1] - .55) * .8, dz = pos[i + 2] - lz, d = Math.hypot(dx, dy, dz); if (d >= R) continue;
+        const f = (1 - d / R) ** 2 * depth; pos[i] -= ox * f; pos[i + 2] -= oz * f; pos[i + 1] -= f * .15; changed = true; }
+      if (changed) { copy.setPositions(pos); copy.update(pc.PRIMITIVE_TRIANGLES); }
+    }
+  }
+  function recycle() { if (!own) return; for (const { mi, orig, copy } of own) { mi.mesh = orig; copy.destroy(); } own = null; }
+  return { ...rig, style, spinAngle: 0, lod, hurt, recycle, get damaged() { return !!own; } };
+}
+function cloneMesh(device, m) {
+  const pos = [], nor = [], col = [], uv = [], idx = [];
+  m.getPositions(pos); m.getNormals(nor); m.getColors(col); m.getUvs(0, uv); m.getIndices(idx);
+  const n = new pc.Mesh(device); n.setPositions(pos); if (nor.length) n.setNormals(nor); if (col.length) n.setColors(col); if (uv.length) n.setUvs(0, uv);
+  n.setIndices(idx); n.update(pc.PRIMITIVE_TRIANGLES); return n;
 }

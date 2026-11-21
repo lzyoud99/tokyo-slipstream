@@ -159,6 +159,7 @@ export function boxesOverlap(a, b, margin = 0, dims = a) {
   return true;
 }
 
+const PLAYER = { isPlayer: true };   // the player as an obstacle (bypass)
 export function makeTraffic(graph, rnd = Math.random) {
   const usable = graph.edges.filter(e => e.L > 12);
   const weights = usable.map(e => e.L * (MAJOR.has(e.cls) ? 3 : 1));
@@ -189,9 +190,10 @@ export function makeTraffic(graph, rnd = Math.random) {
   // to the new street's lane instead of jumping sideways
   const laneTarget = car => { const L = lanesOf(car.edge); return L[Math.min(car.laneIx || 0, L.length - 1)]; };
   function pose(car, dt = 0) {
-    const want = laneTarget(car);
+    const want = car.bypass ? car.bypass.lat : laneTarget(car), lat0 = car.lat;   // v110.43: round a wreck on its bypass line
     if (car.lat === undefined || !dt) car.lat = want;
     else car.lat += Math.max(-1, Math.min(1, want - car.lat)) * Math.min(1, dt * Math.max(1.2, car.speed * .35));
+    car.latVel = dt && lat0 !== undefined ? (car.lat - lat0) / dt : 0;
     const p = poseOn(car.edge, car.s, car.dir, car.lat);
     car.x = p.x; car.z = p.z; car.targetHeading = p.heading;
   }
@@ -206,6 +208,25 @@ export function makeTraffic(graph, rnd = Math.random) {
       return { o, w: (Math.abs(turn) > 2.6 ? .05 : 1) * (Math.abs(turn) < .5 ? 2.2 : 1) * (MAJOR.has(o.e.cls) ? 1.6 : 1) * (.5 + rnd()) }; });
     scored.sort((a, b) => b.w - a.w);
     return scored[0].o;
+  }
+  // the bypass line round an obstacle o: beside it with room for both, on the street, not into oncoming traffic
+  function tryBypass(c, o, cars) {
+    const e = c.edge, h = c.targetHeading, rx = -Math.cos(h), rz = Math.sin(h), fx = Math.sin(h), fz = Math.cos(h);
+    const rightOff = (o.x - c.x) * rx + (o.z - c.z) * rz, ahead = (o.x - c.x) * fx + (o.z - c.z) * fz, clear = (o.width || 1) + c.width + .7;
+    const lim = e.w / 2 - c.width * .7, base = c.lat ?? 0;
+    const sides = rightOff >= 0 ? [-1, 1] : [1, -1];
+    for (const sd of sides) {
+      const lat = base + rightOff + sd * clear;
+      if (Math.abs(lat) > lim) continue;
+      // crossing the centre of a two-way street: nobody coming the other way in the next 60 m
+      if (!e.oneway && lat < .4) {
+        const along = c.s + ahead;
+        if (cars.some(q => q !== c && q.edge === e && q.dir !== c.dir && !q.dynamic && e.L - q.s > c.s - 5 && e.L - q.s < along + 60)) return false;
+      }
+      c.bypass = { o, edge: e, lat, until: c.s + ahead + (o.length || 4.6) / 2 + c.length / 2 + 5 };
+      c.blockT = 0; return true;
+    }
+    return false;
   }
   function update(cars, dt, t, player) {
     // bucket cars by edge for following
@@ -250,6 +271,8 @@ export function makeTraffic(graph, rnd = Math.random) {
       }
       // any car (on any street: crossings the map does not join, merges, a car stopped across the lane) in the
       // corridor just ahead; when two cars see each other, the one later in the list gives way
+      let blocker = null;
+      if (c.bypass && (c.edge !== c.bypass.edge || c.s > c.bypass.until)) c.bypass = null;   // past it: back to the lane
       { const fx = Math.sin(c.heading), fz = Math.cos(c.heading), reach = c.length / 2 + 3 + c.speed * .9;
         for (let j = 0; j < cars.length; j++) {
           const o = cars[j]; if (o === c) continue;
@@ -266,6 +289,9 @@ export function makeTraffic(graph, rnd = Math.random) {
           if (mutual && (cH && !oH || (cH === oH && cars.indexOf(c) < j))) continue;
           if (!mutual && cH && !oH && o.speed < .5 && ahead > c.length / 2 + halfO + 1.5) { /* holder, stopped car well clear: keep the follow below */ }
           const gap = ahead - c.length / 2 - halfO;
+          const still = (o.dynamic || o.wrecked) && Math.hypot(o.vx || 0, o.vz || 0) < .5 && Math.abs(o.w || 0) < .2;
+          if (c.bypass && c.bypass.o === o) { target = Math.min(target, gap > .8 ? 2 : 0); continue; }   // creeping round it
+          if (still && gap < 12) blocker = o;
           target = Math.min(target, gap < .5 ? 0 : Math.max(0, (o.speed || 0) * Math.max(0, ofx * fx + ofz * fz) + (gap - 2) / 1.2));
         }
       }
@@ -298,8 +324,18 @@ export function makeTraffic(graph, rnd = Math.random) {
       if (player) {
         const fx = Math.sin(c.targetHeading), fz = Math.cos(c.targetHeading), dx = player.x - c.x, dz = player.z - c.z;
         const ahead = dx * fx + dz * fz, side = Math.abs(dx * fz - dz * fx);
-        if (ahead > 0 && ahead < 30 && side < 2.6) target = Math.min(target, Math.max(0, (ahead - c.length / 2 - 4) / 1.4));
+        if (c.bypass && c.bypass.o === PLAYER) { if (ahead > 0 && ahead < 30 && side < 2.6) target = Math.min(target, ahead - c.length / 2 - 2.3 > .8 ? 2 : 0); }
+        else if (ahead > 0 && ahead < 30 && side < 2.6) {
+          target = Math.min(target, Math.max(0, (ahead - c.length / 2 - 4) / 1.4));
+          if (Math.abs(player.speed || 0) < .5 && ahead < 16) blocker = Object.assign(PLAYER, { x: player.x, z: player.z, heading: player.heading, width: 1, length: 4.6 });
+        }
       }
+      // v110.43 a wreck or a stopped player in the lane: wait a moment, then pull round it when the other side is clear;
+      // everyone slows past a wreck
+      if (blocker && !c.bypass && c.speed < .6) { c.blockT = (c.blockT || 0) + dt; if (c.blockT > 2.5) tryBypass(c, blocker, cars); }
+      else if (!blocker) c.blockT = 0;
+      if (c.bypass) target = Math.min(target, 4.5);
+      for (const o of cars) if (o.wrecked && Math.abs(o.x - c.x) < 28 && Math.abs(o.z - c.z) < 28) { target = Math.min(target, 5.5); break; }
       c.braking = target < c.speed - .3;
       c.speed += Math.max(-7 * dt, Math.min(2.4 * dt, target - c.speed));
       if (c.speed < 0) c.speed = 0;
@@ -312,8 +348,9 @@ export function makeTraffic(graph, rnd = Math.random) {
         else { const over = c.s - e.L; c.edge = nx.e; c.dir = nx.dir; c.s = Math.min(over, nx.e.L - .1); c.cruise = nx.e.speed * (.85 + rnd() * .25); }
       }
       pose(c, dt);
-      // turn smoothly toward the lane direction
-      const dh = Math.atan2(Math.sin(c.targetHeading - c.heading), Math.cos(c.targetHeading - c.heading));
+      // turn smoothly toward the lane direction (and into a lane change: +lat is to the right, which turns the nose right)
+      const th = c.targetHeading - Math.atan2(c.latVel || 0, Math.max(c.speed, 1.5)) * .8;
+      const dh = Math.atan2(Math.sin(th - c.heading), Math.cos(th - c.heading));
       c.heading += dh * Math.min(1, dt * 6);
       c._before = before;
       c.stopped = c.speed < .3 ? c.stopped + dt : 0;

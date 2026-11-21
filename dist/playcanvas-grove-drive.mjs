@@ -4,6 +4,7 @@ import { updateJets, airborne, JETS } from './roadster-jets.mjs';
 import { dev, installDevMenu } from './dev-menu.mjs';
 import { boostStep } from './boost.mjs';
 import { rigSuspension, CHASSIS, CLASS_OF } from './vehicle-suspension.mjs';
+import { buildTerrain } from './grove-terrain.mjs';
 import { UPGRADES, UPGRADE_LABEL, RIMS, TRIMS, loadMods, saveMods, tunedPerf, suspOverrides, rideDrop, caliperColors, trimRecolor, modsSummary } from './garage-tune.mjs';
 import { makeCollisionOverlay } from './collision-overlay.mjs';
 import { installHud109 } from './hud109.mjs';
@@ -282,7 +283,7 @@ function buildShowroom(app, textCanvas) {
 // Traffic signals: a pole on the right before each approach, a mast arm over the lane and a three-lamp head facing
 // the approaching cars. Dark lamps are part of the static mesh; the lit lamps of each (signal, group, colour) are
 // one small mesh switched on by the phase.
-function buildSignals(app, lights, propColliders = null) {
+function buildSignals(app, lights, propColliders = null, terrain = null) {
   const device = app.graphicsDevice, root = new pc.Entity('Traffic signals'); app.root.addChild(root);
   const poles = new Geometry(), lamps = new Map();
   const COL = { red: '#ff3b2f', amber: '#ffb020', green: '#3dff8a' };
@@ -307,6 +308,7 @@ function buildSignals(app, lights, propColliders = null) {
       }
     }
   }
+  if (terrain) { terrain.liftGeometry(poles, { split: 0 }); for (const L of lamps.values()) terrain.liftGeometry(L.g, { split: 0 }); }   // on the hills
   attach(app, 'Signal poles', [[poles.mesh(device), material(.3)]], root);
   const glow = material(0, false);
   const lit = [...lamps.values()].map(L => { const e = attach(app, 'Signal lamps', [[L.g.mesh(device), glow]], root); e.enabled = false; return { ...L, e }; });
@@ -418,7 +420,8 @@ async function boot() {
   const jetFloor = (x, z) => { const c = raster.at(x, z); return c === S.WATER ? .5 : heightMap.at(x, z) * (raster.solid(c) || c === S.TREE ? 1 : 0); };
   const reach = reachable(raster, design.garage.exit.x, design.garage.exit.z, ROAD_ONLY);
   snapMarkers(raster, design.markers, reach);
-  const world = buildGroveWorld(app, data, design, raster);
+  const terrain = buildTerrain(raster);                        // v110.43 elevation (grove-terrain.mjs)
+  const world = buildGroveWorld(app, data, design, raster, terrain);
   const textCanvas = world.textCanvas;
   const highway = buildHighway(app, textCanvas);
   const showroom = buildShowroom(app, textCanvas);
@@ -429,8 +432,8 @@ async function boot() {
   // district street life
   const roadGraph = buildRoadGraph(data, raster), streets = makeTraffic(roadGraph);
   const slots = parkingSlots(data, raster), walks = walkways(data, raster);
-  const signals = buildSignals(app, roadGraph.lights, world.props);
-  const overlay = makeCollisionOverlay(app, { raster, props: world.props, relief: world.relief, solidCode: c => !!SURFACE[c]?.solid });
+  const signals = buildSignals(app, roadGraph.lights, world.props, terrain);
+  const overlay = makeCollisionOverlay(app, { raster, props: world.props, relief: world.relief, solidCode: c => !!SURFACE[c]?.solid, groundAt: (x, z) => gy(x, z) });
   const walkers = buildWalkers(app, 24);
 
   // ---- player (rebuilt live in the garage)
@@ -447,6 +450,7 @@ async function boot() {
   const playerShadow = shadow('Player contact shadow', player.width, player.length);
   const effects = buildEffects(app);
   const dust = buildEffects(app, { name: 'Dirt', mark: [.17, .11, .055], markOpacity: .5, smoke: [.66, .53, .38], glow: [.3, .22, .13] });
+  effects.setGround((x, z) => gy(x, z)); dust.setGround((x, z) => gy(x, z));
   let audio = buildAudio(engineFor(player.carId, player.special));
 
   // ---- traffic for the I-95 run (driven here, collisions in the physics)
@@ -485,16 +489,15 @@ async function boot() {
       const on = !!c.slot && state.place === 'roam';
       c.entity.enabled = c.shadow.enabled = on;
       if (!on) continue;
-      c.entity.setPosition(c.x, .018, c.z); c.entity.setEulerAngles(0, c.heading * degrees, 0);
-      c.shadow.setPosition(c.x, .012, c.z); c.shadow.setEulerAngles(0, c.heading * degrees, 0);
+      onGround(c.entity, c.x, c.z, c.heading); onGround(c.shadow, c.x, c.z, c.heading, .012);
       poseRig(c.rig, { spin: c.rig.wheels.map(() => 0) });
     }
   }
   // pedestrians on the paths near the player
-  const ragdolls = buildRagdollPool(app, 5), wallsAt = { solid: (x, z) => raster.solid(raster.at(x, z)) };
+  const ragdolls = buildRagdollPool(app, 5), wallsAt = { solid: (x, z) => raster.solid(raster.at(x, z)) || world.props.hit(x, z, 0), groundAt: (x, z) => gy(x, z) + (world.relief ? world.relief.heightAt(x, z) : 0) };
   function hitWalker(w, vx, vz, heading) {
     if (w.rag) { ragdolls.release(w.slot); w.rag = null; }
-    w.rag = makeRagdoll(w.x, w.z, heading); strike(w.rag, vx, vz, player.bike ? 1.05 : .82);
+    w.rag = makeRagdoll(w.x, w.z, heading, gy(w.x, w.z)); strike(w.rag, vx, vz, player.bike ? 1.05 : .82);
     w.slot = ragdolls.take(w, w.outfit); w.e.enabled = false;
   }
   app.on('destroy', () => ragdolls.dispose());
@@ -527,7 +530,7 @@ async function boot() {
       w.x = p.x + rx * lat; w.z = p.z + rz * lat;
       if (raster.solid(raster.at(w.x, w.z))) { w.x = p.x; w.z = p.z; }
       w.e.enabled = true;
-      w.e.setPosition(w.x, (world.relief ? world.relief.heightAt(w.x, w.z) : 0) + Math.abs(Math.sin(t * 7 + w.speed * 9)) * .04, w.z);   // on the raised sidewalks w.e.setEulerAngles(0, h * degrees, 0);
+      w.e.setPosition(w.x, gy(w.x, w.z) + (world.relief ? world.relief.heightAt(w.x, w.z) : 0) + Math.abs(Math.sin(t * 7 + w.speed * 9)) * .04, w.z);   // on the raised sidewalks w.e.setEulerAngles(0, h * degrees, 0);
       // hit by the player's car (its outline, 0.3 m of body radius): a ragdoll thrown with the car's velocity
       if (Math.abs(state.speed) > 2.5 && !((state.jet?.alt || 0) > 1.4)) {
         const fx = Math.sin(state.heading), fz = Math.cos(state.heading), ox = w.x - state.x, oz = w.z - state.z;
@@ -540,7 +543,10 @@ async function boot() {
     }
   }
   // district traffic: the I-95 rigs, driven on the street graph
+  // a recycled traffic car comes back undamaged (its shared body meshes back, health full)
+  function fixTraffic(c) { c.rig.recycle?.(); c.health = 1; c.wrecked = false; c.dynamic = false; effects.end('wreck' + c.index); }
   function seedDistrict() {
+    traffic.forEach(fixTraffic);
     const active = traffic.slice(0, trafficCount); active.forEach(c => { c.x = c.z = undefined; }); streets.setFleet(active);   // spawn spacing
     traffic.forEach((c, i) => {
       if (i >= trafficCount) { c.entity.enabled = c.shadow.enabled = false; return; }
@@ -557,7 +563,7 @@ async function boot() {
         if (raster.solid(raster.at(c.x, c.z))) { c.vx = c.vz = 0; c.w = 0; }
       }
       const d = Math.hypot(c.x - state.x, c.z - state.z);
-      if (c.recycle || d > 420 || (c.dynamic && c.stopped > 6 && d > 40)) { c.recycle = false; streets.place(c, state, 160, 380); }
+      if (c.recycle || d > 420 || (c.dynamic && c.stopped > 6 && d > (c.wrecked ? 150 : 40))) { c.recycle = false; fixTraffic(c); streets.place(c, state, 160, 380); }
     }
   }
   function slide(c, dt) {
@@ -573,6 +579,13 @@ async function boot() {
 
   // ---- state
   const state = { mode: 'garage', place: 'garage', view: 'chase', ...initialVehicle({ x: GX, z: GZ, heading: 0 }) };
+  // v110.43 elevation: the ground height in the free-roam district (0 in the garage room and on the endless I-95); things
+  // on the ground sit on it and tilt with its slope (pitch along the heading, roll across it)
+  const gy = (x, z) => state.place === 'roam' ? terrain.at(x, z) : 0;
+  function onGround(e, x, z, heading, y0 = .018) {
+    e.setPosition(x, gy(x, z) + y0, z); e.setEulerAngles(0, heading * degrees, 0);
+    if (state.place === 'roam') e.rotateLocal(-Math.atan(terrain.grade(x, z, heading)) * degrees, 0, -Math.atan(terrain.bank(x, z, heading)) * degrees);
+  }
   // parked in your bay (or being turned to face the ramp): showroom orbit camera, bay panel, no driving controls
   const inBay = () => state.place === 'garage' && (state.mode === 'garage' || state.mode === 'leaving');
   let lastParked = null;
@@ -1054,16 +1067,20 @@ async function boot() {
   let camDist = 7.9, chaseYaw = null, lastChaseAt = 0, viewRoll = 0, chaseDistance = 7.9, cockpitFov = 76, cockpitLookYaw = 0;
   const v1 = new pc.Vec3(), v2 = new pc.Vec3();
   const qa = new pc.Quat(), qb = new pc.Quat();
+  // v110.43 bike wheelie / stoppie pose: pitched about the rear tyre (front up) or the front tyre (rear up); rig pitch + is nose down
+  const wheelieTilt = () => player.bike ? state.wheelie || 0 : 0;
+  const wheelieLift = () => { const t = wheelieTilt(); if (!t) return 0; const ws = player.wheels, zr = Math.min(...ws.map(w => w.center[2])), zf = Math.max(...ws.map(w => w.center[2]));
+    return t > 0 ? -zr * Math.sin(t) : zf * Math.sin(-t); };
   function placeScene(dt) {
     if (state.jet && (state.jet.alt > 0 || Math.abs(state.jet.roll) > .001)) {
       // up on the jets: height and the jets' roll about the car's length (the rig's own body roll stays off)
       qa.setFromEulerAngles(0, state.heading * degrees, 0); qb.setFromEulerAngles(0, 0, state.jet.roll * degrees); qa.mul(qb);
-      player.root.setPosition(state.x, .018 + state.jet.alt, state.z); player.root.setRotation(qa);
-      playerShadow.setPosition(state.x, .012 + state.jet.floor, state.z); playerShadow.setEulerAngles(0, state.heading * degrees, 0);
+      const g0 = gy(state.x, state.z);
+      player.root.setPosition(state.x, g0 + .018 + state.jet.alt, state.z); player.root.setRotation(qa);
+      playerShadow.setPosition(state.x, g0 + .012 + state.jet.floor, state.z); playerShadow.setEulerAngles(0, state.heading * degrees, 0);
       const sh = Math.max(.3, 1 - (state.jet.alt - state.jet.floor) / 14); playerShadow.setLocalScale(sh, 1, sh);
     } else {
-      player.root.setPosition(state.x, .018, state.z); player.root.setEulerAngles(0, state.heading * degrees, 0);
-      playerShadow.setPosition(state.x, .012, state.z); playerShadow.setEulerAngles(0, state.heading * degrees, 0); playerShadow.setLocalScale(1, 1, 1);
+      onGround(player.root, state.x, state.z, state.heading); onGround(playerShadow, state.x, state.z, state.heading, .012); playerShadow.setLocalScale(1, 1, 1);
     }
     player.setBrake?.(state.mode === 'driving' && (isPressed('handbrake') || (isPressed('reverse') && state.speed > .5)));
     player.setTreads?.(state.wheelTravel || 0);
@@ -1071,7 +1088,7 @@ async function boot() {
     // v110.39: independent-wheel suspension over the ground relief (raised sidewalks and kerbs), weight transfer, landings
     const sus = rigSuspension(player, state, dt, { heightAt: state.place === 'roam' ? world.relief?.heightAt : null, base: state.jet ? state.jet.alt - (state.jet.floor || 0) : 0, flying: up });
     poseRig(player, sus ? { steer: state.wheelAngle, roll: sus.roll, pitch: sus.pitch, heave: sus.heave, travel: sus.travel,
-      spin: player.wheels.map(w => ((w.front ? state.wheelTravel : (state.rearTravel ?? state.wheelTravel)) / w.radius) % (Math.PI * 2)) } : { steer: state.wheelAngle, roll: up ? 0 : state.roll, pitch: up ? 0 : state.pitch, heave: up ? 0 : state.suspension,
+      spin: player.wheels.map(w => ((w.front ? state.wheelTravel : (state.rearTravel ?? state.wheelTravel)) / w.radius) % (Math.PI * 2)) } : { steer: state.wheelAngle, roll: up ? 0 : state.roll, pitch: up ? 0 : state.pitch - wheelieTilt(), heave: up ? 0 : state.suspension + wheelieLift(),
       spin: player.wheels.map(w => ((w.front ? state.wheelTravel : (state.rearTravel ?? state.wheelTravel)) / w.radius) % (Math.PI * 2)) });
     if (inBay() && !free.enabled) {
       // showroom orbit: slow auto-turn until dragged (kept inside the room)
@@ -1116,12 +1133,14 @@ async function boot() {
       camDist += (Rc - camDist) * (Rc < camDist ? 1 : 1 - Math.exp(-2.5 * cdt));
       const fy = state.jet ? state.jet.alt : 0, fp = 0;   // the camera rises with the car on its jets
       const back = camDist;
-      v1.set(state.x - Math.sin(yaw) * Math.cos(elev + fp) * back, Math.max(.3, fy + 1.17 + Math.sin(elev - fp * 0) * back - Math.sin(fp) * back), state.z - Math.cos(yaw) * Math.cos(elev + fp) * back);
-      if (fy > 0) v1.y = Math.max(v1.y, heightMap.at(v1.x, v1.z) + 1.5);               // never inside a roof
+      const gc = gy(state.x, state.z);                       // the ground under the car (hills)
+      v1.set(state.x - Math.sin(yaw) * Math.cos(elev + fp) * back, gc + Math.max(.3, fy + 1.17 + Math.sin(elev - fp * 0) * back - Math.sin(fp) * back), state.z - Math.cos(yaw) * Math.cos(elev + fp) * back);
+      if (fy > 0) v1.y = Math.max(v1.y, gy(v1.x, v1.z) + heightMap.at(v1.x, v1.z) + 1.5);   // never inside a roof
+      v1.y = Math.max(v1.y, gy(v1.x, v1.z) + .35);                                        // never under a hill
       if (state.place === 'garage') v1.y = Math.min(v1.y, showroom.H - .3);              // under the garage ceiling
       camera.setPosition(v1);
       const ahead = 12.5 * Math.max(0, Math.cos(mouseLook.yaw)) * Math.max(0, Math.cos(mouseLook.pitch * 1.6));
-      camera.lookAt(state.x + Math.sin(yaw) * ahead, fy + 1.17 + Math.sin(fp) * ahead, state.z + Math.cos(yaw) * ahead + (elev > 1.45 ? .001 : 0));
+      camera.lookAt(state.x + Math.sin(yaw) * ahead, gc + fy + 1.17 + Math.sin(fp) * ahead, state.z + Math.cos(yaw) * ahead + (elev > 1.45 ? .001 : 0));
 
     }
     atmosphere.sky.setPosition(camera.getPosition());
@@ -1129,11 +1148,11 @@ async function boot() {
       for (let i = 0; i < traffic.length; i++) {
         const c = traffic[i], vis = i < trafficCount;
         c.entity.enabled = c.shadow.enabled = vis; if (!vis) continue;
-        c.entity.setPosition(c.x, .018, c.z); c.entity.setEulerAngles(0, c.heading * degrees, 0);
-        c.shadow.setPosition(c.x, .012, c.z); c.shadow.setEulerAngles(0, c.heading * degrees, 0);
+        onGround(c.entity, c.x, c.z, c.heading); onGround(c.shadow, c.x, c.z, c.heading, .012);
+        if ((c.health ?? 1) < .45 && state.place === 'roam' && (c.wrecked || c.speed < .5)) effects.emit('wreck' + c.index, c.x + Math.sin(c.heading) * c.length * .38, c.z + Math.cos(c.heading) * c.length * .38, c.heading, .8, c.wrecked ? .7 : .35, dt);   // smoke from the engine bay
         c.rig.lod?.(Math.hypot(c.x - camera.getPosition().x, c.z - camera.getPosition().z));
         poseRig(c.rig, { spin: c.rig.wheels.map(w => (c.wheelTravel / w.radius) % (Math.PI * 2)) });
-        c.rig.setBrake?.(!!c.braking || !!c.dynamic);
+        c.rig.setBrake?.(c.wrecked ? Math.floor(performance.now() / 420) % 2 === 0 : !!c.braking || !!c.dynamic);   // a wreck flashes its hazards
       }
     }
   }
@@ -1294,6 +1313,7 @@ async function boot() {
       const sceneryNear = state.place === 'roam' ? parked.filter(c => c.slot && Math.abs(c.x - state.x) < 30 && Math.abs(c.z - state.z) < 30) : [];
       const inp = { ...input() }, rocket = hasJets() && state.place !== 'garage';
       inp.boost = boostStep(state, inp.boostReq && inp.gas > 0 && !inp.handbrake && state.place !== 'garage', dt, rocket); inp.rocket = rocket;
+      state.grade = state.place === 'roam' && !airborne(state) ? terrain.grade(state.x, state.z, state.heading) : 0;   // hills
       advanceVehicle(state, inp, vehicle(), active, dt, sceneryNear);
       if (hasJets() && state.place !== 'garage') jetStep(dt, inp.boost); else if (state.jet) state.jet = null;
       if (state.place === 'roam') { roamTriggers(dt); trackLaps(now); if (now - lastParkAt > 1000) { lastParkAt = now; assignParking(false); } }
@@ -1331,10 +1351,17 @@ async function boot() {
       announceDamage(ev);
       if (!player.hitPanels) state.damage = Math.min(1, (state.damage || 0) + Math.min(1, hit.j / 22000) * .25);
     }
+    // v110.43 traffic damage: a dent where it was hit, smoke once badly hurt, a hard enough hit leaves a wreck (hazards on)
+    while (state.trafficHits?.length) {
+      const h = state.trafficHits.shift(), c = h.car; if (!c?.rig?.hurt) continue;
+      const hh = c.heading, dx = h.x - c.x, dz = h.z - c.z, lx = dx * Math.cos(hh) - dz * Math.sin(hh), lz = dx * Math.sin(hh) + dz * Math.cos(hh);
+      c.health = (c.health ?? 1) - h.j / 40000; c.rig.hurt(lx, lz, h.j);
+      if (c.health <= 0 && !c.wrecked) c.wrecked = true;
+    }
     // damage over time: loose panels rattle, debris flies and settles, smoke and fire; what the physics feels
     if (player.updateDamage) {
       const hd = state.heading;
-      player.updateDamage(dt, { speed: Math.abs(state.speed), groundAt: (x, z) => world.relief ? world.relief.heightAt(x, z) : 0, solid: (x, z) => !!SURFACE[raster.at(x, z)]?.solid,
+      player.updateDamage(dt, { speed: Math.abs(state.speed), groundAt: (x, z) => gy(x, z) + (world.relief ? world.relief.heightAt(x, z) : 0), solid: (x, z) => !!SURFACE[raster.at(x, z)]?.solid,
         onSmoke: (ez, k) => { effects.emit('engine', state.x + Math.sin(hd) * ez, state.z + Math.cos(hd) * ez, hd, .9, Math.min(1, .35 + k), dt); } });
       const fx = player.damageEffects(); state.enginePower = fx.power; state.damageGrip = fx.grip; state.alignment = Math.max(-.04, Math.min(.04, fx.pull));
       const D = player.damageState(); if (!(D.smoke > 0 || D.burning || D.destroyed)) effects.end('engine');
@@ -1406,7 +1433,7 @@ async function boot() {
 
   if (location.hostname === '127.0.0.1' || location.hostname === 'localhost') {
     globalThis.__groveDebug = {
-      app, camera, state, data, design, raster, world, traffic, lap, run, roadGraph, parked, HX, walkers, slots, get player() { return player; }, get swaps() { return swaps; },
+      app, camera, state, data, design, raster, world, terrain, traffic, lap, run, roadGraph, parked, HX, walkers, slots, get player() { return player; }, get swaps() { return swaps; },
       get trafficCount() { return trafficCount; },
       setAuto(v) { auto = v; }, input: () => input(), hitWalker, overlay,
       freeCam(x, y, z, yaw, pitch) { if (!free.enabled) byId('freeCamera').click(); free.position.set(x, y, z); free.yaw = yaw; free.pitch = pitch; }, ragdolls, heightMap, jetFloor, driveOut, enterGarage, enterHighway, enterGarageDriving, leaveBay, commitMods, pickCar, get mods() { return mods; }, get showroom() { return showroom; }, get doorOpen() { return doorOpen; }, returnToGrove, swapCar, setPose,

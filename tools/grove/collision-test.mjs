@@ -77,4 +77,15 @@ for (const [deg, dt] of [[90, 1 / 60], [30, 1 / 60], [8, 1 / 60], [90, 1 / 10], 
   const pts = { 'garage exit': design.garage.exit, 'I-95 return': { x: hw0[0] + ux * 80 + rx * 5.5, z: hw0[1] + uz * 80 + rz * 5.5, heading: h0 }, 'dirt loop start': design.track.start };
   const bad = Object.entries(pts).filter(([, p]) => solidUnder({ x: p.x, z: p.z, heading: p.heading || 0 })).map(([k]) => k);
   out(bad.length === 0, 'spawn and recovery points clear of solids', bad.length ? 'blocked: ' + bad.join(', ') : Object.keys(pts).join(' · ')); }
+// v110.43: tree trunks are round colliders fitted to the drawn trunk (no longer the whole 1 m raster cell): the car stops
+// at the bark, not up to 0.3 m short, and never passes through
+{ const trees = R.trees.filter((t, i) => i % 97 === 0).slice(0, 12); let bad = 0, gap = 0, n = 0;
+  for (const t of trees) props.add(t.x, t.z, t.kind === 'palm' ? .25 : .32, t.kind === 'palm' ? 8 : 4.5, 'trunk');
+  for (const t of trees) { const r = t.kind === 'palm' ? .25 : .32; let ok = false;
+    for (const a of [0, Math.PI / 2, Math.PI, -Math.PI / 2]) { const sx = t.x - Math.sin(a) * 9, sz = t.z - Math.cos(a) * 9;
+      const st = { ...initialVehicle({ x: sx, z: sz, heading: a }), contactGrace: 0, speed: 12 }; if (solidUnder(st)) continue;
+      let passed = false, closest = 1e9; for (let k = 0; k < 90; k++) { advanceVehicle(st, { steer: 0, gas: .4 }, chiron, [], 1 / 60); const along = (t.x - st.x) * Math.sin(a) + (t.z - st.z) * Math.cos(a); closest = Math.min(closest, along); if (along < -1) passed = true; }
+      ok = true; n++; if (passed) bad++; gap = Math.max(gap, closest - chiron.length / 2 - r); break; }
+    if (!ok) continue; }
+  out(bad === 0 && n >= 6 && gap < .45, 'tree trunks: stop at the bark, never through', `${n} trees · ${bad} passed · stopped at most ${gap.toFixed(2)} m from the bark`); }
 process.exitCode = fail ? 1 : 0;

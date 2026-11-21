@@ -8,10 +8,11 @@ import * as pc from './vendor/playcanvas-2.24.1.min.mjs';
  *   cyan     each wheel: ground contact to wheel centre (suspension travel), red when the wheel is unloaded
  *   white    raised kerb edges (grove-relief.mjs) within 40 m */
 const C = { wall: new pc.Color(1, .25, .2), prop: new pc.Color(1, .6, .1), me: new pc.Color(.2, 1, .35), car: new pc.Color(1, .9, .2), wheel: new pc.Color(.2, .9, 1), off: new pc.Color(1, .1, .1), kerb: new pc.Color(1, 1, 1) };
-export function makeCollisionOverlay(app, { raster, props, relief, solidCode }) {
+export function makeCollisionOverlay(app, { raster, props, relief, solidCode, groundAt = null }) {
   let on = false; try { on = new URLSearchParams(location.search).has('hitboxes'); } catch {}
   const P = [], K = [];
-  const seg = (a, b, col) => { P.push(new pc.Vec3(...a), new pc.Vec3(...b)); K.push(col, col); };
+  const G = (x, z) => groundAt ? groundAt(x, z) : 0;   // v110.43: drawn on the hills
+  const seg = (a, b, col) => { P.push(new pc.Vec3(a[0], a[1] + G(a[0], a[2]), a[2]), new pc.Vec3(b[0], b[1] + G(b[0], b[2]), b[2])); K.push(col, col); };
   const box = (x, z, h, hw, hl, y0, y1, col) => {
     const s = Math.sin(h), c = Math.cos(h), pt = (lx, lz, y) => [x + c * lx + s * lz, y, z - s * lx + c * lz];
     const q = [[hw, hl], [-hw, hl], [-hw, -hl], [hw, -hl]];

@@ -1,3 +1,22 @@
+# For Codex: deploy v110.43 beta and retest
+
+v110.43 adds hills to the Grove, per-wheel grip, Ninja wheelies, traffic that goes round wrecks, and traffic damage (handoff section v110.43). Retest:
+
+- **Hills:**
+  - drive up and down Via Abitare Way, Emathla Street and Main Highway;
+  - look for any floating or sunken road, kerb, building, tree, sign or car, and any grass showing through roads;
+  - check that the car coasts faster downhill and that you can stop on a hill.
+- **Grip and wheelies:**
+  - put two wheels on the grass at speed (it pulls), and brake with two wheels on grass;
+  - on the Ninja, full throttle from rest (wheelie) and hard braking from 100 km/h (stoppie).
+- **Traffic:**
+  - stop in a lane and watch cars go round you;
+  - crash a traffic car hard: it dents, smokes, and becomes a wreck with hazards;
+  - watch traffic pass the wreck.
+- **Trees:** drive into palms; you should stop at the trunk.
+
+---
+
 # For Codex: deploy v110.42 beta and retest (Coconut Grove sandbox, phase 1, part 4: the drive-in garage)
 
 Details are in `docs/V110-VISUAL-HANDOFF.md`, section v110.42. The v110.39–v110.41 retest list below still applies.

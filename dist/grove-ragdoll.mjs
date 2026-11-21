@@ -20,10 +20,10 @@ const MIN_SPAN = [['lSh', 'lHa', .16], ['rSh', 'rHa', .16], ['lHi', 'lFt', .24],
 const RADIUS = { head: .12, chest: .15, pelvis: .13 }, R0 = .05;
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], len = v => Math.hypot(v[0], v[1], v[2]);
 
-export function makeRagdoll(x, z, heading) {
+export function makeRagdoll(x, z, heading, y0 = 0) {
   const c = Math.cos(heading), s = Math.sin(heading);
   // local +z (forward) -> world (sin h, cos h); local +x -> (cos h, -sin h)
-  const toW = ([lx, ly, lz]) => [x + lx * c + lz * s, ly, z - lx * s + lz * c];
+  const toW = ([lx, ly, lz]) => [x + lx * c + lz * s, ly + y0, z - lx * s + lz * c];
   const p = NAMES.map(n => toW(POSE[n])), q = p.map(v => v.slice());
   const rest = pairs => pairs.map(([a, b, m]) => [I[a], I[b], m ?? len(sub(POSE[a], POSE[b]))]);
   return { p, q, bones: rest(BONES), braces: rest(BRACES), mins: MIN_SPAN.map(([a, b, m]) => [I[a], I[b], m]), age: 0, still: 0, settled: false, ground: 0 };
@@ -58,9 +58,9 @@ export function stepRagdoll(rd, dt, world) {
       for (const [a, b, m] of rd.mins) { const d = len(sub(rd.p[a], rd.p[b])); if (d < m) satisfy(rd.p, a, b, m, .8); }
       hinge(rd, I.lHi, I.lKn, I.lFt, I.pelvis, I.chest); hinge(rd, I.rHi, I.rKn, I.rFt, I.pelvis, I.chest);   // knees bend forwards only
       for (let i = 0; i < rd.p.length; i++) {
-        const p = rd.p[i], r = RADIUS[NAMES[i]] || R0;
-        if (p[1] < r) {
-          p[1] = r;
+        const p = rd.p[i], r = RADIUS[NAMES[i]] || R0, fl = world && world.groundAt ? world.groundAt(p[0], p[2]) : 0;   // the ground (hills, kerbs)
+        if (p[1] < fl + r) {
+          p[1] = fl + r;
           const q = rd.q[i], fr = .5;                                            // ground friction: slides and rolls to rest
           q[0] = p[0] - (p[0] - q[0]) * fr; q[2] = p[2] - (p[2] - q[2]) * fr; if (q[1] < p[1]) q[1] = p[1] + (p[1] - q[1]) * .2;   // small bounce
         }

@@ -10,7 +10,7 @@ export const SURFACE = [
   { name: 'outside', grip: 0, solid: true }, { name: 'grass', grip: .58, drag: 2.2 }, { name: 'asphalt', grip: 1 }, { name: 'concrete', grip: .94 },
   { name: 'dirt', grip: .66, drag: .5, loose: true }, { name: 'dock', grip: .82 }, { name: 'water', grip: 0, solid: true },
   { name: 'building', grip: 0, solid: true }, { name: 'runway', grip: 1 }, { name: 'barrier', grip: 0, solid: true },
-  { name: 'sand', grip: .5, drag: 3, loose: true }, { name: 'kerb', grip: .9 }, { name: 'tree', grip: 0, solid: true }
+  { name: 'sand', grip: .5, drag: 3, loose: true }, { name: 'kerb', grip: .9 }, { name: 'tree base', grip: .9 }   // v110.43: the trunk is a round prop collider (grove-colliders), not the whole 1 m cell
 ];
 
 export function buildRaster(data, design, cell = 1) {

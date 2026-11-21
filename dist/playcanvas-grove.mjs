@@ -49,8 +49,11 @@ function unlitTextured(tex, opts = {}) {
   m.update(); return m;
 }
 
-export function buildGroveWorld(app, data, design, raster) {
+export function buildGroveWorld(app, data, design, raster, terrain = null) {
   const device = app.graphicsDevice;
+  // v110.43 elevation (grove-terrain.mjs): every static mesh is lifted by the ground height at its own (x, z); long
+  // triangles are split first so roads, kerbs and lawns follow the same curve. Entities placed by position sit on TH.
+  const TH = terrain ? terrain.at : () => 0, lift = (g, split = 10, extra = null) => { if (terrain) terrain.liftGeometry(g, { split, extraUvs: extra }); return g; };
   const root = new pc.Entity('Coconut Grove'); app.root.addChild(root);
   const tri = globalThis.VehicleModels.triangulate;
   let triangles = 0;
@@ -177,6 +180,7 @@ export function buildGroveWorld(app, data, design, raster) {
       const ax = X0 + (X1 - X0) * i / N, bx = X0 + (X1 - X0) * (i + 1) / N, az = Z0 + (Z1 - Z0) * j / N, bz = Z0 + (Z1 - Z0) * (j + 1) / N;
       geo.polygon([[ax, 0, az], [ax, 0, bz], [bx, 0, bz], [bx, 0, az]], '#ffffff', [[0, 1, 0], [0, 1, 0], [0, 1, 0], [0, 1, 0]]);
     }
+    lift(geo, 8);
     const uvs = []; for (let i = 0; i < geo.positions.length; i += 3) uvs.push((geo.positions[i] - X0) / (X1 - X0), (geo.positions[i + 2] - Z0) / (Z1 - Z0));
     const e = attach(app, 'Grove ground', [[geo.mesh(device, uvs), m]], root); e.render.receiveShadows = true;
     triangles += N * N * 2;
@@ -331,14 +335,14 @@ export function buildGroveWorld(app, data, design, raster) {
       // ROAD CLOSED panel over the middle lanes
       const g = new Geometry(), w = 10, h = 2.6, cx = back[0] - u[0] * .1, cz = back[1] - u[1] * .1, P = (s2, y) => [cx + nx * s2, y, cz + nz * s2], nn = [-u[0], 0, -u[1]];
       g.polygon([P(w / 2, 2.4), P(-w / 2, 2.4), P(-w / 2, 2.4 + h), P(w / 2, 2.4 + h)], '#ffffff', [nn, nn, nn, nn]);
-      attach(app, 'Closure sign ' + cl.id, [[g.mesh(device, [1, 1, 0, 1, 0, 0, 1, 0]), unlitTextured(canvasTexture(device, textCanvas(['ROAD CLOSED', cl.label], { w: 640, h: 166, bg: '#e8641e', border: '#ffffff' }), 'Road closed ' + cl.id))]], root);
+      lift(g, 0); attach(app, 'Closure sign ' + cl.id, [[g.mesh(device, [1, 1, 0, 1, 0, 0, 1, 0]), unlitTextured(canvasTexture(device, textCanvas(['ROAD CLOSED', cl.label], { w: 640, h: 166, bg: '#e8641e', border: '#ffffff' }), 'Road closed ' + cl.id))]], root);
       for (const s2 of [-w / 2 - .2, w / 2 + .2]) c2.lit.box(cx + nx * s2, 0, cz + nz * s2, .14, 5.05, .14, '#9aa0a5', '#9aa0a5', cl.h);
       // a taper of cones across the lanes before it, and a ROAD CLOSED AHEAD panel on the shoulder 160 m out
       for (let k = 0; k < 14; k++) { const t = -11 + k * 1.7, d = 14 + k * 3.2, x = cl.p[0] - u[0] * d + nx * t, z = cl.p[1] - u[1] * d + nz * t;
         c2.lit.ellipsoid(x, .38, z, .22, .38, .22, '#ee6a1f', 6, 3); c2.lit.box(x, 0, z, .5, .04, .5, '#202020'); tris += 30; }
       const ap = [cl.p[0] - u[0] * 160 + nx * 11.5, cl.p[1] - u[1] * 160 + nz * 11.5], g2 = new Geometry(), P2 = (s2, y) => [ap[0] + nx * s2, y, ap[1] + nz * s2];
       g2.polygon([P2(2.2, 2.2), P2(-2.2, 2.2), P2(-2.2, 4.4), P2(2.2, 4.4)], '#ffffff', [nn, nn, nn, nn]);
-      attach(app, 'Closure ahead ' + cl.id, [[g2.mesh(device, [1, 1, 0, 1, 0, 0, 1, 0]), unlitTextured(canvasTexture(device, textCanvas(['ROAD CLOSED', 'AHEAD'], { w: 400, h: 200, bg: '#e8641e', border: '#202020', fg: '#202020' }), 'Closed ahead ' + cl.id))]], root);
+      lift(g2, 0); attach(app, 'Closure ahead ' + cl.id, [[g2.mesh(device, [1, 1, 0, 1, 0, 0, 1, 0]), unlitTextured(canvasTexture(device, textCanvas(['ROAD CLOSED', 'AHEAD'], { w: 400, h: 200, bg: '#e8641e', border: '#202020', fg: '#202020' }), 'Closed ahead ' + cl.id))]], root);
       chunkOf(...ap).lit.box(ap[0], 0, ap[1], .12, 2.2, .12, '#9aa0a5', '#9aa0a5', cl.h);
       tris += 20;
     }
@@ -418,7 +422,7 @@ export function buildGroveWorld(app, data, design, raster) {
         const yaw = h + (i ? Math.PI : 0), cx = Math.cos(yaw), cz = -Math.sin(yaw), fx = Math.sin(yaw), fz = Math.cos(yaw);
         const P = (a, b) => [p[0] + cx * a + fx * b, .1, p[1] + cz * a + fz * b];
         g2.polygon([P(-w2 / 2, 0), P(w2 / 2, 0), P(w2 / 2, w2), P(-w2 / 2, w2)], '#ffffff', null, null);
-        const e = attach(app, 'Runway ' + label, [[g2.mesh(device, [1, 1, 0, 1, 0, 0, 1, 0]), unlitTextured(tex, { alpha: true })]], root);
+        lift(g2, 0); const e = attach(app, 'Runway ' + label, [[g2.mesh(device, [1, 1, 0, 1, 0, 0, 1, 0]), unlitTextured(tex, { alpha: true })]], root);
         void e;
       });
       // edge lights
@@ -526,6 +530,7 @@ export function buildGroveWorld(app, data, design, raster) {
     variants.forEach((v, i) => { v.seed = i + 1; v.far = farOf(v); });
     const REG = 220, groups = new Map();
     for (const t of raster.trees) {
+      props.add(t.x, t.z, t.kind === 'palm' ? .25 : .32, t.kind === 'palm' ? 8 : 4.5, t.kind === 'palm' ? 'palm trunk' : 'tree trunk');   // fitted to the drawn trunk
       const list = variants.map((v, i) => i).filter(i => variants[i].kind === t.kind), vi = list[t.seed % list.length];
       const key = Math.floor(t.x / REG) + ',' + Math.floor(t.z / REG) + ',' + vi;
       if (!groups.has(key)) groups.set(key, { vi, items: [], cx: (Math.floor(t.x / REG) + .5) * REG, cz: (Math.floor(t.z / REG) + .5) * REG });
@@ -534,7 +539,7 @@ export function buildGroveWorld(app, data, design, raster) {
     const mat4 = new pc.Mat4(), q = new pc.Quat(), pos = new pc.Vec3(), scl = new pc.Vec3();
     for (const gr of groups.values()) {
       const data2 = new Float32Array(gr.items.length * 16);
-      gr.items.forEach((t, i) => { const sc = .88 + (t.seed % 25) / 100; q.setFromEulerAngles(0, (t.seed % 360), 0); pos.set(t.x, 0, t.z); scl.set(sc, sc, sc); mat4.setTRS(pos, q, scl); data2.set(mat4.data, i * 16); });
+      gr.items.forEach((t, i) => { const sc = .88 + (t.seed % 25) / 100; q.setFromEulerAngles(0, (t.seed % 360), 0); pos.set(t.x, TH(t.x, t.z), t.z); scl.set(sc, sc, sc); mat4.setTRS(pos, q, scl); data2.set(mat4.data, i * 16); });
       const vb = new pc.VertexBuffer(device, pc.VertexFormat.getDefaultInstancingFormat(device), gr.items.length, { data: data2 });
       const mk = (mesh, name, shadows) => { const mi = new pc.MeshInstance(mesh, treeMat); mi.setInstancing(vb); mi.cull = false;
         const e = new pc.Entity(name); e.addComponent('render', { meshInstances: [mi], castShadows: shadows, receiveShadows: true }); root.addChild(e); return e; };
@@ -557,6 +562,7 @@ export function buildGroveWorld(app, data, design, raster) {
       const h = headingOf(a, b), s = Math.sign(turn), off = T.width / 2 + 3.2, x = p[0] - Math.cos(h) * s * off, z = p[1] + Math.sin(h) * s * off;
       const g = chunkOf(x, z).lit;
       for (let k = 0; k < 3; k++) g.beam([x, k * .3, z], [x, k * .3 + .28, z], .38, k % 2 ? '#1c1c1e' : '#2a2a2c', 8);
+      props.add(x, z, .4, .9, 'tyre stack');
       triangles += 50;
     }
     // timber post-and-rail fences round the run-off (solid in the drive raster)
@@ -586,7 +592,7 @@ export function buildGroveWorld(app, data, design, raster) {
     const quad = [[-a, y - b, 0], [a, y - b, 0], [a, y + b, 0], [-a, y + b, 0]];
     g.polygon(quad, '#ffffff', null, null); g.polygon([...quad].reverse(), '#ffffff', null, null);
     const e = attach(app, 'Sign', [[g.mesh(device, [0, 1, 1, 1, 1, 0, 0, 0, 1, 0, 0, 0, 0, 1, 1, 1]), unlitTextured(tex)]], root);
-    e.setPosition(x, 0, z); e.setEulerAngles(0, heading * 180 / Math.PI, 0);
+    e.setPosition(x, TH(x, z), z); e.setEulerAngles(0, heading * 180 / Math.PI, 0);
     const cx = Math.cos(heading) * a, cz = -Math.sin(heading) * a;
     if (posts) for (const s of [-1, 1]) { chunkOf(x, z).lit.beam([x + cx * s * .9, 0, z + cz * s * .9], [x + cx * s * .9, y - b, z + cz * s * .9], .1, '#4a4e52', 6); props.add(x + cx * s * .9, z + cz * s * .9, .06, y + b, 'sign post'); }
     return e;
@@ -641,6 +647,7 @@ export function buildGroveWorld(app, data, design, raster) {
     for (let k = 0; k < 2; k++) { const v = .1 + k * .3; lit.polygon([P(-1.2, .035, v), P(0, .035, v + .25), P(1.2, .035, v), P(1.2, .035, v + .18), P(0, .035, v + .43), P(-1.2, .035, v + .18)].slice(0, 4), '#ffd374'); }
     for (let k = 0; k < 1; k++) lit.polygon([P(-1.6, H - .02, .2 + k * .7), P(1.6, H - .02, .2 + k * .7), P(1.6, H - .02, .45 + k * .7), P(-1.6, H - .02, .45 + k * .7)], '#fff4dc', [down, down, down, down]);
     lit.polygon([P(-W / 2 + .3, .6, -.03), P(W / 2 - .3, .6, -.03), P(W / 2 - .3, .75, -.03), P(-W / 2 + .3, .75, -.03)], '#ffd374', [out, out, out, out]);
+    lift(g, 0); lift(lit, 0);
     const e = attach(app, 'Garage entrance', [[g.mesh(device), material(.25)], [lit.mesh(device), material(0, false)]], root);
     // v110.42: a working roll-up door (slats rolling up into the head box), opened by the page as a car comes in.
     // Built hanging from the head (y from -H to 0) so the entity's vertical scale rolls it up toward the top.
@@ -653,7 +660,7 @@ export function buildGroveWorld(app, data, design, raster) {
     slats.polygon([Pd(-W / 2, -H), Pd(W / 2, -H), Pd(W / 2, -H + .12), Pd(-W / 2, -H + .12)], '#2a2d30', [out, out, out, out]);   // bottom rail
     for (const su of [-.4, .4]) slats.polygon([Pd(su - .25, -H + .55), Pd(su + .25, -H + .55), Pd(su + .25, -H + .7), Pd(su - .25, -H + .7)], '#ffd374', [out, out, out, out]);
     const door = attach(app, 'Garage roll-up door', [[slats.mesh(device), material(.35)]], root);
-    door.setLocalPosition(0, H, 0);
+    door.setLocalPosition(0, H + TH(d.x, d.z), 0);
     let open = 0;
     const setOpen = k => { const v = Math.max(0, Math.min(1, k)); if (Math.abs(v - open) < 1e-3 && door.getLocalScale().y !== 1) return; open = v; door.setLocalScale(1, Math.max(.035, 1 - v), 1); };
     setOpen(0);
@@ -682,7 +689,7 @@ export function buildGroveWorld(app, data, design, raster) {
     const mat = material(0, false); mat.blendType = pc.BLEND_ADDITIVE; mat.opacity = .22; mat.depthWrite = false; mat.cull = pc.CULLFACE_NONE; mat.update();
     const ringMat = material(0, false); ringMat.blendType = pc.BLEND_ADDITIVE; ringMat.opacity = .7; ringMat.depthWrite = false; ringMat.update();
     const e = attach(app, 'Beacon ' + m.id, [[g.mesh(device), mat], [ring.mesh(device), ringMat]], root);
-    e.setPosition(m.x, 0, m.z);
+    e.setPosition(m.x, TH(m.x, m.z), m.z);
     const tex = canvasTexture(device, textCanvas([m.name, m.text], { w: 512, h: 160, bg: 'rgba(12,22,28,.85)', border: col, fg: '#ffffff', font: 'bold 40px system-ui, sans-serif', sub: '32px system-ui, sans-serif' }), m.name);
     const label = sign(m.x, m.z, 7, 0, 8, 2.5, tex);
     billboards.push({ e: label, x: m.x, z: m.z });
@@ -692,6 +699,7 @@ export function buildGroveWorld(app, data, design, raster) {
   // ---------- build chunk entities
   const chunkEntities = [];
   for (const c of chunks.values()) {
+    for (const k of ['lit', 'road', 'bldg', 'glow', 'gloss', 'rail']) if (c[k].indices.length) lift(c[k]);
     const parts = [];
     if (c.lit.indices.length) parts.push([c.lit.mesh(device), litMat]);
     if (c.road.indices.length) parts.push([c.road.mesh(device), roadMat]);
@@ -727,7 +735,7 @@ export function buildGroveWorld(app, data, design, raster) {
 
   let frame = 0;
   return {
-    root, triangles, buildingKinds: kinds, relief, props, chunkEntities, beacons, garageDoor, minimap, water, textCanvas,
+    root, triangles, buildingKinds: kinds, relief, props, chunkEntities, beacons, garageDoor, minimap, water, textCanvas, ground: TH, terrain,
     update(camera, phase) {
       frame++;
       const p = camera.getPosition();

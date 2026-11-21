@@ -779,3 +779,39 @@ The garage is now driven, not just teleported into.
   - `tools/grove/garage-test.mjs` (9): stock untouched, Stage 3 power/top/drag balance, brakes/tyres/suspension, the Rennsport, suspension overrides, per-car saves with junk and broken JSON, trim locality, door/tunnel/ceiling clearance for all 20 cars, and caliper/rim finishes.
   - The browser test drives the full loop: customize in the bay, Drive out (turntable), drive up the ramp to the street, line up on the door, door opens, roll in, drive down, stop on the turntable, park, reload. It then checks the same car, mods and tuned performance.
 - `highway-divider-test.py` and `ragdoll-stress.py` now click `#skipOut` (the instant exit) instead of `#start`.
+
+## v110.43: elevation, tree trunks, split grip, wheelies, traffic round wrecks and traffic damage (Claude)
+
+- **Elevation** (`dist/grove-terrain.mjs`): the Grove is no longer flat.
+  - The height comes from the distance to the sea (bay water, canals, docks), smoothed. The Miami Rock Ridge rises 13 m inland over ~380 m, with rolling swells of ±4 m that fade toward the shore.
+  - Roads run from sea level to about 17 m; road grades go up to 7.7% (90% of road under 5.6%).
+  - Water and docks stay at sea level (0 of 110,779 samples off).
+  - Every static mesh is lifted by the height at its own (x, z) when the world is built: ground, roads, kerbs, buildings, landmarks, signs, signals, the garage portal and door, beacons, and trees (instanced).
+  - Long triangles are split to 8 m first, so surfaces stay within ~2.5 cm of the curve and layers don't cross.
+  - Cars, traffic, parked cars, shadows, pedestrians, ragdolls, debris, tyre marks, smoke, the hitbox overlay and the camera all sit on the ground. Cars and their shadows tilt with the slope (pitch along the heading, roll across it).
+  - The physics feels the grade: `state.grade`, gravity along the heading. Coasting uphill slows the car, downhill speeds it up; full throttle up 5% is slower; a car with no brakes holds on grades under ~5% and rolls back on steeper ones.
+  - The garage room and the endless I-95 stay flat.
+  - Build time is unchanged (~11.7 s on the software renderer).
+- **Tree trunks**: palms and shade trees are round colliders fitted to the drawn trunk (0.25 / 0.32 m) instead of a whole 1 m raster cell. Their cell is now a drivable "tree base", and the car stops at the bark. The dirt-loop tyre stacks are solid too.
+- **Per-wheel grip** (`playcanvas-physics.mjs`): the surface under each wheel is kept per axle and per side.
+  - A front axle on grass understeers; a rear axle on grass slides.
+  - Two wheels on grass drag the car toward the grass.
+  - Braking with one side on low grip pulls toward the grippy side.
+- **Ninja H2 wheelies and stoppies**:
+  - Full throttle under ~108 km/h lifts the front, up to about 30°, with the wheelie control cutting power past ~26°.
+  - Hard braking over ~29 km/h lifts the rear, up to ~16°.
+  - A lifted front wheel doesn't steer.
+  - The bike pitches about the tyre that stays down.
+- **Traffic round wrecks** (`grove-traffic.mjs`):
+  - A car blocked by a wreck (or a stopped player car) waits ~2.5 s, then takes a line beside it with room for both. It doesn't cross into the oncoming lane while anyone is coming within 60 m.
+  - It creeps round at walking pace, turns its nose into the lane change, and merges back once past.
+  - Everyone slows to ~20 km/h passing a wreck.
+- **Traffic damage**: player-to-traffic hits over 1.5 kN s, and traffic-to-traffic hits over 2.5 kN s, dent the car where it was hit.
+  - Traffic bodies are shared per style, so the first hit gives that car its own copy of its mesh; it is put back when the car is recycled.
+  - Badly hurt cars smoke from the engine.
+  - Health 0 makes a wreck: it stops, flashes its hazards and stays until you are 150 m away.
+- **Tests:**
+  - `terrain-test.mjs` (7);
+  - `handling-test.mjs` (6);
+  - `traffic-wreck-test.mjs` (3);
+  - `collision-test.mjs` +1 (tree trunks).

@@ -37,7 +37,7 @@ export function buildEffects(app, look = {}) {
     e.enabled = false;
     return { e, m, age: 9, life: 1.6, x: 0, y: 0, z: 0, vx: 0, vz: 0 };
   });
-  let si = 0, smokeClock = 0;
+  let si = 0, smokeClock = 0, groundAt = () => 0;   // v110.43: marks and smoke sit on the ground (hills)
 
   function emit(key, x, z, heading, width, intensity, dt) {
     const p = last.get(key);
@@ -45,8 +45,8 @@ export function buildEffects(app, look = {}) {
       if (Math.hypot(x - p.x, z - p.z) > .3) {
         const sx = Math.cos(heading) * width / 2, sz = -Math.sin(heading) * width / 2;
         const psx = Math.cos(p.heading) * width / 2, psz = -Math.sin(p.heading) * width / 2;
-        const o = next * 12, y = .02;
-        pos.set([p.x - psx, y, p.z - psz, p.x + psx, y, p.z + psz, x + sx, y, z + sz, x - sx, y, z - sz], o);
+        const o = next * 12, y = .02, G = groundAt;
+        pos.set([p.x - psx, y + G(p.x - psx, p.z - psz), p.z - psz, p.x + psx, y + G(p.x + psx, p.z + psz), p.z + psz, x + sx, y + G(x + sx, z + sz), z + sz, x - sx, y + G(x - sx, z - sz), z - sz], o);
         next = (next + 1) % MAX_QUADS; dirty = true;
         last.set(key, { x, z, heading });
       }
@@ -55,7 +55,7 @@ export function buildEffects(app, look = {}) {
     while (smokeClock > 1) {
       smokeClock -= 1;
       const s = smoke[si]; si = (si + 1) % SMOKE;
-      Object.assign(s, { age: 0, life: 1.2 + Math.random() * .8, x, y: .35, z, vx: (Math.random() - .5) * .8, vz: (Math.random() - .5) * .8 });
+      Object.assign(s, { age: 0, life: 1.2 + Math.random() * .8, x, y: .35 + groundAt(x, z), z, vx: (Math.random() - .5) * .8, vz: (Math.random() - .5) * .8 });
       s.e.enabled = true;
     }
   }
@@ -72,5 +72,5 @@ export function buildEffects(app, look = {}) {
     }
   }
   function clear() { for (const k of [...last.keys()]) last.delete(k); for (let i = 0; i < pos.length; i += 3) pos[i + 1] = -500; dirty = true; }
-  return { emit, end, update, clear, get marks() { return next; }, mesh };
+  return { emit, end, update, clear, get marks() { return next; }, mesh, setGround(fn) { groundAt = fn || (() => 0); } };
 }

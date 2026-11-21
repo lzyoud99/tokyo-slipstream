@@ -201,6 +201,20 @@ function step(state, input, vehicle, traffic, scenery, dt) {
   }
   const braking = Math.max(Number(input.brake || 0), speedBefore > 0 ? reverse : speedBefore < 0 ? gas : 0);
   const fade = clamp((Math.abs(u) - 1.2) / 2.5, 0, 1);               // tyre model fades in above walking pace
+  // v110.43 per-axle grip (relative to the four-wheel average already in aMax)
+  const axleF = clamp((state.gripFront ?? surf) / Math.max(.05, surf), .3, 1.8), axleR = clamp((state.gripRear ?? surf) / Math.max(.05, surf), .3, 1.8);
+  // v110.43 bike wheelies and stoppies: hard throttle at low speed lifts the front (the H2's wheelie control cuts power
+  // near the balance point); hard braking at speed lifts the rear. The lifted wheel has no grip to steer or hold a line.
+  if (vehicle.bike) {
+    const aL = state.longAccel || 0; let tgt = 0;
+    if (gas > .8 && u > .5 && u < 30 && aL > 8) tgt = clamp((aL - 8) / 6, 0, .55);
+    else if (braking > .5 && u > 8 && aL < -8.5) tgt = -clamp((-aL - 8.5) / 8, 0, .28);
+    const wl = state.wheelie || 0, rate = Math.abs(tgt) > Math.abs(wl) && Math.sign(tgt || wl) === Math.sign(wl || tgt) ? 1.1 : 2;
+    state.wheelie = wl + clamp(tgt - wl, -rate * dt, rate * dt);
+    if (state.wheelie > .45) drive *= .7;
+  } else state.wheelie = 0;
+  const lift01 = t => { const k = clamp(t, 0, 1); return k * k * (3 - 2 * k); };
+  const frontContact = 1 - lift01((state.wheelie - .12) / .2), rearContact = 1 - lift01((-state.wheelie - .08) / .15);
   // v109 steering: the yaw rate the driver asks for, limited by grip (understeer at the limit).
   let rTarget = clamp(u / WHEELBASE_FEEL * Math.tan(delta), -aMax / Math.max(Math.abs(u), 4), aMax / Math.max(Math.abs(u), 4));
   // stability aid (spin sensitivity 0 = always catches the slide, 1 = off)
@@ -222,12 +236,12 @@ function step(state, input, vehicle, traffic, scenery, dt) {
     const dt2 = vehicle.drive === 'awd' ? .55 : vehicle.drive === 'fwd' ? 0 : 1;
     const sustain = state.drifting ? gas * D * 1.4 * dt2 * clamp((Math.abs(alphaR) - .05) / .1, 0, 1) : 0;
     // loose surfaces (the Regatta Park dirt loop): the rear lets go earlier and slides more progressively
-    const capR = 1.3 * aMax * rearLoad * m * a / Lw * Math.max(.15, 1 - sustain) * (1 - .22 * (state.surfaceLoose || 0));
+    const capR = 1.3 * aMax * rearLoad * m * a / Lw * Math.max(.15, 1 - sustain) * (1 - .22 * (state.surfaceLoose || 0)) * axleR * rearContact;
     FyR = -capR * Math.tanh(alphaR / (.06 + .05 * (state.surfaceLoose || 0)));
     slideR = state.drifting || Math.abs(betaNow) > .2 ? clamp((Math.abs(alphaR) - .06) / .12, 0, 1) : 0;
   }
   // front tyre: the lateral force that gives the requested yaw, within the front's grip
-  const capF = 1.05 * aMax * frontLoad * m * b / Lw * (vehicle.drive === 'fwd' ? 1 - .22 * gas : 1);   // front drive: power understeer
+  const capF = 1.05 * aMax * frontLoad * m * b / Lw * (vehicle.drive === 'fwd' ? 1 - .22 * gas : 1) * axleF * frontContact;   // front drive: power understeer
   const MzNeed = Iz * (rTarget - r) * 9 * (1 + 2 * snap) * .5;
   const FyF = clamp((MzNeed + b * FyR) / a, -capF, capF);
   if (fade > 0) {
@@ -236,16 +250,26 @@ function step(state, input, vehicle, traffic, scenery, dt) {
     r += ((a * FyF - b * FyR) / Iz) * dt * fade;
   } else u += drive * dt;
   // walking pace: kinematic steering (no slip), as in v109
-  const rKin = u / WHEELBASE_FEEL * Math.tan(delta);
+  const rKin = u / WHEELBASE_FEEL * Math.tan(delta * frontContact);   // a lifted front wheel does not steer
   if (fade < 1) { r = r * fade + rKin * (1 - fade); w *= fade; }
   // brakes, rolling resistance and drag on speed along the car (v109 values)
   // Brakes limited by tyre grip (ABS): ~1.5 g on slicks, more with downforce; the brake slider scales the
   // pedal and the tyre limit. Engine braking when you lift off. Aero drag grows with speed squared.
+  // v110.43 hills: gravity along the car's heading (state.grade = rise per metre; the page sets it). Rolling resistance
+  // below holds a car at rest on grades under ~5%, as a parked car would
+  u -= 9.81 * (state.grade || 0) * dt;
   const brakeDecel = (PF ? PF.brake : 1) * Math.min(21 * T.brakeForce, gN * 1.5 * aero * surf * weatherFlags.grip * Math.min(1.25, Math.max(.6, T.brakeForce)));
   const engineBrake = !gas && !handbrake && Math.abs(u) > 3 ? 1.1 * Math.min(1, Math.abs(u) / 20) : 0;
   const offRoad = state.surfaceDrag ?? (surf < .7 ? 2.2 : 0);          // grass drags (open world: per surface)
   const resistance = .48 + (Math.abs(u) * .035 + u * u * .00035) * (PF ? PF.resist : 1) + braking * brakeDecel + engineBrake + offRoad;
   u = Math.sign(u) * Math.max(0, Math.abs(u) - resistance * dt);
+  // split surfaces (v110.43): more drag on one side (two wheels on grass) yaws the car toward it; braking with one side
+  // on low grip yaws it toward the grippy side. +r turns toward the car's left (+x)
+  if (!vehicle.bike && fade > 0) {
+    const gl = state.gripLeft ?? surf, gr = state.gripRight ?? surf;
+    const dA = ((state.dragLeft || 0) - (state.dragRight || 0)) + braking * brakeDecel * (gl - gr) / Math.max(.1, gl + gr);
+    r += .35 * dA * dt * Math.sign(u) * fade;
+  }
   if (handbrake && Math.abs(u) < .4 && Math.abs(w) < .4) { u = 0; w = 0; r *= .8; }   // held: the car stops
   // over the normal top speed (after boost) the extra bleeds off through drag instead of snapping back
   if (u > topBase && !boosting) u = Math.max(topBase, u - (2.5 + (u - topBase) * .6) * dt);
@@ -416,6 +440,7 @@ function step(state, input, vehicle, traffic, scenery, dt) {
         car.stunned = 1.2;
       }
       if (j > 1500) (state.impacts ??= []).push({ x: lastContact[0], z: lastContact[1], j });
+      if (j > 1500) (state.trafficHits ??= []).push({ car, x: lastContact[0], z: lastContact[1], j });   // v110.43: traffic takes damage too
       biggest = Math.max(biggest, j); hit = any = true;
     }
     for (const o of scenery) {
@@ -439,6 +464,7 @@ function step(state, input, vehicle, traffic, scenery, dt) {
       const j = resolve(a, b, c);
       if (j > 300) { a.recover = false; a.stoppedFor = 0; if (b.recover) { b.recover = false; b.stoppedFor = 0; } }
       if (j > 600) b.dynamic = true;
+      if (j > 2500) { (state.trafficHits ??= []).push({ car: a, x: lastContact[0], z: lastContact[1], j: j * .7 }, { car: b, x: lastContact[0], z: lastContact[1], j: j * .7 }); }
       else if (!b.dynamic) { b.speed = Math.max(0, b.vx * Math.sin(b.heading) + b.vz * Math.cos(b.heading)); b.stunned = 1.5; }
     }
     for (const o of scenery) { const c = vehicleContact(a, o); if (c) resolve(a, { ...o, ...STATIC }, c); }
@@ -604,11 +630,16 @@ function worldContact(state, vehicle, prev, dt) {
   // tyres: average grip of the four contact patches
   const fx = Math.sin(state.heading), fz = Math.cos(state.heading), wb = (vehicle.wheelbase || 2.5) / 2, tw = B * .8;
   let grip = 0, drag = 0, loose = 0, names = {};
+  const wg = [], wd = [];                                         // v110.43: per wheel (FL, FR, RL, RR; +x is the car's left)
   for (const [lx, lz] of [[tw, wb], [-tw, wb], [tw, -wb], [-tw, -wb]]) {
     const s = W.surfaceAt(state.x + fz * lx + fx * lz, state.z - fx * lx + fz * lz);
-    grip += (s.solid ? 1 : s.grip) / 4; drag += (s.drag || 0) / 4; loose += (s.loose ? 1 : 0) / 4; names[s.name] = (names[s.name] || 0) + 1;
+    const g = s.solid ? 1 : s.grip; wg.push(g); wd.push(s.drag || 0);
+    grip += g / 4; drag += (s.drag || 0) / 4; loose += (s.loose ? 1 : 0) / 4; names[s.name] = (names[s.name] || 0) + 1;
   }
   state.surfaceGrip = grip; state.surfaceDrag = drag; state.surfaceLoose = loose;
+  // per axle and per side: a front on grass understeers, a rear on grass slides, two wheels on grass pull that way
+  state.gripFront = (wg[0] + wg[1]) / 2; state.gripRear = (wg[2] + wg[3]) / 2;
+  state.gripLeft = (wg[0] + wg[2]) / 2; state.gripRight = (wg[1] + wg[3]) / 2; state.dragLeft = (wd[0] + wd[2]) / 2; state.dragRight = (wd[1] + wd[3]) / 2;
   state.surface = Object.entries(names).sort((a, b) => b[1] - a[1])[0][0];
   // ruts and bumps on loose ground
   state.kerbKick = Math.max(state.kerbKick || 0, loose > .5 && Math.abs(state.speed) > 6 && Math.sin(state.traveled * 2.3) > .97 ? .045 : 0);
