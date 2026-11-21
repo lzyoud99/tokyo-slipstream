@@ -34,8 +34,12 @@ export function installUi109({ speedKmh = () => 0 } = {}) {
 
   // HOW TO PLAY
   const help = $('helpModal');
-  const openHelp = () => { help.hidden = false; $('closeHelp')?.focus({ preventScroll: true }); };
-  const closeHelp = () => { help.hidden = true; };
+  const openHelp = () => {
+    help.hidden = false;
+    help.dispatchEvent(new Event('game-overlay-open'));
+    $('closeHelp')?.focus({ preventScroll: true });
+  };
+  const closeHelp = () => { help.hidden = true; $('helpBtn')?.focus({ preventScroll: true }); };
   $('helpBtn')?.addEventListener('click', openHelp); $('closeHelp')?.addEventListener('click', closeHelp); $('gotIt')?.addEventListener('click', closeHelp);
   help?.addEventListener('click', e => { if (e.target === help) closeHelp(); });
   addEventListener('keydown', e => { if (e.key === 'Escape' && help && !help.hidden) closeHelp(); });

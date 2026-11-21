@@ -8,6 +8,15 @@
  * Heading convention as everywhere: forward = (sin h, cos h); the right of travel is (-cos h, sin h). */
 export const PERSON = { walk: 2.15, run: 7.1, accel: 18, brake: 27, turn: 14, radius: .3, jump: 4.2, g: 9.81, height: 1.78 };
 
+export function personBlocked(x, z, env) {
+  const r = PERSON.radius, d = r / Math.SQRT2;
+  return env.solid(x, z) || env.solid(x + r, z) || env.solid(x - r, z) ||
+    env.solid(x, z + r) || env.solid(x, z - r) ||
+    env.solid(x + d, z + d) || env.solid(x - d, z + d) ||
+    env.solid(x + d, z - d) || env.solid(x - d, z - d) ||
+    !!env.circle?.(x, z, r);
+}
+
 /* inp: { fwd -1..1, side -1..1 (+ right), run bool, jump bool, yaw (the camera's heading) }
  * env: { solid(x, z) -> bool, groundAt(x, z) -> metres, cars: [{x, z, heading, width (half), length}] } */
 export function stepPerson(p, inp, dt, env) {
@@ -26,8 +35,7 @@ export function stepPerson(p, inp, dt, env) {
   // move, then push out of anything solid (each axis on its own: slides along walls)
   const blocked = (x, z) => { const r = P.radius;
     for (const o of env.people || []) if ((x - o.x) ** 2 + (z - o.z) ** 2 < (r + (o.r || .28)) ** 2 && (p.x - o.x) ** 2 + (p.z - o.z) ** 2 > (x - o.x) ** 2 + (z - o.z) ** 2) return true;   // other people (only blocks moving into them)
-    for (const [ox, oz] of [[0, 0], [r, 0], [-r, 0], [0, r], [0, -r], [r * .7, r * .7], [-r * .7, r * .7], [r * .7, -r * .7], [-r * .7, -r * .7]]) if (env.solid(x + ox, z + oz)) return true;
-    if (env.circle && env.circle(x, z, r)) return true;   // thin solids (fences, posts) as exact shapes
+    if (personBlocked(x, z, env)) return true;
     for (const c of env.cars || []) { const dx = x - c.x, dz = z - c.z, h = c.heading, lx = dx * Math.cos(h) - dz * Math.sin(h), lz = dx * Math.sin(h) + dz * Math.cos(h);
       if (Math.abs(lx) < (c.width || 1) + r && Math.abs(lz) < c.length / 2 + r) return true; }
     return false; };

@@ -193,9 +193,26 @@ export function buildEngine109(audio, destination, model, special) {
    const load={setTargetAtTime(v,t,c){g.gain.setTargetAtTime(.05+v*.09,t,c);},setValueAtTime(){}};
    return {connect(n){g.connect(n);},parameters:{get:k=>k==='rpm'?rpm:k==='load'?load:noop}};
   }
-  (audio.audioWorklet?audio.audioWorklet.addModule('data:application/javascript;base64,'+btoa(ENGINE_WORKLET_SRC)).catch(()=>audio.audioWorklet.addModule(ENGINE_WORKLET_URL())):Promise.reject())
-    .then(()=>{engine=new AudioWorkletNode(audio,'slipstream-engine',{numberOfInputs:0,numberOfOutputs:1,outputChannelCount:[2]});sent=undefined;engine.connect(high);})
-    .catch(()=>{engine=fallbackEngine();engine.connect(high);});
+  async function startEngine() {
+    if (audio.audioWorklet) {
+      try {
+        try {
+          await audio.audioWorklet.addModule('data:application/javascript;base64,' + btoa(ENGINE_WORKLET_SRC));
+        } catch {
+          if (audio.state === 'closed') return;
+          await audio.audioWorklet.addModule(ENGINE_WORKLET_URL());
+        }
+        if (audio.state === 'closed') return;
+        engine = new AudioWorkletNode(audio, 'slipstream-engine', { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [2] });
+      } catch {
+        // A browser can block worklets while still allowing the oscillator fallback.
+      }
+    }
+    if (audio.state === 'closed') return;
+    engine ??= fallbackEngine();
+    engine.connect(high);
+  }
+  startEngine().catch(error => { if (audio.state !== 'closed') console.warn('Could not initialize engine audio', error); });
   /* Per frame: kmh = road speed, gas/brake as pressed, dt seconds, playing = driving (not paused).
    * The gear and rpm logic is drivePhysics() from game.js, minus its speed integration (v110's physics
    * owns the speed). */

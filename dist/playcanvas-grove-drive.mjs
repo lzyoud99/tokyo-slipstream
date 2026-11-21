@@ -577,13 +577,18 @@ async function boot() {
     thrown = { user, t: 0, car: true }; player.cabin.setView(false);
     audio.sfx?.('thump', .8);
   }
+  function clearThrown() {
+    if (!thrown) return;
+    ragdolls.release(thrown.user.slot);
+    thrown = null;
+  }
   function updateThrown(dt) {
     if (!thrown) return;
     const { user } = thrown; thrown.t += dt;
     stepRagdoll(user.rag, Math.min(dt, 1 / 30), wallsAt); ragdolls.draw(user.slot, user.rag);
     if (state.mode === 'driving' && !thrown.car) { state.speed *= Math.exp(-3 * dt); state.vLat = 0; }   // the riderless bike slides to a stop (a car rolls on)
     if ((user.rag.settled && user.rag.still > 1.2) || thrown.t > 6) {
-      const pel = user.rag.p[RAGDOLL.I.pelvis], wasCar = thrown.car; ragdolls.release(user.slot); thrown = null;
+      const pel = user.rag.p[RAGDOLL.I.pelvis], wasCar = thrown.car; clearThrown();
       if (!wasCar) state.speed = 0; phase2.ejectTo(pel[0], pel[2], state.heading);
     }
   }
@@ -721,7 +726,7 @@ async function boot() {
   const RUN_KEY = 'tokyo-slipstream-grove-i95-run', GARAGE_HINT = byId('startHint').textContent;
   const run = { score: 0, combo: 0, comboT: 0, best: 0, distance: 0, startZ: 0 };
   try { const saved = JSON.parse(localStorage.getItem(RUN_KEY) || 'null'); if (saved && Number.isFinite(saved.best)) { run.best = saved.best; run.last = saved.last; } } catch {}
-  const lap = { idx: 0, on: false, start: 0, checkpoints: 0, last: null, best: null, current: null };
+  const lap = { idx: 0, on: false, checkpoints: 0, last: null, best: null, current: null };
   const T = design.track, trackLen = []; { let a = 0; T.center.forEach((p, i) => { if (i) a += Math.hypot(p[0] - T.center[i - 1][0], p[1] - T.center[i - 1][1]); trackLen.push(a); }); }
 
   // ---- input
@@ -730,6 +735,7 @@ async function boot() {
   const free = { enabled: false, yaw: 0, pitch: 0, position: new pc.Vec3() };
   const mouseLook = { yaw: 0, pitch: 0, drag: null, releasedAt: 0 };
   const orbit = { yaw: .6, pitch: .22, dist: 7.5, drag: null, lastInput: 0 };
+  let lookDrag = null;
   let auto = null;      // test autopilot input (localhost debug hook)
   const isPressed = k => { for (const a of keys.values()) if (a === k) return true; for (const a of touches.values()) if (a === k) return true; return false; };
   const driveKeys = { KeyW: 'gas', ArrowUp: 'gas', KeyS: 'reverse', ArrowDown: 'reverse', Space: 'lift', ShiftLeft: 'handbrake', ShiftRight: 'handbrake', KeyA: 'left', ArrowLeft: 'arrowLeft', KeyD: 'right', ArrowRight: 'arrowRight', KeyQ: 'lookLeft', KeyE: 'lookRight', KeyB: 'boost' };
@@ -742,7 +748,17 @@ async function boot() {
   // the Roadster's jets (v109): Space lifts; Q/E (and the arrows while lifting or up) roll
   const hasJets = () => player?.carId === 'roadster';
   const jetArrows = () => hasJets() && (isPressed('lift') || airborne(state));
-  const clearInput = () => { keys.clear(); touches.clear(); stick.id = null; setStick(0, 0); };
+  const clearInput = () => {
+    keys.clear(); touches.clear(); stick.id = null; setStick(0, 0);
+    lookDrag = mouseLook.drag = orbit.drag = null;
+  };
+  const help = byId('helpModal'), bigMap = byId('bigMap');
+  const overlayOpen = () => !help.hidden || !bigMap.hidden;
+  function clearOverlayInput() {
+    clearInput();
+    if (document.pointerLockElement === canvas) document.exitPointerLock();
+  }
+  for (const panel of [help, bigMap]) panel.addEventListener('game-overlay-open', clearOverlayInput);
   function setStick(x, y) { stick.x = x; stick.y = y; joystick.style.setProperty('--stick-x', x * 28 + 'px'); joystick.style.setProperty('--stick-y', y * -28 + 'px'); }
 
   // ---- tuning sliders (same as the Bayshore run)
@@ -937,6 +953,10 @@ async function boot() {
   const fade = byId('fade');
   function flash() { fade.style.transition = 'none'; fade.style.opacity = '1'; requestAnimationFrame(() => { fade.style.transition = ''; fade.style.opacity = '0'; }); }
   function place(name) {
+    if (free.enabled) toggleFree();
+    if (!bigMap.hidden) phase2?.toggleMap(false);
+    lap.on = false;
+    lap.current = null;
     state.place = name;
     world.setVisible(name === 'roam'); highway.setVisible(name === 'highway'); showroom.setVisible(name === 'garage');
     if (phase2) phase2.interiorRoot.enabled = name === 'interior';
@@ -968,6 +988,7 @@ async function boot() {
   }
   function enterGarage() {
     if (!career.garage || !career.owns(STARTER_CAR)) return;
+    clearThrown();
     phase2?.onGarage();
     if (!career.owns(player.choice.id)) pickCar(STARTER_CAR);
     player.root.enabled = true;
@@ -1192,7 +1213,7 @@ async function boot() {
     const shown = null, b = byId('banner');   // v110.47: no place-name pop-ups (the map names places)
     if (shown) { b.innerHTML = shown[1] ? `${shown[0]}<small>${shown[1]}</small>` : shown[0]; b.hidden = false; } else b.hidden = true;
   }
-  function trackLaps(now) {
+  function trackLaps(dt) {
     // nearest centre point near the last one
     const C = T.center, n = C.length;
     let best = lap.idx, bd = Infinity;
@@ -1200,16 +1221,17 @@ async function boot() {
     for (let k = -scan; k <= scan; k++) { const i = ((lap.idx + k) % n + n) % n, d = (C[i][0] - state.x) ** 2 + (C[i][1] - state.z) ** 2; if (d < bd) { bd = d; best = i; } }
     const onTrack = Math.sqrt(bd) < T.width / 2 + 4;
     const prev = lap.idx; lap.idx = best;
+    if (lap.on && lap.current !== null) lap.current += dt;
     if (!onTrack) { if (Math.sqrt(bd) > 40) lap.on = false; return; }
     if (!lap.on) { lap.on = true; lap.current = null; lap.checkpoints = 0; return; }
     const q = i => Math.floor(trackLen[i] / trackLen[n - 1] * 4);
     if (q(best) === lap.checkpoints + 1 && q(prev) === lap.checkpoints) lap.checkpoints++;
     if (prev > n * .8 && best < n * .2) {                       // crossed the start line forwards
       if (lap.current !== null && lap.checkpoints >= 3) {
-        const t = (now - lap.start) / 1000; lap.last = t; lap.best = lap.best === null ? t : Math.min(lap.best, t); lap.laps = (lap.laps || 0) + 1;
+        const t = lap.current; lap.last = t; lap.best = lap.best === null ? t : Math.min(lap.best, t); lap.laps = (lap.laps || 0) + 1;
         showBanner('Regatta Park dirt loop', `Lap ${t.toFixed(2)} s · best ${lap.best.toFixed(2)} s`, 3);
       }
-      lap.start = now; lap.current = 0; lap.checkpoints = 0;
+      lap.current = 0; lap.checkpoints = 0;
     } else if (prev < n * .2 && best > n * .8) { lap.current = null; lap.checkpoints = 0; }   // backwards over the line
   }
 
@@ -1387,10 +1409,17 @@ async function boot() {
     if (free.enabled) { free.position.copy(camera.getPosition()); const f = camera.forward; free.yaw = Math.atan2(f.x, f.z); free.pitch = Math.asin(clamp(f.y, -1, 1)); player.cabin.setView(false); camera.camera.fov = 60; }
     else player.cabin.setView(state.view === 'cockpit' && !inBay());
   }
-  function setPaused(p) { if (state.mode !== 'driving' && state.mode !== 'paused') return; state.mode = p ? 'paused' : 'driving'; byId('pause').textContent = p ? 'Resume · P' : 'Pause · P'; if (p) clearInput(); }
+  function setPaused(p) { if (state.mode !== 'driving' && state.mode !== 'paused') return; state.mode = p ? 'paused' : 'driving'; byId('pause').textContent = p ? 'Resume · P' : 'Pause · P'; if (p) clearOverlayInput(); }
+  function interact() { if (!thrown && !free.enabled) phase2.interact(); }
   function reset() {
-    // recovery (v110.41): upright on the nearest clear road within ~40 m (the garage exit only if none), repaired
+    // Recovery sets the car upright. The Grove keeps damage until a garage repair.
     if (state.mode === 'onfoot' || phase2.police.wanted) return;
+    if (free.enabled) toggleFree();
+    clearThrown();
+    if (player.rider) player.rider.enabled = true;
+    state.bikeDown = false;
+    lap.on = false;
+    lap.current = null;
     if (state.place === 'roam') {
       const clear = (x, z, hh) => { const fx = Math.sin(hh), fz = Math.cos(hh); for (const [lx, lz] of [[0, 0], [1.1, 2.6], [-1.1, 2.6], [1.1, -2.6], [-1.1, -2.6], [0, 2.6], [0, -2.6]]) { const c = raster.at(x + fz * lx + fx * lz, z - fx * lx + fz * lz); if (c !== S.ROAD && c !== S.RUNWAY) return false; } return true; };
       let spot = null;
@@ -1426,11 +1455,18 @@ async function boot() {
     return `I-95 run ended: ${Math.round(run.score).toLocaleString('en-US')} pts · best ${Math.round(run.best).toLocaleString('en-US')}. Pick a car, then drive out.`;
   }
   addEventListener('keydown', e => {
+    if (overlayOpen()) {
+      if (help.hidden && !e.repeat && (e.code === 'Escape' || e.code === 'Tab')) {
+        e.preventDefault();
+        phase2.toggleMap(false);
+      }
+      return;
+    }
     if (e.ctrlKey || e.altKey || e.metaKey || e.target.closest?.('select, input')) return;
     if (e.code === 'KeyF' && !e.repeat && state.place !== 'garage') { e.preventDefault(); toggleFree(); return; }
     // v110.48: E gets you in and out (and through doors); only up on the Roadster's jets does E still roll it
     if (e.code === 'KeyE' && !free.enabled && !(state.mode === 'driving' && hasJets() && (airborne(state) || state.jet?.lift))) {
-      e.preventDefault(); if (!e.repeat && (state.place === 'roam' || state.place === 'interior')) { audio.start(); audio.started = true; phase2.interact(); } return; }
+      e.preventDefault(); if (!e.repeat && (state.place === 'roam' || state.place === 'interior')) { audio.start(); audio.started = true; interact(); } return; }
     const action = (free.enabled ? freeKeys : driveKeys)[e.code];
     // while driving, Space is the game's (jets / handbrake) even if a button kept focus after a click; in menus it presses the button
     if (action) { if (e.code === 'Space' && e.target.closest?.('button, a') && state.mode !== 'driving') return; e.preventDefault(); if (free.enabled || state.mode === 'driving' || state.mode === 'onfoot') keys.set(e.code, action); }
@@ -1441,20 +1477,21 @@ async function boot() {
     if (e.code === 'KeyP') setPaused(state.mode === 'driving');
     if (e.code === 'KeyR') reset();
     if (e.code === 'KeyG') tryGarage();
-    if (e.code === 'Enter' && state.place === 'garage') driveOut();
-    else if (e.code === 'Enter' && (state.place === 'roam' || state.place === 'interior')) phase2.interact();   // v110.44: out of the car / into one / doors
+    if (e.code === 'Enter' && !free.enabled && !e.target.closest?.('button, a')) {
+      if (state.place === 'garage') driveOut();
+      else if (state.place === 'roam' || state.place === 'interior') interact();
+    }
     if (e.code === 'Tab' && state.place === 'roam') { e.preventDefault(); phase2.toggleMap(); }
     if (e.code === 'KeyV' && state.mode === 'onfoot') phase2.punch();
-    if (e.code === 'Escape' && document.body.classList.contains('map-open')) phase2.toggleMap(false);
   });
   addEventListener('keyup', e => keys.delete(e.code));
   addEventListener('blur', clearInput);
   const touchControls = document.querySelector('.touch');
   const readStick = t => { const r = joystick.getBoundingClientRect(), rad = r.width * .36, x = (t.clientX - r.left - r.width / 2) / rad, y = (r.top + r.height / 2 - t.clientY) / rad, l = Math.hypot(x, y), s = clamp((l - .08) / .92, 0, 1); setStick(l ? x / l * s : 0, l ? y / l * s : 0); };
   touchControls.addEventListener('touchstart', e => {
-    const b = e.target.closest('[data-drive]'); if ((!b && !joystick.contains(e.target)) || (state.mode !== 'driving' && state.mode !== 'onfoot')) return;
+    const b = e.target.closest('[data-drive]'); if (overlayOpen() || (!b && !joystick.contains(e.target)) || (state.mode !== 'driving' && state.mode !== 'onfoot')) return;
     e.preventDefault();
-    if (b && b.dataset.drive === 'use') { phase2.interact(); return; }
+    if (b && b.dataset.drive === 'use') { interact(); return; }
     for (const t of e.changedTouches) { if (b) touches.set(t.identifier, b.dataset.drive); else if (stick.id === null) { stick.id = t.identifier; readStick(t); } }
   }, { passive: false });
   for (const type of ['touchmove', 'touchend', 'touchcancel']) addEventListener(type, e => {
@@ -1473,8 +1510,8 @@ async function boot() {
     if (type === 'touchmove' && dist >= 8 && pinch?.dist >= 8 && pinch.a === a.identifier && pinch.b === b.identifier && pinch.view === state.view + state.place) { e.preventDefault(); zoomBy(pinch.dist / dist); }
     pinch = { a: a.identifier, b: b.identifier, dist, view: state.view + state.place };
   }, { passive: false });
-  let lookDrag = null;
   canvas.addEventListener('pointerdown', e => {
+    if (overlayOpen()) return;
     if (inBay() && e.button === 0) { orbit.drag = { id: e.pointerId, x: e.clientX, y: e.clientY }; orbit.lastInput = performance.now(); try { canvas.setPointerCapture(e.pointerId); } catch {} return; }
     if (e.button === 2 && !free.enabled) { mouseLook.drag = { id: e.pointerId, x: e.clientX, y: e.clientY }; try { canvas.setPointerCapture(e.pointerId); } catch {} e.preventDefault(); return; }
     if (free.enabled && e.button === 0) { lookDrag = { id: e.pointerId, x: e.clientX, y: e.clientY }; try { canvas.setPointerCapture(e.pointerId); } catch {} }
@@ -1483,7 +1520,7 @@ async function boot() {
   // v110.48: the mouse looks round all the time (no button): movement over the game turns the view; a click locks the
   // pointer so it can keep turning (Esc gives the cursor back). Driving, the view eases back behind the car once the
   // mouse rests; on foot it stays where you put it (you walk the way the camera faces).
-  const mouseLookOn = () => !free.enabled && !inBay() && (state.mode === 'driving' || state.mode === 'onfoot') && !document.body.classList.contains('map-open');
+  const mouseLookOn = () => !overlayOpen() && !free.enabled && !inBay() && (state.mode === 'driving' || state.mode === 'onfoot');
   const locked = () => document.pointerLockElement === canvas;
   canvas.addEventListener('click', e => { if (e.button === 0 && mouseLookOn() && !locked() && matchMedia('(pointer: fine)').matches) { try { canvas.requestPointerLock?.()?.catch?.(() => {}); } catch {} } });
   addEventListener('mousemove', e => {
@@ -1525,7 +1562,16 @@ async function boot() {
   byId('pause').addEventListener('click', () => setPaused(state.mode === 'driving'));
   byId('reset').addEventListener('click', reset);
   byId('garageButton').addEventListener('click', tryGarage);
-  byId('mapButton')?.addEventListener('click', () => { if (state.place === 'roam') phase2.toggleMap(); });
+  const openMap = () => { if (help.hidden && state.place === 'roam') phase2.toggleMap(); };
+  byId('mapButton')?.addEventListener('click', openMap);
+  const minimap = byId('minimap');
+  minimap.addEventListener('click', openMap);
+  minimap.addEventListener('keydown', event => {
+    if (event.code !== 'Space' && event.code !== 'Enter') return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (!event.repeat) openMap();
+  });
   byId('traffic').addEventListener('change', e => { trafficCount = Number(e.target.value); if (state.place === 'highway') seedTraffic(false); else if (state.place === 'roam') seedDistrict(); });
   byId('resolution').addEventListener('change', resize);
   // v110.47: the game frame goes fullscreen (fullscreen.mjs); quick buttons at the top: fullscreen, garage, sound
@@ -1555,6 +1601,7 @@ async function boot() {
     const now = performance.now(), dt = Math.min(.05, dtRaw);
     if (lastFrame) { frameTimes.push(now - lastFrame); if (frameTimes.length > 180) frameTimes.shift(); }
     lastFrame = now;
+    if (overlayOpen()) { audio.update(state, 0, false, false); audio.siren?.(Infinity); return; }
     if (free.enabled) moveFree(dt);
     else if (state.mode === 'driving') {
       const active = state.place === 'garage' ? [] : state.place === 'roam' ? traffic.slice(0, trafficCount).concat(phase2.unitsForPhysics()) : traffic.slice(0, trafficCount);
@@ -1566,7 +1613,11 @@ async function boot() {
       state.grade = state.place === 'roam' && !airborne(state) ? terrain.grade(state.x, state.z, state.heading) : 0;   // hills
       advanceVehicle(state, inp, vehicle(), active, dt, sceneryNear);
       if (hasJets() && state.place !== 'garage') jetStep(dt, inp.boost); else if (state.jet) state.jet = null;
-      if (state.place === 'roam') { roamTriggers(dt); trackLaps(now); if (now - lastParkAt > 1000) { lastParkAt = now; assignParking(false); } }
+      if (state.place === 'roam') roamTriggers(dt);
+      if (state.place === 'roam') {
+        trackLaps(dtRaw);
+        if (now - lastParkAt > 1000) { lastParkAt = now; assignParking(false); }
+      }
       else if (state.place === 'highway') {
         const e = exitOf(state.z), into = state.z - e.z0;
         if (e.type.open && into > EXIT_LEN - 70 && state.x - HX < -EDGE - .6) returnToGrove();
@@ -1699,7 +1750,7 @@ async function boot() {
           `<br>Next exit: ${e.type.title}${e.type.open ? '' : ' (soon)'} · ${toExit} m`;
       } else if (state.place === 'roam' && (lap.on || lap.best !== null)) {
         hud.hidden = !lap.on && state.surface !== 'dirt';
-        const cur = lap.current !== null && lap.on ? ((now - lap.start) / 1000).toFixed(1) + ' s' : 'cross the line';
+        const cur = lap.current !== null && lap.on ? lap.current.toFixed(1) + ' s' : 'cross the line';
         hud.innerHTML = `DIRT LOOP<br>Lap <b>${cur}</b><br>Last ${lap.last ? lap.last.toFixed(2) + ' s' : '—'} · Best ${lap.best ? lap.best.toFixed(2) + ' s' : '—'}`;
       } else hud.hidden = true;
       const fh = byId('flightHud');

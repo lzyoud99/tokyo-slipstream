@@ -22,7 +22,13 @@ export function buildAudio(car = { model: 'porsche', special: true }) {
     return b;
   }
   function start() {
-    if (ctx) { if (ctx.state === 'suspended') ctx.resume(); return; }
+    if (ctx) {
+      const context = ctx;
+      if (context.state === 'suspended') context.resume().catch(error => {
+        if (context.state !== 'closed') console.warn('Could not resume audio', error);
+      });
+      return;
+    }
     const AC = globalThis.AudioContext || globalThis.webkitAudioContext;
     if (!AC) return;
     ctx = new AC();
@@ -154,7 +160,10 @@ export function buildAudio(car = { model: 'porsche', special: true }) {
   }
   function suspend() { if (ctx && ctx.state === 'running') ctx.suspend(); }
   // Claude: release the audio context (a live car swap builds a new engine)
-  function close() { if (ctx) { try { ctx.close(); } catch {} } ctx = null; nodes = null; engine109 = null; }
+  function close() {
+    if (ctx && ctx.state !== 'closed') ctx.close().catch(error => console.warn('Could not close audio', error));
+    ctx = nodes = engine109 = sirens = null;
+  }
   /* gear and revs for the v109 HUD (from the v109 gearbox when the engine runs; estimated otherwise) */
   function gauge(kmh) {
     if (engine109) return { gear: engine109.electric ? 'D' : engine109.gear, rev: Math.min(1, engine109.rev) };

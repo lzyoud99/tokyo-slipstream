@@ -11,7 +11,7 @@
  *  Buildings: CocoWalk, Monty's Raw Bar and Miami City Hall have a lit door you can walk into (an interior off the map).
  *
  * ctx (from playcanvas-grove-drive.mjs): see installPhase2's destructuring. */
-import { stepPerson, routeOn, PERSON } from './grove-onfoot.mjs';
+import { stepPerson, personBlocked, routeOn, PERSON } from './grove-onfoot.mjs';
 import { buildHumanRig, PLAYER_LOOK } from './grove-people.mjs';
 import { makePolice } from './grove-police.mjs';
 import { BANK_TAKE, GARAGE_COST, STARTER_CAR, chopPayout, dollars } from './grove-career.mjs';
@@ -168,6 +168,7 @@ export function installPhase2(ctx) {
 
   // ---------- HUD: prompt, stars, map
   const prompt = byId('prompt'), wanted = byId('wanted'), bigMap = byId('bigMap');
+  const closeMap = byId('closeMap');
   const setPrompt = t => { if (prompt.textContent !== t) prompt.textContent = t; prompt.hidden = !t; };
   let waypoint = null, route = null, routeAt = 0, beam = null;
   // v110.47: no light column at the waypoint (nothing like it exists); the route is drawn on the map and minimap
@@ -201,23 +202,43 @@ export function installPhase2(ctx) {
     bigMap._toWorld = (sx, sy) => { const mx = (sx - ox) / sc, my = (sy - oy) / sc; return [raster.x0 + raster.W * raster.cell - mx * mm.step, raster.z0 + raster.H * raster.cell - my * mm.step]; };
     bigMap._toScreen = toScreen;
   }
-  function toggleMap(on = bigMap.hidden) { if (!bigMap) return; bigMap.hidden = !on; document.body.classList.toggle('map-open', on); if (on) { const r = bigMap.getBoundingClientRect(); bigMap.width = Math.round(r.width * devicePixelRatio); bigMap.height = Math.round(r.height * devicePixelRatio); drawBig(); } }
+  function toggleMap(on = bigMap.hidden) {
+    bigMap.hidden = closeMap.hidden = !on;
+    document.body.classList.toggle('map-open', on);
+    if (on) {
+      bigMap.dispatchEvent(new Event('game-overlay-open'));
+      const r = bigMap.getBoundingClientRect();
+      bigMap.width = Math.round(r.width * devicePixelRatio);
+      bigMap.height = Math.round(r.height * devicePixelRatio);
+      drawBig();
+    }
+  }
+  closeMap.addEventListener('click', () => toggleMap(false));
   bigMap?.addEventListener('click', e => {
     const r = bigMap.getBoundingClientRect(), sx = (e.clientX - r.left) * bigMap.width / r.width, sy = (e.clientY - r.top) * bigMap.height / r.height, p = bigMap._toWorld(sx, sy);
     if (waypoint) { const [wx, wy] = bigMap._toScreen(...waypoint); if (Math.hypot(wx - sx, wy - sy) < 24) { setWaypoint(null); drawBig(); return; } }
-    setWaypoint(p); drawBig();
+    setWaypoint(p); updateRoute(0); drawBig();
   });
 
   // ---------- getting out, getting in, taking cars
   const leftOf = (h, d) => [Math.cos(h) * d, -Math.sin(h) * d];
   const free = (x, z) => !raster.solidAt(x, z) && !world.props.hit(x, z, 0);
+  const exitFootprint = {
+    solid: (x, z) => raster.solidAt(x, z),
+    circle: (x, z, r) => world.props.circle(x, z, r, 0, PERSON.height)
+  };
   function exitCar() {
     if (state.place !== 'roam' || state.mode !== 'driving' || (state.jet?.alt || 0) > .2) return;
     // v110.48: out at once, at any speed (no ragdoll wait): at speed you jump out with some of the car's momentum and
     // the empty car rolls on by itself (the page coasts it with no input: your keys now move you, not it)
     const P = getPlayer(), fast = Math.abs(state.speed) > 3; let spot = null, doorSide = 'L';
-    for (const side of [1, -1]) { const [lx, lz] = leftOf(state.heading, side * (P.width + .75)); if (free(state.x + lx, state.z + lz)) { spot = [state.x + lx, state.z + lz]; doorSide = side > 0 ? 'L' : 'R'; break; } }
-    if (!spot && fast) { const [lx, lz] = leftOf(state.heading, P.width + .75); spot = [state.x + lx, state.z + lz]; }
+    for (const side of [1, -1]) {
+      const [lx, lz] = leftOf(state.heading, side * (P.width + .75));
+      if (personBlocked(state.x + lx, state.z + lz, exitFootprint)) continue;
+      spot = [state.x + lx, state.z + lz];
+      doorSide = side > 0 ? 'L' : 'R';
+      break;
+    }
     if (!spot) { showBanner('No room to open the door', '', 1.2); return; }
     const sp = state.speed, fx = Math.sin(state.heading), fz = Math.cos(state.heading);
     if (!fast) { state.speed = 0; state.vLat = 0; state.yawRate = 0; }

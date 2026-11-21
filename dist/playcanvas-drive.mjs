@@ -239,8 +239,11 @@ function boot() {
     stick.id = null;
     setStick(0, 0);
     lookDrag = null;
+    mouseLook.drag = null;
     inputAt = null;
   }
+  const help = byId('helpModal');
+  help.addEventListener('game-overlay-open', clearInput);
 
   function setMode(mode) {
     state.mode = mode;
@@ -508,13 +511,14 @@ function boot() {
   }
 
   window.addEventListener('keydown', event => {
-    if (event.ctrlKey || event.altKey || event.metaKey || event.target.closest?.('select, input')) return;
+    if (!help.hidden || event.ctrlKey || event.altKey || event.metaKey || event.target.closest?.('select, input')) return;
     if (event.code === 'KeyF' && !event.repeat) {
       event.preventDefault();
       toggleFreeCamera();
       return;
     }
     const action = (free.enabled ? freeKeys : driveKeys)[event.code];
+    if (!free.enabled && state.mode === 'ready' && action === 'gas' && !event.repeat) setMode('driving');
     if (!free.enabled && state.view !== 'cockpit' && (action === 'lookLeft' || action === 'lookRight')) return;
     if (action) {
       if (event.code === 'Space' && event.target.closest?.('button, a') && state.mode !== 'driving') return;   // driving: Space is the game's
@@ -537,7 +541,7 @@ function boot() {
   const touchControls = document.querySelector('.touch');
   touchControls.addEventListener('touchstart', event => {
     const button = event.target.closest('[data-drive]');
-    if ((!button && !joystick.contains(event.target)) || (!free.enabled && state.mode !== 'driving')) return;
+    if (!help.hidden || (!button && !joystick.contains(event.target)) || (!free.enabled && state.mode !== 'driving')) return;
     event.preventDefault();
     for (const touch of event.changedTouches) {
       if (button) touches.set(touch.identifier, button.dataset.drive);
@@ -620,6 +624,7 @@ function boot() {
     }, { passive: false });
   }
   canvas.addEventListener('pointerdown', event => {
+    if (!help.hidden) return;
     if (event.button === 2 && !free.enabled) {
       mouseLook.drag = { id: event.pointerId, x: event.clientX, y: event.clientY };
       try { canvas.setPointerCapture(event.pointerId); } catch {}
@@ -710,6 +715,7 @@ function boot() {
       }
     }
     lastFrame = now;
+    if (!help.hidden) { audio.update(state, 0, false, false); return; }
     if (free.enabled) moveFreeCamera(Math.min(.05, dt));
     else if (state.mode === 'driving') simulate(Math.min(.05, dt));
     // v110.47 (QA, as the Grove page since v110.45): the cockpit (cabin, gauges, mirror feeds) is drawn for one frame
