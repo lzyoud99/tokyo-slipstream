@@ -1,0 +1,38 @@
+
+import assert from 'node:assert/strict';
+import { BANK_TAKE, GARAGE_COST, STARTER_CAR, carPrice, chopPayout, loadCareer } from '../../dist/grove-career.mjs';
+
+const data = new Map();
+const storage = { getItem: key => data.get(key) || null, setItem: (key, value) => data.set(key, value) };
+let now = 10_000;
+const save = () => loadCareer(storage, () => now);
+let c = save();
+const price = carPrice(STARTER_CAR, {});
+assert.equal(c.cash, 0);
+assert.equal(c.buyGarage(), false);
+assert.equal(c.buyCar(STARTER_CAR, price), false);
+assert.ok(chopPayout('sport', .5) < chopPayout('sport', 0));
+while (c.cash < GARAGE_COST + price) c.sell('sedan', 0);
+const before = c.cash;
+assert.equal(c.buyGarage(), true);
+assert.equal(c.buyGarage(), false);
+assert.equal(c.buyCar(STARTER_CAR, price), true);
+assert.equal(c.buyCar(STARTER_CAR, price), false);
+assert.equal(c.cash, before - GARAGE_COST - price);
+assert.equal(c.rob(), true);
+assert.equal(c.rob(), false);
+assert.equal(c.cash, before - GARAGE_COST - price);
+assert.equal(c.loot, BANK_TAKE);
+c.bust();
+assert.equal(c.loot, 0);
+assert.equal(c.stash(), 0);
+c = save();
+assert.equal(c.garage, true);
+assert.equal(c.owns(STARTER_CAR), true);
+assert.equal(c.rob(), false);
+now += 300_001;
+assert.equal(c.rob(), true);
+assert.equal(c.stash(), BANK_TAKE);
+assert.equal(c.stash(), 0);
+assert.equal(save().cash, before - GARAGE_COST - price + BANK_TAKE);
+console.log('Career: starter state, sale value, purchases, bust, stash, cooldown and reload passed');

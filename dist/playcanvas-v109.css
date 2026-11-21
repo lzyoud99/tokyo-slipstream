@@ -167,3 +167,36 @@ select option:checked { background: #2a3170; color: #ffffff; }
   .pause-btn { right: auto; left: 14px; top: 86px; }
   #prompt { top: 100px; bottom: auto; }   /* above the pedals (it sat on them on foot) */
 }
+
+#careerHud {
+  position: absolute;
+  top: 84px;
+  left: 24px;
+  z-index: 4;
+  display: grid;
+  gap: 5px;
+  max-width: calc(100% - 48px);
+  font: 700 11px var(--font);
+}
+#careerWallet { color: #affbca; font-size: 21px; text-shadow: 0 2px 8px #000; }
+#careerLoot { color: #ffd374; text-shadow: 0 2px 7px #000; }
+#careerGuide { display: flex; flex-wrap: wrap; gap: 4px; }
+#careerGuide[hidden] { display: none; }
+#careerGuide button {
+  padding: 5px 8px;
+  border: 1px solid #667194;
+  border-radius: 3px;
+  background: #0b0f27e6;
+  color: #f6f3ff;
+  font: inherit;
+  cursor: pointer;
+}
+#careerGuide button:hover, #careerGuide button:focus-visible { border-color: var(--lime); }
+body.career-game:not(.in-garage) [data-panel="garagePanel"],
+body.career-game:not(.in-garage) #garagePanel { display: none; }
+body.career-game #prompt { max-width: calc(100% - 32px); white-space: normal; text-align: center; }
+@media (max-width: 700px), (max-height: 500px) {
+  #careerHud { top: 55px; left: 12px; max-width: calc(100% - 24px); font-size: 9px; }
+  #careerWallet { font-size: 16px; }
+  #careerGuide button { padding: 4px 5px; }
+}

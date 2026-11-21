@@ -6,7 +6,7 @@
  *  buildPersonRig(...)          a low-poly person with swinging arms and legs (the walk cycle follows the speed)
  *
  * Heading convention as everywhere: forward = (sin h, cos h); the right of travel is (-cos h, sin h). */
-export const PERSON = { walk: 1.7, run: 6.2, accel: 14, turn: 10, radius: .3, jump: 4.2, g: 9.81, height: 1.78 };
+export const PERSON = { walk: 2.15, run: 7.1, accel: 18, brake: 27, turn: 14, radius: .3, jump: 4.2, g: 9.81, height: 1.78 };
 
 /* inp: { fwd -1..1, side -1..1 (+ right), run bool, jump bool, yaw (the camera's heading) }
  * env: { solid(x, z) -> bool, groundAt(x, z) -> metres, cars: [{x, z, heading, width (half), length}] } */
@@ -17,10 +17,12 @@ export function stepPerson(p, inp, dt, env) {
   // v110.48: uphill is slower (a 10% grade takes ~15% off), downhill a little quicker; grade from the ground ahead
   let slope = 0; if (mag > .05 && env.groundAt) { const g0 = env.groundAt(p.x, p.z), g1 = env.groundAt(p.x + wx * .5, p.z + wz * .5); slope = Math.max(-.6, Math.min(.6, (g1 - g0) / .5)); }
   const top = (inp.run ? P.run : P.walk) * mag * (slope > 0 ? 1 / (1 + slope * 1.6) : 1 - slope * .25), tvx = wx * top, tvz = wz * top;
-  const k = Math.min(1, P.accel * dt / Math.max(.5, Math.hypot(tvx - (p.vx || 0), tvz - (p.vz || 0))));
+  const dvx = tvx - (p.vx || 0), dvz = tvz - (p.vz || 0);
+  const slowing = mag < .05 || dvx * (p.vx || 0) + dvz * (p.vz || 0) < 0;
+  const k = Math.min(1, (slowing ? P.brake : P.accel) * dt / Math.max(.01, Math.hypot(dvx, dvz)));
   p.vx = (p.vx || 0) + (tvx - (p.vx || 0)) * (p.grounded === false ? k * .25 : k);        // less control in the air
   p.vz = (p.vz || 0) + (tvz - (p.vz || 0)) * (p.grounded === false ? k * .25 : k);
-  if (mag > .05) { const want = Math.atan2(wx, wz), d = Math.atan2(Math.sin(want - p.heading), Math.cos(want - p.heading)); p.heading += d * Math.min(1, P.turn * dt); }
+  if (mag > .05) { const want = Math.atan2(wx, wz), d = Math.atan2(Math.sin(want - p.heading), Math.cos(want - p.heading)); p.heading += d * (1 - Math.exp(-P.turn * dt)); }
   // move, then push out of anything solid (each axis on its own: slides along walls)
   const blocked = (x, z) => { const r = P.radius;
     for (const o of env.people || []) if ((x - o.x) ** 2 + (z - o.z) ** 2 < (r + (o.r || .28)) ** 2 && (p.x - o.x) ** 2 + (p.z - o.z) ** 2 > (x - o.x) ** 2 + (z - o.z) ** 2) return true;   // other people (only blocks moving into them)
@@ -29,9 +31,14 @@ export function stepPerson(p, inp, dt, env) {
     for (const c of env.cars || []) { const dx = x - c.x, dz = z - c.z, h = c.heading, lx = dx * Math.cos(h) - dz * Math.sin(h), lz = dx * Math.sin(h) + dz * Math.cos(h);
       if (Math.abs(lx) < (c.width || 1) + r && Math.abs(lz) < c.length / 2 + r) return true; }
     return false; };
-  const nx = p.x + p.vx * dt, nz = p.z + p.vz * dt;
-  if (!blocked(nx, nz)) { p.x = nx; p.z = nz; }
-  else { if (!blocked(nx, p.z)) { p.x = nx; p.vz *= .2; } else if (!blocked(p.x, nz)) { p.z = nz; p.vx *= .2; } else { p.vx = 0; p.vz = 0; } }
+  const steps = Math.max(1, Math.ceil(Math.hypot(p.vx, p.vz) * dt / .12));
+  for (let i = 0; i < steps; i++) {
+    const nx = p.x + p.vx * dt / steps, nz = p.z + p.vz * dt / steps;
+    if (!blocked(nx, nz)) { p.x = nx; p.z = nz; }
+    else if (!blocked(nx, p.z)) { p.x = nx; p.vz = 0; }
+    else if (!blocked(p.x, nz)) { p.z = nz; p.vx = 0; }
+    else { p.vx = 0; p.vz = 0; break; }
+  }
   // vertical: on the ground, or a small jump
   p.ground = env.groundAt(p.x, p.z);
   if (p.y === undefined) p.y = p.ground;
@@ -45,7 +52,8 @@ export function stepPerson(p, inp, dt, env) {
   if (p.y < p.ground) { p.y = p.ground; p.vy = 0; }
   p.grounded = p.y <= p.ground + .02;
   p.speed = Math.hypot(p.vx, p.vz);
-  p.phase = ((p.phase || 0) + p.speed * dt * (p.speed > 3 ? 2.3 : 4.4)) % (Math.PI * 2 * 100);   // a stride of ~1.4 m walking, ~2.7 m running
+  const stride = 1.5 + 1.4 * Math.max(0, Math.min(1, (p.speed - P.walk) / (P.run - P.walk)));
+  if (p.grounded) p.phase = ((p.phase || 0) + p.speed * dt * 2 * Math.PI / stride) % (2 * Math.PI);
   return p;
 }
 

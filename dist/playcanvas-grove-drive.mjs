@@ -1,4 +1,5 @@
 import { installLookSensitivity } from './camera-look.mjs';
+import { carPrice, dollars, loadCareer, STARTER_CAR } from './grove-career.mjs';
 import { bikeCockpit } from './playcanvas-bikecockpit.mjs';
 import { buildHeightMap } from './grove-flight.mjs';
 import { updateJets, airborne, JETS } from './roadster-jets.mjs';
@@ -417,6 +418,7 @@ function buildRagdollPool(app, n) {
 
 async function boot() {
   const lookSensitivity = installLookSensitivity();
+  const career = loadCareer(storage);
   const canvas = byId('scene');
   const app = new pc.Application(canvas, { graphicsDeviceOptions: { antialias: true, alpha: false, powerPreference: 'high-performance' } });
   const device = app.graphicsDevice;
@@ -767,7 +769,7 @@ async function boot() {
 
   // ---- garage UI: live car swap
   const carSel = byId('carSelect'), paintSel = byId('paintSelect'), special = byId('editionToggle');
-  const fillCars = () => { carSel.innerHTML = Object.entries(GARAGE).filter(([, e]) => !e.secret || batUnlocked()).map(([id, e]) => `<option value="${id}">${e.name}</option>`).join(''); carSel.value = player.choice.id; };
+  const fillCars = () => { carSel.innerHTML = Object.entries(GARAGE).filter(([id]) => career.owns(id)).map(([id, e]) => `<option value="${id}">${e.name}</option>`).join(''); carSel.value = player.choice.id; };
   installDevMenu({ onUnlockCars: () => { try { sessionStorage.setItem(BAT_KEY, '1'); } catch {} fillCars(); } });   // developer menu: type devdevdevdevdev
   paintSel.innerHTML = Object.keys(PAINTS).map(k => `<option value="${k}">${k[0].toUpperCase() + k.slice(1)}</option>`).join('');
   // the car's saved customization (garage-tune.mjs): looks are part of the build (choice), upgrades are applied live
@@ -782,6 +784,9 @@ async function boot() {
   const visualOf = (id, m, special) => ({ id, paint: m.paint, special: !!special && id !== 'rennsport', rims: m.rims, trim: m.trim, brakes: m.tune.brakes >= 2 ? 2 : m.tune.brakes });
   let savedAt = 0;
   function commitMods(patch, rebuild = true) {
+    if (state.place !== 'garage' || !career.owns(player.choice.id)) return;
+    const price = Object.entries(patch.tune || {}).reduce((sum, [part, stage]) => sum + Math.max(0, stage - mods.tune[part]) * 250, 0);
+    if (price && !career.charge(price)) { showBanner('Upgrade costs ' + dollars(price), '', 2.5); return; }
     mods = { ...mods, ...patch, tune: { ...mods.tune, ...(patch.tune || {}) } };
     saveMods(storage, player.choice.id, mods); savedAt = performance.now();
     const next = visualOf(player.choice.id, mods, player.choice.special);
@@ -841,22 +846,27 @@ async function boot() {
     if (wasStarted) { audio.start(); audio.started = true; }
     Object.assign(state, { damage: 0, alignment: 0, enginePower: 1, damageGrip: 1 }); player.susp = null;
   }
+  const stolenRigs = new Map();
   function stolenCar(style) {
+    const cached = stolenRigs.get(style);
+    if (cached) { cached.repair(); cached.choice = garagePlayer.choice; cached.susp = null; cached.root.enabled = true; return cached; }
     const r = trafficRig(app, style), t = style.type, sporty = t === 'sport', heavy = ['truck', 'bus', 'van', 'pickup'].includes(t);
     const stats = { mass: heavy ? 2600 : t === 'suv' ? 2100 : sporty ? 1550 : 1450, power: heavy ? 260000 : sporty ? 380000 : t === 'suv' ? 250000 : t === 'kei' ? 60000 : 150000,
       traction: sporty ? 10 : 8.5, brake: heavy ? 9 : 11, top: heavy ? 150 : sporty ? 280 : t === 'kei' ? 140 : 200 };
     const axles = r.wheels.map(w => w.center[2]);
-    return Object.assign(r, { stolen: true, carId: t, choice: garagePlayer.choice, entry: { name: t }, special: false, bike: false,
+    Object.assign(r, { stolen: true, carId: t, choice: garagePlayer.choice, entry: { name: t }, special: false, bike: false,
       width: style.width, length: style.length, mass: stats.mass, perf: perfOf(stats), wheelbase: Math.max(...axles) - Math.min(...axles), lockMax: heavy ? .5 : .6,
       cabin: { layer: stubLayer, setView() {}, update() {}, eye: new pc.Vec3(.37, (style.height || 1.45) * .78, .05), lookDrop: .06 }, dent: r.hurt, repair: r.recycle });
+    stolenRigs.set(style, r);
+    return r;
   }
   // a different car: its own saved paint, wheels, trim and upgrades
-  function pickCar(id) { mods = storedMods(id); if (!mods.paint) mods.paint = player.choice.paint; swapCar(visualOf(id, mods, false)); }
+  function pickCar(id) { if (!career.owns(id) || !GARAGE[id]) return; mods = storedMods(id); if (!mods.paint) mods.paint = player.choice.paint; swapCar(visualOf(id, mods, false)); }
   // v110.47: a car is built when the choice settles (arrowing through the list fired a full rebuild per step)
-  let pickT = 0; const pickSoon = id => { clearTimeout(pickT); pickT = setTimeout(() => { if (id !== player.choice.id) pickCar(id); }, 220); };
+  let pickT = 0; const pickSoon = id => { clearTimeout(pickT); pickT = setTimeout(() => { if (state.place === 'garage' && state.mode === 'garage' && id !== player.choice.id) pickCar(id); }, 220); };
   carSel.addEventListener('change', () => pickSoon(carSel.value));
   paintSel.addEventListener('change', () => { if (paintSel.value !== 'custom') commitMods({ paint: paintSel.value }); });
-  special.addEventListener('change', () => swapCar(visualOf(player.choice.id, mods, special.checked)));
+  special.addEventListener('change', () => { if (state.place === 'garage' && career.owns(player.choice.id)) swapCar(visualOf(player.choice.id, mods, special.checked)); });
 
   // ---- your bay (v110.42): the 3D car on the turntable is the preview; every change is built and saved at once
   const bay = (() => {
@@ -869,12 +879,15 @@ async function boot() {
       const bad = D ? Object.values(D.panels || {}).filter(p => p.state && p.state !== 'ok').length : 0, eng = D ? Math.round((D.engine ?? 1) * 100) : 100;
       const damaged = bad > 0 || eng < 100 || (D?.susp || []).some(v => v < 1);
       const paintable = c.id !== 'rennsport' && !c.special, looks = !e.bike;
+      const forSale = Object.entries(GARAGE).filter(([id, item]) => !career.owns(id) && (!item.secret || batUnlocked()));
+      const inventory = forSale.map(([id, item]) => `<option value="${id}">${esc(item.name)} · ${dollars(carPrice(id, item))}</option>`).join('');
       el.innerHTML = `<header><small>YOUR CAR</small><b>${esc(e.name)}</b><span class="bay-saved" ${performance.now() - savedAt < 2500 ? '' : 'hidden'}>Saved ✓</span></header>
         <label class="bay-row"><span>Car</span><select data-car aria-label="Car">${carSel.innerHTML}</select></label>
         ${paintable ? `<div class="bay-row"><span>Paint</span><div class="bay-chips swatches">${chips('paint', Object.entries(PAINTS).map(([k, v]) => [k, k[0].toUpperCase() + k.slice(1), v]), c.paint)}<label class="bay-custom" style="--sw:${paintHex(c.paint)}"><i></i>Custom<input type="color" data-custom value="${/^#/.test(paintHex(c.paint)) ? paintHex(c.paint) : '#c8d3d2'}" aria-label="Custom paint"></label></div></div>` : `<p class="bay-note">${c.id === 'rennsport' ? 'Rennsport: its race livery stays on.' : 'Special edition: its own finish.'}</p>`}
         <div class="bay-row"><span>Wheels</span><div class="bay-chips swatches">${chips('rims', Object.entries(RIMS).map(([k, r]) => [k, r.name, r.colors ? r.colors.spokeFace : '#454b52']), c.rims)}</div></div>
         ${looks ? `<div class="bay-row"><span>Trim</span><div class="bay-chips">${chips('trim', Object.entries(TRIMS).map(([k, t]) => [k, t.name]), c.trim)}</div></div>` : ''}
         ${Object.keys(UPGRADES).filter(k => !(e.bike && k === 'susp')).map(k => `<div class="bay-row"><span>${UPGRADE_LABEL[k]}</span><div class="bay-chips seg">${chips('up-' + k, UPGRADES[k].map((u, i) => [i, u.name]), mods.tune[k])}</div></div>`).join('')}
+        ${inventory ? `<label class="bay-row"><span>For sale</span><select data-inventory aria-label="Car for sale">${inventory}</select></label><div class="bay-repair"><span>Engine, brakes, tyres and suspension upgrades cost $250 per stage.</span><button type="button" data-buy>Buy car</button></div>` : ''}
         <div class="bay-stats">${bar('Power', kw, 1300, kw + ' kW')}${bar('Top speed', top, 560, Math.round(top) + ' km/h')}${bar('Grip', PF ? PF.grip : 1, 1.6, '×' + (PF ? PF.grip : 1).toFixed(2))}${bar('Braking', PF ? PF.brake : 1, 1.5, '×' + (PF ? PF.brake : 1).toFixed(2))}</div>
         <div class="bay-repair ${damaged ? 'bad' : ''}"><span>${damaged ? `Damage: ${bad} panel${bad === 1 ? '' : 's'} · engine ${eng}%` : 'No damage'}</span><button type="button" data-repair ${damaged ? '' : 'disabled'}>Repair</button></div>
         <p class="bay-note">${esc(modsSummary(mods))} · saved for this car</p>`;
@@ -882,7 +895,13 @@ async function boot() {
     }
     el.addEventListener('click', ev => {
       const b = ev.target.closest('button'); if (!b) return;
-      if (b.dataset.paint) commitMods({ paint: b.dataset.paint });
+      if ('buy' in b.dataset) {
+        const id = el.querySelector('[data-inventory]').value, item = GARAGE[id];
+        if (!item || (item.secret && !batUnlocked())) return;
+        const price = carPrice(id, item);
+        if (career.buyCar(id, price)) { pickCar(id); showBanner('Car purchased', item.name, 2.5); }
+        else showBanner('Car costs ' + dollars(price), '', 2.5);
+      } else if (b.dataset.paint) commitMods({ paint: b.dataset.paint });
       else if (b.dataset.rims) commitMods({ rims: b.dataset.rims });
       else if (b.dataset.trim) commitMods({ trim: b.dataset.trim });
       else if ('repair' in b.dataset) { player.repair?.(); effects.end('engine'); Object.assign(state, { damage: 0, alignment: 0, enginePower: 1, damageGrip: 1 }); savedAt = 0; render(); damageHud(player.damageState?.() || { panels: {}, susp: [1], engine: 1 }); }
@@ -929,8 +948,19 @@ async function boot() {
     Object.assign(state, initialVehicle({ x, z, heading }), { speed, contactGrace: 0, damage: state.damage || 0, alignment: state.alignment || 0, jet: null });
     showFlightUI(false);
   }
+  function buyStarter() {
+    const price = carPrice(STARTER_CAR, GARAGE[STARTER_CAR]);
+    if (career.buyCar(STARTER_CAR, price)) {
+      enterGarage();
+      showBanner('Your first car', GARAGE[STARTER_CAR].name, 3);
+    } else showBanner('Civic Type R costs ' + dollars(price), '', 2.5);
+  }
   function enterGarage() {
-    phase2?.onGarage();                                   // your own car back, police called off
+    if (!career.garage || !career.owns(STARTER_CAR)) return;
+    phase2?.onGarage();
+    if (!career.owns(player.choice.id)) pickCar(STARTER_CAR);
+    player.root.enabled = true;
+    playerShadow.enabled = true;                                   // your own car back, police called off
     place('garage'); state.mode = 'garage';
     setPose(GX, GZ, 0);
     // the garage repairs the car: panels back on, dents out, debris cleared, engine and suspension restored
@@ -1142,10 +1172,10 @@ async function boot() {
     // the roll-up door opens for a car coming at it, and rolls down again behind
     const facing = Math.cos(toDoor - state.heading);
     const doorWas = doorOpen;
-    doorOpen = clamp(doorOpen + dt * (dd < 20 && facing > .2 && Math.abs(state.speed) < 22 ? .9 : -.6), 0, 1);
+    doorOpen = clamp(doorOpen + dt * (career.garage && career.owns(STARTER_CAR) && !player.stolen && !phase2.police.wanted && !career.loot && dd < 20 && facing > .2 && Math.abs(state.speed) < 22 ? .9 : -.6), 0, 1);
     if (doorWas === 0 && doorOpen > 0) audio.sfx?.('door', 1);
     world.garageDoor?.setOpen?.(doorOpen * doorOpen * (3 - 2 * doorOpen));
-    if (!garageCooldown && dd < 3.2 && Math.abs(state.speed) < 9 && facing > .5 && doorOpen > .6) { enterGarageDriving(state.speed); return; }
+    if (career.garage && !player.stolen && !phase2.police.wanted && !career.loot && !garageCooldown && dd < 3.2 && Math.abs(state.speed) < 9 && facing > .5 && doorOpen > .6) { enterGarageDriving(state.speed); return; }
     // banners
     if (bannerT > 0) { bannerT -= dt; if (bannerT <= 0) byId('banner').hidden = true; return; }
     const shown = null, b = byId('banner');   // v110.47: no place-name pop-ups (the map names places)
@@ -1207,6 +1237,8 @@ async function boot() {
   const wheelieLift = () => { const t = wheelieTilt(); if (!t) return 0; const ws = player.wheels, zr = Math.min(...ws.map(w => w.center[2])), zf = Math.max(...ws.map(w => w.center[2]));
     return t > 0 ? -zr * Math.sin(t) : zf * Math.sin(-t); };
   function placeScene(dt) {
+    const showPlayerCar = state.place !== 'interior' && (state.mode !== 'onfoot' || phase2?.lastCar?.obj === player);
+    player.root.enabled = playerShadow.enabled = showPlayerCar;
     if (state.jet && (state.jet.alt > 0 || Math.abs(state.jet.roll) > .001)) {
       // up on the jets: height and the jets' roll about the car's length (the rig's own body roll stays off)
       qa.setFromEulerAngles(0, state.heading * degrees, 0); qb.setFromEulerAngles(0, 0, state.jet.roll * degrees); qa.mul(qb);
@@ -1309,10 +1341,10 @@ async function boot() {
     if (free.enabled) { free.position.copy(camera.getPosition()); const f = camera.forward; free.yaw = Math.atan2(f.x, f.z); free.pitch = Math.asin(clamp(f.y, -1, 1)); player.cabin.setView(false); camera.camera.fov = 60; }
     else player.cabin.setView(state.view === 'cockpit' && !inBay());
   }
-  function setPaused(p) { if (state.mode === 'garage') return; state.mode = p ? 'paused' : 'driving'; byId('pause').textContent = p ? 'Resume · P' : 'Pause · P'; if (p) clearInput(); }
+  function setPaused(p) { if (state.mode !== 'driving' && state.mode !== 'paused') return; state.mode = p ? 'paused' : 'driving'; byId('pause').textContent = p ? 'Resume · P' : 'Pause · P'; if (p) clearInput(); }
   function reset() {
     // recovery (v110.41): upright on the nearest clear road within ~40 m (the garage exit only if none), repaired
-    if (state.mode === 'onfoot') return;
+    if (state.mode === 'onfoot' || phase2.police.wanted) return;
     if (state.place === 'roam') {
       const clear = (x, z, hh) => { const fx = Math.sin(hh), fz = Math.cos(hh); for (const [lx, lz] of [[0, 0], [1.1, 2.6], [-1.1, 2.6], [1.1, -2.6], [-1.1, -2.6], [0, 2.6], [0, -2.6]]) { const c = raster.at(x + fz * lx + fx * lz, z - fx * lx + fz * lz); if (c !== S.ROAD && c !== S.RUNWAY) return false; } return true; };
       let spot = null;
@@ -1321,11 +1353,19 @@ async function boot() {
       if (spot) setPose(spot[0], spot[1], spot[2], 0); else { const e = design.garage.exit; setPose(e.x, e.z, e.heading); garageCooldown = 2.5; }
     }
     else if (state.place === 'highway') setPose(LANES[2], state.z, 0, 0);
-    effects.clear(); dust.clear(); chaseYaw = null; player.repair?.();
+    effects.clear(); dust.clear(); chaseYaw = null;
+    if (state.place !== 'roam') player.repair?.();
   }
   // Garage button / G: straight to the Grand Bay garage from anywhere (free roam or the endless I-95), same car and
   // paint, no reload. Leaving I-95 this way ends the run and keeps its result (best is saved across visits).
   function tryGarage() {
+    if (phase2.police.wanted || career.loot) { showBanner('Garage unavailable', 'Lose the police and stash any bank cash at the office', 3); return; }
+    if (!career.garage || !career.owns(STARTER_CAR)) {
+      const p = phase2.services.garage;
+      phase2.setWaypoint([p.x, p.z]);
+      showBanner('Garage Office', 'Walk up to the office marker to buy a garage or car', 3);
+      return;
+    }
     if (state.place === 'garage') { if (state.mode === 'driving' || state.mode === 'paused') enterGarage(); return; }
     if (state.mode !== 'driving' && state.mode !== 'paused' && state.mode !== 'onfoot') return;
     if (state.mode === 'paused') setPaused(false);
@@ -1522,7 +1562,11 @@ async function boot() {
     if (state.place === 'roam' && (state.mode === 'driving' || state.mode === 'onfoot')) { phase2.updatePolice(dt); phase2.updateRoute(dt);
       if (phase2.police.wanted > 0 && phase2.police.units.length) { const f = phase2.focus(); scare(f.x, f.z, 3); } }
     else audio.siren?.(Infinity);   // no siren outside The Grove (garage, I-95, paused on foot)
-    if (now - lastBig > 250) { lastBig = now; phase2.drawBig(); }
+    if (state.mode === 'driving') {
+      if (state.place === 'roam') phase2.updateDrivePrompt();
+      else byId('prompt').hidden = true;
+    }
+    if (now - lastBig > 250) { lastBig = now; phase2.drawBig(); syncWallet(); }
     const drivingAudio = state.mode === 'driving' && !free.enabled && !thrown;
     const pedals = drivingAudio ? input() : null;
     audio.update(state, pedals?.gas ?? 0, drivingAudio, drivingAudio && state.view === 'cockpit', !!pedals?.handbrake);
@@ -1623,7 +1667,7 @@ async function boot() {
 
   if (location.hostname === '127.0.0.1' || location.hostname === 'localhost') {
     globalThis.__groveDebug = {
-      app, camera, state, data, design, raster, world, terrain, get phase2() { return phase2; }, setPlayer, get garagePlayer() { return garagePlayer; }, traffic, lap, run, roadGraph, parked, HX, walkers, slots, get player() { return player; }, get swaps() { return swaps; },
+      app, camera, state, data, design, raster, world, terrain, career, get phase2() { return phase2; }, setPlayer, get garagePlayer() { return garagePlayer; }, traffic, lap, run, roadGraph, parked, HX, walkers, slots, get player() { return player; }, get swaps() { return swaps; },
       get trafficCount() { return trafficCount; },
       setAuto(v) { auto = v; }, input: () => input(), hitWalker, overlay, mouseLook,
       freeCam(x, y, z, yaw, pitch) { if (!free.enabled) byId('freeCamera').click(); free.position.set(x, y, z); free.yaw = yaw; free.pitch = pitch; }, ragdolls, heightMap, jetFloor, driveOut, enterGarage, enterHighway, enterGarageDriving, leaveBay, commitMods, pickCar, get mods() { return mods; }, get showroom() { return showroom; }, get doorOpen() { return doorOpen; }, returnToGrove, startEndless, swapCar, setPose,
@@ -1637,9 +1681,34 @@ async function boot() {
   }
   phase2 = installPhase2({ pc, app, camera, state, raster, S, SURFACE, terrain, world, design, roadGraph, traffic, parked, walkers, styles, trafficRig, poseRig,
     showBanner, byId, gy, onGround, isPressed, stick, mouseLook, clearInput, getPlayer: () => player, setPlayer, stolenCar, place, seedDistrict, assignParking,
-    effects, degrees, Geometry, attach, material, audioSfx: (k, v) => audio.sfx?.(k, v), audioSiren: (d, n, c) => audio.siren?.(d, n, c), bailOut: () => bailOut(), punchWalker, garage: () => enterGarage(), garageCar: () => garagePlayer });
+    effects, degrees, Geometry, attach, material, buildings: data.buildings, career, buyStarter, resetPlayerPose: setPose, audioSfx: (k, v) => audio.sfx?.(k, v), audioSiren: (d, n, c) => audio.siren?.(d, n, c), bailOut: () => bailOut(), punchWalker, garage: () => enterGarage(), garageCar: () => garagePlayer });
+  const wallet = byId('careerWallet'), guide = byId('careerGuide');
+  function syncWallet() {
+    const balance = dollars(career.cash);
+    if (wallet.textContent !== balance) wallet.textContent = balance;
+    const pending = byId('careerLoot');
+    const text = career.loot ? dollars(career.loot) + ' to stash' : '';
+    if (pending.textContent !== text) pending.textContent = text;
+    pending.hidden = !text;
+    guide.hidden = state.place !== 'roam';
+  }
+  guide.addEventListener('click', event => {
+    const button = event.target.closest('[data-career]');
+    const point = button && phase2.services[button.dataset.career];
+    if (!point || state.place !== 'roam') return;
+    phase2.setWaypoint([point.x, point.z]);
+    showBanner(point.name, 'Waypoint set', 2);
+    button.blur();
+  });
+  if (!phase2.services.bank) guide.querySelector('[data-career="bank"]').hidden = true;
   resize();
-  enterGarage();
+  if (career.garage && career.owns(STARTER_CAR)) enterGarage();
+  else {
+    phase2.spawnFoot();
+    byId('startPanel').hidden = true;
+    showBanner('The Grove', 'Start with a ride. Sell a stolen car or visit Grove Bank.', 5);
+  }
+  syncWallet();
   app.start();
 }
 

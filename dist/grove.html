@@ -9,7 +9,7 @@
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="playcanvas-v109.css">
 </head>
-<body class="pc-page">
+<body class="pc-page career-game">
 <!-- Claude: v110.38 brings back the v109 UI (index.html / style.css) around the PlayCanvas game. Every control the
      game uses keeps its id; ui109.mjs runs the menu tabs, help, clock and the weather / time-of-day selector. -->
 <header class="topbar">
@@ -20,7 +20,7 @@
  <section class="game" id="gameShell" aria-label="Slipstream 3D driving game">
   <canvas id="scene" tabindex="-1" aria-label="3D driving view of The Grove"></canvas>
   <div class="vignette"></div><div class="grain"></div>
-  <aside class="beta-stats" aria-label="Performance diagnostics"><strong>V110.50 BETA</strong><pre id="stats">Loading The Grove…</pre></aside>
+  <aside class="beta-stats" aria-label="Performance diagnostics"><strong>V110.51 BETA</strong><pre id="stats">Loading The Grove…</pre></aside>
   <div class="game-top"><div class="route"><div class="route-title"><strong id="placeName">The Grove</strong></div></div><div class="weather"><span id="weatherIcon">☀</span><div id="weatherLabel">SUNSET</div><small id="weatherTemp">28°C</small></div><div class="quick-btns" role="toolbar" aria-label="Quick controls"><button id="qFull" type="button" title="Fullscreen" aria-label="Fullscreen">⛶</button><button id="qGarage" type="button" title="Garage (G)" aria-label="Garage">G</button><button id="qSound" type="button" title="Sound (M)" aria-label="Sound">🔊</button></div></div>
   <div class="hero" id="startPanel" aria-labelledby="stateTitle">
    <div class="edition"><i></i> <span id="stateTitle">Garage</span></div>
@@ -29,6 +29,15 @@
    <div class="hero-links"><button id="skipOut" type="button">SKIP TO THE STREET · ENTER</button><button id="endless" type="button">ENDLESS I-95 ↗</button><button id="startFullscreen" type="button" aria-pressed="false">FULLSCREEN ↗</button><a href="./playcanvas.html">BAYSHORE RUN ↗</a><a href="./index.html">LEGACY RENDERER ↗</a></div>
    <p id="failure" role="alert" hidden></p>
   </div>
+  <aside id="careerHud" aria-label="Grove progress">
+   <output id="careerWallet" aria-label="Cash">$0</output>
+   <span id="careerLoot" hidden></span>
+   <div id="careerGuide" role="group" aria-label="Set a waypoint">
+    <button type="button" data-career="chop">Chop Shop</button>
+    <button type="button" data-career="bank">Grove Bank</button>
+    <button type="button" data-career="garage">Garage Office</button>
+   </div>
+  </aside>
   <canvas id="minimap" width="380" height="380" aria-label="Map" hidden></canvas>
   <div id="banner" hidden></div>
   <div id="runHud" hidden></div>
@@ -41,12 +50,12 @@
   <div id="wanted" aria-label="Wanted level" hidden></div>
   <canvas id="bigMap" aria-label="Map of The Grove: click to set a waypoint" hidden></canvas>
   <button id="pause" class="pause-btn" type="button" aria-keyshortcuts="P">Pause · P</button>
-  <div class="bottom-hud"><div class="speed-wrap"><span class="hud-label">GROUND SPEED</span><div class="speed-line"><strong id="speed">000</strong><div><b id="gear">N</b><span id="speedUnit">KM/H</span><span id="surface"></span></div></div><div class="rev-bar" id="revBar"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div><div class="desktop-controls"><span><kbd>W</kbd> GAS <kbd>A</kbd><kbd>D</kbd> STEER</span><span><kbd>B</kbd> BOOST</span><span><kbd>SHIFT</kbd> DRIFT</span><span><kbd>SPACE</kbd> LIFT / BRAKE</span><span><kbd>E</kbd> GET OUT</span><span><kbd>C</kbd> VIEW</span><span><kbd>P</kbd> PAUSE</span></div><div class="desktop-controls foot-controls"><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> WALK</span><span><kbd>SHIFT</kbd> RUN</span><span><kbd>SPACE</kbd> JUMP</span><span><kbd>B</kbd> / CLICK PUNCH</span><span><kbd>E</kbd> CAR</span><span><kbd>TAB</kbd> MAP</span></div><div class="boost-hud"><span class="hud-label"><i></i> <span id="boostName">OVERBOOST</span> <b id="boostPercent">100%</b></span><div class="boost-track"><i id="boostFill"></i></div><small id="boostStatus">READY WHEN YOU ARE</small></div></div>
+  <div class="bottom-hud"><div class="speed-wrap"><span class="hud-label">GROUND SPEED</span><div class="speed-line"><strong id="speed">000</strong><div><b id="gear">N</b><span id="speedUnit">KM/H</span><span id="surface"></span></div></div><div class="rev-bar" id="revBar"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div><div class="desktop-controls"><span><kbd>W</kbd> GAS <kbd>A</kbd><kbd>D</kbd> STEER</span><span><kbd>B</kbd> BOOST</span><span><kbd>SHIFT</kbd> DRIFT</span><span><kbd>SPACE</kbd> LIFT / BRAKE</span><span><kbd>E</kbd> GET OUT</span><span><kbd>C</kbd> VIEW</span><span><kbd>P</kbd> PAUSE</span></div><div class="desktop-controls foot-controls"><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> WALK</span><span><kbd>SHIFT</kbd> RUN</span><span><kbd>SPACE</kbd> JUMP</span><span><kbd>B</kbd> / CLICK PUNCH</span><span><kbd>E</kbd> INTERACT</span><span><kbd>TAB</kbd> MAP</span></div><div class="boost-hud"><span class="hud-label"><i></i> <span id="boostName">OVERBOOST</span> <b id="boostPercent">100%</b></span><div class="boost-track"><i id="boostFill"></i></div><small id="boostStatus">READY WHEN YOU ARE</small></div></div>
   <div class="touch" aria-label="Touch driving controls">
    <div id="driveStick" aria-label="Driving joystick"><span aria-hidden="true"></span></div>
-   <div class="touch-pedals"><button type="button" data-drive="reverse">Brake / R</button><button type="button" data-drive="handbrake">Drift</button><button type="button" data-drive="lift">Lift</button><button type="button" data-drive="boost">Boost</button><button type="button" data-drive="use">Out / In</button><button type="button" data-drive="gas">Gas</button></div>
+   <div class="touch-pedals"><button type="button" data-drive="reverse">Brake / R</button><button type="button" data-drive="handbrake">Drift</button><button type="button" data-drive="lift">Lift</button><button type="button" data-drive="boost">Boost</button><button type="button" data-drive="use">Interact</button><button type="button" data-drive="gas">Gas</button></div>
   </div>
-  <div class="modal-shade" id="helpModal" hidden><div class="modal help-modal"><button class="modal-close" id="closeHelp" type="button" aria-label="Close how to play">×</button><span class="eyebrow">A LITTLE HORIZON KNOW-HOW</span><h2>FIND YOUR FLOW.</h2><p>Free-roam The Grove. Take I-95 for the endless run, find the Regatta Park dirt loop, the marinas and MIA.</p><div class="help-grid"><span><kbd>A</kbd><kbd>D</kbd> or <kbd>←</kbd><kbd>→</kbd></span><b>Steer</b><span><kbd>W</kbd> / <kbd>↑</kbd></span><b>Accelerate</b><span><kbd>S</kbd> / <kbd>↓</kbd></span><b>Brake and reverse</b><span><kbd>SHIFT</kbd></span><b>Drift (handbrake)</b><span><kbd>B</kbd></span><b>Hold with throttle for overboost</b><span><kbd>SPACE</kbd></span><b>Roadster: lift jets (others: handbrake)</b><span><kbd>Q</kbd><kbd>E</kbd></span><b>Roadster on its jets: roll · E: get in / out, doors · the mouse looks round</b><span><kbd>C</kbd> / <kbd>F</kbd></span><b>Camera · free camera</b><span><kbd>P</kbd></span><b>Pause / resume</b><span><kbd>G</kbd></span><b>Garage (from anywhere)</b><span><kbd>M</kbd></span><b>Sound</b><span><kbd>E</kbd> / <kbd>ENTER</kbd></span><b>Get out (at any speed) · get in · take a car · doors</b><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> + <kbd>SHIFT</kbd></span><b>On foot: walk · run (Space jumps)</b><span><kbd>TAB</kbd></span><b>Map · click to set a waypoint</b></div><p class="help-note">Weather changes the light, the sky and your grip: rain, storms, fog and snow make the road slippery and shorten your view. Pick it under SETTINGS. Boost refills when you let go of B. The Roadster's jets share one tank with its cold-gas thrust.</p><button class="start-btn" id="gotIt" type="button">GOT IT <span>↗</span></button></div></div>
+  <div class="modal-shade" id="helpModal" hidden><div class="modal help-modal"><button class="modal-close" id="closeHelp" type="button" aria-label="Close how to play">×</button><span class="eyebrow">A LITTLE HORIZON KNOW-HOW</span><h2>FIND YOUR FLOW.</h2><p>Start on foot in The Grove. Find a ride, park it at the Chop Shop to sell it, or try Grove Bank. Stash any bank cash at the Garage Office after losing the police. Buy the garage and your first car there.</p><div class="help-grid"><span><kbd>A</kbd><kbd>D</kbd> or <kbd>←</kbd><kbd>→</kbd></span><b>Steer</b><span><kbd>W</kbd> / <kbd>↑</kbd></span><b>Accelerate</b><span><kbd>S</kbd> / <kbd>↓</kbd></span><b>Brake and reverse</b><span><kbd>SHIFT</kbd></span><b>Drift (handbrake)</b><span><kbd>B</kbd></span><b>Hold with throttle for overboost</b><span><kbd>SPACE</kbd></span><b>Roadster: lift jets (others: handbrake)</b><span><kbd>Q</kbd><kbd>E</kbd></span><b>Roadster on its jets: roll · E: get in / out, doors · the mouse looks round</b><span><kbd>C</kbd> / <kbd>F</kbd></span><b>Camera · free camera</b><span><kbd>P</kbd></span><b>Pause / resume</b><span><kbd>G</kbd></span><b>Garage Office waypoint or return to your garage</b><span><kbd>M</kbd></span><b>Sound</b><span><kbd>E</kbd> / <kbd>ENTER</kbd></span><b>Get out (at any speed) · get in · take a car · doors</b><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> + <kbd>SHIFT</kbd></span><b>On foot: walk · run (Space jumps)</b><span><kbd>TAB</kbd></span><b>Map · click to set a waypoint</b></div><p class="help-note">Weather changes the light, the sky and your grip: rain, storms, fog and snow make the road slippery and shorten your view. Pick it under SETTINGS. Boost refills when you let go of B. The Roadster's jets share one tank with its cold-gas thrust.</p><button class="start-btn" id="gotIt" type="button">GOT IT <span>↗</span></button></div></div>
  </section>
  <section id="garageSettings" class="garage-strip expanded-garage menu-garage driving" aria-label="Garage, tuning, traffic, settings, audio and video">
  <div class="menu-bar">
@@ -85,7 +94,7 @@
  <div class="menu-hints"><span class="manual-hint">HOLD W / ↑ TO ACCELERATE · B BOOST · SHIFT DRIFT</span><span class="view-shortcut"><kbd>C</kbd> SWITCH VIEW</span></div>
  </section>
 </main>
-<footer><span class="version-label">v110.50 beta</span></footer>
+<footer><span class="version-label">v110.51 beta</span></footer>
 <script src="./vehicle-models.js"></script>
 <script type="module">import { installUi109 } from './ui109.mjs'; installUi109({ speedKmh: () => +(document.getElementById('speed')?.textContent || 0) });</script>
 <script type="module" src="./playcanvas-grove-drive.mjs"></script>

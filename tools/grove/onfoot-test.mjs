@@ -17,7 +17,7 @@ const person = () => ({ x: E.x, z: E.z, heading: E.heading });
 const walk = (p, inp, secs, e = env) => { for (let i = 0; i < secs * 60; i++) stepPerson(p, inp, 1 / 60, e); return p; };
 // 1. walk and run speeds, turning to face the way you go
 { const a = walk(person(), { fwd: 1, yaw: E.heading }, 2), b = walk(person(), { fwd: 1, run: true, yaw: E.heading }, 2);
-  out(Math.abs(a.speed - PERSON.walk) < .05 && Math.abs(b.speed - PERSON.run) < .1, 'walks at 1.7 m/s, runs at 6.2 m/s', `walk ${a.speed.toFixed(2)} · run ${b.speed.toFixed(2)} m/s`); }
+  out(Math.abs(a.speed - PERSON.walk) < .05 && Math.abs(b.speed - PERSON.run) < .1, 'walk and sprint match the configured pace', `walk ${a.speed.toFixed(2)} · run ${b.speed.toFixed(2)} m/s`); }
 // 2. into a building: stopped at the wall, never inside; sliding along it when walking at an angle
 { const b = data.buildings.find(q => !q.skip && !q.part && q.h > 10), c = b.p.reduce((m, p) => [m[0] + p[0] / b.p.length, m[1] + p[1] / b.p.length], [0, 0]);
   let sx = c[0] - 60; while (sx < c[0] && solid(sx, c[1])) sx += 1;

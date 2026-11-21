@@ -16,7 +16,7 @@ export const POLICE = {
   sight: [0, 110, 120, 135, 150, 170], loseTime: [0, 8, 14, 22, 32, 45], heatTime: 35, maxStars: 5,
   bustRange: 7, bustTime: 3, accel: 8, spawnMin: 180, spawnMax: 300, cutOff: 260
 };
-const CRIME = { steal: 1, pedestrian: 1, assault: 1, wreck: 1, ramPolice: 1, explode: 2 };
+const CRIME = { bank: 3, steal: 1, pedestrian: 1, assault: 1, wreck: 1, ramPolice: 1, explode: 2 };
 
 export function makePolice() {
   const P = { wanted: 0, heat: 0, lostT: 0, bustT: 0, seenT: 0, dispatchT: 0, busted: false, seen: false, last: null, units: [], events: [] };

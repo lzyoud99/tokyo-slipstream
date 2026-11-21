@@ -14,17 +14,18 @@
 import { stepPerson, routeOn, PERSON } from './grove-onfoot.mjs';
 import { buildHumanRig, PLAYER_LOOK } from './grove-people.mjs';
 import { makePolice } from './grove-police.mjs';
+import { BANK_TAKE, GARAGE_COST, STARTER_CAR, chopPayout, dollars } from './grove-career.mjs';
 
 export function installPhase2(ctx) {
   const { pc, app, camera, state, raster, S, SURFACE, terrain, world, design, roadGraph, traffic, parked, walkers, styles, trafficRig, poseRig,
     showBanner, byId, gy, onGround, isPressed, stick, mouseLook, clearInput, getPlayer, setPlayer, stolenCar, place, seedDistrict, assignParking,
-    effects, degrees, Geometry, attach, material, audioSfx, audioSiren, bailOut, punchWalker, garage } = ctx;
+    effects, degrees, Geometry, attach, material, audioSfx, audioSiren, bailOut, punchWalker, garage, career, buyStarter, resetPlayerPose } = ctx;
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const person = { x: 0, z: 0, heading: 0, y: 0, vx: 0, vz: 0, speed: 0 };
   // v110.46: you on foot are a full person (grove-people.mjs): the walk / run cycle follows your speed, legs tuck in a jump
   const human = buildHumanRig(pc, app, { Geometry, attach, material }, PLAYER_LOOK);
   const rig = {
-    pose(p, ground = 0) { human.root.setPosition(p.x, p.y + .005, p.z); human.root.setEulerAngles(0, p.heading * 180 / Math.PI, 0); human.pose(p.phase || 0, p.speed || 0, { air: p.y > ground + .08, punch: p.punch }); },
+    pose(p, ground = 0, dt) { human.root.setPosition(p.x, p.y + .005, p.z); human.root.setEulerAngles(0, p.heading * 180 / Math.PI, 0); human.pose(p.phase || 0, p.speed || 0, { air: p.y > ground + .08, punch: p.punch, dt }); },
     setVisible(v) { human.root.enabled = v; }
   };
   rig.setVisible(false);
@@ -37,8 +38,18 @@ export function installPhase2(ctx) {
   // ---------- doors into buildings: from each landmark's footprint to the first open cell toward the street
   const DOOR_NAMES = ['CocoWalk', "Monty's Raw Bar", 'Miami City Hall'];
   const doors = [];
-  for (const name of DOOR_NAMES) {
-    const lm = design.landmarks.find(l => l.name === name); if (!lm) continue;
+  const bankAnchor = [99, -193];
+  const bank = dataBank();
+  function dataBank() {
+    const buildings = ctx.buildings.filter(b => !b.skip && b.p.length > 3).map(b => {
+      const x = b.p.reduce((v, p) => v + p[0], 0) / b.p.length, z = b.p.reduce((v, p) => v + p[1], 0) / b.p.length;
+      return { x, z, name: 'Grove Bank' };
+    });
+    return buildings.filter(b => raster.at(b.x, b.z) === S.BUILDING).sort((a, b) =>
+      Math.hypot(a.x - bankAnchor[0], a.z - bankAnchor[1]) - Math.hypot(b.x - bankAnchor[0], b.z - bankAnchor[1]))[0];
+  }
+  for (const name of [...DOOR_NAMES, 'Grove Bank']) {
+    const lm = name === 'Grove Bank' ? bank : design.landmarks.find(l => l.name === name); if (!lm) continue;
     let best = null;
     for (let k = 0; k < 32; k++) { const a = k / 32 * Math.PI * 2; let inBuilding = false;
       for (let d = 0; d < 90; d += .5) { const x = lm.x + Math.sin(a) * d, z = lm.z + Math.cos(a) * d, c = raster.at(x, z);
@@ -46,6 +57,22 @@ export function installPhase2(ctx) {
         else if (inBuilding && (c === S.PAVE || c === S.ROAD || c === S.GRASS || c === S.KERB)) { if (!best || d < best.d) best = { d, x, z, heading: a + Math.PI }; break; } } }
     if (best) doors.push({ name, x: best.x + Math.sin(best.heading + Math.PI) * .8, z: best.z + Math.cos(best.heading + Math.PI) * .8, heading: best.heading });
   }
+  const garageExit = design.garage.exit;
+  const garageOffice = { name: 'Garage Office', x: garageExit.x + 2.7, z: garageExit.z + 4.5 };
+  function chopLocation() {
+    let nearest = null;
+    for (let dx = -90; dx <= 90; dx += 3) for (let dz = -90; dz <= 90; dz += 3) {
+      const x = -225 + dx, z = -123 + dz;
+      const score = Math.hypot(dx, dz) + (raster.at(x, z) === S.PAVE ? 0 : 14);
+      if (nearest && score >= nearest.score) continue;
+      if ([[0, 0], [4, 0], [-4, 0], [0, 4], [0, -4]].every(([ox, oz]) => [S.PAVE, S.GRASS, S.KERB].includes(raster.at(x + ox, z + oz)) && !world.props.hit(x + ox, z + oz))) nearest = { x, z, score };
+    }
+    return nearest ? { ...nearest, name: 'Chop Shop' } : { name: 'Chop Shop', x: -257, z: -145 };
+  }
+  const chopShop = chopLocation();
+  const bankDoor = doors.find(d => d.name === 'Grove Bank');
+  const services = { chop: chopShop, bank: bankDoor, garage: garageOffice };
+  const near = (a, b, range) => !!b && Math.hypot(a.x - b.x, a.z - b.z) < range;
   // a lit door frame and a sign at each (on the hills)
   const doorRoot = new pc.Entity('Doors'); world.root.addChild(doorRoot);
   { const g = new Geometry(), lit = new Geometry();
@@ -55,6 +82,13 @@ export function installPhase2(ctx) {
       g.beam(P(-.8, 2.3), P(.8, 2.3), .06, '#2c2f33', 6);
       lit.polygon([P(-.75, .02, -.05), P(.75, .02, -.05), P(.75, 2.25, -.05), P(-.75, 2.25, -.05)], '#ffd9a0', Array(4).fill([-fx, 0, -fz]));
       lit.polygon([P(-.75, 2.25, -.05), P(.75, 2.25, -.05), P(.75, .02, -.05), P(-.75, .02, -.05)], '#ffd9a0', Array(4).fill([fx, 0, fz])); }
+    for (const [p, color] of [[chopShop, '#ffd374'], [garageOffice, '#7bdffa']]) {
+      const { x, z } = p, y = gy0(x, z) + .12, s = p === chopShop ? 3 : .9;
+      for (const k of [-1, 1]) {
+        lit.beam([x - s, y, z + k * s], [x + s, y, z + k * s], .045, color, 4);
+        lit.beam([x + k * s, y, z - s], [x + k * s, y, z + s], .045, color, 4);
+      }
+    }
     if (g.indices.length) attach(app, 'Door frames', [[g.mesh(app.graphicsDevice), material(.3)], [lit.mesh(app.graphicsDevice), material(0, false)]], doorRoot); }
   function gy0(x, z) { return terrain.at(x, z); }
 
@@ -66,6 +100,7 @@ export function installPhase2(ctx) {
   const THEMES = {
     'CocoWalk': { floor: '#d9d4ca', wall: '#f2f0ea', wall2: '#e4e0d6', ceil: '#f7f6f2', light: [1, .97, .92] },
     "Monty's Raw Bar": { floor: '#7c5a3c', wall: '#2d6f8f', wall2: '#275f7b', ceil: '#6b4a30', light: [1, .86, .66] },
+    'Grove Bank': { floor: '#c0cfce', wall: '#dce9e5', wall2: '#829c99', ceil: '#e9f5ed', light: [.83, 1, .95] },
     'Miami City Hall': { floor: '#e8e3d9', wall: '#efe9dc', wall2: '#e2dac9', ceil: '#f4efe4', light: [1, .95, .86] }
   };
   const rooms = {};
@@ -90,6 +125,11 @@ export function installPhase2(ctx) {
       for (const sx of [-1, 1]) for (const z of [-1, 2.5]) { solidBox(sx * (IW - .9), z, 1.4, 2.2, .75, '#3b2a1e', '#e9e1cf'); g.box(IX + sx * (IW - .35), 0, IZ + z, .3, 1.1, 2.2, '#b8323c'); }
       glow.box(IX - 3, 2.4, IZ - ID + .05, 2.2, .5, .06, '#5ff0d2'); glow.box(IX + 3, 2.4, IZ - ID + .05, 2.6, .5, .06, '#ff8a5c');   // neon fish and "RAW BAR"
       for (let i = 0; i < 9; i++) g.beam([IX - 8 + i * 2, IH - .05, IZ - ID + .3], [IX - 7 + i * 2, IH - .5, IZ - ID + .3], .01, '#d9c9a0', 4);    // nets
+    } else if (name === 'Grove Bank') {
+      solidBox(0, -ID + 2, 9.2, .9, 1.18, '#345455', '#bfe3d9');
+      for (const x of [-3, 0, 3]) solidBox(x, -ID + .7, .85, .6, .8, '#4c5b5e');
+      solidBox(-IW + 1, 3, .7, 2.8, .5, '#496260');
+      glow.box(IX, 2.55, IZ - ID + .08, 3.2, .36, .08, '#8dffe0');
     } else {
       for (const [x, z] of [[-5, -3], [5, -3], [-5, 3], [5, 3]]) { g.beam([IX + x, 0, IZ + z], [IX + x, IH, IZ + z], .35, '#f4f1ea', 14); g.box(IX + x, 0, IZ + z, .95, .3, .95, '#d8d2c6'); circles.push([x, z, .5]); }
       solidBox(0, -ID + 2, 4.5, 1.1, 1.05, '#7c5a3c', '#3b2a1e');
@@ -133,7 +173,7 @@ export function installPhase2(ctx) {
 
   // ---------- HUD: prompt, stars, map
   const prompt = byId('prompt'), wanted = byId('wanted'), bigMap = byId('bigMap');
-  const setPrompt = t => { if (prompt.textContent !== t) { prompt.textContent = t; prompt.hidden = !t; } };
+  const setPrompt = t => { if (prompt.textContent !== t) prompt.textContent = t; prompt.hidden = !t; };
   let waypoint = null, route = null, routeAt = 0, beam = null;
   // v110.47: no light column at the waypoint (nothing like it exists); the route is drawn on the map and minimap
   beam = { enabled: false, setPosition() {} };
@@ -157,7 +197,7 @@ export function installPhase2(ctx) {
     bctx.fillStyle = '#0b1220'; bctx.fillRect(0, 0, W, H); bctx.drawImage(mm.canvas, ox, oy, mm.canvas.width * sc, mm.canvas.height * sc);
     drawRoute(bctx, toScreen, 4); drawUnits(bctx, toScreen);
     bctx.font = 'bold 13px system-ui'; bctx.textAlign = 'center';
-    for (const l of design.landmarks) { const [x, y] = toScreen(l.x, l.z); bctx.fillStyle = 'rgba(10,14,30,.75)'; const w = bctx.measureText(l.name).width + 10; bctx.fillRect(x - w / 2, y - 18, w, 17); bctx.fillStyle = '#e9f4ff'; bctx.fillText(l.name, x, y - 5); }
+    for (const l of [...design.landmarks, ...Object.values(services).filter(Boolean)]) { const [x, y] = toScreen(l.x, l.z); bctx.fillStyle = 'rgba(10,14,30,.75)'; const w = bctx.measureText(l.name).width + 10; bctx.fillRect(x - w / 2, y - 18, w, 17); bctx.fillStyle = '#e9f4ff'; bctx.fillText(l.name, x, y - 5); }
     for (const d of doors) { const [x, y] = toScreen(d.x, d.z); bctx.fillStyle = '#ffd9a0'; bctx.fillRect(x - 4, y - 4, 8, 8); }
     if (waypoint) { const [x, y] = toScreen(...waypoint); bctx.fillStyle = '#ff5fa2'; bctx.beginPath(); bctx.arc(x, y, 9, 0, Math.PI * 2); bctx.fill(); }
     const f = focus(), [px, py] = toScreen(f.x, f.z); bctx.fillStyle = '#ffffff'; bctx.strokeStyle = '#000'; bctx.lineWidth = 2; bctx.beginPath(); bctx.arc(px, py, 7, 0, Math.PI * 2); bctx.fill(); bctx.stroke();
@@ -218,11 +258,12 @@ export function installPhase2(ctx) {
     if (mine && mine.obj !== getPlayer()) mine.obj.root.enabled = true;
     setPlayer(car);
     car.openDoor?.(doorNearest(c), .9);
-    Object.assign(state, { x: c.x, z: c.z, heading: c.heading, speed: 0, vLat: 0, yawRate: 0 });
+    Object.assign(state, { x: c.x, z: c.z, heading: c.heading, speed: 0, vLat: 0, yawRate: 0, damage: 0, alignment: 0, enginePower: 1, damageGrip: 1 });
     abandoned = mine && mine.obj.stolen ? null : mine;   // your garage car waits where you parked it
     if (mine && mine.obj.stolen && mine.obj !== car) mine.obj.root.enabled = false;
     lastCar = null; state.mode = 'driving'; rig.setVisible(false); clearInput(); setPrompt(''); mouseLook.yaw = mouseLook.pitch = 0;
-    police.crime('steal');
+    if (kind === 'traffic' || Math.random() < .55) police.crime('steal');
+    else showBanner('Car taken', 'Park at the Chop Shop to sell it', 2.5);
   }
   let abandoned = null;   // your own car, parked where you took another one
   // which door you are standing at: the car's left (+x in its frame) or right
@@ -237,10 +278,68 @@ export function installPhase2(ctx) {
     for (const c of traffic) if (c.entity.enabled && !c.dynamic && (c.speed || 0) < 1) consider(c, 'traffic');
     return best;
   }
+  function spawnFoot(spot = garageOffice) {
+    getPlayer().root.enabled = false;
+    if (lastCar) lastCar.obj.root.enabled = false;
+    if (abandoned) abandoned.obj.root.enabled = false;
+    lastCar = abandoned = inside = null;
+    police.clear();
+    police.events.length = 0;
+    place('roam');
+    resetPlayerPose(spot.x, spot.z, garageExit.heading);
+    Object.assign(person, { x: spot.x, z: spot.z, heading: garageExit.heading, y: undefined, vx: 0, vz: 0, vy: 0, speed: 0, punch: null });
+    footCam.yaw = person.heading;
+    mouseLook.yaw = mouseLook.pitch = 0;
+    state.mode = 'onfoot';
+    rig.setVisible(true);
+    if (wanted) wanted.hidden = true;
+    clearInput();
+    setPrompt('');
+    seedDistrict();
+    assignParking(true);
+  }
+  const atCounter = () => inside?.name === 'Grove Bank' && Math.abs(person.x - IX) < 4.8 && Math.abs(person.z - (IZ - ID + 3.4)) < 1.7;
+  const selling = () => near(state, chopShop, 7) && getPlayer().stolen && Math.abs(state.speed) < 1.2;
+  function updateDrivePrompt() {
+    setPrompt(selling() ? police.wanted ? 'Lose the police before selling' :
+      'E · Sell car for ' + dollars(chopPayout(getPlayer().style.type, state.damage)) : '');
+  }
+  function garageOffer() {
+    if (police.wanted) return 'Lose the police first';
+    if (career.loot) return 'E · Stash ' + dollars(career.loot);
+    if (!career.garage) return 'E · Buy garage · ' + dollars(GARAGE_COST);
+    if (!career.owns(STARTER_CAR)) return 'E · Buy Civic Type R · $1,200';
+    return 'E · Go to your garage';
+  }
+  function visitGarageOffice() {
+    if (police.wanted) { showBanner('Lose the police first', '', 2); return; }
+    if (career.loot) { showBanner('Cash stashed', dollars(career.stash()) + ' added to your balance', 3); return; }
+    if (!career.garage) {
+      showBanner(career.buyGarage() ? 'Garage purchased' : 'Garage costs ' + dollars(GARAGE_COST), '', 2.5); return;
+    }
+    if (!career.owns(STARTER_CAR)) { buyStarter(); return; }
+    garage();
+  }
   function interact() {
-    if (state.mode === 'driving') { exitCar(); return; }
+    if (state.mode === 'driving') {
+      if (selling()) {
+        if (police.wanted) { showBanner('Lose the police first', '', 2); return; }
+        const payout = career.sell(getPlayer().style.type, state.damage);
+        spawnFoot({ x: chopShop.x + 3.1, z: chopShop.z });
+        showBanner('Car sold', dollars(payout) + ' added to your balance', 3);
+      } else exitCar();
+      return;
+    }
     if (state.mode !== 'onfoot') return;
-    if (inside) { if (Math.hypot(person.x - IX, person.z - (IZ + ID - .6)) < 2) leaveBuilding(); return; }
+    if (inside) {
+      if (atCounter() && career.rob()) {
+        leaveBuilding();
+        police.crime('bank');
+        showBanner('Bank alarm', 'Lose the police and stash ' + dollars(BANK_TAKE) + ' at the Garage Office', 6);
+      } else if (Math.hypot(person.x - IX, person.z - (IZ + ID - .6)) < 2) leaveBuilding();
+      return;
+    }
+    if (near(person, garageOffice, 2.5)) { visitGarageOffice(); return; }
     const d = nearDoor(); if (d) { enterBuilding(d); return; }
     const n = nearestCar(); if (!n) return;
     if (n.kind === 'own') enterOwn();
@@ -255,7 +354,7 @@ export function installPhase2(ctx) {
   }
   function leaveBuilding() {
     const d = inside; inside = null; place('roam'); seedDistrict(); assignParking(true);
-    Object.assign(person, { x: d.x + Math.sin(d.heading) * 1.2, z: d.z + Math.cos(d.heading) * 1.2, heading: d.heading, y: undefined, vx: 0, vz: 0 }); footCam.yaw = d.heading;
+    Object.assign(person, { x: d.x - Math.sin(d.heading) * 1.2, z: d.z - Math.cos(d.heading) * 1.2, heading: d.heading, y: undefined, vx: 0, vz: 0 }); footCam.yaw = d.heading;
   }
 
   // ---------- each frame on foot
@@ -287,10 +386,12 @@ export function installPhase2(ctx) {
       }
       if (person.punch.t >= 1) person.punch = null;
     } else if (wantPunch && person.y <= person.ground + .05 && !inside) { person.punch = { t: 0, side: (punchSide = punchSide === 'R' ? 'L' : 'R') }; }
-    rig.pose(person, person.ground);
+    rig.pose(person, person.ground, dt);
     // what Enter would do here
     let t = '';
-    if (inside) t = Math.hypot(person.x - IX, person.z - (IZ + ID - .6)) < 2 ? 'E: go back outside' : '';
+    if (atCounter()) t = career.loot ? 'Stash the cash first' : career.bankWait ? 'Bank closed after alarm' : 'E · Take ' + dollars(BANK_TAKE);
+    else if (inside) t = Math.hypot(person.x - IX, person.z - (IZ + ID - .6)) < 2 ? 'E: go back outside' : '';
+    else if (near(person, garageOffice, 2.5)) t = garageOffer();
     else { const d = nearDoor(); if (d) t = 'E: go into ' + d.name; else { const n = nearestCar(); if (n) t = n.kind === 'own' || n.kind === 'abandoned' ? 'E: get in' : 'E: take this car'; } }
     setPrompt(t);
   }
@@ -325,11 +426,15 @@ export function installPhase2(ctx) {
     for (const e of police.events.splice(0)) {
       if (e.kind === 'wanted') showBanner('★'.repeat(e.stars), '', 1.5);
       else if (e.kind === 'escaped') showBanner('Lost them', '', 2);
-      else if (e.kind === 'busted') { showBanner('BUSTED', '', 3); setTimeout(() => { inside = null; if (state.mode === 'onfoot') enterOwnOrGarage(); garage(); }, 1200); }
+      else if (e.kind === 'busted') {
+        const lost = career.loot;
+        career.bust();
+        spawnFoot();
+        showBanner('Busted', lost ? 'Lost ' + dollars(lost) + ' in unstashed cash' : 'Your saved cash and cars are safe', 4);
+      }
     }
     if (wanted) { const s = police.wanted ? '★'.repeat(police.wanted) + '☆'.repeat(5 - police.wanted) : ''; if (wanted.textContent !== s) { wanted.textContent = s; wanted.hidden = !s; } }
   }
-  function enterOwnOrGarage() { rig.setVisible(false); if (lastCar) { if (getPlayer() !== lastCar.obj) setPlayer(lastCar.obj); lastCar = null; } state.mode = 'driving'; setPrompt(''); }
 
   // waypoint route upkeep (every 2 s, and arrival)
   function updateRoute(dt) {
@@ -343,7 +448,7 @@ export function installPhase2(ctx) {
   return {
     person, police, doors, get lastCar() { return lastCar; }, get abandoned() { return abandoned; }, get inside() { return inside; },
     punch() { if (state.mode === 'onfoot') punchQueued = true; },
-    interact, exitCar, ejectTo, updateFoot, placeCamera, updatePolice, updateRoute, toggleMap, drawBig, setWaypoint, get waypoint() { return waypoint; }, get route() { return route; },
+    services, spawnFoot, updateDrivePrompt, interact, exitCar, ejectTo, updateFoot, placeCamera, updatePolice, updateRoute, toggleMap, drawBig, setWaypoint, get waypoint() { return waypoint; }, get route() { return route; },
     focus, drawRoute, drawUnits, interiorRoot: interior, crime: k => police.crime(k),
     // the garage resets: your own car back (a stolen one is left behind and goes)
     onGarage() { rig.setVisible(false); inside = null; setPrompt(''); police.clear(); for (const u of police.units) u.leaving = true;

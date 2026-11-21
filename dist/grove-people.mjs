@@ -87,17 +87,19 @@ export function humanParts(L) {
     // head: skull, jaw, nose, ears, eyes, brows, hair
     const hy = headY - hipY - .1 * s, hc = [0, hy, .01 * s];
     const ell = (c, r, col, sl = 10, st = 7) => g.ellipsoid(c[0], c[1], c[2], r[0], r[1], r[2], col, sl, st, true);
-    ell(hc, [.082 * s, .105 * s, .095 * s], skin);
+    ell(hc, [.081 * s, .105 * s, .093 * s], skin, 12, 8);
     ell([0, hy - .055 * s, .03 * s], [.065 * s, .05 * s, .07 * s], skin, 8, 5);                                  // jaw
-    g.box(0, hy - .025 * s, .1 * s, .022 * s, .045 * s, .03 * s, skin, skin);                                     // nose
+    ell([0, hy - .018 * s, .103 * s], [.012 * s, .023 * s, .016 * s], skin, 8, 4);
+    ell([0, hy - .052 * s, .102 * s], [.023 * s, .004 * s, .004 * s], '#95665a', 6, 4);                                     // nose
     for (const x of [-1, 1]) { ell([x * .084 * s, hy - .005 * s, 0], [.012 * s, .026 * s, .018 * s], skin, 6, 4);   // ears
-      g.box(x * .032 * s, hy + .01 * s, .088 * s, .02 * s, .01 * s, .012 * s, '#1c1714', '#1c1714');                // eyes
+      ell([x * .032 * s, hy + .01 * s, .096 * s], [.012 * s, .005 * s, .004 * s], '#d6c4ad', 6, 4);
+      ell([x * .032 * s, hy + .01 * s, .1 * s], [.005 * s, .004 * s, .0025 * s], '#292322', 6, 4);                // eyes
       g.box(x * .032 * s, hy + .032 * s, .086 * s, .03 * s, .007 * s, .012 * s, L.hair, L.hair); }                  // brows
-    const hairCap = (sc, col) => ell([0, hy + .025 * s, -.01 * s], [.088 * s * sc, .095 * s * sc, .1 * s * sc], col, 10, 5);
+    const hairCap = (sc, col) => ell([0, hy + .047 * s, -.027 * s], [.088 * s * sc, .075 * s * sc, .085 * s * sc], col, 12, 6);
     if (L.hairStyle === 'short') hairCap(1.06, L.hair);
     else if (L.hairStyle === 'buzz') hairCap(1.02, L.hair);
     else if (L.hairStyle === 'curly') { hairCap(1.16, L.hair); for (const [x, z] of [[-.06, .02], [.06, .02], [0, -.07]]) ell([x * s, hy + .07 * s, z * s], [.045 * s, .04 * s, .045 * s], L.hair, 6, 4); }
-    else if (L.hairStyle === 'long') { hairCap(1.08, L.hair); g.box(0, hy - .2 * s, -.06 * s, .17 * s, .25 * s, .07 * s, L.hair, L.hair); }
+    else if (L.hairStyle === 'long') { hairCap(1.08, L.hair); ell([0, hy - .11 * s, -.079 * s], [.088 * s, .165 * s, .041 * s], L.hair, 10, 6); }
     else if (L.hairStyle === 'bun') { hairCap(1.06, L.hair); ell([0, hy + .08 * s, -.08 * s], [.045 * s, .045 * s, .045 * s], L.hair, 8, 5); }
     else if (L.hairStyle === 'cap') { hairCap(1.05, L.hair); ell([0, hy + .045 * s, -.005 * s], [.093 * s, .07 * s, .104 * s], L.cap, 10, 4); g.box(0, hy + .03 * s, .12 * s, .14 * s, .012 * s, .09 * s, L.cap, L.cap); }
   } });
@@ -126,7 +128,7 @@ export function humanParts(L) {
       const col = legsBare ? skin : bot;
       tube(g, [0, 0, 0], [0, -shin * .7, -.01 * s], .052 * s * b, .042 * s * b, col, 8);
       tube(g, [0, -shin * .7, -.01 * s], [0, -shin + .05 * s, 0], .042 * s * b, .032 * s * b, col, 8);
-      g.box(0, -shin - .035 * s, .045 * s, .09 * s, .075 * s, .26 * s, L.shoes, L.shoes);                      // shoe
+      g.ellipsoid(0, -shin - .002 * s, .045 * s, .052 * s, .041 * s, .127 * s, L.shoes, 10, 5, true);                      // shoe
       g.box(0, -shin - .04 * s, .045 * s, .095 * s, .02 * s, .265 * s, '#1b1b1d', '#1b1b1d');                    // sole
     } });
   }
@@ -156,19 +158,32 @@ export function buildHumanRig(pc, app, kit, look, parent = app.root) {
     const j = new pc.Entity(p.key); (p.parent ? joints[p.parent] : root).addChild(j); j.setLocalPosition(...p.at); joints[p.key] = j;
     const g = new Geometry(); p.build(g); const e = attach(app, p.key + ' mesh', [[g.mesh(app.graphicsDevice), mat]], j); e.render.castShadows = true;
   }
-  const hipY = parts[0].at[1], legLen = .49 * look.height;
+  const hipY = parts[0].at[1], legLen = .245 * look.height, shoeScale = look.height / 1.75;
+  let airBlend = 0;
   return {
     root, joints, look,
     /* phase: the stride (radians, advanced by the distance walked); speed m/s; opts.air: in a jump */
     pose(phase, speed, opts = {}) {
-      const a = gait(phase, speed, opts);
+      const a = gait(phase, speed);
+      const blend = opts.dt === undefined ? 1 : 1 - Math.exp(-16 * opts.dt);
+      airBlend += (Number(!!opts.air) - airBlend) * blend;
+      if (airBlend > .001) {
+        const jump = gait(phase, speed, { air: true });
+        for (const key of Object.keys(a)) a[key] += (jump[key] - a[key]) * airBlend;
+      }
       for (const k of ['L', 'R']) {
         joints['thigh' + k].setLocalEulerAngles(-a['thigh' + k], 0, 0); joints['shin' + k].setLocalEulerAngles(a['shin' + k], 0, 0);
         joints['upper' + k].setLocalEulerAngles(-a['upper' + k], 0, k === 'L' ? -4 : 4); joints['fore' + k].setLocalEulerAngles(a['fore' + k], 0, 0);
       }
-      // the hips drop as the legs open (a straight leg at an angle is shorter), so the planted foot stays on the ground
-      const open = Math.max(Math.abs(a.thighL), Math.abs(a.thighR)) * Math.PI / 180, drop = legLen * (1 - Math.cos(open)) * .85;
-      joints.pelvis.setLocalPosition(0, hipY + a.bob - drop, 0); joints.pelvis.setLocalEulerAngles(0, -a.twist * .5, 0);
+      const reach = k => {
+        const hipAngle = -a['thigh' + k] * Math.PI / 180;
+        const shinAngle = hipAngle + a['shin' + k] * Math.PI / 180;
+        return legLen * Math.cos(hipAngle) + (legLen + .045 * shoeScale) * Math.cos(shinAngle)
+          + .045 * shoeScale * Math.sin(shinAngle);
+      };
+      const stance = Math.max(reach('L'), reach('R'));
+      joints.pelvis.setLocalPosition(0, stance + (hipY - stance) * airBlend + a.bob * .18, 0);
+      joints.pelvis.setLocalEulerAngles(0, -a.twist * .5, 0);
       joints.torso.setLocalEulerAngles(a.lean, a.twist, 0);
       // v110.47 a punch (opts.punch = { t 0..1, side 'L' | 'R' }): fists up in a guard, the striking arm drives straight
       // out at shoulder height and back, the shoulders turn into it; the other hand stays up by the chin
