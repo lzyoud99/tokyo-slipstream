@@ -593,7 +593,9 @@ export function buildCar(app, { id = 'rennsport', paint = 'silver', special = fa
   const onGlass = underGlass(source, model, true);
   // Tracked vehicles (RaptorTrax): the rollers stay in the body; the tread belts are animated separately.
   const tracked = !!(model.treads && model.treads.length);
-  const skipPart = tracked ? part => !!part.tread : part => part.component === 'wheel';
+  // v110.47 (QA): a tracked vehicle's track units (rollers and belts) are not part of the sprung body either: each one
+  // hangs on its own corner's suspension (below)
+  const skipPart = part => part.component === 'wheel';
   // v110.41: the painted shell is cut into body panels (vehicle-panels.mjs): each face goes to the panel it sits on,
   // measured from this car's axles, wheels, beltline and glass; the shell keeps the rest (roof, pillars, sills, glass)
   const fitP = cockpitFit(model), wheelsP = rennsport ? RENNSPORT.wheels : measureWheels(model), PFR = panelFrame(model, wheelsP, fitP);
@@ -639,15 +641,22 @@ export function buildCar(app, { id = 'rennsport', paint = 'silver', special = fa
     // Track units, not wheels: hide the wheel assemblies (kept for the physics' axle layout) and cycle the
     // eight phase-shifted tread meshes of v109's trackVariant by distance travelled.
     for (const w of rig.wheels) { w.spin.enabled = false; if (w.caliper) w.caliper.enabled = false; }
+    // v110.47 (QA): each track unit (its rollers and its belt) belongs to the hidden wheel assembly at its corner and
+    // hangs on that wheel's mount, so it follows that corner's suspension travel (and the front units steer with the
+    // wheels). Before, the belts rode on the rolling body: in a turn one side lifted ~45 cm while the other sank into
+    // the road. The model's parts are in its own frame (+x right); the rig's +x is the left.
+    const cornerOf = new WeakMap(), corner = part => { if (!cornerOf.has(part)) { let cx = 0, cz = 0; for (const v of part.v) { cx += v[0]; cz += v[2]; } cx /= part.v.length; cz /= part.v.length;
+      let bi = 0, bd = Infinity; rig.wheels.forEach((w, i) => { const d = Math.hypot(w.center[0] + cx, w.center[2] - cz); if (d < bd) { bd = d; bi = i; } }); cornerOf.set(part, bi); } return cornerOf.get(part); };
+    const onMount = (name, geo, i) => { const w = rig.wheels[i], e = attach(app, name, geometryMeshes(app.graphicsDevice, geo).meshes, w.mount); e.setLocalPosition(-w.center[0], -w.center[1], -w.center[2]); e.render.castShadows = true; return e; };
+    rig.wheels.forEach((w, i) => onMount('Track rollers ' + w.id, partsToGeometry(source, model, part => part.component !== 'wheel' || !!part.tread || corner(part) !== i), i));
     const phases = Array.from({ length: 8 }, (_, k) => {
       const variant = k ? scaleModel(source.trackVariant(raw, k, 8), realS) : model;
-      const e = attach(app, 'Tread phase ' + k, geometryMeshes(app.graphicsDevice, partsToGeometry(source, variant, part => !part.tread)).meshes, rig.body);
-      e.render.castShadows = true; e.enabled = k === 0; return e;
+      return rig.wheels.map((w, i) => { const e = onMount('Tread phase ' + k + ' ' + w.id, partsToGeometry(source, variant, part => !part.tread || corner(part) !== i), i); e.enabled = k === 0; return e; });
     });
     let shown = 0;
     rig.setTreads = travel => {
       const k = ((Math.floor(travel / .0125) % 8) + 8) % 8;              // ~0.1 m tread pitch, as in v109
-      if (k === shown) return; phases[shown].enabled = false; phases[k].enabled = true; shown = k;
+      if (k === shown) return; for (const e of phases[shown]) e.enabled = false; for (const e of phases[k]) e.enabled = true; shown = k;
     };
   }
   /* Crash damage: dent the body around an impact (rig space: lx, lz on the ground plane, j = impulse).

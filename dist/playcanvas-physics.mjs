@@ -550,6 +550,8 @@ function worldContact(state, vehicle, prev, dt) {
   const blocked = (x, z, h) => {
     const fx = Math.sin(h), fz = Math.cos(h);
     for (const [lx, lz] of pts) { const s = W.surfaceAt(x + fz * lx + fx * lz, z - fx * lx + fz * lz); if (s.solid && !(devFlags.noclip && s.name !== 'outside')) return true; }
+    // v110.47: thin solids (posts, trunks, fences, sign panels) as exact shapes against the car's real rectangle
+    if (W.obstacle && !devFlags.noclip && W.obstacle(x, z, h, B, L)) return true;
     return false;
   };
   // swept test: a fast sideways step can carry the outline across a thin wall within one physics step
@@ -569,12 +571,14 @@ function worldContact(state, vehicle, prev, dt) {
     // v110.39: slide along the wall at any angle. The contact normal is the mean direction from the car's centre to
     // the outline points that are inside a solid; only the velocity into the wall is removed, and the car carries on
     // along the tangent (a glancing scrape keeps its speed instead of snagging on a diagonal wall).
-    let nx = 0, nz = 0;
+    let nx = 0, nz = 0, obHit = null;
     { const HP = hitPose || { x: state.x, z: state.z, h: state.heading };
-      const hx = Math.sin(HP.h), hz = Math.cos(HP.h), sol = (x, z) => { const sf = W.surfaceAt(x, z); return sf.solid && !(devFlags.noclip && sf.name !== 'outside') ? 1 : 0; };
+      const hx = Math.sin(HP.h), hz = Math.cos(HP.h), sol = (x, z) => { const sf = W.surfaceAt(x, z); return sf.solid && !(devFlags.noclip && sf.name !== 'outside') && !(W.obstacle && sf.name === 'post') ? 1 : 0; };   // posts: their exact normal (obstacle) instead
       // the wall's own normal, where the sweep met it: the solidity gradient around each outline point touching it
       for (const [lx, lz] of pts) { const px = HP.x + hz * lx + hx * lz, pz = HP.z - hx * lx + hz * lz; if (!sol(px, pz)) continue;
         for (const d of [.5, 1.2]) { nx += sol(px + d, pz) - sol(px - d, pz); nz += sol(px, pz + d) - sol(px, pz - d); } }
+      // a thin solid's own contact normal (grove-colliders box(): from the car into it)
+      const ob = W.obstacle && !devFlags.noclip ? W.obstacle(HP.x, HP.z, HP.h, B, L) : null; if (ob) { nx += ob.nx * 4; nz += ob.nz * 4; obHit = { ...ob, hx: HP.x, hz: HP.z }; }
       if (Math.hypot(nx, nz) < 1e-6) for (const [lx, lz] of pts) { const wx = hz * lx + hx * lz, wz = -hx * lx + hz * lz; if (sol(HP.x + wx, HP.z + wz)) { nx += wx; nz += wz; } } }
     const nl = Math.hypot(nx, nz), vn = nl > 1e-6 ? (vx * nx + vz * nz) / nl : 0;
     let slid = false;
@@ -601,6 +605,13 @@ function worldContact(state, vehicle, prev, dt) {
         if (Math.abs(e) < .6) { const turn = e * Math.min(1, dt * 14); if (!blocked(state.x, state.z, state.heading + turn)) { state.heading += turn; state.yawRate *= .5; } }
       }
     }
+    else if (obHit && nl > 1e-6) {
+      // v110.47 (QA) a post or a trunk caught on the corner: the car stays where it was (out of it) but keeps its motion
+      // along the contact (a corner clip glances off instead of stopping dead), and the off-centre blow turns it
+      state.x = prev.x; state.z = prev.z;
+      const n0x = nx / nl, n0z = nz / nl, vn0 = Math.max(0, vx * n0x + vz * n0z);
+      vx = (vx - vn0 * n0x) * .85; vz = (vz - vn0 * n0z) * .85;
+    }
     else if (!blocked(state.x, prev.z, state.heading)) { state.z = prev.z; vz = 0; }
     else if (!blocked(prev.x, state.z, state.heading)) { state.x = prev.x; vx = 0; }
     else {
@@ -615,6 +626,13 @@ function worldContact(state, vehicle, prev, dt) {
           if (done) break;
         }
       }
+    }
+    if (obHit) {
+      // the off-centre blow: the velocity change (dvx, dvz) acting at the touching point turns the car about its centre
+      // (a box's moment of inertia, per unit mass, (len^2 + width^2) / 12); a direct hit through the centre does not
+      const dvx = vx - (fx * state.speed + fz * state.vLat), dvz = vz - (fz * state.speed - fx * state.vLat), rx0 = obHit.cx - obHit.hx, rz0 = obHit.cz - obHit.hz;
+      const I = ((2 * L) ** 2 + (2 * B) ** 2) / 12, dw = (rz0 * dvx - rx0 * dvz) / I;
+      state.yawRate = (state.yawRate || 0) + clamp(dw * .6, -2.5, 2.5);
     }
     const impact = Math.hypot(fx * state.speed + fz * state.vLat - vx, fz * state.speed - fx * state.vLat - vz);
     const fx2 = Math.sin(state.heading), fz2 = Math.cos(state.heading);

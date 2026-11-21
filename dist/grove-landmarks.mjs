@@ -98,7 +98,8 @@ function kit(t) {
     }
     if (top) k.flat(top, y + rise, color);
   };
-  k.columns = (pts, y0, y1, w, color) => { for (const p of pts) { t.trim.beam([p[0], y0, p[1]], [p[0], y1, p[1]], w, color, 8); k.tris += 16; } };
+  // v110.47 (QA): columns that stand on the ground are solid where drawn (t.props: grove-colliders, from the renderer)
+  k.columns = (pts, y0, y1, w, color) => { for (const p of pts) { t.trim.beam([p[0], y0, p[1]], [p[0], y1, p[1]], w, color, 8); k.tris += 16; if (t.props && y0 < 1.3) t.props.add(p[0], p[1], w, y1, 'column', y0); } };
   return k;
 }
 function shade(c, f) { const n = parseInt(c.slice(1), 16); return '#' + [n >> 16 & 255, n >> 8 & 255, n & 255].map(v => Math.round(Math.min(255, v * f)).toString(16).padStart(2, '0')).join(''); }
@@ -117,7 +118,7 @@ const longest = (E, f = () => true) => E.filter(f).reduce((m, e) => !m || e.l > 
 // used as the floor plate; it is centred on the tower and turned a little more on every storey.
 function grandBay(t, ring, ctx, plateId, dir) {
   const k = kit(t), plate0 = clean(ctx.ringOf(plateId) || ring), c = ctx.centre || centroid(ring), pc0 = centroid(plate0);
-  const plate = plate0.map(p => [p[0] - pc0[0] + c[0], p[1] - pc0[1] + c[1]]);
+  const plate = plate0.map(p => [p[0] - pc0[0] + c[0], p[1] - pc0[1] + c[1]]);   // = grove-landmark-shapes grandBayPlate (the collision's outline)
   const floors = 20, FH = 3.66, twist = 38 * Math.PI / 180 * dir;
   const ringAt = s => rotate(plate, c, (s / floors - 1) * twist);
   const cols = [0, 1, 2, 3].map(q => Math.floor(q * plate.length / 4));
@@ -134,7 +135,9 @@ function grandBay(t, ring, ctx, plateId, dir) {
     if (s >= 2) for (const e of E) k.glassRail(e.a, e.b, e.n, y + .42, y + 1.45);
     // columns follow the twist from storey to storey (they lean)
     const r1 = ringAt(s + 1), inset = offsetRing(r, -.9) || r, inset1 = offsetRing(r1, -.9) || r1;
-    for (const i of cols) { t.trim.beam([inset[i][0], y + .42, inset[i][1]], [inset1[i][0], y + FH, inset1[i][1]], .32, '#f1f0eb', 6); k.tris += 12; }
+    for (const i of cols) { t.trim.beam([inset[i][0], y + .42, inset[i][1]], [inset1[i][0], y + FH, inset1[i][1]], .32, '#f1f0eb', 6); k.tris += 12;
+      // v110.47 (QA): the ground storey's leaning columns are solid along their lean (a capsule from foot to the first floor)
+      if (s === 0) t.props?.addSegment([inset[i][0], inset[i][1]], [inset1[i][0], inset1[i][1]], .32, y + FH, 'column', y + .42); }
     prev = r;
   }
   // rooftop: pool deck pavilion and plant
@@ -142,7 +145,7 @@ function grandBay(t, ring, ctx, plateId, dir) {
   if (core) { k.prism(core, top, top + 3.2, 3.2, () => ROW.lobby, () => '#ffffff', '#dcdfdf'); }
   // landscaped base: stepped planters around the lobby
   const base = offsetRing(ringAt(0), 2.2);
-  if (base) for (const e of edgesOf(base)) if (e.l > 3) { k.slab(e, 0, .9, .7, '#d8d2c4', 0, null); k.quad(t.trim, [k.P(e.a, e.n, .05, .72), k.P(e.b, e.n, .05, .72), k.P(e.b, e.n, .85, .72), k.P(e.a, e.n, .85, .72)], '#4f8a45', up); }
+  if (base) for (const e of edgesOf(base)) if (e.l > 3) { k.slab(e, 0, .9, .7, '#d8d2c4', 0, null); t.props?.addSegment([e.a[0] + e.n[0] * .45, e.a[1] + e.n[1] * .45], [e.b[0] + e.n[0] * .45, e.b[1] + e.n[1] * .45], .47, .7, 'planter'); k.quad(t.trim, [k.P(e.a, e.n, .05, .72), k.P(e.b, e.n, .05, .72), k.P(e.b, e.n, .85, .72), k.P(e.a, e.n, .85, .72)], '#4f8a45', up); }
   return k.tris;
 }
 
@@ -233,11 +236,12 @@ function cityHall(t, ring, ctx) {
   const e = longest(E, e => looksAt(ctx, e, [ctx.S.ROAD, ctx.S.PAVE], 30)) || longest(E);
   if (e) {
     const m = k.at(e, .5), h0 = Math.atan2(e.n[0], e.n[1]);
-    for (const [w, d, h] of [[12, 2.6, H + 2.2], [8, 3.2, H + 3.6], [4.5, 3.6, H + 4.8]]) { t.trim.box(m[0] + e.n[0] * (d / 2 - .4), 0, m[1] + e.n[1] * (d / 2 - .4), w, h, d, white, '#e4e0d6', h0); k.tris += 10; }
+    for (const [w, d, h] of [[12, 2.6, H + 2.2], [8, 3.2, H + 3.6], [4.5, 3.6, H + 4.8]]) { t.trim.box(m[0] + e.n[0] * (d / 2 - .4), 0, m[1] + e.n[1] * (d / 2 - .4), w, h, d, white, '#e4e0d6', h0); k.tris += 10;
+      t.props?.addBox(m[0] + e.n[0] * (d / 2 - .4), m[1] + e.n[1] * (d / 2 - .4), h0, w, d, h, 'entrance'); }   // solid as drawn (v110.47 QA)
     const fe = { ...e, a: [m[0] - e.d[0] * 2.4 + e.n[0] * 2.25, m[1] - e.d[1] * 2.4 + e.n[1] * 2.25], b: [m[0] + e.d[0] * 2.4 + e.n[0] * 2.25, m[1] + e.d[1] * 2.4 + e.n[1] * 2.25], l: 4.8 };
     k.band(fe, 0, 6.2, ROW.lobby, '#ffffff', .02);
     k.panel(fe, H + .6, H + 1.8, blue, .03);
-    for (const s of [-7.5, 7.5]) { const p = [m[0] + e.d[0] * s + e.n[0] * 6, m[1] + e.d[1] * s + e.n[1] * 6]; t.trim.beam([p[0], 0, p[1]], [p[0], 12, p[1]], .08, '#e8e8e8', 6); k.tris += 12; }
+    for (const s of [-7.5, 7.5]) { const p = [m[0] + e.d[0] * s + e.n[0] * 6, m[1] + e.d[1] * s + e.n[1] * 6]; t.trim.beam([p[0], 0, p[1]], [p[0], 12, p[1]], .08, '#e8e8e8', 6); k.tris += 12; t.props?.add(p[0], p[1], .08, 12, 'flagpole'); }
   }
   return k.tris;
 }
@@ -306,6 +310,7 @@ function clubAnnex(t, ring, ctx, seed) {
 function sailboat(t, k, x, z, hd) {
   const c = Math.cos(hd), s = Math.sin(hd);
   t.trim.box(x, 0, z, 1.6, .55, 5.2, '#4a4f55', '#4a4f55', hd); // trailer
+  t.props?.addBox(x, z, hd, 1.7, 5.2, 1.5, 'boat on trailer');   // v110.47 (QA): the trailer and the hull on it are solid
   t.trim.ellipsoid(x, 1.05, z, .85, .45, 2.6, '#f7f7f4', 8, 3);
   t.trim.beam([x + s * .3, 1.3, z + c * .3], [x + s * .3, 8.5, z + c * .3], .05, '#c9cdd0', 5);
   k.tris += 70;
@@ -326,7 +331,7 @@ function usSailing(t, ring, ctx, seed) {
   // boat hoists and the staging yard
   if (w) {
     for (const u of [.25, .75]) { const p = k.at(w, u), b = [p[0] + w.n[0] * 9, p[1] + w.n[1] * 9];
-      t.trim.beam([b[0], 0, b[1]], [b[0], 7, b[1]], .22, '#e2b13c', 6); t.trim.beam([b[0], 6.8, b[1]], [b[0] + w.n[0] * 4.5, 6.8, b[1] + w.n[1] * 4.5], .16, '#e2b13c', 6);
+      t.trim.beam([b[0], 0, b[1]], [b[0], 7, b[1]], .22, '#e2b13c', 6); t.props?.add(b[0], b[1], .22, 7, 'hoist post'); t.trim.beam([b[0], 6.8, b[1]], [b[0] + w.n[0] * 4.5, 6.8, b[1] + w.n[1] * 4.5], .16, '#e2b13c', 6);
       t.trim.beam([b[0] + w.n[0] * 4.3, 6.7, b[1] + w.n[1] * 4.3], [b[0] + w.n[0] * 4.3, 3, b[1] + w.n[1] * 4.3], .03, '#333333', 4); k.tris += 32; }
     const back = longest(E, e => e !== w && !looksAt(ctx, e, [ctx.S.WATER], 14)), hd = Math.atan2(w.n[0], w.n[1]);
     if (back) for (let i = 0; i < 4; i++) { const p = k.at(back, (i + .5) / 4); sailboat(t, k, p[0] + back.n[0] * 7, p[1] + back.n[1] * 7, hd); }

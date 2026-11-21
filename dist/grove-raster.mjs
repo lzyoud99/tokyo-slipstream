@@ -5,6 +5,7 @@
  * buildings on purpose so an OSM drive into a parking structure never leaves a gap. */
 // landmarks cut back from the motorway rather than dropped (grove-landmarks.mjs)
 const CLIP_NOT_DROP = new Set(['w483481841']);
+import { groundOutline, openRing } from './grove-landmark-shapes.mjs';
 export const S = { OUT: 0, GRASS: 1, ROAD: 2, PAVE: 3, DIRT: 4, DOCK: 5, WATER: 6, BUILDING: 7, RUNWAY: 8, BARRIER: 9, SAND: 10, KERB: 11, TREE: 12 };
 export const SURFACE = [
   { name: 'outside', grip: 0, solid: true }, { name: 'grass', grip: .58, drag: 2.2 }, { name: 'asphalt', grip: 1 }, { name: 'concrete', grip: .94 },
@@ -142,6 +143,12 @@ export function buildRaster(data, design, cell = 1) {
     if (crossed) { b.skip = true; b.laneSkip = true; fill([b.p], S.PAVE, c => c === S.BUILDING); for (const r of data.roads) if (r.c === 'service') stroke(r.p, r.w, S.ROAD, c => c === S.PAVE); }
   }
   for (const b of data.buildings) if (!b.skip) fill([b.p], S.BUILDING, c => c !== S.OUT && c !== S.WATER);
+  // v110.47 (QA): landmarks drawn on another outline at ground level (the Grand Bay towers stand on their twisted
+  // floor plate, not on the OSM footprint) are solid where drawn: the footprint's cells go back to paving, the drawn
+  // ground outline is filled, and the exact edges below use it (b.solidRing)
+  { const byId = new Map(data.buildings.map(b => [b.id, b]));
+    for (const b of data.buildings) { if (b.skip) continue; const g = groundOutline(b, id => byId.get(id) && openRing(byId.get(id).p)); if (!g) continue;
+      fill([b.p], S.PAVE, c => c === S.BUILDING); fill([g], S.BUILDING, c => c !== S.OUT && c !== S.WATER); b.solidRing = [...g, g[0]]; } }
   // airport: site grass, aprons, runways, taxiways, roads, buildings
   fill([A.apron], S.PAVE); fill([A.cargoApron], S.PAVE); fill([A.parking], S.PAVE);
   for (const r of A.runways) stroke([r.from, r.to], r.width + 6, S.RUNWAY, () => true);
@@ -260,7 +267,8 @@ export function buildRaster(data, design, cell = 1) {
     }
   }
   // dirt loop fences (solid)
-  for (const f of T.fences || []) stroke(f, .5, S.BARRIER, c => c === S.GRASS || c === S.PAVE || c === S.DIRT || c === S.TREE);
+  // (v110.47 QA: the dirt-loop fences are exact rail colliders now (grove-colliders addLine), not 0.5 m strokes that
+  // missed cells on this 1 m grid)
   // ---- docks: access lanes from where each dock lands to the nearest street (no lawn crossing)
   const accessLanes = [];
   for (const d of data.docks) {
@@ -337,7 +345,48 @@ export function buildRaster(data, design, cell = 1) {
   // the garage forecourt: from the service drive to the door in the tower face
   { const G = design.garage, fore = [[G.entry.x, G.door.z], [G.door.x + .4, G.door.z]];
     stroke(fore, 7, S.PAVE, c => c !== S.OUT && c !== S.WATER && c !== S.ROAD && c !== S.BUILDING); driveways.push(fore); G.forecourt = fore; }
-  return { x0, z0, W, H, cell, codes, at, landAt, solid, gangways, driveways, culdesacs, trees, accessLanes, grip: code => SURFACE[code]?.grip ?? .5, surface: code => SURFACE[code] };
+  /* v110.47 (QA) exact edges. The 1 m cells put a building's or a wall's solid edge up to ~1.2 m inside or outside
+   * what is drawn (a cell is solid when its centre is). Along every drawn building footprint and every jersey wall
+   * (0.64 m at its base), the cells within reach of the outline remember those shapes, and there the true shape
+   * decides: inside the footprint / within 0.32 m of the wall line is solid, outside is the open surface next to it.
+   * Everything else (water, the map edge, airport buildings, deep inside a footprint) stays the raster's. */
+  const edgeOf = new Map(), shapes = [];
+  const markBand = (sh, a, b, reach) => {
+    const xa = Math.floor(Math.min(a[0], b[0]) - reach - x0), xb = Math.ceil(Math.max(a[0], b[0]) + reach - x0), za = Math.floor(Math.min(a[1], b[1]) - reach - z0), zb = Math.ceil(Math.max(a[1], b[1]) + reach - z0);
+    const dx = b[0] - a[0], dz = b[1] - a[1], l2 = dx * dx + dz * dz || 1e-9;
+    for (let cz = Math.max(0, za); cz <= Math.min(H - 1, zb); cz++) for (let cx = Math.max(0, xa); cx <= Math.min(W - 1, xb); cx++) {
+      const px = x0 + cx + .5, pz = z0 + cz + .5, t = Math.max(0, Math.min(1, ((px - a[0]) * dx + (pz - a[1]) * dz) / l2));
+      if (Math.hypot(a[0] + dx * t - px, a[1] + dz * t - pz) > reach) continue;
+      const i = cz * W + cx; let l = edgeOf.get(i); if (!l) edgeOf.set(i, l = []); if (l[l.length - 1] !== sh) l.push(sh);
+    }
+  };
+  for (const b of data.buildings) { if (b.skip || b.part || !b.p || b.p.length < 3) continue; const ring = b.solidRing || b.p, sh = { poly: ring, code: S.BUILDING }; shapes.push(sh);
+    for (let i = 1; i < ring.length; i++) markBand(sh, ring[i - 1], ring[i], 1.8);
+    if (b.solidRing) for (let i = 1; i < b.p.length; i++) markBand(sh, b.p[i - 1], b.p[i], 1.8); }   // the old footprint's edge cells too
+  for (const w of design.barriers) { const sh = { line: w, hw: .32, code: S.BARRIER }; shapes.push(sh); for (let i = 1; i < w.length; i++) markBand(sh, w[i - 1], w[i], 1.6); }
+  // a band cell deep inside another building (two footprints close together) must know that building too
+  for (const sh of shapes) { if (!sh.poly) continue; const xs = sh.poly.map(q => q[0]), zs = sh.poly.map(q => q[1]);
+    for (let cz = Math.max(0, Math.floor(Math.min(...zs) - z0)); cz <= Math.min(H - 1, Math.ceil(Math.max(...zs) - z0)); cz++) for (let cx = Math.max(0, Math.floor(Math.min(...xs) - x0)); cx <= Math.min(W - 1, Math.ceil(Math.max(...xs) - x0)); cx++) {
+      const i = cz * W + cx, l = edgeOf.get(i); if (!l || l.includes(sh)) continue;
+      // any part of the cell inside the polygon (its centre or a corner)
+      const px = x0 + cx, pz = z0 + cz; if (inPoly(sh.poly, px + .5, pz + .5) || inPoly(sh.poly, px + .02, pz + .02) || inPoly(sh.poly, px + .98, pz + .02) || inPoly(sh.poly, px + .02, pz + .98) || inPoly(sh.poly, px + .98, pz + .98)) l.push(sh);
+    } }
+  const distLine = (line, x, z) => { let d = Infinity; for (let i = 1; i < line.length; i++) { const a = line[i - 1], b = line[i], dx = b[0] - a[0], dz = b[1] - a[1], l2 = dx * dx + dz * dz || 1e-9, t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / l2)); d = Math.min(d, Math.hypot(a[0] + dx * t - x, a[1] + dz * t - z)); } return d; };
+  // the open surface beside an edge cell (what a solid-coded cell outside the true shape really is)
+  const openNear = i => { const cx = i % W, cz = (i - cx) / W, n = new Map(); for (let dz = -2; dz <= 2; dz++) for (let dx = -2; dx <= 2; dx++) { const x = cx + dx, z = cz + dz; if (x < 0 || z < 0 || x >= W || z >= H) continue; const c = codes[z * W + x]; if (!SURFACE[c].solid) n.set(c, (n.get(c) || 0) + 1); } let best = S.PAVE, bn = 0; for (const [c, k] of n) if (k > bn) { bn = k; best = c; } return best; };
+  const openCache = new Map();
+  /* the exact code at a point: the raster's, corrected along drawn building and wall outlines */
+  const codeAt = (x, z) => {
+    const cx = Math.floor((x - x0) / cell), cz = Math.floor((z - z0) / cell);
+    if (cx < 0 || cz < 0 || cx >= W || cz >= H) return S.OUT;
+    const i = cz * W + cx, c = codes[i], list = edgeOf.get(i);
+    if (!list || (c !== S.BUILDING && c !== S.BARRIER && SURFACE[c].solid)) return c;   // water / the edge of the map stay
+    for (const sh of list) if (sh.poly ? inPoly(sh.poly, x, z) : distLine(sh.line, x, z) < sh.hw) return sh.code;
+    if (c !== S.BUILDING && c !== S.BARRIER) return c;
+    let o = openCache.get(i); if (o === undefined) openCache.set(i, o = openNear(i)); return o;
+  };
+  const solidAt = (x, z) => SURFACE[codeAt(x, z)].solid;
+  return { x0, z0, W, H, cell, codes, at, codeAt, solidAt, edgeCells: edgeOf.size, landAt, solid, gangways, driveways, culdesacs, trees, accessLanes, grip: code => SURFACE[code]?.grip ?? .5, surface: code => SURFACE[code] };
 }
 
 /* Nearest cell matching `ok` to (x, z), searching outwards in rings (for snapping markers and spawns). */

@@ -18,7 +18,7 @@ const design = buildDesign(data);
 const R = buildRaster(data, design);
 const reach = reachable(R, design.garage.exit.x, design.garage.exit.z, ROAD_ONLY);
 snapMarkers(R, design.markers, reach);
-const surfaceAt = (x, z) => SURFACE[R.at(x, z)];
+const surfaceAt = (x, z) => SURFACE[R.codeAt(x, z)];
 
 // ---- clearance (distance to the nearest solid cell, in cells) on a 2 m grid, then A*
 const G = 2, gw = Math.ceil(R.W / G), gh = Math.ceil(R.H / G);

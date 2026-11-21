@@ -10,7 +10,7 @@ globalThis.localStorage ??= { getItem: () => null, setItem() {} };
 const data = JSON.parse(fs.readFileSync(new URL('../../dist/grove-world.json', import.meta.url)));
 const design = buildDesign(data), R = buildRaster(data, design), hw = design.i95.dense;
 const props = makePropColliders(), POST = { name: 'post', grip: 0, solid: true };
-const surfaceAt = (x, z) => props.hit(x, z) ? POST : SURFACE[R.at(x, z)];
+const surfaceAt = (x, z) => props.hit(x, z) ? POST : SURFACE[R.codeAt(x, z)];
 const chiron = { wheelbase: 2.71, width: 1.02, length: 4.54, mass: 1995, perf: { power: 3.6, top: 420 / 3.6, resist: .6, grip: 1.2, brake: 1.2, mass: 1995 }, world: { surfaceAt } };
 let fail = 0; const out = (ok, n, info) => { if (!ok) fail++; console.log((ok ? 'OK  ' : 'FAIL') + ' ' + n.padEnd(56) + ' ' + info); };
 const solidUnder = st => { const fx = Math.sin(st.heading), fz = Math.cos(st.heading); for (const [lx, lz] of [[0, 0], [.6, 1.6], [-.6, 1.6], [.6, -1.6], [-.6, -1.6]]) { const s = surfaceAt(st.x + fz * lx + fx * lz, st.z - fx * lx + fz * lz); if (s.solid) return s.name; } return null; };
@@ -59,7 +59,7 @@ for (const [deg, dt] of [[90, 1 / 60], [30, 1 / 60], [8, 1 / 60], [90, 1 / 10], 
   const st = { ...initialVehicle({ x: f.p[0] + n2[0] * 9, z: f.p[1] + n2[1] * 9, heading: Math.atan2(-n2[0], -n2[1]) }), contactGrace: 0, speed: -12 };
   const r = drive(st, 1.5, 1 / 60, { steer: 0, gas: 0, reverse: 1 }, { p: [f.p[0] + n2[0] * 12.9, f.p[1] + n2[1] * 12.9], n: n2 });
   out(r.past < 0 && !r.inside, 'reversing into the wall at 12 m/s', `centre ${(-r.past).toFixed(2)} m short`);
-  const g = { ...initialVehicle({ x: f.p[0] + n2[0] * 10.5, z: f.p[1] + n2[1] * 10.5, heading: f.h + 4 * Math.PI / 180 * side }), contactGrace: 0, speed: 100 };
+  const g = { ...initialVehicle({ x: f.p[0] + n2[0] * 11.1, z: f.p[1] + n2[1] * 11.1, heading: f.h + 4 * Math.PI / 180 * side }), contactGrace: 0, speed: 100 };
   let past = -1e9, inside = null, touched = 0;
   for (let t = 0; t < 1; t += 1 / 60) { advanceVehicle(g, { steer: 0, gas: 1 }, chiron, [], 1 / 60); inside ||= solidUnder(g); touched += g.touching ? 1 : 0;
     let k = 0, bd = 1e9; for (let j = 0; j < hw.length; j += 2) { const d = Math.hypot(hw[j][0] - g.x, hw[j][1] - g.z); if (d < bd) { bd = d; k = j; } }

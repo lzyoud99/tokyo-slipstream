@@ -1,5 +1,5 @@
 import { buildRelief, RELIEF } from './grove-relief.mjs';
-import { makePropColliders } from './grove-colliders.mjs';
+import { makePropColliders, addTrackColliders } from './grove-colliders.mjs';
 import * as pc from './vendor/playcanvas-2.24.1.min.mjs';
 import { Geometry, attach, material, palm, shadeTree } from './playcanvas-world.mjs';
 import { asphaltMaterial, waterMaterial, onWeather } from './playcanvas-atmosphere.mjs';
@@ -485,7 +485,7 @@ export function buildGroveWorld(app, data, design, raster, terrain = null) {
     if (LANDMARK_SKIP.has(b.id)) continue;
     if (LANDMARKS[b.id]) {
       const c2 = chunkOf(...c);
-      triangles += LANDMARKS[b.id]({ wall: c2.bldg, trim: c2.lit, rail: c2.rail, tri }, ring, { raster, S, faces: streetSide, seed: s0, ringOf: id => ringById.get(id), centre: b.centre }, b);
+      triangles += LANDMARKS[b.id]({ wall: c2.bldg, trim: c2.lit, rail: c2.rail, tri, props }, ring, { raster, S, faces: streetSide, seed: s0, ringOf: id => ringById.get(id), centre: b.centre }, b);
       kinds.landmark = (kinds.landmark || 0) + 1;
       continue;
     }
@@ -565,7 +565,9 @@ export function buildGroveWorld(app, data, design, raster, terrain = null) {
       props.add(x, z, .4, .9, 'tyre stack');
       triangles += 50;
     }
-    // timber post-and-rail fences round the run-off (solid in the drive raster)
+    // timber post-and-rail fences round the run-off: solid as exact rails (v110.47 QA: the 0.5 m raster stroke on the
+    // 1 m grid missed cells, so the car drove through 43% of the fence line); posts 0.14 m, rails to 1.08 m
+    addTrackColliders(props, T);   // fences, gantry legs and its sign panel (grove-colliders.mjs; the tests use the same)
     for (const f of T.fences) {
       let acc = 0;
       for (let i = 1; i < f.length; i++) {
@@ -578,14 +580,13 @@ export function buildGroveWorld(app, data, design, raster, terrain = null) {
     // start / finish gantry with the track name
     const s0 = T.center[0], h = T.start.heading, cx = Math.cos(h), cz = -Math.sin(h), g = chunkOf(...s0).lit, half = T.width / 2 + 1;
     for (const sd of [-1, 1]) g.beam([s0[0] + cx * sd * half, 0, s0[1] + cz * sd * half], [s0[0] + cx * sd * half, 7.4, s0[1] + cz * sd * half], .16, '#3a3d40', 6);
-    for (const sd of [-1, 1]) props.add(s0[0] + cx * sd * half, s0[1] + cz * sd * half, .1, 7.4, 'gantry leg');
     const tex = canvasTexture(device, textCanvas(['REGATTA PARK', 'DIRT LOOP'], { bg: '#7a3b18', border: '#f2d29a' }), 'Dirt loop sign');
-    sign(s0[0], s0[1], 6.6, h, T.width + 1, 1.7, tex);
+    sign(s0[0], s0[1], 6.6, h, T.width + 1, 1.7, tex, false, false);   // its colliders: addTrackColliders
     ribbon([[s0[0] + cx * T.width / 2, s0[1] + cz * T.width / 2], [s0[0] - cx * T.width / 2, s0[1] - cz * T.width / 2]], .6, .02, '#f2f2ee', { kind: 'lit' });
   }
 
   // ---------- signs (two-sided panels on posts)
-  function sign(x, z, y, heading, w, h, tex, posts = false) {
+  function sign(x, z, y, heading, w, h, tex, posts = false, solid = true) {
     // a panel centred on the entity origin, front facing local +Z; the back face carries mirrored UVs so the text
     // reads correctly from both sides
     const g = new Geometry(), a = w / 2, b = h / 2;
@@ -594,7 +595,9 @@ export function buildGroveWorld(app, data, design, raster, terrain = null) {
     const e = attach(app, 'Sign', [[g.mesh(device, [0, 1, 1, 1, 1, 0, 0, 0, 1, 0, 0, 0, 0, 1, 1, 1]), unlitTextured(tex)]], root);
     e.setPosition(x, TH(x, z), z); e.setEulerAngles(0, heading * 180 / Math.PI, 0);
     const cx = Math.cos(heading) * a, cz = -Math.sin(heading) * a;
-    if (posts) for (const s of [-1, 1]) { chunkOf(x, z).lit.beam([x + cx * s * .9, 0, z + cz * s * .9], [x + cx * s * .9, y - b, z + cz * s * .9], .1, '#4a4e52', 6); props.add(x + cx * s * .9, z + cz * s * .9, .06, y + b, 'sign post'); }
+    if (posts) for (const s of [-1, 1]) { chunkOf(x, z).lit.beam([x + cx * s * .9, 0, z + cz * s * .9], [x + cx * s * .9, y - b, z + cz * s * .9], .1, '#4a4e52', 6); props.add(x + cx * s * .9, z + cz * s * .9, .1, y + b, 'sign post'); }
+    // v110.47 (QA): the panel itself is solid in its own height band (a flying Roadster hits it; cars pass beneath)
+    if (solid) props.addSegment([x - cx, z - cz], [x + cx, z + cz], .06, y + b, 'sign panel', y - b);
     return e;
   }
   // I-95 gantries at the north end (closed ahead) and the closed south end
@@ -602,7 +605,8 @@ export function buildGroveWorld(app, data, design, raster, terrain = null) {
     const N = design.i95.north, hw = data.layout.highway, p = [hw[0][0] + (hw[1][0] - hw[0][0]) * .35, hw[0][1] + (hw[1][1] - hw[0][1]) * .35];
     const h = headingOf(hw[1], hw[0]), cx = Math.cos(h), cz = -Math.sin(h), g = chunkOf(...p).lit;
     for (const s of [-1, 1]) g.beam([p[0] + cx * s * 13, 0, p[1] + cz * s * 13], [p[0] + cx * s * 13, 7.6, p[1] + cz * s * 13], .22, '#6c7378', 8);
-    for (const s of [-1, 1]) props.add(p[0] + cx * s * 13, p[1] + cz * s * 13, .14, 7.6, 'gantry leg');
+    for (const s of [-1, 1]) props.add(p[0] + cx * s * 13, p[1] + cz * s * 13, .22, 7.6, 'gantry leg');
+    props.addSegment([p[0] - cx * 13.25, p[1] - cz * 13.25], [p[0] + cx * 13.25, p[1] + cz * 13.25], .25, 7.45, 'gantry crossbar', 6.95);
     g.box(p[0], 7.2, p[1], 26.5, .5, .5, '#6c7378', '#6c7378', h);
     const t1 = canvasTexture(device, textCanvas(['I-95 NORTH', 'Fort Lauderdale'], { w: 512, h: 160 }), 'I-95 N');
     const t2 = canvasTexture(device, textCanvas(['ROAD CLOSED', '1/4 mile'], { w: 512, h: 160, bg: '#c25b18' }), 'WPB');
@@ -699,7 +703,7 @@ export function buildGroveWorld(app, data, design, raster, terrain = null) {
         { const R = 6, o = pool.positions.length / 3; pool.positions.push(ax, .09, az); pool.normals.push(0, 1, 0); pool.colors.push(1, 1, 1, 1);
           for (let i = 0; i < 16; i++) { const a = i / 16 * Math.PI * 2; pool.positions.push(ax + Math.cos(a) * R, .09, az + Math.sin(a) * R); pool.normals.push(0, 1, 0); pool.colors.push(0, 0, 0, 1); }
           for (let i = 0; i < 16; i++) pool.indices.push(o, o + 1 + (i + 1) % 16, o + 1 + i); }
-        props.add(x, z, .12, top, 'streetlight'); furniture.lights++; triangles += 60;
+        props.add(x, z, .17, top, 'streetlight');   // its base plinth (0.34 m square) is the widest part a bumper meets furniture.lights++; triangles += 60;
       });
     }
     // bus shelters on the two main bayfront roads, one every ~220 m along the whole road (OSM splits it into many short

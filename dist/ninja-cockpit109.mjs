@@ -8,8 +8,11 @@ const shade = (hex, k) => { const n = parseInt(hex.slice(1), 16), c = [(n >> 16)
   return '#' + c.map(v => v.toString(16).padStart(2, '0')).join(''); };
 export function ninjaCockpit109(canvasEl) {
   const cv = document.createElement('canvas'); cv.id = 'ninjaCockpit'; cv.setAttribute('aria-hidden', 'true');
-  Object.assign(cv.style, { position: 'fixed', pointerEvents: 'none', zIndex: 1, display: 'none' });
-  document.body.appendChild(cv);
+  // v110.48 (QA): inside the game frame, above the 3D view and below the HUD and touch controls (as a page-level fixed
+  // canvas it sat over the speed readout on phones)
+  const host = canvasEl.closest('.game');
+  Object.assign(cv.style, { position: host ? 'absolute' : 'fixed', pointerEvents: 'none', zIndex: host ? 2 : 1, display: 'none' });
+  (host || document.body).appendChild(cv);
   const ctx = cv.getContext('2d');
   let shown = false, W = 0, H = 0, lastDraw = 0;
   const fit = (bottomCut = 0) => {
@@ -17,7 +20,8 @@ export function ninjaCockpit109(canvasEl) {
     // sit on the 3D viewport's bottom edge, or on the top of the control bar when that covers it (v109 had none)
     const barTop = bar && getComputedStyle(bar).display !== 'none' ? bar.getBoundingClientRect().top : Infinity;
     const h = Math.max(120, Math.min(r.height * (1 - bottomCut), barTop - r.top));
-    Object.assign(cv.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: h + 'px' });
+    const o = host ? host.getBoundingClientRect() : { left: 0, top: 0 };
+    Object.assign(cv.style, { left: (r.left - o.left - (host ? host.clientLeft : 0)) + 'px', top: (r.top - o.top - (host ? host.clientTop : 0)) + 'px', width: r.width + 'px', height: h + 'px' });
     const w2 = Math.round(r.width * dpr), h2 = Math.round(h * dpr);
     if (cv.width !== w2 || cv.height !== h2) { cv.width = w2; cv.height = h2; }
     W = w2; H = h2;

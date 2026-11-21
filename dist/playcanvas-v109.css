@@ -148,3 +148,22 @@ body.on-foot .desktop-controls:not(.foot-controls) { display: none; }
 select { color-scheme: dark; }
 select option, select optgroup { background: #0f122a; color: #ebddca; }
 select option:checked { background: #2a3170; color: #ffffff; }
+/* v110.48 (QA): phone layouts with nothing over anything.
+   Landscape: the pedals are a two-column block in the bottom-right corner, the minimap moves up under the quick buttons,
+   and the speed readout sits right of the stick. Portrait: three-column pedals (the stick keeps its size) and the pause
+   button below the place name (it sat under the quick buttons). */
+@media (max-height: 500px) and (pointer: coarse) {
+  .touch { bottom: 26px; left: max(12px, env(safe-area-inset-left)); right: max(12px, env(safe-area-inset-right)); }
+  .touch-pedals { display: grid; grid-template-columns: repeat(2, minmax(64px, auto)); gap: 6px; align-items: end; }
+  .touch-pedals button { height: 38px; min-width: 64px; }
+  #driveStick { width: 92px; }
+  #minimap { width: 78px; height: 78px; inset: 58px 14px auto auto; }
+  .bottom-hud { left: 128px; bottom: 22px; }
+  .boost-hud { position: absolute; right: 168px; bottom: 0; }
+}
+@media (max-width: 700px) and (pointer: coarse) {
+  .touch-pedals { display: grid; grid-template-columns: repeat(3, auto); gap: 6px; }
+  .touch-pedals button { min-width: 56px; }
+  .pause-btn { right: auto; left: 14px; top: 86px; }
+  #prompt { top: 100px; bottom: auto; }   /* above the pedals (it sat on them on foot) */
+}

@@ -22,6 +22,7 @@ export function stepPerson(p, inp, dt, env) {
   // move, then push out of anything solid (each axis on its own: slides along walls)
   const blocked = (x, z) => { const r = P.radius;
     for (const [ox, oz] of [[0, 0], [r, 0], [-r, 0], [0, r], [0, -r], [r * .7, r * .7], [-r * .7, r * .7], [r * .7, -r * .7], [-r * .7, -r * .7]]) if (env.solid(x + ox, z + oz)) return true;
+    if (env.circle && env.circle(x, z, r)) return true;   // thin solids (fences, posts) as exact shapes
     for (const c of env.cars || []) { const dx = x - c.x, dz = z - c.z, h = c.heading, lx = dx * Math.cos(h) - dz * Math.sin(h), lz = dx * Math.sin(h) + dz * Math.cos(h);
       if (Math.abs(lx) < (c.width || 1) + r && Math.abs(lz) < c.length / 2 + r) return true; }
     return false; };

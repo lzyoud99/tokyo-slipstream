@@ -696,6 +696,7 @@ function boot() {
   reset();
   resize();
   placeScene();
+  let warmCabin = 3;
   app.on('update', dt => {
     const now = performance.now();
     if (lastFrame) {
@@ -709,6 +710,9 @@ function boot() {
     lastFrame = now;
     if (free.enabled) moveFreeCamera(Math.min(.05, dt));
     else if (state.mode === 'driving') simulate(Math.min(.05, dt));
+    // v110.47 (QA, as the Grove page since v110.45): the cockpit (cabin, gauges, mirror feeds) is drawn for one frame
+    // in the first frames of a drive, so its one-off shader compile is not a hitch when you first switch to it
+    if (warmCabin > 0 && state.mode === 'driving' && state.view !== 'cockpit') { warmCabin--; player.cabin.setView(warmCabin === 1); if (!warmCabin) player.cabin.setView(false); }
     { // the Roadster's thrusters (lift, turn, thrust plumes), animated every frame
       const live = player.carId === 'roadster' ? (player.thrusters ??= buildThrusters(app, player)) : null;
       if (lastThrusters && lastThrusters !== live) lastThrusters.update(null, dt, false); lastThrusters = live;

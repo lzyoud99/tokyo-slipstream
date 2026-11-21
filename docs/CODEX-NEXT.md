@@ -1,3 +1,19 @@
+# For Codex: deploy v110.48 beta and retest your QA list
+
+v110.48 answers your v110.46 QA handoff item by item. See `docs/QA-V110.46-RETEST.md` for each item's status and numbers; screenshots are in `docs/shots/qa-v110.48-*`. Confirm **V110.48 BETA** / **v110.48** everywhere, then rerun your replays:
+
+- **Fence:** Regatta Park fence from x −392.18, z −189.28, heading −1.633. Also on foot, and through the entry opening.
+- **Sign:** the Roadster through the start sign at about 6 m (it should stop), under it on the ground, and above it. Also the I-95 north gantry, and the endless I-95's overhead gantries.
+- **RaptorTRAX:** turning both ways at 25 km/h on the endless I-95, and over Grove kerbs. Each track unit should follow its own corner.
+- **Tree corner:** the corner scrape at 1.17 m offset (keeps about 58 of 83 km/h), and head-on.
+- **Buildings:** your edge scan and Shake-A-Leg. Also the Grand Bay towers (now solid on their drawn, twisted floor plate) and the landmark columns, planters and boats.
+- **I-95 walls:** the through-lane, exit-side divider, Coconut Grove exit and north / south closure tests.
+- **Poles:** head-on and corner, at normal and low frame rates.
+- **Phones:** 844 × 390 and 390 × 844, driving (Ninja first person) and on foot. Nothing should overlap.
+- **Bayshore:** chase → cockpit, first and subsequent switches.
+
+---
+
 # For Codex: deploy v110.47 beta and retest
 
 v110.47 renames the game **Slipstream** and the city **The Grove**, and reworks the police, getting out, melee, ragdolls, panels and doors (handoff section v110.47). Confirm **V110.47 BETA** / **v110.47**, then retest:

@@ -106,6 +106,18 @@ function highwaySurface(x, z) {
   if (into >= DIVIDER_FROM && into <= EXIT_LEN && dx <= -EDGE - .2 && dx >= -EDGE - .7) return HSOLID;
   return Math.abs(dx) < EDGE ? HROAD : HSHOULDER;
 }
+/* v110.47 (QA): the endless I-95's overhead gantries (advance sign 450 m before each exit, exit sign at the gore) are solid
+ * at their height for a flying Roadster: the crossbar (7.03-7.48 m) and the sign panels on it (7.85-9.95 m); cars pass
+ * under. Returns a contact normal (car -> gantry) like grove-colliders box(). */
+function highwayObstacle(x, z, h, B, L, alt, top) {
+  if (top < 7.0 || alt > 9.95) return null;
+  const ext = Math.abs(Math.cos(h)) * L + Math.abs(Math.sin(h)) * B, k = Math.floor(z / PERIOD);
+  for (let j = k - 1; j <= k + 1; j++) for (const dz of [-450, -8]) {
+    const gz = j * PERIOD + EXIT_AT + dz, d = z - gz, xL = HX - SHOULDER - (dz > -100 ? 4 : 0) - .4, xR = HX + SHOULDER + .4;
+    if (Math.abs(d) < ext + .25 && x > xL - B - L && x < xR + B + L) return { nx: 0, nz: d < 0 ? 1 : -1 };
+  }
+  return null;
+}
 const HSOLID = { ...SURFACE[S.BARRIER], name: 'barrier' }, HROAD = SURFACE[S.ROAD], HSHOULDER = SURFACE[S.PAVE];
 
 function buildHighway(app, textCanvas) {
@@ -299,7 +311,7 @@ function buildSignals(app, lights, propColliders = null, terrain = null) {
     const back = Math.max(7, a.w / 2 + 5), side = a.w / 2 + 1.2, lane = a.e.oneway ? 0 : Math.max(1.3, Math.min(3.2, a.w / 4));
     const px = l.x - fx * back + rx * side, pz = l.z - fz * back + rz * side, hx = l.x - fx * back + rx * lane, hz = l.z - fz * back + rz * lane;
     poles.beam([px, 0, pz], [px, 6, pz], .11, '#3d4246', 6);
-    propColliders?.add(px, pz, .2, 6, 'signal pole');
+    propColliders?.add(px, pz, .11, 6, 'signal pole');   // the drawn pole's radius (v110.47 QA: no padding)
     poles.beam([px, 5.85, pz], [hx, 5.85, hz], .06, '#3d4246', 5);
     poles.box(hx, 4.65, hz, .38, 1.15, .3, '#22262a', '#22262a', H);
     poles.box(px, 0, pz, .4, .2, .4, '#8f8d88');
@@ -428,7 +440,7 @@ async function boot() {
   // jets clears what it is above, rests on a roof it settles onto, and is stopped by anything taller. The map edge
   // (outside cells) stays closed at any height; over water the car hovers (it cannot settle into the bay).
   const heightMap = buildHeightMap(data, design, raster);
-  const jetFloor = (x, z) => { const c = raster.at(x, z); return c === S.WATER ? .5 : heightMap.at(x, z) * (raster.solid(c) || c === S.TREE ? 1 : 0); };
+  const jetFloor = (x, z) => { const c = raster.codeAt(x, z); return c === S.WATER ? .5 : heightMap.at(x, z) * (raster.solid(c) || c === S.TREE ? 1 : 0); };
   const reach = reachable(raster, design.garage.exit.x, design.garage.exit.z, ROAD_ONLY);
   snapMarkers(raster, design.markers, reach);
   const terrain = buildTerrain(raster);                        // v110.43 elevation (grove-terrain.mjs)
@@ -439,7 +451,7 @@ async function boot() {
   const loadMs = performance.now() - t0;
   // the drive surface: the raster plus the props it cannot hold (posts, poles, gantry legs: grove-colliders.mjs)
   const POST = { name: 'post', grip: 0, solid: true };
-  const surfaceAt = (x, z) => world.props.hit(x, z, state.jet ? state.jet.alt : 0) ? POST : SURFACE[raster.at(x, z)];
+  const surfaceAt = (x, z) => world.props.hit(x, z, state.jet ? state.jet.alt : 0) ? POST : SURFACE[raster.codeAt(x, z)];   // v110.47: exact building / wall edges
   // district street life
   const roadGraph = buildRoadGraph(data, raster), streets = makeTraffic(roadGraph);
   const slots = parkingSlots(data, raster), walks = walkways(data, raster);
@@ -505,7 +517,7 @@ async function boot() {
     }
   }
   // pedestrians on the paths near the player
-  const ragdolls = buildRagdollPool(app, 5), wallsAt = { solid: (x, z) => raster.solid(raster.at(x, z)) || world.props.hit(x, z, 0), groundAt: (x, z) => gy(x, z) + (world.relief ? world.relief.heightAt(x, z) : 0) };
+  const ragdolls = buildRagdollPool(app, 5), wallsAt = { solid: (x, z) => raster.solidAt(x, z) || world.props.hit(x, z, 0), groundAt: (x, z) => gy(x, z) + (world.relief ? world.relief.heightAt(x, z) : 0) };
   function hitWalker(w, vx, vz, heading) {
     if (w.rag) { ragdolls.release(w.slot); w.rag = null; }
     w.rag = makeRagdoll(w.x, w.z, heading, gy(w.x, w.z)); phase2?.crime('pedestrian'); scare(w.x, w.z); strike(w.rag, vx, vz, player.bike ? 1.05 : .82);
@@ -678,7 +690,7 @@ async function boot() {
   // on air; anything taller still stops it, and outside the map stays closed at any height
   const AIR = { ...SURFACE[S.ROAD], name: 'air' }, ROOF = { ...SURFACE[S.PAVE], name: 'roof' };
   const jetSurfaceAt = (x, z) => {
-    const c = raster.at(x, z), j = state.jet;
+    const c = raster.codeAt(x, z), j = state.jet;
     if (world.props.hit(x, z, j ? j.alt : 0)) return POST;
     if (!j || j.alt <= 0 || c === S.OUT) return SURFACE[c];
     const top = jetFloor(x, z);
@@ -687,7 +699,10 @@ async function boot() {
   };
   const WALL = SURFACE[S.BUILDING], FLOOR = { ...SURFACE[S.PAVE], name: 'concrete' };
   const garageSurface = (x, z) => showroom.solidAt(x, z) ? WALL : FLOOR;
-  const vehicle = () => Object.assign(player, { world: { surfaceAt: state.place === 'highway' ? highwaySurface : state.place === 'garage' ? garageSurface : hasJets() ? jetSurfaceAt : surfaceAt } });
+  // v110.47 (QA): thin solids as exact shapes against the car's rectangle, in their height band (grove-colliders box())
+  const obstacle = (x, z, h, B, L) => { const alt = state.jet ? state.jet.alt : 0; return world.props.box(x, z, h, B, L, alt, alt + (player.bounds?.max?.[1] || 1.35)); };
+  const vehicle = () => Object.assign(player, { world: { surfaceAt: state.place === 'highway' ? highwaySurface : state.place === 'garage' ? garageSurface : hasJets() ? jetSurfaceAt : surfaceAt,
+    obstacle: state.place === 'roam' ? obstacle : state.place === 'highway' && state.jet ? (x, z, h, B, L) => highwayObstacle(x, z, h, B, L, state.jet.alt, state.jet.alt + (player.bounds?.max?.[1] || 1.35)) : null } });
   const RUN_KEY = 'tokyo-slipstream-grove-i95-run', GARAGE_HINT = byId('startHint').textContent;
   const run = { score: 0, combo: 0, comboT: 0, best: 0, distance: 0, startZ: 0 };
   try { const saved = JSON.parse(localStorage.getItem(RUN_KEY) || 'null'); if (saved && Number.isFinite(saved.best)) { run.best = saved.best; run.last = saved.last; } } catch {}

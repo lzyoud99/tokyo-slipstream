@@ -174,7 +174,7 @@ export function installPhase2(ctx) {
 
   // ---------- getting out, getting in, taking cars
   const leftOf = (h, d) => [Math.cos(h) * d, -Math.sin(h) * d];
-  const free = (x, z) => !raster.solid(raster.at(x, z)) && !world.props.hit(x, z, 0);
+  const free = (x, z) => !raster.solidAt(x, z) && !world.props.hit(x, z, 0);
   function exitCar() {
     if (state.place !== 'roam' || state.mode !== 'driving' || (state.jet?.alt || 0) > .2) return;
     if (Math.abs(state.speed) > 3) { bailOut?.(); return; }   // v110.47: get out whenever you like (at speed you bail out)
@@ -255,7 +255,8 @@ export function installPhase2(ctx) {
 
   // ---------- each frame on foot
   const env = {
-    solid: (x, z) => inside ? interiorSolid(x, z) : (raster.solid(raster.at(x, z)) || !!world.props.hit(x, z, 0)),
+    solid: (x, z) => inside ? interiorSolid(x, z) : (raster.solidAt(x, z) || !!world.props.hit(x, z, 0)),
+    circle: (x, z, r) => { if (inside) return false; const a = Math.max(0, (person.y ?? 0) - (person.ground ?? person.y ?? 0)); return !!world.props.circle(x, z, r, a, a + 1.75); },   // v110.47: fences, posts exactly
     groundAt: (x, z) => inside ? 0 : gy(x, z) + (world.relief ? world.relief.heightAt(x, z) : 0),
     cars: []
   };

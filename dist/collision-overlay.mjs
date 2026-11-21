@@ -31,9 +31,14 @@ export function makeCollisionOverlay(app, { raster, props, relief, solidCode, gr
         for (const [dx, dz, ax, az, bx, bz] of [[1, 0, 1, 0, 1, 1], [-1, 0, 0, 0, 0, 1], [0, 1, 0, 1, 1, 1], [0, -1, 0, 0, 1, 0]])
           if (!solidCode(raster.at(x + .5 + dx, z + .5 + dz))) { seg([x + ax, .06, z + az], [x + bx, .06, z + bz], C.wall); seg([x + ax, 1.2, z + az], [x + bx, 1.2, z + bz], C.wall); seg([x + ax, .06, z + az], [x + ax, 1.2, z + az], C.wall); }
       }
-      for (const p of props.near(state.x, state.z, R)) for (let i = 0; i < 12; i++) {
+      for (const p of props.near(state.x, state.z, R)) if (p.type === 's') {
+        // a segment collider (fence rail, sign panel, box outline): its two long sides at the bottom and top of its band
+        const dx = p.bx - p.ax, dz = p.bz - p.az, l = Math.hypot(dx, dz) || 1, ox = -dz / l * p.r, oz = dx / l * p.r, y0 = (p.y0 || 0) + .06;
+        for (const s2 of [1, -1]) for (const y of [y0, p.h]) seg([p.ax + ox * s2, y, p.az + oz * s2], [p.bx + ox * s2, y, p.bz + oz * s2], C.prop);
+        for (const [x, z] of [[p.ax, p.az], [p.bx, p.bz]]) seg([x, y0, z], [x, p.h, z], C.prop);
+      } else for (let i = 0; i < 12; i++) {
         const a = i / 12 * 6.283, b = (i + 1) / 12 * 6.283;
-        for (const y of [.06, p.h]) seg([p.x + Math.sin(a) * p.r, y, p.z + Math.cos(a) * p.r], [p.x + Math.sin(b) * p.r, y, p.z + Math.cos(b) * p.r], C.prop);
+        for (const y of [(p.y0 || 0) + .06, p.h]) seg([p.x + Math.sin(a) * p.r, y, p.z + Math.cos(a) * p.r], [p.x + Math.sin(b) * p.r, y, p.z + Math.cos(b) * p.r], C.prop);
         if (i % 3 === 0) seg([p.x + Math.sin(a) * p.r, .06, p.z + Math.cos(a) * p.r], [p.x + Math.sin(a) * p.r, p.h, p.z + Math.cos(a) * p.r], C.prop);
       }
       if (relief) for (const run of relief.runs) {

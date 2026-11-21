@@ -1053,3 +1053,68 @@ A clang when a panel tears off, the explosion boom (once), a thump when the spri
 - **Verified** in the browser with a before / after close-up.
 - **Siren:** silent outside The Grove (garage, I-95, interiors, paused).
 - **Roadster jets fall under gravity** (`roadster-jets.mjs`). Lit, the lift jets still hold a 3 m/s climb (pushing at about 2.5 g to get there). Cut, the car falls freely at 9.81 m/s², where it used to sink at a constant 2.8 m/s; a hard landing thumps. `jets-test` was updated (7.1 m after 1 s from the 12 m ceiling).
+
+## v110.48: Codex QA handoff (findings from v110.46, `62a3ac3`), retested on the v110.47 head and fixed (Claude)
+
+The per-item report with statuses and screenshots is in `docs/QA-V110.46-RETEST.md`. Summary of the engine changes:
+
+### Exact colliders for thin and edge solids
+- **`grove-colliders.mjs` rewrite.**
+  - **Shapes:**
+    - circles (posts, trunks, columns);
+    - segments with a half thickness (fence rails, sign panels, gantry crossbars, planters);
+    - oriented boxes as their outline (City Hall's entrance blocks, US Sailing's boats on trailers).
+  - **Height band:** each has `y0..h`, so a sign panel 5.75–7.45 m up stops a flying Roadster at that height, and cars pass underneath.
+  - **`box()`:** tests the car's real rectangle against them exactly (Liang–Barsky clip for segments). It returns the contact normal (car → collider) and the touching point.
+  - **No padding:** before, it was point tests against circles padded to 0.25 m.
+- **Physics (`playcanvas-physics.mjs` `worldContact`):**
+  - `blocked()` also asks `W.obstacle(x, z, h, B, L)`;
+  - the slide uses the obstacle's own normal (posts no longer add the raster's axis-aligned gradient);
+  - a post caught on a corner keeps its tangential motion instead of being cut to 20%;
+  - an off-centre blow adds a yaw kick.
+- **Registered where drawn, at the drawn radius** (several were registered thinner than drawn):
+  - sign posts 0.10 m (was 0.06), Regatta gantry legs 0.16 m (was 0.10), I-95 gantry legs 0.22 m (was 0.14);
+  - signal poles 0.11 m (was padded to 0.25), streetlights 0.17 m (the base plinth);
+  - every sign panel (`sign()`), and the I-95 north gantry crossbar.
+- **Regatta Park fence:** exact rails (0.07 m half thickness, 1.08 m tall, `addTrackColliders`, shared with the tests), not a 0.5 m raster stroke that missed 43% of the line.
+- **On foot:** `stepPerson` tests a 0.30 m body circle against the same colliders (`env.circle`).
+- **Endless I-95:** the overhead gantries (advance and gore) are solid at their height for a flying Roadster (`highwayObstacle`).
+
+### Exact building and wall edges (`grove-raster.mjs` `codeAt` / `solidAt`)
+- **The cells along every drawn building outline** (within 1.8 m) and **every jersey wall line** (within 1.6 m) remember those shapes, and there the true shape decides:
+  - inside the footprint, or within 0.32 m of a wall line (its drawn 0.64 m base), is solid;
+  - outside is the open surface next to it.
+- **Overlapping bands:** a band cell also lists every building that covers it (two footprints close together).
+- **Unchanged:** water, the map edge, airport buildings and the deep interiors stay the raster's.
+- **Who uses it:** the drive, the Roadster's jets, on foot and the ragdolls; the tests use it too.
+- **Cost:** about 0.3 s more raster build (247k edge cells) and about 0.3 µs per lookup.
+- **Landmarks:**
+  - The Grand Bay towers stand on their twisted floor plate, not the OSM footprint (`grove-landmark-shapes.mjs` `groundOutline`, shared with the drawing). About 230 m² of each tower used to be drivable and about 145 m² of empty footprint solid.
+  - Landmark extras outside footprints are solid: porte-cochère, palapa and Grand Bay ground-storey columns, flagpoles, City Hall's entrance blocks, US Sailing's boats and hoist posts, Grand Bay's planters.
+
+### RaptorTRAX
+- **Each track unit** (its rollers and its belt, 8 belt phases) is split per corner and hangs on that corner's wheel mount. It follows that corner's suspension travel, and the front units steer.
+- **Before:** the belts rode on the rolling body.
+
+### Phones
+- Landscape: the pedals are a two-column block bottom-right, the minimap sits under the quick buttons, and the speed readout sits right of the stick.
+- Portrait: three-column pedals, Pause under the place name, and the on-foot prompt above the pedals.
+- The Ninja's 2D first-person canvas now lives inside the game frame, under the HUD.
+
+### Bayshore cockpit warm-up
+- `playcanvas-drive.mjs` draws the cockpit for one frame early in the drive, as the Grove page has since v110.45.
+
+### Tests
+- **`thin-colliders-test.mjs` (14 checks):**
+  - the fence replay and 488 fence approaches;
+  - the entry opening;
+  - on foot;
+  - the sign (at height, underneath, above);
+  - thin poles at 60 / 10 fps;
+  - the tree head-on and as a corner scrape;
+  - building edges (33k samples) and wall edges (3k samples);
+  - Grand Bay;
+  - the Shake-A-Leg replay.
+- **`version-test.mjs`:** one release label everywhere.
+- **`wall-test.mjs`:** measures the body against the drawn wall line (≥ 0.32 m).
+- **`collision-test.mjs`:** the glancing-scrape start is moved 0.6 m closer (the wall's face moved out to its drawn base).
