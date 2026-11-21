@@ -515,6 +515,28 @@ async function boot() {
   app.on('destroy', () => ragdolls.dispose());
   const here = () => phase2?.onFoot ? phase2.person : state;   // v110.44: the district fills in round you, on foot or driving
   const panic = { x: 0, z: 0, until: -1 };
+  // thrown off the bike: the rider as a ragdoll from the seat, the bike down on its side; once the body settles you
+  // stand up where it lies (on foot, the bike beside you: Enter rides on)
+  let thrown = null;
+  const riderOutfit = ['#c4ef6a', '#1d1f24', '#c68c62', '#2a1d14'];
+  function throwRider(vel) {
+    const h = state.heading, y0 = gy(state.x, state.z) + .55;
+    const rag = makeRagdoll(state.x, state.z, h, y0); strike(rag, vel[0] * 1.05, vel[2] * 1.05, .6);
+    const user = { rag }; user.slot = ragdolls.take(user, riderOutfit);
+    thrown = { user, t: 0 }; player.rider && (player.rider.enabled = false);
+    state.speed *= .25; state.vLat = 0; state.bikeDown = true; scare(state.x, state.z, 6);
+    audio.sfx?.('thump', 1); showBanner('Thrown off', 'Get up, then Enter at the bike to ride on', 3);
+  }
+  function updateThrown(dt) {
+    if (!thrown) return;
+    const { user } = thrown; thrown.t += dt;
+    stepRagdoll(user.rag, Math.min(dt, 1 / 30), wallsAt); ragdolls.draw(user.slot, user.rag);
+    if (state.mode === 'driving') { state.speed *= Math.exp(-3 * dt); state.vLat = 0; }   // the riderless bike slides to a stop
+    if ((user.rag.settled && user.rag.still > 1.2) || thrown.t > 6) {
+      const pel = user.rag.p[RAGDOLL.I.pelvis]; ragdolls.release(user.slot); thrown = null;
+      state.speed = 0; phase2.ejectTo(pel[0], pel[2], state.heading);
+    }
+  }
   const scare = (x, z, secs = 8) => { panic.x = x; panic.z = z; panic.until = performance.now() / 1000 + secs; };
   function updateWalkers(dt, t) {
     for (const w of walkers) {
@@ -609,7 +631,10 @@ async function boot() {
   // parked in your bay (or being turned to face the ramp): showroom orbit camera, bay panel, no driving controls
   const inBay = () => state.place === 'garage' && (state.mode === 'garage' || state.mode === 'leaving');
   let lastParked = null;
-  const syncParked = () => { const p = inBay(); if (p !== lastParked) { lastParked = p; document.body.classList.toggle('in-bay', p); } };
+  let lastFoot = null;
+  const syncParked = () => { const p = inBay(); if (p !== lastParked) { lastParked = p; document.body.classList.toggle('in-bay', p); }
+    const f = state.mode === 'onfoot'; if (f !== lastFoot) { lastFoot = f; document.body.classList.toggle('on-foot', f);
+      for (const [k, car, foot] of [['handbrake', 'Drift', 'Run'], ['gas', 'Gas', 'Walk'], ['lift', 'Lift', 'Jump']]) { const b = document.querySelector(`.touch-pedals [data-drive="${k}"]`); if (b) b.textContent = f ? foot : car; } } };   // v110.45: touch controls on foot too
   // up on the jets the car clears whatever is lower than it (walls, cars' paths, roofs it is above, the bay) and drives
   // on air; anything taller still stops it, and outside the map stays closed at any height
   const AIR = { ...SURFACE[S.ROAD], name: 'air' }, ROOF = { ...SURFACE[S.PAVE], name: 'roof' };
@@ -1143,7 +1168,7 @@ async function boot() {
     // v110.39: independent-wheel suspension over the ground relief (raised sidewalks and kerbs), weight transfer, landings
     const sus = rigSuspension(player, state, dt, { heightAt: state.place === 'roam' ? world.relief?.heightAt : null, base: state.jet ? state.jet.alt - (state.jet.floor || 0) : 0, flying: up });
     poseRig(player, sus ? { steer: state.wheelAngle, roll: sus.roll, pitch: sus.pitch, heave: sus.heave, travel: sus.travel,
-      spin: player.wheels.map(w => ((w.front ? state.wheelTravel : (state.rearTravel ?? state.wheelTravel)) / w.radius) % (Math.PI * 2)) } : { steer: state.wheelAngle, roll: up ? 0 : state.roll, pitch: up ? 0 : state.pitch - wheelieTilt(), heave: up ? 0 : state.suspension + wheelieLift(),
+      spin: player.wheels.map(w => ((w.front ? state.wheelTravel : (state.rearTravel ?? state.wheelTravel)) / w.radius) % (Math.PI * 2)) } : { steer: state.wheelAngle, roll: up ? 0 : player.bike && state.bikeDown ? 1.42 : state.roll, pitch: up ? 0 : state.pitch - wheelieTilt(), heave: up ? 0 : state.suspension + wheelieLift(),
       spin: player.wheels.map(w => ((w.front ? state.wheelTravel : (state.rearTravel ?? state.wheelTravel)) / w.radius) % (Math.PI * 2)) });
     if (inBay() && !free.enabled) {
       // showroom orbit: slow auto-turn until dragged (kept inside the room)
@@ -1361,7 +1386,7 @@ async function boot() {
   addEventListener('resize', fitViewport); setInterval(fitViewport, 400);
 
   // ---- frame loop
-  const frameTimes = []; let lastFrame = 0, lastHud = 0, lastMini = 0, lastBig = 0;
+  const frameTimes = []; let lastFrame = 0, lastHud = 0, lastMini = 0, lastBig = 0, warmCabin = 3;
   const wheelAt = (lx, lz) => [state.x + lx * Math.cos(state.heading) + lz * Math.sin(state.heading), state.z - lx * Math.sin(state.heading) + lz * Math.cos(state.heading)];
   app.on('update', dtRaw => {
     const now = performance.now(), dt = Math.min(.05, dtRaw);
@@ -1373,7 +1398,7 @@ async function boot() {
       if (state.place === 'highway') driveTraffic(dt);
       else if (state.place === 'roam') driveDistrict(dt, now / 1000);
       const sceneryNear = state.place === 'roam' ? parked.filter(c => c.slot && !c.taken && Math.abs(c.x - state.x) < 30 && Math.abs(c.z - state.z) < 30).concat(phase2.abandoned ? [phase2.abandoned] : []) : [];
-      const inp = { ...input() }, rocket = hasJets() && state.place !== 'garage';
+      const inp = thrown ? { steer: 0, gas: 0, reverse: 0, handbrake: false } : { ...input() }, rocket = hasJets() && state.place !== 'garage';   // nobody on the bike
       inp.boost = boostStep(state, inp.boostReq && inp.gas > 0 && !inp.handbrake && state.place !== 'garage', dt, rocket); inp.rocket = rocket;
       state.grade = state.place === 'roam' && !airborne(state) ? terrain.grade(state.x, state.z, state.heading) : 0;   // hills
       advanceVehicle(state, inp, vehicle(), active, dt, sceneryNear);
@@ -1406,6 +1431,10 @@ async function boot() {
         showBanner('Drive up the ramp', 'The street door opens for you · Enter skips to the street', 3); }
     }
     syncParked();
+    if (thrown) updateThrown(dt);
+    // v110.45 shader warm-up: the cockpit (cabin, gauges, mirror feeds) is drawn for one frame while you are in the
+    // first frames on the road (under the fade), so the one-off shader compile is not a hitch when you first switch views
+    if (warmCabin > 0 && state.place === 'roam' && state.mode === 'driving' && state.view !== 'cockpit') { warmCabin--; player.cabin.setView(warmCabin === 1); if (!warmCabin) player.cabin.setView(false); }
     if (state.place === 'roam' && (state.mode === 'driving' || state.mode === 'onfoot')) { phase2.updatePolice(dt); phase2.updateRoute(dt);
       if (phase2.police.wanted > 0 && phase2.police.units.length) { const f = phase2.focus(); scare(f.x, f.z, 3); } }
     if (now - lastBig > 250) { lastBig = now; phase2.drawBig(); }
@@ -1417,6 +1446,8 @@ async function boot() {
       const lx = dx * Math.cos(h) - dz * Math.sin(h), lz = dx * Math.sin(h) + dz * Math.cos(h);
       // v110.41: local panel damage (vehicle-damage-rig.mjs): scrapes, dents, loose and torn-off panels, the engine
       const vel = [Math.sin(h) * state.speed + Math.cos(h) * (state.vLat || 0), 0, Math.cos(h) * state.speed - Math.sin(h) * (state.vLat || 0)];
+      // v110.45 the Ninja: a hard hit throws the rider off (a ragdoll); the bike falls over; you get up on foot beside it
+      if (player.bike && hit.j > 12000 && state.place === 'roam' && !thrown) { throwRider(vel); continue; }
       const ev = player.hitPanels ? player.hitPanels(lx, lz, hit.j, vel) : (player.dent?.(lx, lz, hit.j), []);
       announceDamage(ev);
       if (!player.hitPanels) state.damage = Math.min(1, (state.damage || 0) + Math.min(1, hit.j / 22000) * .25);

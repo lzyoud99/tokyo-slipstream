@@ -42,9 +42,12 @@ export function panelOf(c, n, F) {
     return null;                                                                            // roof / tonneau between
   }
   if (sideFace && y > F.R * .55) {
-    if (z > F.doorF) return z > F.fz + F.R * 1.05 ? 'bumperF' : 'fender' + 'F' + side;
-    if (z < F.doorR) return z < F.rz - F.R * 1.05 ? 'bumperR' : 'fender' + 'R' + side;
-    if (y < F.roof - .12) return 'door' + side;
+    // v110.45: the windscreen and rear pillars above the beltline stay on the body (they are not fender metal), and the
+    // door takes its whole window frame up to the roof rail (no frame slivers left hanging when it comes off)
+    const pillar = y > F.belt + .08;
+    if (z > F.doorF) return pillar ? null : z > F.fz + F.R * 1.05 ? 'bumperF' : 'fender' + 'F' + side;
+    if (z < F.doorR) return pillar ? null : z < F.rz - F.R * 1.05 ? 'bumperR' : 'fender' + 'R' + side;
+    return 'door' + side;
   }
   return null;
 }

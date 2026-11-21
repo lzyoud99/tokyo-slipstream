@@ -51,22 +51,57 @@ export function installPhase2(ctx) {
     if (g.indices.length) attach(app, 'Door frames', [[g.mesh(app.graphicsDevice), material(.3)], [lit.mesh(app.graphicsDevice), material(0, false)]], doorRoot); }
   function gy0(x, z) { return terrain.at(x, z); }
 
-  // ---------- the interior (off the map, like the garage room): a café-shop with a counter, tables and a door out
+  // ---------- the interiors (off the map, like the garage room): one room per building, each furnished as that place.
+  // CocoWalk: a shop (shelves, racks, a till); Monty's Raw Bar: a bar (blue walls, a long bar with stools, booths, a
+  // neon fish); Miami City Hall: a marble lobby (columns, a reception desk, flags, benches). A lit doorway leads out.
   const IX = 0, IZ = 400, IW = 9, ID = 7, IH = 3.4;
   const interior = new pc.Entity('Interior'); app.root.addChild(interior); interior.enabled = false;
-  { const g = new Geometry(), glow = new Geometry(), Q = (pts, c, n) => g.polygon(pts, c, Array(pts.length).fill(n));
-    Q([[IX - IW, 0, IZ - ID], [IX - IW, 0, IZ + ID], [IX + IW, 0, IZ + ID], [IX + IW, 0, IZ - ID]], '#b08a63', [0, 1, 0]);
-    Q([[IX - IW, IH, IZ - ID], [IX + IW, IH, IZ - ID], [IX + IW, IH, IZ + ID], [IX - IW, IH, IZ + ID]], '#e9e4da', [0, -1, 0]);
-    const wall = (a, b, col) => { const n = [b[1] - a[1], 0, a[0] - b[0]], l = Math.hypot(n[0], n[2]); g.polygon([[a[0], 0, a[1]], [b[0], 0, b[1]], [b[0], IH, b[1]], [a[0], IH, a[1]]], col, Array(4).fill([-n[0] / l, 0, -n[2] / l])); };
-    wall([IX - IW, IZ - ID], [IX + IW, IZ - ID], '#d9cbb4'); wall([IX + IW, IZ - ID], [IX + IW, IZ + ID], '#cdbca1'); wall([IX + IW, IZ + ID], [IX - IW, IZ + ID], '#d9cbb4'); wall([IX - IW, IZ + ID], [IX - IW, IZ - ID], '#cdbca1');
-    g.box(IX, 0, IZ - ID + 1.2, 10, 1.05, .9, '#5a3b26', '#2b2b2b');                                     // counter
-    for (const [x, z] of [[-5, 1], [-1.5, 2.5], [2.5, 1.5], [5.5, 3]]) { g.beam([IX + x, 0, IZ + z], [IX + x, .74, IZ + z], .05, '#2b2b2b', 6); g.box(IX + x, .74, IZ + z, 1, .05, 1, '#f1ebe0'); }
+  const THEMES = {
+    'CocoWalk': { floor: '#d9d4ca', wall: '#f2f0ea', wall2: '#e4e0d6', ceil: '#f7f6f2', light: [1, .97, .92] },
+    "Monty's Raw Bar": { floor: '#7c5a3c', wall: '#2d6f8f', wall2: '#275f7b', ceil: '#6b4a30', light: [1, .86, .66] },
+    'Miami City Hall': { floor: '#e8e3d9', wall: '#efe9dc', wall2: '#e2dac9', ceil: '#f4efe4', light: [1, .95, .86] }
+  };
+  const rooms = {};
+  for (const [name, T] of Object.entries(THEMES)) {
+    const root = new pc.Entity('Interior ' + name); interior.addChild(root); root.enabled = false;
+    const g = new Geometry(), glow = new Geometry(), rects = [], circles = [];
+    const Q = (pts, c, n) => g.polygon(pts, c, Array(pts.length).fill(n));
+    Q([[IX - IW, 0, IZ - ID], [IX - IW, 0, IZ + ID], [IX + IW, 0, IZ + ID], [IX + IW, 0, IZ - ID]], T.floor, [0, 1, 0]);
+    Q([[IX - IW, IH, IZ - ID], [IX + IW, IH, IZ - ID], [IX + IW, IH, IZ + ID], [IX - IW, IH, IZ + ID]], T.ceil, [0, -1, 0]);
+    const wall = (a2, b2, col) => { const n = [b2[1] - a2[1], 0, a2[0] - b2[0]], l = Math.hypot(n[0], n[2]); g.polygon([[a2[0], 0, a2[1]], [b2[0], 0, b2[1]], [b2[0], IH, b2[1]], [a2[0], IH, a2[1]]], col, Array(4).fill([-n[0] / l, 0, -n[2] / l])); };
+    wall([IX - IW, IZ - ID], [IX + IW, IZ - ID], T.wall); wall([IX + IW, IZ - ID], [IX + IW, IZ + ID], T.wall2); wall([IX + IW, IZ + ID], [IX - IW, IZ + ID], T.wall); wall([IX - IW, IZ + ID], [IX - IW, IZ - ID], T.wall2);
+    const solidBox = (x, z, w, d, h, col, top) => { g.box(IX + x, 0, IZ + z, w, h, d, col, top || col); rects.push([x, z, w / 2, d / 2]); };
+    if (name === 'CocoWalk') {
+      for (const sx of [-1, 1]) for (let k = -2; k <= 2; k++) { solidBox(sx * (IW - .5), k * 2.4, .8, 2, 2.2, '#c9c2b4', '#bdb5a6');
+        for (let y = .45; y < 2.2; y += .5) g.box(IX + sx * (IW - .9), y, IZ + k * 2.4, .12, .14, 1.8, ['#e85d75', '#3fa7a0', '#f0b84c', '#7a5cc4'][(k + 2 + Math.round(y * 2)) % 4]); }
+      for (const [x, z] of [[-3, 0], [3, 0], [0, 2.5]]) { g.beam([IX + x - .8, 1.5, IZ + z], [IX + x + .8, 1.5, IZ + z], .025, '#9aa0a5', 6); for (const e of [-.8, .8]) g.beam([IX + x + e, 0, IZ + z], [IX + x + e, 1.5, IZ + z], .025, '#9aa0a5', 6);
+        for (let i = 0; i < 6; i++) g.box(IX + x - .7 + i * .28, .75, IZ + z, .22, .72, .05, ['#2f6fd0', '#f2f2ee', '#e85d75'][i % 3]); rects.push([x, z, 1, .3]); }
+      solidBox(0, -ID + 1.3, 3.2, .9, 1.05, '#2b2f36', '#e9e4da'); glow.box(IX, 2.6, IZ - ID + .05, 4, .6, .06, '#ffd374');
+    } else if (name === "Monty's Raw Bar") {
+      solidBox(0, -ID + 1.2, 12, .9, 1.1, '#5a3b26', '#c9a96e');
+      for (let i = -5; i <= 5; i++) { g.beam([IX + i * 1.05, 0, IZ - ID + 2.1], [IX + i * 1.05, .75, IZ - ID + 2.1], .04, '#2b2b2b', 6); g.ellipsoid(IX + i * 1.05, .78, IZ - ID + 2.1, .2, .05, .2, '#b8323c', 8, 3); circles.push([i * 1.05, -ID + 2.1, .22]); }
+      for (const sx of [-1, 1]) for (const z of [-1, 2.5]) { solidBox(sx * (IW - .9), z, 1.4, 2.2, .75, '#3b2a1e', '#e9e1cf'); g.box(IX + sx * (IW - .35), 0, IZ + z, .3, 1.1, 2.2, '#b8323c'); }
+      glow.box(IX - 3, 2.4, IZ - ID + .05, 2.2, .5, .06, '#5ff0d2'); glow.box(IX + 3, 2.4, IZ - ID + .05, 2.6, .5, .06, '#ff8a5c');   // neon fish and "RAW BAR"
+      for (let i = 0; i < 9; i++) g.beam([IX - 8 + i * 2, IH - .05, IZ - ID + .3], [IX - 7 + i * 2, IH - .5, IZ - ID + .3], .01, '#d9c9a0', 4);    // nets
+    } else {
+      for (const [x, z] of [[-5, -3], [5, -3], [-5, 3], [5, 3]]) { g.beam([IX + x, 0, IZ + z], [IX + x, IH, IZ + z], .35, '#f4f1ea', 14); g.box(IX + x, 0, IZ + z, .95, .3, .95, '#d8d2c6'); circles.push([x, z, .5]); }
+      solidBox(0, -ID + 2, 4.5, 1.1, 1.05, '#7c5a3c', '#3b2a1e');
+      for (const [x, col] of [[-1.6, '#2c4a7a'], [1.6, '#f2c230']]) { g.beam([IX + x, 0, IZ - ID + .6], [IX + x, 2.6, IZ - ID + .6], .03, '#c9a96e', 6); g.box(IX + x + .45, 1.8, IZ - ID + .6, .9, .6, .02, col); circles.push([x, -ID + .6, .2]); }
+      for (const sx of [-1, 1]) solidBox(sx * (IW - .6), 0, .55, 3, .45, '#5a3b26', '#7c5a3c');
+      glow.box(IX, 2.9, IZ - ID + .05, 5, .35, .06, '#ffd374');
+    }
     for (const x of [-6, -2, 2, 6]) glow.box(IX + x, IH - .08, IZ, .5, .06, .5, '#fff3d6');
     glow.polygon([[IX - .8, .02, IZ + ID - .03], [IX + .8, .02, IZ + ID - .03], [IX + .8, 2.25, IZ + ID - .03], [IX - .8, 2.25, IZ + ID - .03]], '#cfe9ff', Array(4).fill([0, 0, -1]));   // the way out
-    attach(app, 'Interior', [[g.mesh(app.graphicsDevice), material(.25)], [glow.mesh(app.graphicsDevice), material(0, false)]], interior);
-    for (const x of [-4, 4]) { const l = new pc.Entity('Interior light'); l.addComponent('light', { type: 'omni', color: new pc.Color(1, .93, .82), intensity: 1.1, range: 12, castShadows: false }); l.setPosition(IX + x, IH - .4, IZ); interior.addChild(l); } }
-  const interiorSolid = (x, z) => Math.abs(x - IX) > IW - .2 || Math.abs(z - IZ) > ID - .2 || (Math.abs(x - IX) < 5.1 && Math.abs(z - (IZ - ID + 1.2)) < .55)
-    || [[-5, 1], [-1.5, 2.5], [2.5, 1.5], [5.5, 3]].some(([tx, tz]) => Math.abs(x - IX - tx) < .55 && Math.abs(z - IZ - tz) < .55);
+    attach(app, 'Room ' + name, [[g.mesh(app.graphicsDevice), material(.25)], [glow.mesh(app.graphicsDevice), material(0, false)]], root);
+    for (const x of [-4, 4]) { const l = new pc.Entity('Interior light'); l.addComponent('light', { type: 'omni', color: new pc.Color(...T.light), intensity: 1.1, range: 12, castShadows: false }); l.setPosition(IX + x, IH - .4, IZ); root.addChild(l); }
+    rooms[name] = { root, rects, circles };
+  }
+  const interiorSolid = (x, z) => {
+    if (Math.abs(x - IX) > IW - .2 || Math.abs(z - IZ) > ID - .2) return true;
+    const R = rooms[inside?.name]; if (!R) return false;
+    const lx = x - IX, lz = z - IZ;
+    return R.rects.some(([cx, cz, hw, hd]) => Math.abs(lx - cx) < hw + .05 && Math.abs(lz - cz) < hd + .05) || R.circles.some(([cx, cz, r]) => Math.hypot(lx - cx, lz - cz) < r);
+  };
 
   // ---------- police cars: traffic-style sedans in black and white with a light bar
   const policeStyle = styles.find(s => s.type === 'sedan') || styles[0];
@@ -147,8 +182,16 @@ export function installPhase2(ctx) {
     footCam.yaw = state.heading; state.mode = 'onfoot'; P.cabin.setView(false); P.setBrake?.(false); clearInput();
     rig.setVisible(true); setPrompt('');
   }
+  // thrown off the bike (the page's ragdoll has settled): on foot where the body lies, the bike where it fell
+  function ejectTo(x, z, heading) {
+    const P = getPlayer(); lastCar = { obj: P, x: state.x, z: state.z, heading: state.heading, width: P.width, length: P.length };
+    Object.assign(person, { x, z, heading, y: undefined, vx: 0, vz: 0, vy: 0 }); footCam.yaw = heading;
+    state.mode = 'onfoot'; P.cabin.setView(false); clearInput(); rig.setVisible(true); setPrompt('');
+  }
+  const upright = P => { if (P.rider) P.rider.enabled = true; state.bikeDown = false; };
   function enterOwn() {
     if (!lastCar) return;
+    upright(lastCar.obj);
     if (getPlayer() !== lastCar.obj) setPlayer(lastCar.obj);
     Object.assign(state, { x: lastCar.x, z: lastCar.z, heading: lastCar.heading, speed: 0, vLat: 0, yawRate: 0 });
     lastCar = null; state.mode = 'driving'; rig.setVisible(false); clearInput(); setPrompt('');
@@ -191,7 +234,7 @@ export function installPhase2(ctx) {
   }
   const nearDoor = () => doors.find(d => Math.hypot(person.x - d.x, person.z - d.z) < 2.2);
   function enterBuilding(d) {
-    inside = d; place('interior');
+    inside = d; for (const [n, R] of Object.entries(rooms)) R.root.enabled = n === d.name; place('interior');
     Object.assign(person, { x: IX, z: IZ + ID - 1.6, heading: Math.PI, y: 0, vx: 0, vz: 0, vy: 0 }); footCam.yaw = Math.PI;
     showBanner(d.name, 'Enter at the door to go back out', 2.5);
   }
@@ -270,14 +313,14 @@ export function installPhase2(ctx) {
 
   return {
     person, police, doors, get lastCar() { return lastCar; }, get abandoned() { return abandoned; }, get inside() { return inside; },
-    interact, exitCar, updateFoot, placeCamera, updatePolice, updateRoute, toggleMap, drawBig, setWaypoint, get waypoint() { return waypoint; }, get route() { return route; },
+    interact, exitCar, ejectTo, updateFoot, placeCamera, updatePolice, updateRoute, toggleMap, drawBig, setWaypoint, get waypoint() { return waypoint; }, get route() { return route; },
     focus, drawRoute, drawUnits, interiorRoot: interior, crime: k => police.crime(k),
     // the garage resets: your own car back (a stolen one is left behind and goes)
     onGarage() { rig.setVisible(false); inside = null; setPrompt(''); police.clear(); for (const u of police.units) u.leaving = true;
       if (lastCar && !lastCar.obj.stolen && getPlayer() !== lastCar.obj) setPlayer(lastCar.obj);
       if (abandoned && getPlayer().stolen) { const s = getPlayer(); setPlayer(abandoned.obj); s.root.enabled = false; }
       else if (getPlayer().stolen) { const s = getPlayer(); setPlayer(garageCarRef()); s.root.enabled = false; }
-      lastCar = null; abandoned = null; },
+      lastCar = null; abandoned = null; upright(getPlayer()); },
     unitsForPhysics: () => police.units,
     get onFoot() { return state.mode === 'onfoot'; }
   };

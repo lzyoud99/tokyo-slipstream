@@ -732,9 +732,14 @@ export function buildGroveWorld(app, data, design, raster, terrain = null) {
       if (!/^(South Bayshore Drive|Main Highway)$/.test(r.n || '') || r.p.length < 2) continue;
       walk(r.p, 30, 15, (p, h) => {
         if (shelters.some(q => (q[0] - p[0]) ** 2 + (q[1] - p[1]) ** 2 < 220 * 220)) return;
-        const rx = -Math.cos(h), rz = Math.sin(h), off = r.w / 2 + 2.4, x = p[0] + rx * off, z = p[1] + rz * off, fx = Math.sin(h), fz = Math.cos(h);
-        for (const t of [-1.8, 0, 1.8]) if (!sidewalk(x + fx * t, z + fz * t) || !sidewalk(x + fx * t + rx * 1, z + fz * t + rz * 1)) return;
-        if (!free(x, z, 6)) return; placed.push([x, z]); shelters.push(p);
+        // the first setback (either side of the road) where the whole shelter stands on sidewalk or lawn
+        let rx, rz, x, z; const fx = Math.sin(h), fz = Math.cos(h);
+        const fits = (sx, sz, ox, oz) => [-1.8, 0, 1.8].every(t => sidewalk(ox + fx * t, oz + fz * t) && sidewalk(ox + fx * t + sx * .9, oz + fz * t + sz * .9)) && free(ox, oz, 6);
+        found: for (const sd of [1, -1]) for (const off of [r.w / 2 + 2.4, r.w / 2 + 3.2, r.w / 2 + 1.9, r.w / 2 + 4.2]) {
+          const sx = -Math.cos(h) * sd, sz = Math.sin(h) * sd, ox = p[0] + sx * off, oz = p[1] + sz * off;
+          if (fits(sx, sz, ox, oz)) { rx = sx; rz = sz; x = ox; z = oz; break found; } }
+        if (x === undefined) return;
+        placed.push([x, z]); shelters.push(p);
         const c = chunkOf(x, z), P = (u, v) => [x + fx * u + rx * v, z + fz * u + rz * v];
         for (const u of [-1.75, 1.75]) for (const v of [-.6, .6]) { const q = P(u, v); c.lit.beam([q[0], 0, q[1]], [q[0], 2.5, q[1]], .045, '#4b5258', 5); }
         const roof = P(0, 0); c.lit.box(roof[0], 2.5, roof[1], 1.7, .12, 4.1, '#2f6f8f', '#2f6f8f', h);

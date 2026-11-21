@@ -137,6 +137,17 @@ export function installPanels(app, rig, { id, panelGroups, F, layout, meshesOf, 
     panels[p] = { pivot, e, groups, bb, hinge: h, origin: new Map(), state: 'ok', debris: null, root: null, thick: null };
     centroids[p] = bb.c;
   }
+  /* v110.45 draw calls: an undamaged car draws its ten panels as one merged body (one draw per material instead of ten);
+   * the first hit that marks a panel splits it back into the separate, hinged panels; a repair merges them again */
+  const merged = new Map();
+  for (const [, groups] of panelGroups) for (const [kind, g] of groups) {
+    const k = kind.split('#')[0]; if (!merged.has(k)) merged.set(k, new Geometry()); const m = merged.get(k), o = m.positions.length / 3;
+    for (const v of g.positions) m.positions.push(v); for (const v of g.normals) m.normals.push(v); for (const v of g.colors) m.colors.push(v); for (const i of g.indices) m.indices.push(i + o);   // loops: the arrays are too big to spread
+  }
+  const intact = attach(app, 'Body panels (intact)', meshesOf(merged).meshes, rig.body); intact.render.castShadows = true;
+  let split = false;
+  const showSplit = on => { split = on; intact.enabled = !on; for (const P of Object.values(panels)) if (!P.root) P.pivot.enabled = on; };
+  showSplit(false);
   const under = {};
   const structure = region => under[region] ??= (() => { const g = underStructure(region, F, id, layout); const e = attach(app, 'Under ' + region, [[g.mesh(app.graphicsDevice), material(.25)]], rig.body); e.enabled = false; return e; })();
   const fire = (() => { const g = new Geometry(); const ez = layout === 'front' ? (F.wsZ + F.zMax) / 2 : layout === 'ev' ? F.zMax - .5 : (F.rgZ + F.zMin) / 2;
@@ -176,7 +187,7 @@ export function installPanels(app, rig, { id, panelGroups, F, layout, meshesOf, 
     debrisPool.push({ P, rig }); if (debrisPool.length > MAX_DEBRIS) { const old = debrisPool.find(d => d.P.debris?.settled) || debrisPool[0]; if (old.P.root) old.P.root.enabled = false; debrisPool.splice(debrisPool.indexOf(old), 1); }
   }
   function char() {
-    if (originalMats) return; originalMats = new Map();
+    if (originalMats) return; showSplit(true); originalMats = new Map();
     const all = [rig.body, ...Object.values(panels).map(P => P.e)];
     for (const e of all) for (const mi of e.render?.meshInstances || []) { originalMats.set(mi, mi.material); mi.material = charredMat(); }
   }
@@ -185,6 +196,7 @@ export function installPanels(app, rig, { id, panelGroups, F, layout, meshesOf, 
   /* a hit at (lx, lz) in the body frame, impulse j (N s), carVel [vx, vy, vz] world: returns the events */
   rig.hitPanels = (lx, lz, j, carVel = [0, 0, 0]) => {
     const ev = applyHit(D, lx, lz, j, corners);
+    if (!split && (ev.length || j > 1200)) showSplit(true);
     for (const e of ev) if (e.kind === 'panel') { const P = panels[e.panel]; if (!P) continue; P.state = e.to;
       if (e.to === 'off') detach(e.panel, P, carVel, 2 + Math.min(6, j / 9000)); }
     // the panel that took the hit is dented locally (unless it has gone)
@@ -194,6 +206,7 @@ export function installPanels(app, rig, { id, panelGroups, F, layout, meshesOf, 
     return ev;
   };
   function explode(carVel) {
+    showSplit(true);
     for (const [p, P] of Object.entries(panels)) if (!P.root) { D.panels[p].state = 'off'; P.state = 'off'; detach(p, P, carVel, 9 + Math.random() * 5); }
     char(); fire.e.enabled = true;
     const c = rig.root.getPosition(); boom.e.setPosition(c.x, c.y + 1, c.z); boom.e.enabled = true; boom.t = 0;
@@ -228,6 +241,7 @@ export function installPanels(app, rig, { id, panelGroups, F, layout, meshesOf, 
     if (originalMats) { for (const [mi, m] of originalMats) mi.material = m; originalMats = null; }
     fire.e.enabled = false; boom.e.enabled = false; boom.t = -1;
     D = makeDamage(id, centroids);
+    showSplit(false);
   };
   rig.panelEntities = panels;
   return rig;

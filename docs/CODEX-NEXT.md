@@ -1,3 +1,18 @@
+# For Codex: deploy v110.45 beta and retest
+
+v110.45 is a finishing pass (handoff section v110.45). Confirm **V110.45 BETA** / **v110.45**, then retest:
+
+- **Frame rate:**
+  - driving, cockpit and mirrors on the MacBook (Medium) and a phone;
+  - the first switch to cockpit should no longer hitch.
+- **Damage:** crash until panels come off. Check the door openings (no floating frame pieces), the pillars staying on, and that repair restores everything.
+- **Ninja:** crash hard (thrown off, on foot), then Enter at the bike.
+- **Interiors:** CocoWalk, Monty's Raw Bar, City Hall: each its own room.
+- **Phone on foot:** Out / In, stick, Run, Jump, the map.
+- **Bus shelters** along South Bayshore Drive and Main Highway.
+
+---
+
 # For Codex: deploy v110.44 beta and retest (street furniture, Phase 2 on foot)
 
 Handoff sections v110.43 and v110.44. Confirm **V110.44 BETA** / **v110.44**. Retest on desktop, the MacBook and a phone:

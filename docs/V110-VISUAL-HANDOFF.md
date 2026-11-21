@@ -862,3 +862,43 @@ A clang when a panel tears off, the explosion boom (once), a thump when the spri
 - **Tests:**
   - `onfoot-test.mjs` (8): walk and run speeds, walls, cars, a jump, the hills, a waypoint route, busted, losing them.
   - The browser run covers: out of the car, walk, run, back in, take a parked car, the police come, the map with a waypoint and route, busted to the garage in your own car, into CocoWalk and back out. No page errors.
+
+## v110.45: finishing pass: draw calls, panel split fix, more shelters, three interiors, Ninja crashes, shader warm-up (Claude)
+
+- **Draw calls:** an undamaged car draws its ten panels as one merged body (`vehicle-damage-rig.mjs`). The first hit that marks a panel splits it back into the hinged panels, and a repair merges them again.
+- **Frame times** on the fixed route (Heavy traffic, software renderer; CPU ms is the meaningful number):
+
+  | Phase | Baseline (1c337b5) | v110.41 | v110.45 |
+  |---|---|---|---|
+  | Straight | 21.6 ms · 1082 draws | 21.9 ms · 1307 draws | 19.4 ms · 1179 draws |
+  | Tight turn | 131.8 ms · 925 draws | 96.7 ms · 1187 draws | 20.4 ms · 941 draws |
+  | Cockpit pan | 201.8 ms · 1886 draws | 146.3 ms · 2143 draws | 1842 draws (one-off compile, below) |
+
+  The extra draws since the baseline are now mostly the streetlights, shelters, crossings and doors.
+- **First cockpit switch:** about 12 s on the software renderer (shader compile for the cabin and the mirror feeds; much shorter on a real GPU). Switching again costs 9–141 ms. The cockpit is now drawn for one frame right after you first drive out, under the fade, so the compile no longer lands mid-drive.
+- **Panel split** (`vehicle-panels.mjs`):
+  - Each door now takes its whole window frame up to the roof rail, so no frame slivers are left hanging when it comes off.
+  - The windscreen and rear pillars above the beltline stay on the body instead of flying off with a fender.
+  - The 19-car split test still finds all ten panels in place.
+- **Bus shelters:** each spot tries several setbacks either side of the road.
+- **Interiors:** each enterable building has its own room.
+  - CocoWalk: a shop with shelves, clothes racks and a till.
+  - Monty's Raw Bar: blue walls, a long bar with stools, booths, a neon fish and nets.
+  - Miami City Hall: a marble lobby with columns, a reception desk, flags and benches.
+  - Furniture is solid.
+- **Ninja crashes:**
+  - A hit over 12 kN s throws the rider off as a ragdoll, and the bike slides to a stop and lies on its side.
+  - Once the body settles you're on foot where it landed.
+  - Enter at the bike stands it up and rides on; G and busted also stand it up.
+- **Phones on foot:** the touch stick and buttons now stay on screen on foot. Before, they were tied to the HUD's driving state and disappeared when you got out. The pedals read Walk, Run, Jump and Out / In, and Brake and Boost are hidden.
+- **Verified in the browser (no page errors):**
+  - the light pools fade softly and only come on when it is dark;
+  - a taken parked car's space stays empty;
+  - the wanted stars sit clear of Pause;
+  - 11 bus shelters (up from 3);
+  - the merged body splits on damage and merges again after repair;
+  - a door torn off leaves a clean opening onto the cabin;
+  - all three interiors, in and out;
+  - Ninja thrown off, then back on;
+  - phone: Out / In, walking with the stick.
+- **Fixed during this pass:** the panel merge first crashed the page on load (vertex arrays too big to spread). It was caught by the boot check before any push.
