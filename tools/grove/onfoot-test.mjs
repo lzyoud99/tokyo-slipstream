@@ -38,15 +38,24 @@ const walk = (p, inp, secs, e = env) => { for (let i = 0; i < secs * 60; i++) st
 { const a = [E.x, E.z], b = [design.track.gate.x, design.track.gate.z], r = routeOn(graph, a, b), L = routeLength(r), crow = Math.hypot(b[0] - a[0], b[1] - a[1]);
   let offRoad = 0; for (let i = 2; i < r.length - 1; i++) { const c = R.at(r[i][0], r[i][1]); if (c !== S.ROAD && c !== S.PAVE && c !== S.KERB && c !== S.DIRT) offRoad++; }
   out(r && L >= crow && L < crow * 4 && offRoad / r.length < .05, 'waypoint route from the garage to the dirt loop', `${r.length} points · ${L.toFixed(0)} m by road vs ${crow.toFixed(0)} m straight · ${offRoad} off-street`); }
-// 7. the police: a stolen car brings a unit; it reaches a stopped target and busts it in about 3 s
+// 7. the police: a stolen car brings a unit after the dispatch delay; it reaches a stopped target and busts it
 const spawnAt = (near, minD, maxD) => { for (let k = 0; k < 200; k++) { const e = graph.edges[(k * 37) % graph.edges.length], m = e.pts[Math.floor(e.pts.length / 2)], d = Math.hypot(m[0] - near.x, m[1] - near.z);
   if (d >= minD && d <= maxD) return { x: m[0], z: m[1], heading: Math.atan2(near.x - m[0], near.z - m[1]) }; } return null; };
 { const P = makePolice(), tgt = { x: E.x, z: E.z, speed: 0, onFoot: true }; P.crime('steal');
-  let t = 0, closest = 1e9; for (; t < 90 && !P.busted; t += 1 / 30) { P.update(1 / 30, tgt, { solid, spawnAt }, () => ({ width: .95, length: 4.8 })); for (const u of P.units) closest = Math.min(closest, Math.hypot(u.x - tgt.x, u.z - tgt.z)); }
-  out(P.busted && P.wanted === 0, 'one star: a unit comes, reaches you on foot, busted', `busted after ${t.toFixed(1)} s · closest ${closest.toFixed(1)} m`); }
-// 8. losing them: a fast getaway far away keeps you out of range; the stars drop off and the units leave
-{ const P = makePolice(), tgt = { x: E.x, z: E.z, speed: 40 }; P.crime('steal'); P.crime('wreck');
+  let t = 0, closest = 1e9, first = null; for (; t < 120 && !P.busted; t += 1 / 30) { P.update(1 / 30, tgt, { solid, spawnAt }, () => ({ width: .95, length: 4.8 })); if (P.units.length && first === null) first = t; for (const u of P.units) closest = Math.min(closest, Math.hypot(u.x - tgt.x, u.z - tgt.z)); }
+  out(P.busted && P.wanted === 0 && first >= POLICE.dispatch[1] - .1, 'one star: dispatch delay, a unit comes, reaches you on foot, busted', `first unit after ${first?.toFixed(1)} s · busted after ${t.toFixed(1)} s · closest ${closest.toFixed(1)} m`); }
+// 8. you cannot outrun them: three stars, a 50 m/s straight-line run in the open; they keep up and the heat builds
+{ const P = makePolice(), tgt = { x: 0, z: 0, speed: 50, heading: 0 }; P.crime('steal'); P.crime('wreck'); P.crime('ramPolice');
+  const open = { solid: () => false, spawnAt: (n, a, b) => ({ x: n.x + (a + b) / 2 * .6, z: n.z + (a + b) / 2 * .8, heading: Math.PI }) };
+  let t = 0, lost = 0, gap = []; const ev = [];
+  for (; t < 120; t += 1 / 30) { tgt.z += 50 / 30; P.update(1 / 30, tgt, open, () => ({ width: .95, length: 4.8 })); for (const e of P.events.splice(0)) { ev.push(e); if (e.kind === 'lost-star' || e.kind === 'escaped') lost++; }
+    if (t > 30) gap.push(Math.min(...P.units.filter(u => !u.leaving).map(u => Math.hypot(u.x - tgt.x, u.z - tgt.z)))); }
+  const worst = Math.max(...gap);
+  out(!lost && P.wanted >= 4 && worst < POLICE.sight[5], 'three stars at 180 km/h in the open: never lose them, the stars climb', `${P.wanted} stars after ${t.toFixed(0)} s · nearest unit at most ${worst.toFixed(0)} m behind · ${lost} stars lost`); }
+// 9. losing them: out of their sight (behind buildings), the stars drop one by one and the units leave
+{ const P = makePolice(), tgt = { x: E.x, z: E.z, speed: 0, onFoot: true }; P.crime('steal'); P.crime('wreck');
   let t = 0; const events = [];
-  for (; t < 200 && P.wanted > 0; t += 1 / 30) { if (t > 4) { tgt.x = 5000; tgt.z = 5000; } P.update(1 / 30, tgt, { solid, spawnAt: (n, a, b) => t > 4 ? null : spawnAt(n, a, b) }, () => ({ width: .95, length: 4.8 })); events.push(...P.events.splice(0)); }
-  out(P.wanted === 0 && events.some(e => e.kind === 'escaped'), 'two stars, out of sight: stars drop, escaped', `clear after ${t.toFixed(0)} s · ${events.filter(e => e.kind !== 'unit').map(e => e.kind).join(', ')}`); }
+  for (; t < 400 && P.wanted > 0; t += 1 / 30) { if (P.spotted && tgt.x === E.x) { tgt.x += 3000; tgt.z += 3000; }
+    P.update(1 / 30, tgt, { solid: (x, z) => solid(x, z) || Math.hypot(x - tgt.x, z - tgt.z) < 300 && Math.hypot(x - tgt.x, z - tgt.z) > 290, spawnAt: (n, a, b) => tgt.x === E.x ? spawnAt(n, a, b) : null }, () => ({ width: .95, length: 4.8 })); events.push(...P.events.splice(0)); }
+  out(P.wanted === 0 && events.some(e => e.kind === 'escaped') && t > POLICE.loseTime[1] + POLICE.loseTime[2], 'two stars, out of sight: stars drop, escaped', `clear after ${t.toFixed(0)} s · ${events.filter(e => e.kind !== 'unit').map(e => e.kind).join(', ')}`); }
 console.log(fail ? `${fail} FAILED` : 'all passed'); process.exit(fail ? 1 : 0);

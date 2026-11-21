@@ -22,12 +22,12 @@ const corners = [[.85, 1.4], [-.85, 1.4], [.85, -1.2], [-.85, -1.2]];
 { const D = P.makeDamage('civic', cents); P.applyHit(D, .9, .2, 1800, corners); out(D.panels.doorL.state === 'scraped' && D.engine === 1 && Object.values(D.panels).filter(p => p.state !== 'ok').length === 1, 'parking scrape (1.8 kN s) on the left door', `door ${D.panels.doorL.state} · engine ${D.engine}`); }
 // 3. a front hit damages the front: bumper, hood, maybe a fender; the doors and rear are untouched
 { const D = P.makeDamage('civic', cents); P.applyHit(D, .2, 2.1, 22000, corners); const front = ['bumperF', 'hood'].map(p => D.panels[p].state), rear = ['lidR', 'bumperR', 'doorL', 'doorR'].map(p => D.panels[p].state);
-  out(D.panels.bumperF.hp < .4 && rear.every(s => s === 'ok') && D.engine < 1, 'front hit (22 kN s): front panels and engine, rear untouched', `front ${front.join('/')} · rear ${rear.join('/')} · engine ${(D.engine * 100).toFixed(0)}%`); }
+  out(D.panels.bumperF.state !== 'ok' && D.panels.bumperF.state !== 'loose' && D.panels.bumperF.state !== 'off' && rear.every(s => s === 'ok') && D.engine < 1, 'front hit (22 kN s, ~50 km/h): bumper marked but on, rear untouched', `front ${front.join('/')} · rear ${rear.join('/')} · engine ${(D.engine * 100).toFixed(0)}%`); }
 // 4. a side hit at the right door
 { const D = P.makeDamage('civic', cents); P.applyHit(D, -1, .1, 20000, corners); out(D.panels.doorR.state !== 'ok' && D.panels.doorL.state === 'ok' && D.panels.bumperF.state === 'ok', 'side hit: the right door, not the left', `right ${D.panels.doorR.state} · left ${D.panels.doorL.state}`); }
-// 5. escalation: a bumper goes dented -> loose -> off over repeated hits; it stays off
-{ const D = P.makeDamage('civic', cents), seen = []; for (let i = 0; i < 5; i++) { P.applyHit(D, 0, 2.1, 12000, corners); seen.push(D.panels.bumperF.state); }
-  out(seen.includes('dented') && seen.includes('loose') && seen.at(-1) === 'off', 'repeated front hits: dented, loose, torn off', seen.join(' > ')); }
+// 5. escalation: a bumper goes dented -> loose -> off only over repeated heavy (~80 km/h) hits; it stays off
+{ const D = P.makeDamage('civic', cents), seen = []; for (let i = 0; i < 6; i++) { P.applyHit(D, 0, 2.1, 30000, corners); seen.push(D.panels.bumperF.state); }
+  out(seen.includes('dented') && seen.includes('loose') && seen.at(-1) === 'off' && seen[0] === 'dented' && seen.indexOf('off') >= 2, 'repeated heavy front hits: dented, loose, torn off', seen.join(' > ')); }
 // 6. breakdown: the engine dies, the car can only coast; a front-engine car is hurt by front hits, a rear-engine car by rear hits
 { const D = P.makeDamage('mustang', cents); let ev = []; for (let i = 0; i < 6; i++) ev = ev.concat(P.applyHit(D, 0, 2.1, 20000, corners)); const fx = P.damageEffects(D);
   out(D.stalled && fx.power === 0 && ev.some(e => e.kind === 'stall'), 'front-engine car: front hits kill the engine (coasts)', `engine ${D.engine} · power ${fx.power}`);

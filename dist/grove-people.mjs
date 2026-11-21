@@ -156,6 +156,14 @@ export function buildHumanRig(pc, app, kit, look, parent = app.root) {
       const open = Math.max(Math.abs(a.thighL), Math.abs(a.thighR)) * Math.PI / 180, drop = legLen * (1 - Math.cos(open)) * .85;
       joints.pelvis.setLocalPosition(0, hipY + a.bob - drop, 0); joints.pelvis.setLocalEulerAngles(0, -a.twist * .5, 0);
       joints.torso.setLocalEulerAngles(a.lean, a.twist, 0);
+      // v110.47 a punch (opts.punch = { t 0..1, side 'L' | 'R' }): fists up in a guard, the striking arm drives straight
+      // out at shoulder height and back, the shoulders turn into it; the other hand stays up by the chin
+      if (opts.punch) {
+        const { t, side } = opts.punch, e = Math.sin(Math.min(1, Math.max(0, t)) * Math.PI) ** .7, o = side === 'L' ? 'R' : 'L', sg = side === 'R' ? 1 : -1;
+        joints['upper' + side].setLocalEulerAngles(-(35 + 52 * e), 0, side === 'L' ? -4 : 4); joints['fore' + side].setLocalEulerAngles(-(105 - 95 * e), 0, 0);
+        joints['upper' + o].setLocalEulerAngles(-30, 0, o === 'L' ? -6 : 6); joints['fore' + o].setLocalEulerAngles(-120, 0, 0);
+        joints.torso.setLocalEulerAngles(a.lean + 5 * e, -sg * 22 * e, 0);
+      }
     },
     setVisible(v) { root.enabled = v; }
   };

@@ -18,13 +18,13 @@ import { makePolice } from './grove-police.mjs';
 export function installPhase2(ctx) {
   const { pc, app, camera, state, raster, S, SURFACE, terrain, world, design, roadGraph, traffic, parked, walkers, styles, trafficRig, poseRig,
     showBanner, byId, gy, onGround, isPressed, stick, mouseLook, clearInput, getPlayer, setPlayer, stolenCar, place, seedDistrict, assignParking,
-    effects, degrees, Geometry, attach, material, audioSfx, garage } = ctx;
+    effects, degrees, Geometry, attach, material, audioSfx, audioSiren, bailOut, punchWalker, garage } = ctx;
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const person = { x: 0, z: 0, heading: 0, y: 0, vx: 0, vz: 0, speed: 0 };
   // v110.46: you on foot are a full person (grove-people.mjs): the walk / run cycle follows your speed, legs tuck in a jump
   const human = buildHumanRig(pc, app, { Geometry, attach, material }, PLAYER_LOOK);
   const rig = {
-    pose(p, ground = 0) { human.root.setPosition(p.x, p.y + .005, p.z); human.root.setEulerAngles(0, p.heading * 180 / Math.PI, 0); human.pose(p.phase || 0, p.speed || 0, { air: p.y > ground + .08 }); },
+    pose(p, ground = 0) { human.root.setPosition(p.x, p.y + .005, p.z); human.root.setEulerAngles(0, p.heading * 180 / Math.PI, 0); human.pose(p.phase || 0, p.speed || 0, { air: p.y > ground + .08, punch: p.punch }); },
     setVisible(v) { human.root.enabled = v; }
   };
   rig.setVisible(false);
@@ -32,6 +32,7 @@ export function installPhase2(ctx) {
   let lastCar = null;            // { obj, x, z, heading } the car you got out of (it stays, solid)
   let inside = null;             // the building you are in
   let footCam = { yaw: 0, dist: 4.6 };
+  let punchQueued = false, punchSide = 'L';
 
   // ---------- doors into buildings: from each landmark's footprint to the first open cell toward the street
   const DOOR_NAMES = ['CocoWalk', "Monty's Raw Bar", 'Miami City Hall'];
@@ -134,13 +135,11 @@ export function installPhase2(ctx) {
   const prompt = byId('prompt'), wanted = byId('wanted'), bigMap = byId('bigMap');
   const setPrompt = t => { if (prompt.textContent !== t) { prompt.textContent = t; prompt.hidden = !t; } };
   let waypoint = null, route = null, routeAt = 0, beam = null;
-  { const g = new Geometry(); for (let i = 0; i < 12; i++) { const a0 = i / 12 * Math.PI * 2, a1 = (i + 1) / 12 * Math.PI * 2;
-      g.polygon([[Math.cos(a0) * 1.4, 0, Math.sin(a0) * 1.4], [Math.cos(a1) * 1.4, 0, Math.sin(a1) * 1.4], [Math.cos(a1) * .9, 60, Math.sin(a1) * .9], [Math.cos(a0) * .9, 60, Math.sin(a0) * .9]], '#ff5fa2'); }
-    const m = material(0, false); m.blendType = pc.BLEND_ADDITIVE; m.opacity = .35; m.depthWrite = false; m.cull = pc.CULLFACE_NONE; m.update();
-    beam = attach(app, 'Waypoint', [[g.mesh(app.graphicsDevice), m]], world.root); beam.enabled = false; }
+  // v110.47: no light column at the waypoint (nothing like it exists); the route is drawn on the map and minimap
+  beam = { enabled: false, setPosition() {} };
   function setWaypoint(p) {
     waypoint = p; route = null; routeAt = 0; beam.enabled = !!p;
-    if (p) { beam.setPosition(p[0], gy0(p[0], p[1]), p[1]); showBanner('Waypoint set', 'Follow the pink route · Tab: map', 2); }
+    if (p) beam.setPosition(p[0], gy0(p[0], p[1]), p[1]);
   }
   const focus = () => state.mode === 'onfoot' ? person : state;
   function drawRoute(g, toScreen, lw) {
@@ -178,14 +177,16 @@ export function installPhase2(ctx) {
   const free = (x, z) => !raster.solid(raster.at(x, z)) && !world.props.hit(x, z, 0);
   function exitCar() {
     if (state.place !== 'roam' || state.mode !== 'driving' || (state.jet?.alt || 0) > .2) return;
-    if (Math.abs(state.speed) > 3) { showBanner('Slow down to get out', '', 1.2); return; }
+    if (Math.abs(state.speed) > 3) { bailOut?.(); return; }   // v110.47: get out whenever you like (at speed you bail out)
     const P = getPlayer(); let spot = null;
-    for (const side of [1, -1]) { const [lx, lz] = leftOf(state.heading, side * (P.width + .75)); if (free(state.x + lx, state.z + lz)) { spot = [state.x + lx, state.z + lz]; break; } }
+    let doorSide = 'L';
+    for (const side of [1, -1]) { const [lx, lz] = leftOf(state.heading, side * (P.width + .75)); if (free(state.x + lx, state.z + lz)) { spot = [state.x + lx, state.z + lz]; doorSide = side > 0 ? 'L' : 'R'; break; } }
     if (!spot) { showBanner('No room to open the door', '', 1.2); return; }
     state.speed = 0; state.vLat = 0; state.yawRate = 0;
     lastCar = { obj: P, x: state.x, z: state.z, heading: state.heading, width: P.width, length: P.length };
     Object.assign(person, { x: spot[0], z: spot[1], heading: state.heading, y: undefined, vx: 0, vz: 0, vy: 0 });
     footCam.yaw = state.heading; state.mode = 'onfoot'; P.cabin.setView(false); P.setBrake?.(false); clearInput();
+    P.openDoor?.(doorSide, 1.1);   // v110.47: the door swings open as you step out, and shuts behind you
     rig.setVisible(true); setPrompt('');
   }
   // thrown off the bike (the page's ragdoll has settled): on foot where the body lies, the bike where it fell
@@ -199,6 +200,7 @@ export function installPhase2(ctx) {
     if (!lastCar) return;
     upright(lastCar.obj);
     if (getPlayer() !== lastCar.obj) setPlayer(lastCar.obj);
+    lastCar.obj.openDoor?.(doorNearest(lastCar), .9);
     Object.assign(state, { x: lastCar.x, z: lastCar.z, heading: lastCar.heading, speed: 0, vLat: 0, yawRate: 0 });
     lastCar = null; state.mode = 'driving'; rig.setVisible(false); clearInput(); setPrompt('');
     getPlayer().cabin.setView(state.view === 'cockpit');
@@ -210,14 +212,16 @@ export function installPhase2(ctx) {
     // your own car stays where you left it
     if (mine && mine.obj !== getPlayer()) mine.obj.root.enabled = true;
     setPlayer(car);
+    car.openDoor?.(doorNearest(c), .9);
     Object.assign(state, { x: c.x, z: c.z, heading: c.heading, speed: 0, vLat: 0, yawRate: 0 });
     abandoned = mine && mine.obj.stolen ? null : mine;   // your garage car waits where you parked it
     if (mine && mine.obj.stolen && mine.obj !== car) mine.obj.root.enabled = false;
     lastCar = null; state.mode = 'driving'; rig.setVisible(false); clearInput(); setPrompt('');
     police.crime('steal');
-    showBanner('Car taken', 'The police are on their way · lose them', 2.5);
   }
   let abandoned = null;   // your own car, parked where you took another one
+  // which door you are standing at: the car's left (+x in its frame) or right
+  const doorNearest = c => { const dx = person.x - c.x, dz = person.z - c.z; return dx * Math.cos(c.heading) - dz * Math.sin(c.heading) >= 0 ? 'L' : 'R'; };
   function nearestCar() {
     let best = null;
     const consider = (o, kind) => { const dx = person.x - o.x, dz = person.z - o.z, h = o.heading, lx = dx * Math.cos(h) - dz * Math.sin(h), lz = dx * Math.sin(h) + dz * Math.cos(h);
@@ -242,7 +246,7 @@ export function installPhase2(ctx) {
   function enterBuilding(d) {
     inside = d; for (const [n, R] of Object.entries(rooms)) R.root.enabled = n === d.name; place('interior');
     Object.assign(person, { x: IX, z: IZ + ID - 1.6, heading: Math.PI, y: 0, vx: 0, vz: 0, vy: 0 }); footCam.yaw = Math.PI;
-    showBanner(d.name, 'Enter at the door to go back out', 2.5);
+    showBanner(d.name, '', 2);
   }
   function leaveBuilding() {
     const d = inside; inside = null; place('roam'); seedDistrict(); assignParking(true);
@@ -262,6 +266,20 @@ export function installPhase2(ctx) {
     stepPerson(person, { fwd, side, run: isPressed('handbrake') || Math.hypot(stick.x, stick.y) > .92, jump: isPressed('lift'), yaw: footCam.yaw + mouseLook.yaw }, dt, env);
     // traffic hitting you: knocked down (a short stumble) and the driver brakes
     for (const c of traffic) if (c.entity.enabled && (c.speed || 0) > 4 && Math.hypot(c.x - person.x, c.z - person.z) < 2) { const k = Math.atan2(person.x - c.x, person.z - c.z); person.vx = Math.sin(k) * 5; person.vz = Math.cos(k) * 5; person.vy = 2.5; showBanner('Watch the traffic', '', 1.2); }
+    // v110.47 melee: B / V / a click (Punch on touch) throws a punch, left and right in turn; it lands on whoever is
+    // within arm's reach in front of you (grove-drive punchWalker: staggered, then knocked down; assault is a crime)
+    const wantPunch = punchQueued || isPressed('boost'); punchQueued = false;
+    if (person.punch) {
+      const t0 = person.punch.t; person.punch.t += dt / .36; person.vx *= .5; person.vz *= .5;
+      if (t0 < .45 && person.punch.t >= .45) {
+        const fx = Math.sin(person.heading), fz = Math.cos(person.heading); let best = null, bd = 1.5;
+        for (const w of walkers) { if (!w.e.enabled && !w.rig?.root.enabled || w.rag) continue; const dx = w.x - person.x, dz = w.z - person.z, d = Math.hypot(dx, dz);
+          if (d < bd && (dx * fx + dz * fz) / (d || 1) > .45) { best = w; bd = d; } }
+        if (best) { const d = Math.hypot(best.x - person.x, best.z - person.z) || 1; punchWalker?.(best, (best.x - person.x) / d, (best.z - person.z) / d, person.speed > 3.5); }
+        else audioSfx?.('swing', .4);
+      }
+      if (person.punch.t >= 1) person.punch = null;
+    } else if (wantPunch && person.y <= person.ground + .05 && !inside) { person.punch = { t: 0, side: (punchSide = punchSide === 'R' ? 'L' : 'R') }; }
     rig.pose(person, person.ground);
     // what Enter would do here
     let t = '';
@@ -283,10 +301,9 @@ export function installPhase2(ctx) {
   }
 
   // ---------- police each frame (driving or on foot)
-  let sirenT = 0;
-  function updatePolice(dt) {
-    const f = state.mode === 'onfoot' ? { x: person.x, z: person.z, speed: person.speed, onFoot: true } : { x: state.x, z: state.z, speed: state.speed, onFoot: false };
-    if (state.place !== 'roam' || inside) { for (const u of police.units) u.rig.root.enabled = false; return; }
+    function updatePolice(dt) {
+    const f = state.mode === 'onfoot' ? { x: person.x, z: person.z, speed: person.speed, heading: person.heading, onFoot: true } : { x: state.x, z: state.z, speed: state.speed, heading: state.heading, onFoot: false };
+    if (state.place !== 'roam' || inside) { for (const u of police.units) u.rig.root.enabled = false; audioSiren?.(Infinity); return; }
     police.update(dt, f, { solid: (x, z) => raster.solid(raster.at(x, z)), spawnAt }, newUnit);
     for (const u of policePool) if (u.inUse && !police.units.includes(u)) { u.inUse = false; u.rig.root.enabled = false; }
     const blink = Math.floor(performance.now() / 180) % 2;
@@ -295,16 +312,15 @@ export function installPhase2(ctx) {
       u.wheelTravel = (u.wheelTravel || 0) + u.speed * dt; poseRig(u.rig, { spin: u.rig.wheels.map(w => (u.wheelTravel / w.radius) % (Math.PI * 2)) });
       u.bar.setLocalScale(blink ? 1 : -1, 1, 1);
     }
-    // the siren: a two-tone wail while a unit is within 200 m
-    const near = police.units.some(u => !u.leaving && Math.hypot(u.x - f.x, u.z - f.z) < 200);
-    sirenT += dt; if (near && sirenT > .7) { sirenT = 0; audioSfx?.('siren', 1); }
+    // the siren: continuous (wail far off, yelp close), louder as they near; silent once they leave
+    let nd = Infinity, nu = 0; for (const u of police.units) if (!u.leaving) { nu++; nd = Math.min(nd, Math.hypot(u.x - f.x, u.z - f.z)); }
+    audioSiren?.(nd < 400 ? nd : Infinity, nu, state.mode === 'driving' && state.view === 'cockpit');
     for (const e of police.events.splice(0)) {
-      if (e.kind === 'wanted') showBanner('Wanted ' + '★'.repeat(e.stars), e.why === 'steal' ? 'Car theft reported' : e.why === 'pedestrian' ? 'Hit and run' : e.why === 'ramPolice' ? 'Assaulting an officer' : 'Reckless driving', 2.5);
-      else if (e.kind === 'lost-star') showBanner('Losing them', '★'.repeat(e.stars) + ' · stay out of sight', 2);
-      else if (e.kind === 'escaped') showBanner('You lost them', 'Wanted level cleared', 2.5);
-      else if (e.kind === 'busted') { showBanner('BUSTED', 'Back to the garage', 3); setTimeout(() => { inside = null; if (state.mode === 'onfoot') enterOwnOrGarage(); garage(); }, 1200); }
+      if (e.kind === 'wanted') showBanner('★'.repeat(e.stars), '', 1.5);
+      else if (e.kind === 'escaped') showBanner('Lost them', '', 2);
+      else if (e.kind === 'busted') { showBanner('BUSTED', '', 3); setTimeout(() => { inside = null; if (state.mode === 'onfoot') enterOwnOrGarage(); garage(); }, 1200); }
     }
-    if (wanted) { const s = police.wanted ? '★'.repeat(police.wanted) + '☆'.repeat(3 - police.wanted) : ''; if (wanted.textContent !== s) { wanted.textContent = s; wanted.hidden = !s; } }
+    if (wanted) { const s = police.wanted ? '★'.repeat(police.wanted) + '☆'.repeat(5 - police.wanted) : ''; if (wanted.textContent !== s) { wanted.textContent = s; wanted.hidden = !s; } }
   }
   function enterOwnOrGarage() { rig.setVisible(false); if (lastCar) { if (getPlayer() !== lastCar.obj) setPlayer(lastCar.obj); lastCar = null; } state.mode = 'driving'; setPrompt(''); }
 
@@ -319,6 +335,7 @@ export function installPhase2(ctx) {
 
   return {
     person, police, doors, get lastCar() { return lastCar; }, get abandoned() { return abandoned; }, get inside() { return inside; },
+    punch() { if (state.mode === 'onfoot') punchQueued = true; },
     interact, exitCar, ejectTo, updateFoot, placeCamera, updatePolice, updateRoute, toggleMap, drawBig, setWaypoint, get waypoint() { return waypoint; }, get route() { return route; },
     focus, drawRoute, drawUnits, interiorRoot: interior, crime: k => police.crime(k),
     // the garage resets: your own car back (a stolen one is left behind and goes)

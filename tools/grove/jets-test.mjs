@@ -22,7 +22,7 @@ const fresh = (x, z, h = 0, v = 0) => { st = { ...initialVehicle({ x, z, heading
 const rw = data.layout.airport.runways[2]; fresh(rw.to[0] + 60, rw.to[1], Math.atan2(rw.from[0] - rw.to[0], rw.from[1] - rw.to[1]));
 run(2, { lift: true }); const a2 = st.jet.alt; run(4, { lift: true }); const top = st.jet.alt, fuelAfter = st.jet.fuel;
 out(Math.abs(a2 - 6) < .2 && top === JETS.ceiling, 'Space held: rises 3 m/s to the 12 m ceiling', `${a2.toFixed(1)} m after 2 s · ${top} m after 6 s · tank ${fuelAfter.toFixed(0)}%`);
-run(2, {}); out(Math.abs(st.jet.alt - (12 - 5.6)) < .2, 'released: settles at 2.8 m/s', `${st.jet.alt.toFixed(1)} m after 2 s`);
+run(1, {}); out(Math.abs(st.jet.alt - (12 - 4.905)) < .25, 'released: falls under gravity (9.81 m/s2)', `${st.jet.alt.toFixed(2)} m after 1 s (free fall: 7.10 m)`);
 run(4, {}); out(st.jet.alt === 0 && !airborne(st), 'back on its wheels', `alt ${st.jet.alt}`);
 run(8, {}); out(st.jet.fuel > 99.9, 'tank refills (9 %/s) when idle', `${st.jet.fuel.toFixed(0)}%`);
 // 2. tank: holding lift until empty -> falls even with Space held

@@ -86,7 +86,38 @@ export function buildAudio(car = { model: 'porsche', special: true }) {
     else if (kind === 'siren') { const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.setValueAtTime(720, t); o.frequency.linearRampToValueAtTime(980, t + .34); o.frequency.linearRampToValueAtTime(720, t + .68);
       const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 900; f.Q.value = 1.2; const g = ctx.createGain(); g.gain.setValueAtTime(.001, t); g.gain.linearRampToValueAtTime(.09 * k, t + .05); g.gain.linearRampToValueAtTime(.001, t + .7);
       o.connect(f); f.connect(g); g.connect(nodes.comp); o.start(t); o.stop(t + .72); }
+    else if (kind === 'swing') { hiss('bandpass', 1100, 1.4, .18, .12 * k, .05); }
     else if (kind === 'door') { hiss('bandpass', 180, 1.2, 2.2, .16, .3); tone('sawtooth', 52, 48, 2.2, .03); }
+  }
+  /* v110.47 the police siren: a continuous electronic siren through a horn speaker (square wave, horn resonance, the
+   * high end cut off with distance). Wail: a slow rise and fall 650-1500 Hz (about 4 s a cycle); within 70 m it switches
+   * to the fast yelp. Two cars or more: a second siren slightly out of step. dist: the nearest unit (Infinity: off). */
+  let sirens = null;
+  function siren(dist = Infinity, units = 1, cockpit = false) {
+    if (!ctx || !nodes) return;
+    const t = ctx.currentTime;
+    if (!sirens) {
+      const voice = (phase, base) => {
+        const o = ctx.createOscillator(); o.type = 'square'; o.frequency.value = base;
+        const lfo = ctx.createOscillator(); lfo.type = 'triangle'; lfo.frequency.value = .26; const depth = ctx.createGain(); depth.gain.value = 425;
+        lfo.connect(depth); depth.connect(o.frequency);
+        const horn = ctx.createBiquadFilter(); horn.type = 'peaking'; horn.frequency.value = 1150; horn.Q.value = .9; horn.gain.value = 7;
+        const air = ctx.createBiquadFilter(); air.type = 'lowpass'; air.frequency.value = 3200; air.Q.value = .5;
+        const g = ctx.createGain(); g.gain.value = 0;
+        o.connect(horn); horn.connect(air); air.connect(g); g.connect(nodes.comp);
+        o.start(t); lfo.start(t + phase); return { o, lfo, depth, air, g };
+      };
+      sirens = [voice(0, 1075), voice(1.3, 1040)];
+    }
+    const on = !muted && Number.isFinite(dist), near = Math.max(8, dist);
+    const level = on ? .1 * Math.min(1, (28 / near) ** 1.1) * (cockpit ? .55 : 1) : 0;
+    const yelp = on && dist < 70;
+    sirens.forEach((v, i) => {
+      v.g.gain.setTargetAtTime(i === 0 || units > 1 ? level * (i ? .6 : 1) : 0, t, .15);
+      v.lfo.frequency.setTargetAtTime(yelp ? (i ? 3.1 : 3.4) : (i ? .24 : .26), t, .2);
+      v.depth.gain.setTargetAtTime(yelp ? 330 : 425, t, .2);
+      v.air.frequency.setTargetAtTime(Math.max(700, 4200 - near * 9) * (cockpit ? .6 : 1), t, .2);
+    });
   }
   let lastContacts = 0, lastEvent = null;
   function update(state, throttle, driving, cockpit, brake = false) {
@@ -129,5 +160,5 @@ export function buildAudio(car = { model: 'porsche', special: true }) {
     if (engine109) return { gear: engine109.electric ? 'D' : engine109.gear, rev: Math.min(1, engine109.rev) };
     const g = Math.min(7, 1 + Math.floor(kmh / 48)); return { gear: g, rev: Math.min(1, .25 + (kmh - (g - 1) * 48) / 48 * .7) };
   }
-  return { start, update, toggleMute, suspend, close, gauge, sfx, get muted() { return muted; } };
+  return { start, update, toggleMute, suspend, close, gauge, sfx, siren, get muted() { return muted; } };
 }

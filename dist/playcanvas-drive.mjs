@@ -4,6 +4,7 @@ import { dev, installDevMenu } from './dev-menu.mjs';
 import { boostStep } from './boost.mjs';
 import { rigSuspension } from './vehicle-suspension.mjs';
 import { installHud109 } from './hud109.mjs';
+import { installFullscreen } from './fullscreen.mjs';
 import { buildThrusters } from './roadster-thrusters.mjs';
 import * as pc from './vendor/playcanvas-2.24.1.min.mjs';
 import { Geometry, attach, buildWorld } from './playcanvas-world.mjs';
@@ -76,6 +77,7 @@ function buildPlayer(app, skyLayer) {
   const cabin = buildCabin(app, car.body, skyLayer, { cockpitShell: car.cockpitShell, cockpitOuter: car.cockpitOuter, mirrorGlass: car.mirrorGlass,
     fit: car.carId === 'rennsport' ? null : car.fit, openTop: car.openTop,
     v109: car.carId === 'rennsport' ? null : { model: car.carId, special: !!car.special } });   // Claude: each car's own v109 interior   // Claude: enlarged mirror glass for the live feeds; cockpit fitted to the car
+  const baseView = cabin.setView.bind(cabin); cabin.setView = on => { baseView(on); car.setCockpitGlass?.(on); };   // v110.47: clear door glass from inside
   const axles = car.wheels.map(wheel => wheel.center[2]);
   return { ...car, cabin, wheelbase: Math.max(...axles) - Math.min(...axles) };
 }
@@ -667,7 +669,8 @@ function boot() {
 
   byId('start').addEventListener('click', () => { audio.start(); setMode('driving'); });
   const soundButton = byId('sound');
-  const showSound = () => { soundButton.textContent = (audio.muted ? 'Sound off' : 'Sound on') + ' · M'; soundButton.setAttribute('aria-pressed', String(!audio.muted)); };
+  const showSound = () => { soundButton.textContent = (audio.muted ? 'Sound off' : 'Sound on') + ' · M'; soundButton.setAttribute('aria-pressed', String(!audio.muted));
+    const q = byId('qSound'); if (q) { q.textContent = audio.muted ? '🔇' : '🔊'; q.setAttribute('aria-pressed', String(!audio.muted)); } };
   soundButton.addEventListener('click', () => { audio.start(); audio.toggleMute(); showSound(); });
   showSound();
   byId('camera').addEventListener('click', changeCamera);
@@ -679,43 +682,14 @@ function boot() {
     activeTraffic = traffic.slice(0, trafficCount);
   });
   byId('resolution').addEventListener('change', resize);
+  // v110.47: the game frame goes fullscreen (fullscreen.mjs; stretched over the page where that is not available)
   const fullscreenButtons = [byId('fullscreen'), byId('startFullscreen')];
-  const fullscreenFallback = byId('fullscreenFallback');
-  function syncFullscreen() {
-    const active = Boolean(document.fullscreenElement);
-    for (const button of fullscreenButtons) {
-      button.textContent = active ? 'Exit fullscreen' : 'Fullscreen';
-      button.setAttribute('aria-pressed', String(active));
-    }
-    if (active) fullscreenFallback.hidden = true;
-  }
-  async function toggleFullscreen() {
-    function showFullscreenFallback() {
-      if (window.self !== window.top) fullscreenFallback.hidden = false;
-      else for (const button of fullscreenButtons) button.textContent = 'Fullscreen unavailable';
-    }
-    if (!fullscreenFallback.hidden || (!document.fullscreenEnabled && window.self !== window.top)) {
-      // Open synchronously within the click so popup policies can honor the gesture.
-      window.open(fullscreenFallback.href, '_blank', 'noopener');
-      fullscreenFallback.hidden = false;
-      return;
-    }
-    if (!document.fullscreenEnabled) {
-      showFullscreenFallback();
-      return;
-    }
-    try {
-      if (document.fullscreenElement) await document.exitFullscreen();
-      else await document.documentElement.requestFullscreen();
-    } catch {
-      showFullscreenFallback();
-    }
-  }
-  for (const button of fullscreenButtons) button.addEventListener('click', toggleFullscreen);
-  document.addEventListener('fullscreenchange', () => {
-    syncFullscreen();
-    resize();
+  const fs = installFullscreen(byId('gameShell'), on => {
+    for (const button of fullscreenButtons) { button.textContent = on ? 'Exit fullscreen' : 'Fullscreen'; button.setAttribute('aria-pressed', String(on)); }
+    byId('qFull')?.setAttribute('aria-pressed', String(on)); resize();
   });
+  for (const button of [...fullscreenButtons, byId('qFull')]) button?.addEventListener('click', () => fs.toggle());
+  byId('qSound')?.addEventListener('click', () => { audio.start(); audio.toggleMute(); showSound(); });
   new ResizeObserver(resize).observe(canvas);
   window.addEventListener('resize', resize);
 

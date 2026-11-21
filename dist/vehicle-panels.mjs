@@ -18,7 +18,10 @@
  * engine smoulders; a further heavy hit, or a fire left burning, can end in a rare catastrophic explosion. */
 export const PANELS = ['bumperF', 'hood', 'fenderFL', 'fenderFR', 'doorL', 'doorR', 'fenderRL', 'fenderRR', 'lidR', 'bumperR'];
 export const ENGINE = { porsche: 'rear', rennsport: 'rear', revuelto: 'mid', chiron: 'mid', jesko: 'mid', zonda: 'mid', roadster: 'ev' };   // others: front
-const STRENGTH = { bumperF: 30000, bumperR: 30000, hood: 26000, lidR: 26000, fenderFL: 24000, fenderFR: 24000, fenderRL: 26000, fenderRR: 26000, doorL: 28000, doorR: 28000 };
+/* v110.47: about 2.6x sturdier than before. Impulse j ~ mass x speed change: a 1.5 t car into a wall at 50 km/h is
+ * ~21 kN s, which now dents the bumper (it used to leave it hanging); it takes a 100 km/h hit to work a panel loose and
+ * repeated heavy hits (or one very big one) to tear it off. Doors hang on two hinges and a latch: the toughest. */
+const STRENGTH = { bumperF: 78000, bumperR: 78000, hood: 68000, lidR: 68000, fenderFL: 64000, fenderFR: 64000, fenderRL: 68000, fenderRR: 68000, doorL: 82000, doorR: 82000 };
 
 /* geometry of the car for the classifier: from the model bounds, the measured wheels and the cockpit fit */
 export function panelFrame(model, wheels, fit) {

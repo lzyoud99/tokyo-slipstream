@@ -2289,7 +2289,7 @@ const SONGS=[
  {name:'Redline Riot',artist:'Iron Lotus',style:'riot',heavy:true,region:'any',bpm:150,swing:0,
   chords:[[52,55,59],[52,55,59],[48,52,55],[50,53,57]],
   kick:'x..x..x...x..x..',snare:'....x.......x..x',hat:'x.x.x.x.x.x.x.x.',tom:'..............xx',reese:'x.xx.x.xx.x.x.xx',stab:'x.......x.......',lead:null,pad:0},
- {name:'Slipstream',artist:'Tokyo Slipstream',style:'techno',heavy:true,region:'any',bpm:148,swing:0,
+ {name:'Slipstream',artist:'Slipstream',style:'techno',heavy:true,region:'any',bpm:148,swing:0,
   chords:[[57,60,64,69],[57,60,64,69],[53,57,60,65],[55,59,62,67]],
   kick:'x...x...x...x...',snare:'....x.......x...',hat:'..x...x...x...x.',bass:'.xxx.xxx.xxx.xxx',keys:'',
   arp:[0,1,2,3,2,1,3,2],lead:null,pad:0,acid:true}

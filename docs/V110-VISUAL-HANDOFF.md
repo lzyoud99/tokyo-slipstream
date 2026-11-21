@@ -938,3 +938,118 @@ A clang when a panel tears off, the explosion boom (once), a thump when the spri
 - Cockpits, panel splits, hitboxes, wheel positions and suspension follow automatically, since all are measured from the model. Garage-model traffic is scaled the same way.
 - **Not scaled:** the Rennsport (tuned constants), the Ninja (rider fit; already within 1%), the Batmobile (film car).
 - **Tests:** `real-test.mjs` (6).
+
+## v110.47: The Grove / Slipstream rename, fullscreen, police that escalate, bail out, melee, ragdolls, sturdier panels, opening doors (Claude)
+
+### Name and clutter
+- **Name:** the game is **Slipstream** (no place in the name); the city is **The Grove**. Header, titles, footers, music artist, banners and map use them.
+- **Removed (nothing like it exists in real life, or it was branding):**
+  - the floating landmark names, the place beacons and their labels (`playcanvas-grove.mjs`: `billboards` and `beacons` are empty);
+  - the waypoint light column (the route is on the map and minimap);
+  - the place-name pop-ups when driving past places, the panel-damage banners ("Panels torn off"), "Car taken", "Waypoint set" and the "coming soon" exits;
+  - the header clock, nav numbers, hero headline and tagline, the menu-bar best box and the footer slogans.
+- **Signs kept are real-world ones, with real text:**
+  - the I-95 gantry: I-95 NORTH / Fort Lauderdale, ROAD CLOSED / 1/4 mile, US-1 SOUTH;
+  - closures, ramp and airport signs, the garage door GARAGE / Residents only, the P1 sign;
+  - the Regatta Park start arch.
+
+### Fullscreen and the quick buttons (`dist/fullscreen.mjs`)
+- The **game frame** goes fullscreen (before, it was the whole page, so the game stayed at its in-page size), with the WebKit API as a fallback.
+- Where element fullscreen does not exist (iPhone Safari), the frame is stretched over the viewport instead (`.pseudo-fs`; Esc or the button leaves).
+- **Top-right quick buttons:** fullscreen, garage (G) and sound (🔊/🔇), on both pages; the Bayshore page has no garage button.
+
+### Endless I-95 is its own mode
+- It is no longer a road out of The Grove (that was a way to shake the police).
+- **ENDLESS I-95** in the garage starts a run; taking the exit, or G, ends it back in the garage.
+- The I-95 north end in The Grove is closed by its barricade.
+
+### Police (`dist/grove-police.mjs`)
+- **0–5 stars.** Units per level: 1, 2, 3, 5, 6.
+- **Dispatch delay:** 9 s at one star, down to 1.5 s at five. Units come from 180–300 m away.
+- **Before the first sighting:** units head for where you were reported (witnesses).
+- **You can't outrun them:**
+  - from three stars a unit matches your speed, plus 8–20 m/s to catch up when behind;
+  - a unit left more than 260 m behind is sent round to cut you off ahead.
+- **The heat builds:** every 35 s in their sight adds a star.
+- **Losing them means getting out of sight:**
+  - sight is 110–170 m, with nothing solid in between;
+  - unseen, they search where you were last seen;
+  - staying unseen 8 / 14 / 22 / 32 / 45 s drops a star.
+- **Siren:** a continuous electronic siren through a horn (square wave, horn resonance, the highs cut with distance). Far off it is a slow wail of about 4 s; within 70 m, the fast yelp. Two cars sound out of step. It is silent once they leave (`playcanvas-audio.mjs` `siren()`).
+- **Tests:** `onfoot-test.mjs`:
+  - the dispatch delay, then busted;
+  - three stars at 180 km/h in the open for 120 s: never lost, up to five stars;
+  - out of sight behind walls: the stars drop one by one, then escaped.
+
+### Getting out whenever you like
+- **Enter at any speed.** Slow: you step out (the door opens and shuts).
+- **Fast:** you bail out of the driver's door as a ragdoll and the empty car rolls on, under physics, until it stops or hits something. You get up where you land (`bailOut()` in the drive file).
+- **The bike:** the same as being thrown off.
+
+### Melee (`grove-phase2.mjs`, `punchWalker` in the drive file, `grove-people.mjs` pose `punch`)
+- **Controls:** B, V or a mouse click on foot; the Punch button on touch (the Boost pedal relabelled).
+- **The punch:** a jab, left and right in turn. The fists come up in a guard, the striking arm drives out and back, and the shoulders turn into it.
+- **Who it hits:** whoever is within 1.5 m in front.
+- **Effect:**
+  - the first punch staggers them back;
+  - the second (or a running punch) knocks them down: a ragdoll toppled by `shove()`, upper body pushed, feet planted;
+  - they lie still a couple of seconds, get up where they fell and run; the crowd nearby flees.
+- **Assault** is a crime (a star, once per victim).
+- **Bumped slowly by a car** (under 25 km/h), people also get up again.
+
+### Realistic ragdolls (`dist/grove-ragdoll.mjs`)
+- **The strike:** a wrap / forward projection.
+  - The bumper carries the legs at the car's speed, and the upper body (86%) folds onto the bonnet.
+  - The vertical throw is a 5–8° launch, capped at 2.2 m/s + 4.5% of v.
+  - Before, the lift was 30–40% of the car's speed: 20 m into the air at 250 km/h.
+- **Peak heights now:**
+
+  | Speed | Peak height | Thrown |
+  |---|---|---|
+  | 50 km/h | 1.7 m | 10 m |
+  | 120 km/h | 2.0 m | 33 m |
+  | 250 km/h | 2.8 m | 82 m |
+
+- **Gravity** stays 9.81 m/s².
+- **Air drag** is quadratic (a 75 kg body of about 0.7 m²).
+- **Ground friction** is Coulomb (μ 0.7: about 7 m/s² of braking while it scrapes), instead of halving the speed every substep. So the body slides and tumbles to a stop rather than stopping dead.
+- **Walls:** a final pass after the bones keeps every point out of walls.
+
+### Sturdier panels (`dist/vehicle-panels.mjs`)
+- **Strength is about 2.6× higher** (bumpers 78 kN s, doors 82 kN s).
+- **What it takes now:**
+  - a 50 km/h wall hit (about 21 kN s) marks the bumper and it stays on;
+  - an 80 km/h hit dents it;
+  - it takes about three 80 km/h hits to tear it off.
+- **Tests:** `damage-test.mjs` was updated to match.
+
+### Doors (`dist/vehicle-damage-rig.mjs`)
+- **`rig.openDoor('L' | 'R', hold)`:** the door swings out about 63° on its front hinge (eased), then shuts after `hold` seconds.
+- **While a door is open:**
+  - the merged body is split;
+  - the cabin (seats, dash, floor) shows through the opening;
+  - an undamaged car merges again once both doors are shut.
+- **When it is used:** getting out (the side you get out on), getting back in, and taking a parked or stopped car (the side you stand at).
+- **Doors still tear off** in crashes, as before (just much later now).
+
+### Car selector
+- The native drop-down list was the browser's white list with light text (hard to read); selects are now dark (`color-scheme: dark`, dark option colours).
+- Arrowing through the list built a car for every step; the pick now waits until the choice settles (220 ms).
+
+### First-person windows
+- **Cause:** in the cockpit the cabin swaps the exterior for the window-cut shell, which is already the whole car. Since the panel split (v110.41/45), the body panels (merged or split) were drawn on top of it as well, and their door trim and glass covered the side windows (blacked out from the driver's seat).
+- **How it was found:** in the browser, hiding the panels' trim mesh in the cockpit cleared the windows.
+- **Fix:** `rig.setCockpitGlass(on)` hides the attached panels while in the cockpit (torn-off ones stay as debris), on both pages.
+
+### Mustang tail lights (`dist/vehicle-models.js`, `buildGT500`)
+- **The problem:** the jagged red, white and black sawtooth round the outer ends of the GT500's tail lights. It was not the real-size stretch (affine there).
+- **Cause:** decals that crossed the steep side walls of the recessed lamp band, where the fascia wraps round the corners. Decals are clipped to the body skin facing the mount axis, so over a wall they broke into shards.
+  - The outer lamp segment ran past the band's floor onto its wall.
+  - The black band itself was a decal laid over the recess, walls included.
+- **Fix:**
+  - the lamps and their dark surround are moved in to sit on the flat floor (three segments at 0.675 / 0.58 / 0.485 m from the centre);
+  - the band is black body surface (as the lower valance already was), not a decal;
+  - the rear cap's grid is snapped to the band's outline (`sculptFascias` option `snapRear`, as the front lamps and grille already were), so its edges and walls are straight instead of stair-stepped.
+- **Verified** in the browser with a before / after close-up.
+- **Siren:** silent outside The Grove (garage, I-95, interiors, paused).
+- **Roadster jets fall under gravity** (`roadster-jets.mjs`). Lit, the lift jets still hold a 3 m/s climb (pushing at about 2.5 g to get there). Cut, the car falls freely at 9.81 m/s², where it used to sink at a constant 2.8 m/s; a hard landing thumps. `jets-test` was updated (7.1 m after 1 s from the 12 m ceiling).

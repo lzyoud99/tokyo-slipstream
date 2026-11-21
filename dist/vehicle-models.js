@@ -160,9 +160,10 @@ function sculptFascias(part,L,frontDepth,rearDepth,detail,options={}){
  // Optional outline snapping: cap vertices within half a grid step of a recess outline (or of
  // that outline offset inward by the wall width) move onto it, corners first, so diagonal
  // walls follow the true line instead of stair-stepping across the grid.
- if(options.snap){const corners=[],lines=[],r=step*.5,used=new Set(),e=options.snapEdge??step;
-  for(const poly of options.snap)for(const P of [poly,offsetPoly(poly,e)])for(let j=0;j<P.length;j++){corners.push(P[j]);lines.push([P[j],P[(j+1)%P.length]]);}
-  for(const p of part.v){if(Math.abs(p[2]-front)>1e-8)continue;let best=null,bd=r;
+ // v110.47: options.snapRear does the same on the rear cap
+ for(const [polys,capZ] of [[options.snap,front],[options.snapRear,rear]])if(polys){const corners=[],lines=[],r=step*.5,used=new Set(),e=options.snapEdge??step;
+  for(const poly of polys)for(const P of [poly,offsetPoly(poly,e)])for(let j=0;j<P.length;j++){corners.push(P[j]);lines.push([P[j],P[(j+1)%P.length]]);}
+  for(const p of part.v){if(Math.abs(p[2]-capZ)>1e-8)continue;let best=null,bd=r;
    for(const c of corners){const d=Math.hypot(p[0]-c[0],p[1]-c[1]);if(d<bd){bd=d;best=c;}}
    if(!best)for(const [a,b] of lines){const dx=b[0]-a[0],dy=b[1]-a[1],L2=dx*dx+dy*dy;if(!L2)continue;const t=clamp(((p[0]-a[0])*dx+(p[1]-a[1])*dy)/L2,0,1),q=[a[0]+dx*t,a[1]+dy*t],d=Math.hypot(p[0]-q[0],p[1]-q[1]);if(d<bd){bd=d;best=q;}}
    if(best){const key=best[0].toFixed(5)+','+best[1].toFixed(5)+','+(best===corners.find(c=>c===best)?'c':Math.round(p[0]/step)+':'+Math.round(p[1]/step));if(!used.has(key)){used.add(key);p[0]=best[0];p[1]=best[1];}}}
@@ -2922,9 +2923,12 @@ function buildGT500(paint,ed,detail){
    return Math.max(lamp,bd+Math.max(polyRecess(x,y,fGrille,.10),polyRecess(X,y,fIntake,.11)));};
  const rearDepth=(x,y)=>.15*Math.pow(clamp((Math.abs(x)-.56)/.36,0,1),1.8)+.03*clamp((.86-y)/.06,0,1)
    +Math.max(polyRecess(x,y,rPanel,.075),polyRecess(x,y,rDiff,.10));
- const mx=p=>p.map(([x,y])=>[-x,y]);sculptFascias(body,L,frontDepth,rearDepth,detail,{step:st,blend:.6,snap:[fGrille,fIntake,mx(fIntake),fLamp,mx(fLamp)]});
+ const mx=p=>p.map(([x,y])=>[-x,y]);sculptFascias(body,L,frontDepth,rearDepth,detail,{step:st,blend:.6,snap:[fGrille,fIntake,mx(fIntake),fLamp,mx(fLamp)],snapRear:[rPanel]});
  // The lower rear valance is black body surface (not a decal), so it wraps the rounded corners cleanly.
  for(const f of body.faces){let y=0,z=0;for(const i of f.i){y+=body.v[i][1];z+=body.v[i][2];}y/=f.i.length;z/=f.i.length;if(y<.40&&z<-1.70&&f.material!=='trim'){f.color='#0b0e11';f.material='trim';}}
+ // v110.47: the recessed lamp band is black body surface too (it was a decal laid over the recess, which shattered into
+ // jagged shards on the band's steep side walls round the corners, around the outside of the tail lamps)
+ for(const f of body.faces){let x=0,y=0,z=0;for(const i of f.i){x+=body.v[i][0];y+=body.v[i][1];z+=body.v[i][2];}x/=f.i.length;y/=f.i.length;z/=f.i.length;if(z<-1.85&&y>.56&&y<.88&&polyRecess(x,y,rPanel,1)>.02&&f.material!=='trim'){f.color='#0d1115';f.material='trim';}}
  const nose=fasciaSampler(body,1),tail=fasciaSampler(body,-1);body.crease=detail>1?.86:.72;// coarser in-game grids need more smoothing
  const glass='#18242e',frame='#101418',dark='#07090b',carbon='#1b1f24',chrome='#c5ccd1';
  const stripe=wide?'#14181d':luminance(base)>.62?'#1d2228':'#eef0ef';
@@ -2996,16 +3000,17 @@ function buildGT500(paint,ed,detail){
   for(const s of [-1,1]){const xo=s*w,xi=s*(w-.03);prism8(m,[[xi,.125,zc-.18],[xo,.125,zc-.18],[xo,.30,zc-.20],[xi,.30,zc-.20],[xi,.125,zc-.02],[xo,.125,zc-.02],[xo,.20,zc-.06],[xi,.20,zc-.06]],'trim',carbon);}}
  // --- Rear. Recessed gloss-black lamp band under the deck lip, angular tri-bar lamps,
  // body-colour bumper with the plate, and an open diffuser with fins and quad tips.
- decal.rear(m,inset(rPanel,-.014),'trim','#0b0e11',.0012);decal.rear(m,inset(rDiff,-.014),'trim','#0b0e11',.0012);
- decal.rear(m,inset(rPanel,.008),'trim','#0d1115',.0016);
+ decal.rear(m,inset(rDiff,-.014),'trim','#0b0e11',.0012);   // (the lamp band itself is black body surface, above)
  for(const s of [-1,1]){
   const S2=p=>p.map(([x,y])=>[s*x,y]);
   // Three lamp segments per side, each a low-poly crescent: a constant-width strip whose
   // top and bottom bend inward, so the outer edge follows the inner edge's angles.
   // Mirrored in place so the ends bend toward the centre of the car.
   const cres=(xi,y0,y1,w,c,a)=>[[xi+c,y0],[xi,y0+c],[xi,y1-c],[xi+c,y1],[xi+c+w,y1-a],[xi+w,y1-c-a*.5],[xi+w,y0+c+a*.5],[xi+c+w,y0+a]].map(([x,y])=>[2*xi+w+c-x,y]).reverse();
-  decal.rear(m,S2([[.50,.605],[.85,.605],[.79,.835],[.50,.835]]),'trim','#1a0a0d',.0022);
-  for(let j=0;j<3;j++){const xi=.74-j*.10,y0=j?.615:.625,y1=j?.825:.815;
+  // v110.47: lamps and their dark surround kept on the flat floor of the recessed band (the outer segment used to run
+  // over the band's steep side wall, where the decal broke into jagged shards)
+  decal.rear(m,S2([[.45,.615],[.815,.615],[.762,.825],[.45,.825]]),'trim','#1a0a0d',.0022);
+  for(let j=0;j<3;j++){const xi=.675-j*.095,y0=j?.625:.635,y1=j?.815:.805;
    decal.rear(m,S2(cres(xi,y0,y1,.062,.024,.018)),'tail','#b3121c',.0032);
    decal.rear(m,S2(cres(xi+.011,y0+.013,y1-.013,.04,.022,.014)),'tail','#ff6a5c',.0036);
    decal.rear(m,S2(cres(xi+.02,y0+.03,y1-.03,.022,.02,.01)),'tail','#ffb39e',.0040);}

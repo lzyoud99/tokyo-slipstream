@@ -1,3 +1,31 @@
+# For Codex: deploy v110.47 beta and retest
+
+v110.47 renames the game **Slipstream** and the city **The Grove**, and reworks the police, getting out, melee, ragdolls, panels and doors (handoff section v110.47). Confirm **V110.47 BETA** / **v110.47**, then retest:
+
+- **Fullscreen:**
+  - the ⛶ quick button (top right) and the Fullscreen buttons put the game frame itself fullscreen;
+  - on an iPhone it should fill the screen (pseudo-fullscreen).
+  - Garage (G) and sound (🔊) quick buttons.
+- **Clean world:** no floating names, beacons, waypoint column or place pop-ups; the gantry and closure signs read like real ones.
+- **Endless I-95:**
+  - the ENDLESS I-95 button in the garage starts it; the exit or G ends it back in the garage;
+  - the I-95 north end in The Grove is barricaded.
+- **Police:**
+  - steal a car: the first unit takes a few seconds;
+  - try to outrun them at three stars or more on a long straight (you shouldn't be able to);
+  - lose them by breaking line of sight behind buildings and staying hidden;
+  - the stars climb the longer they see you;
+  - the siren is a continuous wail / yelp.
+- **Get out at speed (Enter):** you roll out and the car rolls on. At rest, the door opens and shuts.
+- **Melee on foot** (B, V or click; Punch on touch): stagger, knock down, they get up and run; a star for assault.
+- **Hit pedestrians at 50 / 120 km/h:** they wrap, are thrown low and slide; nobody flies off.
+- **Crashes:** panels dent and stay on through ordinary hits; it takes repeated hard hits to tear them off.
+- **Car selector:** both drop-downs readable (dark list), and picking a car works.
+- **Mustang rear:** the tail-light edges are clean (the decals z-fought where the fascia wraps round).
+- **Cockpit view:** the side windows are clear (they were blacked out).
+
+---
+
 # For Codex: deploy v110.46 beta and retest
 
 v110.46 adds realistic people and real-size cars (handoff section v110.46, `docs/VEHICLE-AUDIT.md`). Confirm **V110.46 BETA** / **v110.46**, then retest:

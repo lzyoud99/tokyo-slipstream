@@ -597,20 +597,20 @@ export function buildGroveWorld(app, data, design, raster, terrain = null) {
     if (posts) for (const s of [-1, 1]) { chunkOf(x, z).lit.beam([x + cx * s * .9, 0, z + cz * s * .9], [x + cx * s * .9, y - b, z + cz * s * .9], .1, '#4a4e52', 6); props.add(x + cx * s * .9, z + cz * s * .9, .06, y + b, 'sign post'); }
     return e;
   }
-  // I-95 gantries: the endless run and the future destinations at the north end; the closed south end
+  // I-95 gantries at the north end (closed ahead) and the closed south end
   {
     const N = design.i95.north, hw = data.layout.highway, p = [hw[0][0] + (hw[1][0] - hw[0][0]) * .35, hw[0][1] + (hw[1][1] - hw[0][1]) * .35];
     const h = headingOf(hw[1], hw[0]), cx = Math.cos(h), cz = -Math.sin(h), g = chunkOf(...p).lit;
     for (const s of [-1, 1]) g.beam([p[0] + cx * s * 13, 0, p[1] + cz * s * 13], [p[0] + cx * s * 13, 7.6, p[1] + cz * s * 13], .22, '#6c7378', 8);
     for (const s of [-1, 1]) props.add(p[0] + cx * s * 13, p[1] + cz * s * 13, .14, 7.6, 'gantry leg');
     g.box(p[0], 7.2, p[1], 26.5, .5, .5, '#6c7378', '#6c7378', h);
-    const t1 = canvasTexture(device, textCanvas(['I-95 NORTH', 'Endless run →'], { w: 512, h: 160 }), 'I-95 N');
-    const t2 = canvasTexture(device, textCanvas(['West Palm Beach', 'Coming soon'], { w: 512, h: 160 }), 'WPB');
-    const t3 = canvasTexture(device, textCanvas(['Miami GP', 'Coming soon'], { w: 512, h: 160 }), 'GP');
+    const t1 = canvasTexture(device, textCanvas(['I-95 NORTH', 'Fort Lauderdale'], { w: 512, h: 160 }), 'I-95 N');
+    const t2 = canvasTexture(device, textCanvas(['ROAD CLOSED', '1/4 mile'], { w: 512, h: 160, bg: '#c25b18' }), 'WPB');
+    const t3 = canvasTexture(device, textCanvas(['US-1 SOUTH', 'Dixie Hwy'], { w: 512, h: 160 }), 'GP');
     sign(p[0] + cx * 7, p[1] + cz * 7, 8.9, h, 8, 2.5, t1); sign(p[0], p[1], 8.9, h, 8, 2.5, t2); sign(p[0] - cx * 7, p[1] - cz * 7, 8.9, h, 8, 2.5, t3);
     void N;
     const s = design.i95.south, hs = s.heading, sx = Math.cos(hs), sz = -Math.sin(hs);
-    const closed = canvasTexture(device, textCanvas(['ROAD CLOSED', 'I-95 South · future map'], { bg: '#c25b18', border: '#ffffff' }), 'Closed');
+    const closed = canvasTexture(device, textCanvas(['ROAD CLOSED', 'I-95 South'], { bg: '#c25b18', border: '#ffffff' }), 'Closed');
     sign(s.x - Math.sin(hs) * 6, s.z - Math.cos(hs) * 6, 2.2, hs, 10, 2.2, closed, true);
     for (let k = -5; k <= 5; k++) chunkOf(s.x, s.z).lit.beam([s.x + sx * k * 2.2, 0, s.z + sz * k * 2.2], [s.x + sx * k * 2.2, 1, s.z + sz * k * 2.2], .3, k % 2 ? '#e8742a' : '#f4f4f0', 8);
     for (let k = -5; k <= 5; k++) props.add(s.x + sx * k * 2.2, s.z + sz * k * 2.2, .17, 1, 'bollard');
@@ -664,37 +664,14 @@ export function buildGroveWorld(app, data, design, raster, terrain = null) {
     let open = 0;
     const setOpen = k => { const v = Math.max(0, Math.min(1, k)); if (Math.abs(v - open) < 1e-3 && door.getLocalScale().y !== 1) return; open = v; door.setLocalScale(1, Math.max(.035, 1 - v), 1); };
     setOpen(0);
-    const tex = canvasTexture(device, textCanvas(['GARAGE', 'Grove at Grand Bay · drive in'], { bg: '#111418', border: '#ffd374', fg: '#ffd374' }), 'Garage sign');
+    const tex = canvasTexture(device, textCanvas(['GARAGE', 'Residents only'], { bg: '#111418', border: '#ffd374', fg: '#ffd374' }), 'Garage sign');
     const sp = P(0, 0, D + .06);
     sign(sp[0], sp[2], H + 1.05, h + Math.PI, 5.6, 1.3, tex);
     return { entity: e, door, setOpen, get open() { return open; } };
   })();
 
-  // ---------- landmark signs and future-mode beacons
-  const billboards = [];
-  for (const l of design.landmarks) {
-    const tex = canvasTexture(device, textCanvas(l.name, { w: 512, h: 96, bg: 'rgba(15,40,46,.85)', border: '#87d7c7', font: 'bold 40px system-ui, sans-serif' }), l.name);
-    const e = sign(l.x, l.z, 9, 0, 9, 1.7, tex);
-    billboards.push({ e, x: l.x, z: l.z });
-  }
-  const beaconColors = { boat: '#3fb3ff', sail: '#5ff0d2', plane: '#ffd374', race: '#ff5f7a', dirt: '#e09a52', garage: '#ffd374' };
-  const beacons = design.markers.filter(m => m.radius).map(m => {
-    const col = beaconColors[m.kind] || '#ffffff', g = new Geometry();
-    const N = 20, R = 2.2;
-    for (let i = 0; i < N; i++) { const a0 = i / N * Math.PI * 2, a1 = (i + 1) / N * Math.PI * 2;
-      g.polygon([[Math.cos(a0) * R, 0, Math.sin(a0) * R], [Math.cos(a1) * R, 0, Math.sin(a1) * R], [Math.cos(a1) * R * .6, 40, Math.sin(a1) * R * .6], [Math.cos(a0) * R * .6, 40, Math.sin(a0) * R * .6]], col); }
-    const ring = new Geometry();
-    for (let i = 0; i < 40; i++) { const a0 = i / 40 * Math.PI * 2, a1 = (i + 1) / 40 * Math.PI * 2, r0 = m.radius - .6, r1 = m.radius;
-      ring.polygon([[Math.cos(a0) * r0, .05, Math.sin(a0) * r0], [Math.cos(a0) * r1, .05, Math.sin(a0) * r1], [Math.cos(a1) * r1, .05, Math.sin(a1) * r1], [Math.cos(a1) * r0, .05, Math.sin(a1) * r0]], col); }
-    const mat = material(0, false); mat.blendType = pc.BLEND_ADDITIVE; mat.opacity = .22; mat.depthWrite = false; mat.cull = pc.CULLFACE_NONE; mat.update();
-    const ringMat = material(0, false); ringMat.blendType = pc.BLEND_ADDITIVE; ringMat.opacity = .7; ringMat.depthWrite = false; ringMat.update();
-    const e = attach(app, 'Beacon ' + m.id, [[g.mesh(device), mat], [ring.mesh(device), ringMat]], root);
-    e.setPosition(m.x, TH(m.x, m.z), m.z);
-    const tex = canvasTexture(device, textCanvas([m.name, m.text], { w: 512, h: 160, bg: 'rgba(12,22,28,.85)', border: col, fg: '#ffffff', font: 'bold 40px system-ui, sans-serif', sub: '32px system-ui, sans-serif' }), m.name);
-    const label = sign(m.x, m.z, 7, 0, 8, 2.5, tex);
-    billboards.push({ e: label, x: m.x, z: m.z });
-    return { m, e, mat };
-  });
+  // v110.47: no floating landmark names, beacons or labels in the world (the map names places)
+  const billboards = [], beacons = [];
 
   // ---------- v110.43 street furniture: streetlights along the main streets (both sides, staggered, every ~34 m on the
   // sidewalk), bus shelters with a bench along South Bayshore Drive and Main Highway. All of it is solid (prop colliders)

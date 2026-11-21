@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0a0a1c">
-<title>Tokyo Slipstream — Bayshore 3D Beta</title>
+<title>Slipstream — Bayshore 3D Beta</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%230c1218'/%3E%3Cpath d='M18 48 27 16h10l9 32M23 34h18' stroke='%23ff5fa2' stroke-width='5' fill='none'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="playcanvas-v109.css">
@@ -13,23 +13,21 @@
 <!-- Claude: v110.38 brings back the v109 UI (index.html / style.css) around the PlayCanvas game. Every control the
      game uses keeps its id; ui109.mjs runs the menu tabs, help, clock and the weather / time-of-day selector. -->
 <header class="topbar">
-  <a class="brand" href="./index.html" aria-label="Tokyo Slipstream home"><svg viewBox="0 0 38 36" aria-hidden="true"><path d="M3 30 13 6h7L10 30zM18 30 28 6h7L25 30z" fill="currentColor"/></svg><span>TOKYO<span class="brand-light">SLIPSTREAM</span></span></a>
-  <nav aria-label="Main"><button class="nav-active" type="button">DRIVE <span>01</span></button><button id="helpBtn" type="button">HOW TO PLAY <span>02</span></button><a class="nav-link" href="./grove.html">OPEN WORLD <span>03</span></a></nav>
-  <div class="header-right"><span class="live-dot"></span><span class="local-time"><span id="zoneLabel">MIAMI</span> <b id="tokyoTime">--:--</b></span></div>
+  <a class="brand" href="./index.html" aria-label="Slipstream home"><svg viewBox="0 0 38 36" aria-hidden="true"><path d="M3 30 13 6h7L10 30zM18 30 28 6h7L25 30z" fill="currentColor"/></svg><span>SLIP<span class="brand-light">STREAM</span></span></a>
+  <nav aria-label="Main"><button class="nav-active" type="button">DRIVE</button><button id="helpBtn" type="button">HOW TO PLAY</button><a class="nav-link" href="./grove.html">OPEN WORLD</a></nav>
 </header>
 <main>
- <section class="game" id="gameShell" aria-label="Tokyo Slipstream 3D driving game">
+ <section class="game" id="gameShell" aria-label="Slipstream 3D driving game">
   <canvas id="scene" tabindex="-1" aria-label="3D driving view of South Bayshore Drive"></canvas>
   <div class="vignette"></div><div class="grain"></div>
-  <aside class="beta-stats" aria-label="Performance diagnostics"><strong>V110.46 BETA · BAYSHORE</strong><pre id="stats">Starting PlayCanvas…</pre></aside>
-  <div class="game-top"><div class="route"><span class="route-badge"><span>BAYSHORE</span><br><b>BAY</b></span><div><div class="eyebrow">FLORIDA / COCONUT GROVE TO BRICKELL</div><div class="route-title"><strong>SOUTH BAYSHORE DRIVE</strong> <span>↗</span></div></div></div><div class="weather"><span id="weatherIcon">☀</span><div id="weatherLabel">SUNSET</div><small id="weatherTemp">28°C</small></div></div>
+  <aside class="beta-stats" aria-label="Performance diagnostics"><strong>V110.47 BETA</strong><pre id="stats">Starting PlayCanvas…</pre></aside>
+  <div class="game-top"><div class="route"><div class="route-title"><strong>SOUTH BAYSHORE DRIVE</strong></div></div><div class="weather"><span id="weatherIcon">☀</span><div id="weatherLabel">SUNSET</div><small id="weatherTemp">28°C</small></div><div class="quick-btns" role="toolbar" aria-label="Quick controls"><button id="qFull" type="button" title="Fullscreen" aria-label="Fullscreen">⛶</button><button id="qSound" type="button" title="Sound (M)" aria-label="Sound">🔊</button></div></div>
   <div class="hero" id="startPanel" aria-labelledby="stateTitle">
    <div class="edition"><i></i> <span id="stateTitle">Drive Bayshore</span></div>
-   <h1>CHASE THE<br><em>HORIZON.</em></h1>
    <p>A shaded boulevard along Biscayne Bay.</p>
    <button class="start-btn" id="start" type="button">Start drive</button>
    <div class="start-hint"><kbd>W</kbd> to drive &nbsp; <span>HEADPHONES RECOMMENDED</span></div>
-   <div class="hero-links"><button id="startFullscreen" type="button" aria-pressed="false">FULLSCREEN ↗</button><a href="./grove.html">COCONUT GROVE OPEN WORLD ↗</a><a href="./index.html">LEGACY RENDERER ↗</a></div>
+   <div class="hero-links"><button id="startFullscreen" type="button" aria-pressed="false">FULLSCREEN ↗</button><a href="./grove.html">THE GROVE OPEN WORLD ↗</a><a href="./index.html">LEGACY RENDERER ↗</a></div>
    <p id="failure" role="alert" hidden></p>
   </div>
   
@@ -49,7 +47,6 @@
   <button class="menu-tab" type="button" data-panel="trafficPanel" aria-expanded="false" aria-controls="trafficPanel"><span class="menu-tab-label">TRAFFIC</span><small id="trafficSummary"></small><i class="menu-chevron" aria-hidden="true">▾</i></button>
   <button class="menu-tab" type="button" data-panel="settingsPanel" aria-expanded="false" aria-controls="settingsPanel"><span class="menu-tab-label">SETTINGS</span><small id="settingsSummary"></small><i class="menu-chevron" aria-hidden="true">▾</i></button>
   <button class="menu-tab" type="button" data-panel="graphicsPanel" aria-expanded="false" aria-controls="graphicsPanel"><span class="menu-tab-label">AUDIO / VIDEO</span><small id="graphicsSummary"></small><i class="menu-chevron" aria-hidden="true">▾</i></button>
-  <div class="best"><span>PLAYCANVAS</span><strong>3D BETA</strong><span class="best-arrow">↗</span></div>
  </div>
  <div class="menu-panel garage-row" id="garagePanel" hidden>
   <div class="ride-info"><svg viewBox="0 0 60 25"><path d="m4 18 2-8 8-2 9-5h15l8 6 8 2 2 7M3 19h54M12 19v3m35-3v3M17 8h27M7 12h7m33 0h7"/></svg><div><small>YOUR RIDE</small><b>Garage</b></div></div>
@@ -79,7 +76,7 @@
  <div class="menu-hints"><span class="manual-hint">HOLD W / ↑ TO ACCELERATE · B BOOST · SHIFT DRIFT</span><span class="view-shortcut"><kbd>C</kbd> SWITCH VIEW</span></div>
  </section>
 </main>
-<footer><span>HORIZON <i>•</i> BUILT FOR THE AFTER HOURS</span><span>ARCADE PHYSICS. ENDLESS POSSIBILITIES.</span><span>EST. 2026 <span class="version-label">v110.41 beta</span> <span class="footer-mark">↗</span></span></footer>
+<footer><span class="version-label">v110.47 beta</span></footer>
 <script src="./vehicle-models.js"></script>
 <script type="module">import { installUi109 } from './ui109.mjs'; installUi109({ speedKmh: () => +(document.getElementById('speed')?.textContent || 0) });</script>
 <script type="module" src="./playcanvas-drive.mjs"></script>

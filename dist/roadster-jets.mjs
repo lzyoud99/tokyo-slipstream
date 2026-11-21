@@ -1,5 +1,6 @@
 /* Claude: the Roadster's rocket jets, as in v109 (game.js updateRocket), shared by the Grove and the Bayshore run.
- *   Space (held)  lift jets: the car rises at 3 m/s, up to 12 m; let go and it settles back at 2.8 m/s. It keeps
+ *   Space (held)  lift jets: the car rises at 3 m/s, up to 12 m; let go and it falls under gravity (v110.47; it used to
+ *                 sink at a constant 2.8 m/s). It keeps
  *                 driving all the while (throttle, brakes and steering work as on the road).
  *   Q / E         (or the left/right arrows while the jets are lit or the car is up) roll the car with the turn jets,
  *                 2.4 rad/s, right round if you keep going. A banked car is pushed sideways by its jets; after release
@@ -7,7 +8,7 @@
  *   tank          firing jets use the shared tank (lift 14 %/s, turn jets 7 %/s, B thrust 33 %/s); it refills at 9 %/s when idle.
  * The ground under the car can be raised (env.floorAt: a roof it is over); the car rests on it and drives across it.
  * Heading convention as in the physics: forward = (sin h, cos h); the right of travel is (-cos h, sin h). */
-export const JETS = { rise: 3, fall: 2.8, ceiling: 12, rollRate: 2.4, strafe: 6.5, clearTraffic: 1.4 };
+export const JETS = { rise: 3, g: 9.81, ceiling: 12, rollRate: 2.4, strafe: 6.5, clearTraffic: 1.4 };
 
 export function updateJets(state, inp, dt, env = {}) {
   const j = state.jet ??= { alt: 0, roll: 0, strafe: 0, fuel: 100, lift: false, turn: 0, floor: 0 };
@@ -18,7 +19,12 @@ export function updateJets(state, inp, dt, env = {}) {
   const turnRequested = (j.alt > floor + .1 || liftRequested) && rolling !== 0;
   j.turn = j.fuel > 0 && turnRequested ? rolling : 0;
   if (j.turn) j.roll += j.turn * dt * JETS.rollRate;
-  j.alt = Math.min(JETS.ceiling, Math.max(floor, j.alt + (j.lift ? JETS.rise : -JETS.fall) * dt));
+  // v110.47 real gravity: lit, the lift jets hold a 3 m/s climb (they push at about 2.5 g to get there); cut, the car falls freely at 9.81 m/s2
+  j.vy ??= 0;
+  if (j.lift) j.vy = Math.min(JETS.rise, j.vy + 25 * dt); else j.vy -= JETS.g * dt;   // the jets push at ~2.5 g
+  j.alt += j.vy * dt;
+  if (j.alt >= JETS.ceiling) { j.alt = JETS.ceiling; j.vy = Math.min(0, j.vy); }
+  if (j.alt <= floor) { if (j.vy < -2) j.landed = -j.vy; j.alt = floor; j.vy = 0; }
   j.floor = floor;
   const grounded = j.alt <= floor + .001;
   if (grounded) {

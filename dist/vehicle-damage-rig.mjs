@@ -146,7 +146,8 @@ export function installPanels(app, rig, { id, panelGroups, F, layout, meshesOf, 
   }
   const intact = attach(app, 'Body panels (intact)', meshesOf(merged).meshes, rig.body); intact.render.castShadows = true;
   let split = false;
-  const showSplit = on => { split = on; intact.enabled = !on; for (const P of Object.values(panels)) if (!P.root) P.pivot.enabled = on; };
+  let inCockpit = false;   // v110.47: from the driver's seat the window-cut shell is the whole exterior; the panels are hidden
+  const showSplit = on => { split = on; intact.enabled = !on && !inCockpit; for (const P of Object.values(panels)) if (!P.root) P.pivot.enabled = on && !inCockpit; };
   showSplit(false);
   const under = {};
   const structure = region => under[region] ??= (() => { const g = underStructure(region, F, id, layout); const e = attach(app, 'Under ' + region, [[g.mesh(app.graphicsDevice), material(.25)]], rig.body); e.enabled = false; return e; })();
@@ -191,6 +192,20 @@ export function installPanels(app, rig, { id, panelGroups, F, layout, meshesOf, 
     const all = [rig.body, ...Object.values(panels).map(P => P.e)];
     for (const e of all) for (const mi of e.render?.meshInstances || []) { originalMats.set(mi, mi.material); mi.material = charredMat(); }
   }
+  /* v110.47 doors: rig.openDoor('L' | 'R', holdSeconds) swings the door open; it shuts by itself after hold seconds
+   * (0: stays open until rig.openDoor(side, -1) shuts it). The intact merged body is split while a door is open. */
+  const doors = { L: { a: 0, target: 0, close: 0 }, R: { a: 0, target: 0, close: 0 } }; let onDoorShut = null;
+  const doorsShut = () => {   // both doors shut: an undamaged car goes back to one merged body
+    const clean = !originalMats && Object.values(D.panels).every(q => q.state === 'ok') && Object.values(panels).every(P => !P.origin.size); if (clean) showSplit(false);
+    structure('cabin').enabled = Object.values(panels).some(P => P.root && (P === panels.doorL || P === panels.doorR)); };
+  rig.openDoor = (side, hold = 1.2) => {
+    const P = panels['door' + side]; if (!P || P.root) return false;
+    const d = doors[side]; if (hold < 0) { d.target = 0; d.close = 0; return true; }
+    if (!split) showSplit(true); structure('cabin').enabled = true;
+    d.target = 1; d.close = hold ? t + hold : 0; return true;
+  };
+  rig.onDoorShut = f => { onDoorShut = f; };
+  rig.doorOpenAmount = side => doors[side]?.a || 0;
   rig.damageState = () => D;
   rig.damageEffects = () => damageEffects(D);
   /* a hit at (lx, lz) in the body frame, impulse j (N s), carVel [vx, vy, vz] world: returns the events */
@@ -215,9 +230,14 @@ export function installPanels(app, rig, { id, panelGroups, F, layout, meshesOf, 
   rig.updateDamage = (dt, { speed = 0, groundAt, solid, onSmoke } = {}) => {
     t += dt;
     for (const e of tickDamage(D, dt)) if (e.kind === 'explode') explode([0, 0, 0]);
+    // v110.47 doors swing open (getting in or out) on their front hinges and shut again
+    for (const k of ['L', 'R']) { const d = doors[k]; if (d.close && t >= d.close) { d.target = 0; d.close = 0; }
+      const was = d.a; d.a += Math.max(-dt * 3.2, Math.min(dt * 3.2, d.target - d.a));
+      if (was > 0 && d.a <= 0 && d.target === 0) { onDoorShut?.(k); if (!doors.L.a && !doors.R.a) doorsShut(); } }
     for (const [p, P] of Object.entries(panels)) {
       if (P.root) continue;
-      const loose = P.state === 'loose', a = loose ? P.hinge.loose + Math.sin(t * (14 + speed * .8)) * Math.min(.05, speed * .003) : 0;
+      const dk = p === 'doorL' ? 'L' : p === 'doorR' ? 'R' : null, open = dk ? doors[dk].a : 0, swing = open ? Math.sign(P.hinge.loose) * 1.1 * (1 - (1 - open) ** 2) : 0;
+      const loose = P.state === 'loose', a = swing + (loose ? P.hinge.loose + Math.sin(t * (14 + speed * .8)) * Math.min(.05, speed * .003) : 0);
       if (P.hinge.axis === 'x') P.pivot.setLocalEulerAngles(a * 57.3, 0, 0); else if (P.hinge.axis === 'y') P.pivot.setLocalEulerAngles(0, a * 57.3, 0); else P.pivot.setLocalEulerAngles(0, 0, a * 57.3);
     }
     for (const P of Object.values(panels)) if (P.debris && P.root?.enabled && !P.debris.settled) {
@@ -240,9 +260,14 @@ export function installPanels(app, rig, { id, panelGroups, F, layout, meshesOf, 
     for (const e of Object.values(under)) e.enabled = false;
     if (originalMats) { for (const [mi, m] of originalMats) mi.material = m; originalMats = null; }
     fire.e.enabled = false; boom.e.enabled = false; boom.t = -1;
+    for (const d of Object.values(doors)) { d.a = 0; d.target = 0; d.close = 0; }
     D = makeDamage(id, centroids);
     showSplit(false);
   };
   rig.panelEntities = panels;
+  /* v110.47 the cockpit view: the cabin swaps the exterior for the window-cut shell, which is already the whole car;
+   * the panels (merged or split) were drawn over it as well, and their door trim and glass covered the side windows
+   * (blacked out from the driver's seat). In the cockpit the attached panels are hidden; torn-off ones stay debris. */
+  rig.setCockpitGlass = on => { inCockpit = !!on; showSplit(split); };
   return rig;
 }
