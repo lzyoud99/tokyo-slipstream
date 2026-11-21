@@ -12,14 +12,16 @@
  * normal load on each corner (N), how many wheels touch, and events (bottomed out, landed). */
 const G = 9.81, H = 1 / 240;
 // ride frequency (Hz), damping ratio, CG height (m), travel (bump, droop, m), anti-roll (share of roll stiffness added)
+// v110.48: damped close to critical (0.7-0.85) with firmer springs and anti-roll bars: the body settles into a turn or
+// a launch and stays there instead of rocking back and forth (it used to run 0.35-0.62, visibly oscillating)
 export const CHASSIS = {
-  track:  { hz: 2.6, zeta: .62, cg: .42, bump: .055, droop: .06, arb: .9 },   // Rennsport, GT cars: stiff, short travel
-  sport:  { hz: 2.0, zeta: .55, cg: .48, bump: .075, droop: .08, arb: .6 },   // 911, Corvette, GT-R, Supra, AMG ...
-  road:   { hz: 1.45, zeta: .42, cg: .55, bump: .10, droop: .10, arb: .35 },  // hatches, saloons, traffic
-  muscle: { hz: 1.5, zeta: .4, cg: .55, bump: .09, droop: .10, arb: .3 },    // Mustang, Hellcat: soft, rolls and squats
-  suv:    { hz: 1.3, zeta: .38, cg: .78, bump: .13, droop: .13, arb: .4 },    // RS Q8, G63: tall, rolls more
-  truck:  { hz: 1.15, zeta: .35, cg: .85, bump: .19, droop: .2, arb: .25 },   // Raptor: long travel, soft
-  heavy:  { hz: 1.7, zeta: .5, cg: .7, bump: .09, droop: .09, arb: .8 },      // Batmobile, armoured
+  track:  { hz: 2.9, zeta: .85, cg: .42, bump: .055, droop: .06, arb: 1.3 },  // Rennsport, GT cars: stiff, short travel
+  sport:  { hz: 2.4, zeta: .8, cg: .48, bump: .075, droop: .08, arb: 1.0 },   // 911, Corvette, GT-R, Supra, AMG ...
+  road:   { hz: 1.85, zeta: .75, cg: .55, bump: .10, droop: .10, arb: .75 },  // hatches, saloons, traffic
+  muscle: { hz: 1.8, zeta: .72, cg: .55, bump: .09, droop: .10, arb: .65 },   // Mustang, Hellcat: still the softest cars
+  suv:    { hz: 1.65, zeta: .72, cg: .78, bump: .13, droop: .13, arb: .85 },  // RS Q8, G63: tall, rolls more
+  truck:  { hz: 1.45, zeta: .7, cg: .85, bump: .19, droop: .2, arb: .6 },     // Raptor: long travel, soft
+  heavy:  { hz: 2.0, zeta: .8, cg: .7, bump: .09, droop: .09, arb: 1.1 },     // Batmobile, armoured
   bike:   { hz: 1.9, zeta: .5, cg: .6, bump: .12, droop: .1, arb: 0 }
 };
 export const CLASS_OF = { rennsport: 'track', porsche: 'sport', corvette: 'sport', gtr: 'sport', supra: 'sport', amg: 'sport', revuelto: 'track', chiron: 'track',

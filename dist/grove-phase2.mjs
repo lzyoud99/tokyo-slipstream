@@ -177,16 +177,21 @@ export function installPhase2(ctx) {
   const free = (x, z) => !raster.solidAt(x, z) && !world.props.hit(x, z, 0);
   function exitCar() {
     if (state.place !== 'roam' || state.mode !== 'driving' || (state.jet?.alt || 0) > .2) return;
-    if (Math.abs(state.speed) > 3) { bailOut?.(); return; }   // v110.47: get out whenever you like (at speed you bail out)
-    const P = getPlayer(); let spot = null;
-    let doorSide = 'L';
+    // v110.48: out at once, at any speed (no ragdoll wait): at speed you jump out with some of the car's momentum and
+    // the empty car rolls on by itself (the page coasts it with no input: your keys now move you, not it)
+    const P = getPlayer(), fast = Math.abs(state.speed) > 3; let spot = null, doorSide = 'L';
     for (const side of [1, -1]) { const [lx, lz] = leftOf(state.heading, side * (P.width + .75)); if (free(state.x + lx, state.z + lz)) { spot = [state.x + lx, state.z + lz]; doorSide = side > 0 ? 'L' : 'R'; break; } }
+    if (!spot && fast) { const [lx, lz] = leftOf(state.heading, P.width + .75); spot = [state.x + lx, state.z + lz]; }
     if (!spot) { showBanner('No room to open the door', '', 1.2); return; }
-    state.speed = 0; state.vLat = 0; state.yawRate = 0;
+    const sp = state.speed, fx = Math.sin(state.heading), fz = Math.cos(state.heading);
+    if (!fast) { state.speed = 0; state.vLat = 0; state.yawRate = 0; }
+    else if (P.bike) { if (P.rider) P.rider.enabled = false; state.bikeDown = true; state.speed *= .5; }   // the riderless bike goes down and slides
     lastCar = { obj: P, x: state.x, z: state.z, heading: state.heading, width: P.width, length: P.length };
-    Object.assign(person, { x: spot[0], z: spot[1], heading: state.heading, y: undefined, vx: 0, vz: 0, vy: 0 });
-    footCam.yaw = state.heading; state.mode = 'onfoot'; P.cabin.setView(false); P.setBrake?.(false); clearInput();
-    P.openDoor?.(doorSide, 1.1);   // v110.47: the door swings open as you step out, and shuts behind you
+    const carry = fast ? Math.min(6, Math.abs(sp) * .35) * Math.sign(sp) : 0;
+    Object.assign(person, { x: spot[0], z: spot[1], heading: state.heading, y: undefined, vx: fx * carry, vz: fz * carry, vy: fast ? 1.2 : 0 });
+    footCam.yaw = state.heading; mouseLook.yaw = 0; mouseLook.pitch = 0; state.mode = 'onfoot'; P.cabin.setView(false); P.setBrake?.(false); clearInput();
+    if (!P.bike) P.openDoor?.(doorSide, fast ? 2 : 1.1);   // the door swings open as you get out (shuts behind you)
+    if (fast) audioSfx?.('thump', .5);
     rig.setVisible(true); setPrompt('');
   }
   // thrown off the bike (the page's ragdoll has settled): on foot where the body lies, the bike where it fell
@@ -202,7 +207,7 @@ export function installPhase2(ctx) {
     if (getPlayer() !== lastCar.obj) setPlayer(lastCar.obj);
     lastCar.obj.openDoor?.(doorNearest(lastCar), .9);
     Object.assign(state, { x: lastCar.x, z: lastCar.z, heading: lastCar.heading, speed: 0, vLat: 0, yawRate: 0 });
-    lastCar = null; state.mode = 'driving'; rig.setVisible(false); clearInput(); setPrompt('');
+    lastCar = null; state.mode = 'driving'; rig.setVisible(false); clearInput(); setPrompt(''); mouseLook.yaw = mouseLook.pitch = 0;
     getPlayer().cabin.setView(state.view === 'cockpit');
   }
   function takeCar(c, kind) {
@@ -216,7 +221,7 @@ export function installPhase2(ctx) {
     Object.assign(state, { x: c.x, z: c.z, heading: c.heading, speed: 0, vLat: 0, yawRate: 0 });
     abandoned = mine && mine.obj.stolen ? null : mine;   // your garage car waits where you parked it
     if (mine && mine.obj.stolen && mine.obj !== car) mine.obj.root.enabled = false;
-    lastCar = null; state.mode = 'driving'; rig.setVisible(false); clearInput(); setPrompt('');
+    lastCar = null; state.mode = 'driving'; rig.setVisible(false); clearInput(); setPrompt(''); mouseLook.yaw = mouseLook.pitch = 0;
     police.crime('steal');
   }
   let abandoned = null;   // your own car, parked where you took another one
@@ -264,6 +269,7 @@ export function installPhase2(ctx) {
     const fwd = Number(isPressed('gas')) - Number(isPressed('reverse')) + stick.y, side = Number(isPressed('right') || isPressed('arrowRight')) - Number(isPressed('left') || isPressed('arrowLeft')) + stick.x;
     env.cars = inside ? [] : [...(lastCar ? [lastCar] : []), ...(abandoned ? [abandoned] : []), ...parked.filter(c => c.slot && !c.taken && Math.abs(c.x - person.x) < 20 && Math.abs(c.z - person.z) < 20),
       ...traffic.filter(c => c.entity.enabled && Math.abs(c.x - person.x) < 20 && Math.abs(c.z - person.z) < 20), ...police.units];
+    env.people = inside ? [] : walkers.filter(w => !w.rag && (w.e.enabled || w.rig?.root.enabled) && Math.abs(w.x - person.x) < 3 && Math.abs(w.z - person.z) < 3);   // v110.48: you bump into people
     stepPerson(person, { fwd, side, run: isPressed('handbrake') || Math.hypot(stick.x, stick.y) > .92, jump: isPressed('lift'), yaw: footCam.yaw + mouseLook.yaw }, dt, env);
     // traffic hitting you: knocked down (a short stumble) and the driver brakes
     for (const c of traffic) if (c.entity.enabled && (c.speed || 0) > 4 && Math.hypot(c.x - person.x, c.z - person.z) < 2) { const k = Math.atan2(person.x - c.x, person.z - c.z); person.vx = Math.sin(k) * 5; person.vz = Math.cos(k) * 5; person.vy = 2.5; showBanner('Watch the traffic', '', 1.2); }
@@ -284,15 +290,15 @@ export function installPhase2(ctx) {
     rig.pose(person, person.ground);
     // what Enter would do here
     let t = '';
-    if (inside) t = Math.hypot(person.x - IX, person.z - (IZ + ID - .6)) < 2 ? 'Enter: go back outside' : '';
-    else { const d = nearDoor(); if (d) t = 'Enter: go into ' + d.name; else { const n = nearestCar(); if (n) t = n.kind === 'own' || n.kind === 'abandoned' ? 'Enter: get in' : n.kind === 'parked' ? 'Enter: take this car (a crime)' : 'Enter: take this car from its driver (a crime)'; } }
+    if (inside) t = Math.hypot(person.x - IX, person.z - (IZ + ID - .6)) < 2 ? 'E: go back outside' : '';
+    else { const d = nearDoor(); if (d) t = 'E: go into ' + d.name; else { const n = nearestCar(); if (n) t = n.kind === 'own' || n.kind === 'abandoned' ? 'E: get in' : 'E: take this car'; } }
     setPrompt(t);
   }
   // third-person camera behind the person (drag / right mouse looks round); kept out of walls
   const v = new pc.Vec3();
   function placeCamera(dt) {
     const want = person.speed > .4 ? person.heading : footCam.yaw;
-    if (person.speed > .4 && !mouseLook.drag) footCam.yaw += Math.atan2(Math.sin(want - footCam.yaw), Math.cos(want - footCam.yaw)) * Math.min(1, dt * 2.5);
+    if (person.speed > .4 && !mouseLook.drag && performance.now() - (mouseLook.movedAt || 0) > 2500) footCam.yaw += Math.atan2(Math.sin(want - footCam.yaw), Math.cos(want - footCam.yaw)) * Math.min(1, dt * 2.5);
     const yaw = footCam.yaw + mouseLook.yaw, el = clamp(.32 + mouseLook.pitch, -.3, 1.3), base = (person.y ?? 0) + 1.55;
     let d = footCam.dist; for (let s = .6; s <= footCam.dist; s += .3) { if (env.solid(person.x - Math.sin(yaw) * s, person.z - Math.cos(yaw) * s)) { d = Math.max(.6, s - .4); break; } }
     v.set(person.x - Math.sin(yaw) * Math.cos(el) * d, base + Math.sin(el) * d, person.z - Math.cos(yaw) * Math.cos(el) * d);

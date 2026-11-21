@@ -1118,3 +1118,39 @@ The per-item report with statuses and screenshots is in `docs/QA-V110.46-RETEST.
 - **`version-test.mjs`:** one release label everywhere.
 - **`wall-test.mjs`:** measures the body against the drawn wall line (≥ 0.32 m).
 - **`collision-test.mjs`:** the glancing-scrape start is moved 0.6 m closer (the wall's face moved out to its drawn base).
+
+## v110.49: instant exit, E to interact, always-on mouse look, solid people, calmer suspension, walking physics (Claude)
+
+### Getting out (`grove-phase2.mjs` `exitCar`)
+- **No delay at any speed:** no ragdoll wait any more. At speed you jump out with part of the car's momentum (35%, capped at 6 m/s), and you have control at once.
+- **The car you left rolls on by itself.** The page coasts it with no input, so your keys move you, never it.
+- **The riderless bike** goes down and slides.
+- **Doors** still swing open and shut.
+
+### E to interact
+- E gets you in and out, takes a car, and goes through doors (Enter still works too).
+- **Exception:** up on the Roadster's jets, E still rolls it.
+- **Prompts** read "E: get in" or "E: take this car"; the "(a crime)" text is gone.
+
+### Mouse look without clicking (Grove page)
+- Moving the mouse over the game turns the view. A click locks the pointer so you can keep turning; Esc gives the cursor back.
+- **Driving:** the view eases back behind the car about 1.4 s after the mouse rests.
+- **On foot:** the view stays where you put it, and you walk the way the camera faces. The camera's own follow stays off while you're using the mouse.
+- Right-drag still works.
+
+### People
+- **Inside-out parts fixed:** the tube helper (limbs, neck) and the loft helper (torso, pelvis) used to wind half their faces inwards, depending on which way a part ran. So back-face culling showed the scene through the people.
+- **Every face now faces outwards** (`outward()` checks each face against its outward direction).
+- **Two-sided materials** (`personMaterial`): pedestrians, you, and the ragdolls. Open edges never show through either.
+
+### Suspension (`vehicle-suspension.mjs`)
+- **Damping:** close to critical (0.7–0.85), where it used to be 0.35–0.62 (visibly rocking).
+- **Springs and anti-roll bars:** firmer.
+- **Roll in a 0.8 g turn:** road car 2.1°, SUV 3.7°, track car 0.55°. A 6 cm step settles in well under a second with no ringing.
+- **Tests:** `suspension-test` passes unchanged. `relief-test`: the kerb heave threshold is now 60 mm (the stiffer car lifts 75 mm).
+
+### Walking physics (`grove-onfoot.mjs` `stepPerson`)
+- **Down slopes and off kerbs (up to 0.45 m)** the feet stay on the ground. It used to count as a fall every frame: a quarter of the control, the jump pose, no jumping.
+- **Uphill is slower** (a 10% grade takes about 15% off) and downhill a little quicker.
+- **You bump into pedestrians** instead of walking through them.
+- **Test:** `onfoot-test` check 10.

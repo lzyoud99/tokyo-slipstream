@@ -37,14 +37,28 @@ function tube(g, a, b, ra, rb, col, sides = 8) {
   const ring = (c, r) => Array.from({ length: sides }, (_, i) => { const t = i / sides * Math.PI * 2, cs = Math.cos(t), sn = Math.sin(t), rx = Array.isArray(r) ? r[0] : r, rz = Array.isArray(r) ? r[1] : r;
     return [c[0] + u[0] * cs * rx + w[0] * sn * rz, c[1] + u[1] * cs * rx + w[1] * sn * rz, c[2] + u[2] * cs * rx + w[2] * sn * rz]; });
   const A = ring(a, ra), B = ring(b, rb);
-  for (let i = 0; i < sides; i++) { const j = (i + 1) % sides; g.polygon([A[i], A[j], B[j], B[i]], col); }
-  g.polygon([...A].reverse(), col); g.polygon(B, col);
+  // v110.48: every face wound to face outwards whichever way the tube runs (limbs run down, the neck up: half the
+  // parts used to be inside-out, so back-face culling showed straight through the people)
+  const mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2];
+  for (let i = 0; i < sides; i++) { const j = (i + 1) % sides, q = [A[i], A[j], B[j], B[i]], c = centroid3(q), t = (c[0] - mid[0]) * ax[0] + (c[1] - mid[1]) * ax[1] + (c[2] - mid[2]) * ax[2];
+    outward(g, q, [c[0] - mid[0] - ax[0] * t, c[1] - mid[1] - ax[1] * t, c[2] - mid[2] - ax[2] * t], col); }
+  outward(g, A, ax.map(v => -v), col); outward(g, B, ax, col);
 }
+const centroid3 = q => q.reduce((m, p) => [m[0] + p[0] / q.length, m[1] + p[1] / q.length, m[2] + p[2] / q.length], [0, 0, 0]);
+/* add a polygon wound so its face normal points along `out` (reversed if it would face inwards) */
+function outward(g, q, out, col) {
+  const a = q[0], b = q[1], c = q[2], n = [(b[1] - a[1]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[1] - a[1]), (b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2]), (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])];
+  g.polygon(n[0] * out[0] + n[1] * out[1] + n[2] * out[2] < 0 ? [...q].reverse() : q, col);
+}
+/* people are drawn two-sided (v110.48): the faces are wound outwards, and open edges (sleeves, hair) never show the
+ * scene through a body */
+export function personMaterial(m) { m.cull = 0; m.twoSidedLighting = true; m.update(); return m; }   // 0 = CULLFACE_NONE
 /* a lofted body: rings [{ y, rx, rz, z (front offset), col }] stacked up the y axis */
 function loft(g, rings, sides = 12) {
   const R = rings.map(q => Array.from({ length: sides }, (_, i) => { const t = i / sides * Math.PI * 2; return [Math.cos(t) * q.rx, q.y, Math.sin(t) * q.rz + (q.z || 0)]; }));
-  for (let k = 1; k < R.length; k++) for (let i = 0; i < sides; i++) { const j = (i + 1) % sides; g.polygon([R[k - 1][i], R[k - 1][j], R[k][j], R[k][i]], rings[k].col || rings[k - 1].col); }
-  g.polygon(R[0], rings[0].col); g.polygon([...R.at(-1)].reverse(), rings.at(-1).col);
+  for (let k = 1; k < R.length; k++) for (let i = 0; i < sides; i++) { const j = (i + 1) % sides, q = [R[k - 1][i], R[k - 1][j], R[k][j], R[k][i]], c = centroid3(q), zc = ((rings[k - 1].z || 0) + (rings[k].z || 0)) / 2;
+    outward(g, q, [c[0], 0, c[2] - zc], rings[k].col || rings[k - 1].col); }
+  outward(g, R[0], [0, -1, 0], rings[0].col); outward(g, R.at(-1), [0, 1, 0], rings.at(-1).col);
 }
 
 /* ---- the jointed parts. Each: { key, parent, at: joint position in the parent joint's frame, build(g) about its joint } */
@@ -135,7 +149,7 @@ export function gait(phase, speed, { air = false } = {}) {
 }
 
 export function buildHumanRig(pc, app, kit, look, parent = app.root) {
-  const { Geometry, attach, material } = kit, mat = material(.22), parts = humanParts(look);
+  const { Geometry, attach, material } = kit, mat = personMaterial(material(.22)), parts = humanParts(look);
   const root = new pc.Entity('Person'); parent.addChild(root);
   const joints = {};
   for (const p of parts) {

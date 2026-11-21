@@ -30,7 +30,7 @@ let fail = 0; const out = (ok, n, info) => { if (!ok) fail++; console.log((ok ? 
     const p = rigSuspension(rig, st, 1 / 60, { heightAt: rel.heightAt });
     maxWheel = Math.max(maxWheel, ...p.travel); maxHeave = Math.max(maxHeave, p.heave); maxPitch = Math.max(maxPitch, p.pitch); minPitch = Math.min(minPitch, p.pitch);
   }
-  out(maxWheel > .12 && maxHeave > .08 && minPitch < -.005 && st.speed > 5, 'Rennsport at 30 km/h up the kerb: wheels climb, body follows', `wheel ${maxWheel.toFixed(3)} m · heave ${(maxHeave * 1000).toFixed(0)} mm · pitch ${(minPitch * 57.3).toFixed(1)}..${(maxPitch * 57.3).toFixed(1)}° · ${(st.speed * 3.6).toFixed(0)} km/h after`); }
+  out(maxWheel > .12 && maxHeave > .06 && minPitch < -.005 && st.speed > 5, 'Rennsport at 30 km/h up the kerb: wheels climb, body follows', `wheel ${maxWheel.toFixed(3)} m · heave ${(maxHeave * 1000).toFixed(0)} mm · pitch ${(minPitch * 57.3).toFixed(1)}..${(maxPitch * 57.3).toFixed(1)}° · ${(st.speed * 3.6).toFixed(0)} km/h after`); }
 // 4. lookups are cheap enough for every wheel every frame
 { const t = performance.now(); for (let i = 0; i < 100000; i++) rel.heightAt(-1200 + (i % 997) * 2.4, -800 + (i % 991) * 1.9); const ms = performance.now() - t;
   out(ms < 200, '100k height lookups', ms.toFixed(1) + ' ms'); }

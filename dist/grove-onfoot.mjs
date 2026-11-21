@@ -14,13 +14,16 @@ export function stepPerson(p, inp, dt, env) {
   const P = PERSON, f = Math.max(-1, Math.min(1, inp.fwd || 0)), s = Math.max(-1, Math.min(1, inp.side || 0)), mag = Math.min(1, Math.hypot(f, s));
   const yaw = inp.yaw ?? p.heading, fx = Math.sin(yaw), fz = Math.cos(yaw), rx = -Math.cos(yaw), rz = Math.sin(yaw);
   let wx = (fx * f + rx * s), wz = (fz * f + rz * s); const wl = Math.hypot(wx, wz) || 1; wx /= wl; wz /= wl;
-  const top = (inp.run ? P.run : P.walk) * mag, tvx = wx * top, tvz = wz * top;
+  // v110.48: uphill is slower (a 10% grade takes ~15% off), downhill a little quicker; grade from the ground ahead
+  let slope = 0; if (mag > .05 && env.groundAt) { const g0 = env.groundAt(p.x, p.z), g1 = env.groundAt(p.x + wx * .5, p.z + wz * .5); slope = Math.max(-.6, Math.min(.6, (g1 - g0) / .5)); }
+  const top = (inp.run ? P.run : P.walk) * mag * (slope > 0 ? 1 / (1 + slope * 1.6) : 1 - slope * .25), tvx = wx * top, tvz = wz * top;
   const k = Math.min(1, P.accel * dt / Math.max(.5, Math.hypot(tvx - (p.vx || 0), tvz - (p.vz || 0))));
-  p.vx = (p.vx || 0) + (tvx - (p.vx || 0)) * (p.y > p.ground + .02 ? k * .25 : k);        // less control in the air
-  p.vz = (p.vz || 0) + (tvz - (p.vz || 0)) * (p.y > p.ground + .02 ? k * .25 : k);
+  p.vx = (p.vx || 0) + (tvx - (p.vx || 0)) * (p.grounded === false ? k * .25 : k);        // less control in the air
+  p.vz = (p.vz || 0) + (tvz - (p.vz || 0)) * (p.grounded === false ? k * .25 : k);
   if (mag > .05) { const want = Math.atan2(wx, wz), d = Math.atan2(Math.sin(want - p.heading), Math.cos(want - p.heading)); p.heading += d * Math.min(1, P.turn * dt); }
   // move, then push out of anything solid (each axis on its own: slides along walls)
   const blocked = (x, z) => { const r = P.radius;
+    for (const o of env.people || []) if ((x - o.x) ** 2 + (z - o.z) ** 2 < (r + (o.r || .28)) ** 2 && (p.x - o.x) ** 2 + (p.z - o.z) ** 2 > (x - o.x) ** 2 + (z - o.z) ** 2) return true;   // other people (only blocks moving into them)
     for (const [ox, oz] of [[0, 0], [r, 0], [-r, 0], [0, r], [0, -r], [r * .7, r * .7], [-r * .7, r * .7], [r * .7, -r * .7], [-r * .7, -r * .7]]) if (env.solid(x + ox, z + oz)) return true;
     if (env.circle && env.circle(x, z, r)) return true;   // thin solids (fences, posts) as exact shapes
     for (const c of env.cars || []) { const dx = x - c.x, dz = z - c.z, h = c.heading, lx = dx * Math.cos(h) - dz * Math.sin(h), lz = dx * Math.sin(h) + dz * Math.cos(h);
@@ -32,11 +35,15 @@ export function stepPerson(p, inp, dt, env) {
   // vertical: on the ground, or a small jump
   p.ground = env.groundAt(p.x, p.z);
   if (p.y === undefined) p.y = p.ground;
+  // v110.48: feet stay on the ground walking down a slope or off a kerb (up to 0.45 m): it used to count as a fall every
+  // frame (a quarter of the control, the jump pose, no jumping)
+  if (p.grounded && (p.vy || 0) <= 0 && p.y > p.ground && p.y - p.ground < .45) { p.y = p.ground; p.vy = 0; }
   const onGround = p.y <= p.ground + .02;
   if (onGround && inp.jump && !p.jumpHeld) p.vy = P.jump;
   p.jumpHeld = !!inp.jump;
   p.vy = (p.vy || 0) - P.g * dt; p.y += p.vy * dt;
   if (p.y < p.ground) { p.y = p.ground; p.vy = 0; }
+  p.grounded = p.y <= p.ground + .02;
   p.speed = Math.hypot(p.vx, p.vz);
   p.phase = ((p.phase || 0) + p.speed * dt * (p.speed > 3 ? 2.3 : 4.4)) % (Math.PI * 2 * 100);   // a stride of ~1.4 m walking, ~2.7 m running
   return p;

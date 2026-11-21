@@ -1,3 +1,16 @@
+# For Codex: deploy v110.49 beta and retest
+
+v110.49 (handoff section v110.49). Confirm **V110.49 BETA** / **v110.49**, then retest:
+
+- **Getting out at speed (E):** you should be on foot at once. The empty car coasts, and W / S / A / D don't move it.
+- **E** in and out, through doors, and taking cars; the prompts have no "(a crime)".
+- **Mouse look with no button**, driving (it recentres) and on foot. Click to lock the pointer; Esc releases it.
+- **People:** walk round pedestrians close up and look at them from every side. Nothing should be see-through.
+- **Suspension:** hard turns and launches should roll or squat once, then settle, with no rocking.
+- **Walking:** down slopes and off kerbs (no hop pose), uphill, and into pedestrians.
+
+---
+
 # For Codex: deploy v110.48 beta and retest your QA list
 
 v110.48 answers your v110.46 QA handoff item by item. See `docs/QA-V110.46-RETEST.md` for each item's status and numbers; screenshots are in `docs/shots/qa-v110.48-*`. Confirm **V110.48 BETA** / **v110.48** everywhere, then rerun your replays:

@@ -7,7 +7,7 @@ import { rigSuspension, CHASSIS, CLASS_OF } from './vehicle-suspension.mjs';
 import { buildTerrain } from './grove-terrain.mjs';
 import { installPhase2 } from './grove-phase2.mjs';
 import { installFullscreen } from './fullscreen.mjs';
-import { makeLook, buildHumanRig, humanGeometry, outfitOf } from './grove-people.mjs';
+import { makeLook, buildHumanRig, humanGeometry, outfitOf, personMaterial } from './grove-people.mjs';
 import { UPGRADES, UPGRADE_LABEL, RIMS, TRIMS, loadMods, saveMods, tunedPerf, suspOverrides, rideDrop, caliperColors, trimRecolor, modsSummary } from './garage-tune.mjs';
 import { makeCollisionOverlay } from './collision-overlay.mjs';
 import { installHud109 } from './hud109.mjs';
@@ -348,7 +348,7 @@ function buildSignals(app, lights, propColliders = null, terrain = null) {
 // (under ~55 m) they are articulated and walk with bending knees and swinging arms; further off, one merged mesh each.
 function buildWalkers(app, count) {
   const device = app.graphicsDevice, root = new pc.Entity('Pedestrians'); app.root.addChild(root);
-  const mat = material(.2), kit = { Geometry, attach, material };
+  const mat = personMaterial(material(.2)), kit = { Geometry, attach, material };
   return Array.from({ length: count }, (_, i) => {
     const look = makeLook(i * 7 + 3), e = attach(app, 'Pedestrian', [[humanGeometry(Geometry, look).mesh(device), mat]], root); e.enabled = false; e.render.castShadows = true;
     const rig = buildHumanRig(pc, app, kit, look, root); rig.root.enabled = false;
@@ -359,7 +359,7 @@ function buildWalkers(app, count) {
 /* Ragdoll bodies (grove-ragdoll.mjs) drawn from unit parts placed between the simulated points each frame:
  * torso box, head, neck, upper arms, forearms (skin), thighs and shins; in the struck walker's own clothes. */
 function buildRagdollPool(app, n) {
-  const device = app.graphicsDevice, root = new pc.Entity('Ragdolls'), mat = material(.15); app.root.addChild(root);
+  const device = app.graphicsDevice, root = new pc.Entity('Ragdolls'), mat = personMaterial(material(.15)); app.root.addChild(root);
   const unitBeam = col => { const g = new Geometry(); g.beam([0, 0, 0], [0, 1, 0], 1, col, 7); return g.mesh(device); };
   const unitBox = col => { const g = new Geometry(); g.box(0, -.5, 0, 1, 1, 1, col, col); return g.mesh(device); };
   const unitHead = (skin, hair) => { const g = new Geometry(); g.ellipsoid(0, 0, 0, 1, 1.15, 1.05, skin, 8, 5, true); g.ellipsoid(0, .5, -.06, 1.04, .62, 1.1, hair, 8, 3); return g.mesh(device); };
@@ -1246,6 +1246,7 @@ async function boot() {
       v2.set(player.cabin.eye.x, player.cabin.eye.y - (player.cabin.lookDrop ?? .06), 38); player.body.getWorldTransform().transformPoint(v2, v2); camera.lookAt(v2);
       viewRoll += (state.roll * (player.cabin.viewRollShare ?? .6) - viewRoll) * (1 - Math.exp(-4 * Math.min(dt, .05)));
       camera.rotateLocal(0, 0, -viewRoll * degrees);
+      if (!mouseLook.drag && performance.now() - (mouseLook.movedAt || 0) > 1400) { const k = Math.exp(-2.5 * Math.min(dt, .05)); mouseLook.yaw *= k; mouseLook.pitch *= k; }   // v110.48: eyes back on the road
       if (mouseLook.yaw || mouseLook.pitch) { camera.rotateLocal(0, mouseLook.yaw * degrees, 0); camera.rotateLocal(mouseLook.pitch * degrees, 0, 0); }
       // Q / E: look out of the side windows, eased in and out like the route game (v109 feel)
       const lookTarget = jetArrows() ? 0 : (Number(isPressed('lookLeft')) - Number(isPressed('lookRight'))) * 75;   // up on the jets Q/E roll instead
@@ -1257,6 +1258,7 @@ async function boot() {
       if (chaseYaw === null || cdt === 0) chaseYaw = state.heading;
       const dYaw = Math.atan2(Math.sin(state.heading - chaseYaw), Math.cos(state.heading - chaseYaw));
       chaseYaw = Math.abs(dYaw) > 1.2 ? state.heading - Math.sign(dYaw) * 1.2 : chaseYaw + dYaw * (1 - Math.exp(-3.5 * cdt));
+      if (!mouseLook.drag && performance.now() - (mouseLook.movedAt || 0) > 1400) { const k = Math.exp(-2.5 * cdt); mouseLook.yaw = Math.atan2(Math.sin(mouseLook.yaw), Math.cos(mouseLook.yaw)) * k; mouseLook.pitch *= k; }   // v110.48: back behind the car
       const yaw = chaseYaw + mouseLook.yaw, R = chaseDistance, elev = clamp(.25 + mouseLook.pitch, -1.45, 1.5);
       // keep the camera out of buildings: pull it in to the first wall between the car and the camera
       let Rc = R;
@@ -1338,6 +1340,9 @@ async function boot() {
   addEventListener('keydown', e => {
     if (e.ctrlKey || e.altKey || e.metaKey || e.target.closest?.('select, input')) return;
     if (e.code === 'KeyF' && !e.repeat && state.place !== 'garage') { e.preventDefault(); toggleFree(); return; }
+    // v110.48: E gets you in and out (and through doors); only up on the Roadster's jets does E still roll it
+    if (e.code === 'KeyE' && !free.enabled && !(state.mode === 'driving' && hasJets() && (airborne(state) || state.jet?.lift))) {
+      e.preventDefault(); if (!e.repeat && (state.place === 'roam' || state.place === 'interior')) { audio.start(); audio.started = true; phase2.interact(); } return; }
     const action = (free.enabled ? freeKeys : driveKeys)[e.code];
     // while driving, Space is the game's (jets / handbrake) even if a button kept focus after a click; in menus it presses the button
     if (action) { if (e.code === 'Space' && e.target.closest?.('button, a') && state.mode !== 'driving') return; e.preventDefault(); if (free.enabled || state.mode === 'driving' || state.mode === 'onfoot') keys.set(e.code, action); }
@@ -1386,6 +1391,17 @@ async function boot() {
     if (e.button === 2 && !free.enabled) { mouseLook.drag = { id: e.pointerId, x: e.clientX, y: e.clientY }; try { canvas.setPointerCapture(e.pointerId); } catch {} e.preventDefault(); return; }
     if (free.enabled && e.button === 0) { lookDrag = { id: e.pointerId, x: e.clientX, y: e.clientY }; try { canvas.setPointerCapture(e.pointerId); } catch {} }
     else if (e.button === 0 && e.pointerType === 'mouse' && state.mode === 'onfoot') phase2.punch();   // v110.47: click to punch on foot
+  });
+  // v110.48: the mouse looks round all the time (no button): movement over the game turns the view; a click locks the
+  // pointer so it can keep turning (Esc gives the cursor back). Driving, the view eases back behind the car once the
+  // mouse rests; on foot it stays where you put it (you walk the way the camera faces).
+  const mouseLookOn = () => !free.enabled && !inBay() && (state.mode === 'driving' || state.mode === 'onfoot') && !document.body.classList.contains('map-open');
+  const locked = () => document.pointerLockElement === canvas;
+  canvas.addEventListener('click', e => { if (e.button === 0 && mouseLookOn() && !locked() && matchMedia('(pointer: fine)').matches) { try { canvas.requestPointerLock?.()?.catch?.(() => {}); } catch {} } });
+  addEventListener('mousemove', e => {
+    if (!mouseLookOn() || mouseLook.drag || (!locked() && e.target !== canvas)) return;
+    const dx = e.movementX || 0, dy = e.movementY || 0; if (!dx && !dy) return;
+    mouseLook.yaw -= dx * .0035; mouseLook.pitch = clamp(mouseLook.pitch - dy * .003, -1.2, 1.2); mouseLook.movedAt = performance.now();
   });
   addEventListener('pointermove', e => {
     if (orbit.drag?.id === e.pointerId) { orbit.yaw -= (e.clientX - orbit.drag.x) * .008; orbit.pitch = clamp(orbit.pitch + (e.clientY - orbit.drag.y) * .005, .02, 1.1); orbit.drag.x = e.clientX; orbit.drag.y = e.clientY; orbit.lastInput = performance.now(); return; }
@@ -1605,7 +1621,7 @@ async function boot() {
     globalThis.__groveDebug = {
       app, camera, state, data, design, raster, world, terrain, get phase2() { return phase2; }, setPlayer, get garagePlayer() { return garagePlayer; }, traffic, lap, run, roadGraph, parked, HX, walkers, slots, get player() { return player; }, get swaps() { return swaps; },
       get trafficCount() { return trafficCount; },
-      setAuto(v) { auto = v; }, input: () => input(), hitWalker, overlay,
+      setAuto(v) { auto = v; }, input: () => input(), hitWalker, overlay, mouseLook,
       freeCam(x, y, z, yaw, pitch) { if (!free.enabled) byId('freeCamera').click(); free.position.set(x, y, z); free.yaw = yaw; free.pitch = pitch; }, ragdolls, heightMap, jetFloor, driveOut, enterGarage, enterHighway, enterGarageDriving, leaveBay, commitMods, pickCar, get mods() { return mods; }, get showroom() { return showroom; }, get doorOpen() { return doorOpen; }, returnToGrove, startEndless, swapCar, setPose,
       teleport(x, z, h, speed = 0) { setPose(x, z, h, speed); chaseYaw = null; },
       setView(v) { if (state.view !== v) changeCamera(); },

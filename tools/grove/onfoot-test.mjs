@@ -58,4 +58,13 @@ const spawnAt = (near, minD, maxD) => { for (let k = 0; k < 200; k++) { const e 
   for (; t < 400 && P.wanted > 0; t += 1 / 30) { if (P.spotted && tgt.x === E.x) { tgt.x += 3000; tgt.z += 3000; }
     P.update(1 / 30, tgt, { solid: (x, z) => solid(x, z) || Math.hypot(x - tgt.x, z - tgt.z) < 300 && Math.hypot(x - tgt.x, z - tgt.z) > 290, spawnAt: (n, a, b) => tgt.x === E.x ? spawnAt(n, a, b) : null }, () => ({ width: .95, length: 4.8 })); events.push(...P.events.splice(0)); }
   out(P.wanted === 0 && events.some(e => e.kind === 'escaped') && t > POLICE.loseTime[1] + POLICE.loseTime[2], 'two stars, out of sight: stars drop, escaped', `clear after ${t.toFixed(0)} s · ${events.filter(e => e.kind !== 'unit').map(e => e.kind).join(', ')}`); }
+// 10. v110.48 walking physics: down a 12% slope and off a 0.15 m kerb the feet stay on the ground (full control, no
+// jump pose); uphill is slower than on the flat; you do not walk through a person
+{ const flat = { solid: () => false, cars: [] };
+  const down = { ...flat, groundAt: (x, z) => -z * .12 + (z > 6 ? -.15 : 0) }; const p = { x: 0, z: 0, heading: 0 }; let airFrames = 0;
+  for (let t = 0; t < 5; t += 1 / 60) { stepPerson(p, { fwd: 1, run: false, yaw: 0 }, 1 / 60, down); if (!p.grounded) airFrames++; }
+  const up = { ...flat, groundAt: (x, z) => z * .12 }, q = { x: 0, z: 0, heading: 0 }, f = { x: 0, z: 0, heading: 0 };
+  for (let t = 0; t < 3; t += 1 / 60) { stepPerson(q, { fwd: 1, run: true, yaw: 0 }, 1 / 60, up); stepPerson(f, { fwd: 1, run: true, yaw: 0 }, 1 / 60, { ...flat, groundAt: () => 0 }); }
+  const r = { x: 0, z: 0, heading: 0 }; let closest = 9; for (let t = 0; t < 3; t += 1 / 60) { stepPerson(r, { fwd: 1, run: true, yaw: 0 }, 1 / 60, { ...flat, groundAt: () => 0, people: [{ x: 0, z: 3 }] }); closest = Math.min(closest, Math.hypot(r.x, r.z - 3)); }
+  out(airFrames === 0 && q.z < f.z * .92 && closest > .55, 'walking: grounded downhill and off kerbs, slower uphill, bump into people', `${airFrames} airborne frames walking down · uphill ${q.z.toFixed(1)} m vs flat ${f.z.toFixed(1)} m in 3 s · nearest to the person ${closest.toFixed(2)} m`); }
 console.log(fail ? `${fail} FAILED` : 'all passed'); process.exit(fail ? 1 : 0);
