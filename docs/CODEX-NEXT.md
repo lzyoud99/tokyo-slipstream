@@ -1,3 +1,52 @@
+# For Codex: integrate the Coconut Grove activity slice (v110.57, branch `grove-slice-activities`)
+
+This branch is built on your v110.56 (`6a3cf8e`). The activity data, rules, playtests and expected times are in **`docs/ACTIVITIES.md`**. Screenshots are `docs/shots/slice-*.png`.
+
+## Shared code touched: please review before merging
+
+1. **`dist/playcanvas-grove-drive.mjs`:** 5 lines, each marked "Claude activity slice":
+   - the import;
+   - `let phase2 = null, activities = null`;
+   - `activities = await installActivities({...})` after the career guide setup;
+   - `activities?.update(dt)` after `updateRouteArrows()`;
+   - `activities?.drawMinimap(mctx, toScreen)` in `drawMinimap`.
+
+   Nothing else in gameplay, UI, police or economy code changed.
+2. **`dist/grove-raster.mjs`:** a `SIGHT_LINES` list, plus one line in `treeOK`. No trees at the course corners, the Chop Shop apron or the garage drive mouth. Trees elsewhere are reseeded: 722 instead of 728.
+3. **What the activity module does at runtime, without editing your files:**
+   - **phase 2 big map:** it wraps `phase2.drawBig` to draw its own layers on top;
+   - **guide:** it adds `phase2.services.precision`, and a **Precision** button to `#careerGuide`. Your click handler sets the waypoint;
+   - **parking:** it pushes hot-spot slots into the page's `slots` array;
+   - **police:** it reads `phase2.police.busted` and **clears it** after reporting a failed delivery. Nothing else read it; it was never reset before.
+   - **economy:** it never writes career or economy state. Payouts are your `chopPayout`. Best precision times are under their own localStorage key.
+
+## Please retest
+
+- `node tools/grove/activities-test.mjs` (34 checks), plus the existing suite.
+- **The playtests** in `docs/ACTIVITIES.md` §1 and §2, on hardware and on a phone.
+- **The tracker panel** sits under the cash (`#careerHud`). Check it against your HUD at 844 × 390 and 390 × 844.
+
+## Known issues
+
+- **Chop Shop placement:**
+  - `findChopShop` is procedural and depends on the world's props. In Node, with no props, it picks a different heading.
+  - The JSON therefore pins the live v110.56 shop: (−245, −123), heading 3π/2.
+  - The page ends every route at the live `world.chopShop`, so a move will not break it. Rebuild the JSON if you move the shop.
+- **Road arrows:** they still follow phase 2's shortest route (the traffic graph), not the escape route the panel suggests. The suggested routes are drawn on the maps only.
+- **Wrong-way metres:** this data has no legal one-way link from Tigertail back to northbound 27th Avenue. Darwin Back Streets runs 111 m against a one-way, and Charthouse and Pan American 36 m each. The numbers are in the JSON.
+- **Traffic:**
+  - expected times are clean autopilot laps with no traffic;
+  - Bayshore traffic can queue behind a car stopped in the start box, and can block a gate.
+- **Hot-spot parking:** hot-spot cars come from the 18-car parking pool, which fills the 18 nearest free slots within 230 m. Near two hot spots at once, the pool is shared.
+- **Pylons:** they are permanent solid props just off the asphalt, at their 0.14 m drawn radius. Traffic and police do not steer round them; neither drives off the asphalt.
+- **Service bay:** visual only, with no lift interaction.
+- **Not yet done:** a full human-driven precision lap in the browser.
+  - Headless SwiftShader runs at 1–4 fps.
+  - The browser checks covered arming, the countdown, timing, the HUD, the dressing and the Chop Shop loop end to end.
+  - The full lap through the real rule code was driven by the Node autopilot.
+
+---
+
 # For Codex: deploy v110.49 beta and retest
 
 v110.49 (handoff section v110.49). Confirm **V110.49 BETA** / **v110.49**, then retest:

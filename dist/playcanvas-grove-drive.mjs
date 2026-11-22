@@ -9,6 +9,7 @@ import { boostStep } from './boost.mjs';
 import { rigSuspension, CHASSIS, CLASS_OF } from './vehicle-suspension.mjs';
 import { buildTerrain } from './grove-terrain.mjs';
 import { installPhase2 } from './grove-phase2.mjs';
+import { installActivities } from './grove-activities-page.mjs';   // Claude (activity slice): Bayshore Precision + Chop Shop guidance
 import { bindFullscreenButtons } from './fullscreen.mjs';
 import { bindChaseView, bindDrawDistance } from './settings109.mjs';
 import { makeLook, buildHumanRig, humanGeometry, outfitOf, personMaterial } from './grove-people.mjs';
@@ -693,7 +694,7 @@ async function boot() {
 
   // ---- state
   const state = { mode: 'garage', place: 'garage', view: 'chase', ...initialVehicle({ x: GX, z: GZ, heading: 0 }) };
-  let phase2 = null;   // on foot, police, map, buildings (grove-phase2.mjs), installed once everything it uses exists
+  let phase2 = null, activities = null;   // activities: grove-activities-page.mjs (Claude activity slice)   // on foot, police, map, buildings (grove-phase2.mjs), installed once everything it uses exists
   // v110.43 elevation: the ground height in the free-roam district (0 in the garage room and on the endless I-95); things
   // on the ground sit on it and tilt with its slope (pitch along the heading, roll across it)
   const gy = (x, z) => state.place === 'roam' ? terrain.at(x, z) : 0;
@@ -1310,7 +1311,7 @@ async function boot() {
       mctx.beginPath(); mctx.arc(cx, cy, 7, 0, Math.PI * 2); mctx.fill(); mctx.stroke();
     }
     // v110.44: the waypoint route and the police on the minimap
-    if (phase2) { const toScreen = (x, z) => { const [mx, my] = m.toMap(x, z); return [(mx - px) * k + W / 2, (my - py) * k + W / 2]; }; phase2.drawRoute(mctx, toScreen, 6); phase2.drawUnits(mctx, toScreen); }
+    if (phase2) { const toScreen = (x, z) => { const [mx, my] = m.toMap(x, z); return [(mx - px) * k + W / 2, (my - py) * k + W / 2]; }; activities?.drawMinimap(mctx, toScreen); phase2.drawRoute(mctx, toScreen, 6); phase2.drawUnits(mctx, toScreen); }
     mctx.translate(W / 2, W / 2);
     mctx.rotate(compassHeading(m.toMap, F.x, F.z, F.heading));
     mctx.fillStyle = '#ffffff'; mctx.strokeStyle = '#0b1a14'; mctx.lineWidth = 3;
@@ -1708,6 +1709,7 @@ async function boot() {
       if (phase2.police.wanted > 0 && phase2.police.units.length) { const f = phase2.focus(); scare(f.x, f.z, 3); } }
     else audio.siren?.(Infinity);   // no siren outside The Grove (garage, I-95, paused on foot)
     updateRouteArrows();
+    activities?.update(dt);   // Claude activity slice
     if (state.mode === 'driving') {
       if (state.place === 'roam') phase2.updateDrivePrompt();
       else byId('prompt').hidden = true;
@@ -1847,6 +1849,9 @@ async function boot() {
     button.blur();
   });
   for (const key of ['bank', 'chop']) if (!phase2.services[key]) guide.querySelector('[data-career="' + key + '"]').hidden = true;
+  // Claude (activity slice): Bayshore Precision, Chop Shop hot spots / routes / objective tracker, garage and shop dressing
+  activities = await installActivities({ pc, app, world, raster, S, terrain, design, state, phase2, career, slots, byId, showBanner, Geometry, attach, material,
+    getPlayer: () => player, airborne, showroom, GX, GZ });
   resize();
   if (career.garage && career.owns(STARTER_CAR)) enterGarage();
   else {

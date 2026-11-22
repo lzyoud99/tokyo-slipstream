@@ -6,6 +6,10 @@
 // landmarks cut back from the motorway rather than dropped (grove-landmarks.mjs)
 const CLIP_NOT_DROP = new Set(['w483481841']);
 import { groundOutline, openRing } from './grove-landmark-shapes.mjs';
+/* Claude (activity slice): no trees inside these discs [x, z, r]: the inside of the Bayshore Precision corners (the 27th
+ * Avenue turn, the 27th split, the Tigertail curl and S, the Darwin turn and its end at Bayshore), the Chop Shop's apron
+ * and the garage drive's mouth on 27th Avenue, so the turn-ins and entrances can be seen from the approach. */
+export const SIGHT_LINES = [[-266, -136, 20], [-256, 54, 14], [-259, 198, 16], [-275, 208, 14], [-350, 266, 16], [-462, 133, 16], [-255, -123, 16], [-259, 14, 14]];
 export const S = { OUT: 0, GRASS: 1, ROAD: 2, PAVE: 3, DIRT: 4, DOCK: 5, WATER: 6, BUILDING: 7, RUNWAY: 8, BARRIER: 9, SAND: 10, KERB: 11, TREE: 12 };
 export const SURFACE = [
   { name: 'outside', grip: 0, solid: true }, { name: 'grass', grip: .58, drag: 2.2 }, { name: 'asphalt', grip: 1 }, { name: 'concrete', grip: .94 },
@@ -237,6 +241,7 @@ export function buildRaster(data, design, cell = 1) {
     if (at(x, z) !== S.GRASS) return false;
     for (const [dx, dz] of [[2.5, 0], [-2.5, 0], [0, 2.5], [0, -2.5], [1.8, 1.8], [-1.8, -1.8], [1.8, -1.8], [-1.8, 1.8]]) { const c = at(x + dx, z + dz); if (c === S.BUILDING || c === S.ROAD || c === S.DIRT || c === S.TREE) return false; }
     const T2 = design.track; if (T2.center.some(p => Math.hypot(p[0] - x, p[1] - z) < T2.width / 2 + 6)) return false;
+    if (SIGHT_LINES.some(c => Math.hypot(c[0] - x, c[1] - z) < c[2])) return false;
     return true;
   };
   const addTree = (x, z, kind) => { if (!treeOK(x, z)) return; trees.push({ x, z, kind, seed: Math.floor(trnd() * 1e6) }); const cx2 = Math.floor((x - x0) / cell), cz2 = Math.floor((z - z0) / cell); codes[cz2 * W + cx2] = S.TREE; };
