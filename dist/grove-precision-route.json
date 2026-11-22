@@ -1,0 +1,16 @@
+{
+  "id": "bayshore-pilot",
+  "title": "Bayshore Precision",
+  "parSeconds": 95,
+  "start": { "point": [-711, 318.3], "heading": 2.25 },
+  "gates": [
+    { "point": [-650.3, 268.2], "radius": 11, "label": "Waterfront approach" },
+    { "point": [-468.3, 128.2], "radius": 10, "label": "Marina bend", "speedKmh": 55 },
+    { "point": [-409.7, 52.9], "radius": 10, "label": "Park approach", "speedKmh": 60 },
+    { "point": [-360.7, -12.7], "radius": 11, "label": "Regatta crossing" },
+    { "point": [-315.2, -73.9], "radius": 11, "label": "Regatta straight" },
+    { "point": [-259.8, -142.9], "radius": 10, "label": "Grand Bay approach", "speedKmh": 55 },
+    { "point": [-121.7, -258.8], "radius": 10, "label": "Waterfront straight" },
+    { "point": [-0.7, -397.4], "radius": 10, "label": "Bayshore finish", "speedKmh": 35 }
+  ]
+}
