@@ -2,9 +2,10 @@
  * gear box (#gear), the skewed rev bar (#revBar), the OVERBOOST / THRUST meter (#boostName, #boostPercent,
  * #boostFill, #boostStatus). setDriving() switches the v109 game shell between its lobby and playing states
  * (.game.playing hides the hero and shows the speed, as in v109). */
+import { display109 } from './settings109.mjs';
 export function installHud109() {
   const $ = id => document.getElementById(id), shell = $('gameShell');
-  const speed = $('speed'), gear = $('gear'), revs = [...document.querySelectorAll('#revBar i')];
+  const speed = $('speed'), unit = $('speedUnit'), gear = $('gear'), revs = [...document.querySelectorAll('#revBar i')];
   const name = $('boostName'), pct = $('boostPercent'), fill = $('boostFill'), status = $('boostStatus');
   let last = '', driving = null;
   return {
@@ -14,9 +15,12 @@ export function installHud109() {
       if (!on) { shell?.classList.remove('boosting'); document.body.classList.remove('boosting'); }
     },
     update({ kmh = 0, reverse = false, gear: g = 1, rev = 0, boost = 100, lit = false, label = 'OVERBOOST', text = '' }) {
-      const key = [Math.round(kmh), reverse, g, Math.round(rev * 20), Math.round(boost), lit, label, text].join();
+      const mph = display109.units === 'mph';
+      const velocity = Math.round(kmh * (mph ? .621371 : 1));
+      const key = [velocity, mph, reverse, g, Math.round(rev * 20), Math.round(boost), lit, label, text].join();
       if (key === last) return; last = key;
-      if (speed) speed.textContent = String(Math.round(kmh)).padStart(3, '0');
+      if (speed) speed.textContent = String(velocity).padStart(3, '0');
+      if (unit) unit.textContent = mph ? 'MPH' : 'KM/H';
       if (gear) gear.textContent = reverse ? 'R' : String(g);
       revs.forEach((r, i) => r.classList.toggle('lit', kmh > 0 && i < rev * 20));
       if (name) name.textContent = label;

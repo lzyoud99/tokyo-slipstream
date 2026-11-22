@@ -5,6 +5,7 @@
  *  - impacts: a thump plus a crunch, scaled by the collision impulse
  * Starts on the first user gesture (browsers block audio before that). M toggles mute. */
 import { buildEngine109 } from './playcanvas-engine109.mjs';
+import { volume109 } from './settings109.mjs';
 
 /* Claude: the engine is the v109 engine, verbatim (playcanvas-engine109.mjs). This module keeps the tyre,
  * wind and impact layers. `car` = { model, special } in v109 terms (the Rennsport is porsche + special). */
@@ -32,10 +33,10 @@ export function buildAudio(car = { model: 'porsche', special: true }) {
     const AC = globalThis.AudioContext || globalThis.webkitAudioContext;
     if (!AC) return;
     ctx = new AC();
-    const master = ctx.createGain(); master.gain.value = muted ? 0 : .55; master.connect(ctx.destination);
+    const master = ctx.createGain(); master.gain.value = muted ? 0 : .55 * volume109.fx; master.connect(ctx.destination);
     const comp = ctx.createDynamicsCompressor(); comp.connect(master);
     // engine: the v109 AudioWorklet engine and its own signal chain (into the master)
-    const engineOut = ctx.createGain(); engineOut.gain.value = muted ? 0 : 1; engineOut.connect(ctx.destination);   // v109 masterGain = 1
+    const engineOut = ctx.createGain(); engineOut.gain.value = muted ? 0 : volume109.engine; engineOut.connect(ctx.destination);
     engine109 = buildEngine109(ctx, engineOut, car.model, car.special);
     const noise = noiseBuffer(ctx);
     // tyres
@@ -126,9 +127,20 @@ export function buildAudio(car = { model: 'porsche', special: true }) {
     });
   }
   let lastContacts = 0, lastEvent = null;
+  let mixKey = '';
+  function syncMix() {
+    if (!nodes) return;
+    const engine = muted ? 0 : volume109.engine, fx = muted ? 0 : .55 * volume109.fx;
+    const key = engine + ':' + fx;
+    if (key === mixKey) return;
+    mixKey = key;
+    nodes.master.gain.setTargetAtTime(fx, ctx.currentTime, .05);
+    nodes.engineOut.gain.setTargetAtTime(engine, ctx.currentTime, .015);
+  }
   function update(state, throttle, driving, cockpit, brake = false) {
     if (!ctx || !nodes) return;
     const t = ctx.currentTime, set = (p, v, tc = .05) => p.setTargetAtTime(v, t, tc);
+    syncMix();
     const now = performance.now() / 1000, dt = lastT ? now - lastT : 0; lastT = now;
     const j = state.jet;   // v110.37: boost spools the turbo (and lights the Batmobile turbine); the Roadster's jets hiss
     engine109?.update(Math.abs(state.speed || 0) * 3.6, throttle > .05, !!brake, dt, driving, { boost: driving && !!state.boostLit, thrust: driving && !!(j && (j.lift || j.turn || j.thrust)) });
@@ -155,7 +167,7 @@ export function buildAudio(car = { model: 'porsche', special: true }) {
   function toggleMute() {
     muted = !muted;
     try { localStorage.setItem('slipstream-playcanvas-muted', muted ? '1' : '0'); } catch {}
-    if (nodes) { nodes.master.gain.setTargetAtTime(muted ? 0 : .55, ctx.currentTime, .05); nodes.engineOut.gain.setTargetAtTime(muted ? 0 : 1, ctx.currentTime, .015); }
+    syncMix();
     return muted;
   }
   function suspend() { if (ctx && ctx.state === 'running') ctx.suspend(); }
@@ -163,6 +175,7 @@ export function buildAudio(car = { model: 'porsche', special: true }) {
   function close() {
     if (ctx && ctx.state !== 'closed') ctx.close().catch(error => console.warn('Could not close audio', error));
     ctx = nodes = engine109 = sirens = null;
+    mixKey = '';
   }
   /* gear and revs for the v109 HUD (from the v109 gearbox when the engine runs; estimated otherwise) */
   function gauge(kmh) {

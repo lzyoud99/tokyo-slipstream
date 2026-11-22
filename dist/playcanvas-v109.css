@@ -54,9 +54,6 @@ body.has-jets .touch-pedals [data-drive="lift"], body.can-lift .touch-pedals [da
 #nearMiss { position: absolute; left: 50%; top: 30%; transform: translateX(-50%); color: var(--lime); font: 800 italic 40px var(--display); text-shadow: 0 3px 16px #0009; pointer-events: none; opacity: 0; transition: opacity .25s; }
 #fade { position: absolute; inset: 0; background: #000; opacity: 0; pointer-events: none; transition: opacity .28s; }
 body.in-garage #minimap, body.in-bay .touch { display: none; }
-/* fullscreen: only the game frame */
-:root:fullscreen .topbar, :root:fullscreen body > footer, :root:fullscreen #garageSettings { display: none; }
-:root:fullscreen .game { margin: 0; height: 100svh; border: 0; border-radius: 0; }
 @media (max-width: 700px) {
   #minimap { width: 104px; height: 104px; inset: 92px 14px auto auto; }
   #runHud, #flightHud { left: 20px; top: 92px; font-size: 9px; min-width: 0; padding: 7px 10px; }
@@ -137,10 +134,6 @@ body.on-foot .touch-pedals [data-drive="lift"] { display: inline-block; }
 .game-top .quick-btns button[aria-pressed="false"] { opacity: .55; }
 .game-top { align-items: flex-start; }
 .game-top .weather { margin-left: auto; }
-/* the game frame fullscreen (the element itself), or filling the viewport where element fullscreen is not available (iOS) */
-.game:fullscreen, .game:-webkit-full-screen { width: 100vw !important; height: 100vh !important; max-width: none; margin: 0; border: 0; border-radius: 0; }
-.game.pseudo-fs { position: fixed !important; inset: 0; width: 100vw !important; height: 100dvh !important; margin: 0 !important; border: 0; border-radius: 0; z-index: 1000; }
-body.pseudo-fs-on { overflow: hidden; }
 @media (max-width: 700px) { .game-top .quick-btns button { width: 32px; height: 32px; font-size: 13px; } }
 
 /* v110.47 on-foot key hints in place of the driving ones */
@@ -195,8 +188,8 @@ select option:checked { background: #2a3170; color: #ffffff; }
   cursor: pointer;
 }
 #careerGuide button:hover, #careerGuide button:focus-visible { border-color: var(--lime); }
-body.career-game:not(.in-garage) [data-panel="garagePanel"],
-body.career-game:not(.in-garage) #garagePanel { display: none; }
+body.career-game:not(.in-garage) #garagePanel > :not(.garage-access),
+body.career-game.in-garage .garage-access { display: none; }
 body.career-game #prompt { max-width: calc(100% - 32px); white-space: normal; text-align: center; }
 @media (max-width: 700px), (max-height: 500px) {
   #careerHud { top: 55px; left: 12px; max-width: calc(100% - 24px); font-size: 9px; }

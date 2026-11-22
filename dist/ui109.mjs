@@ -7,16 +7,20 @@
 import { WEATHERS, onWeather, setWeather, weather } from './playcanvas-atmosphere.mjs';
 import { weatherFlags } from './playcanvas-physics.mjs';
 import { installWeatherFx } from './weatherfx.mjs';
+import { buildSoundtrack } from './music109.mjs';
+import { display109, installSettings109, volume109 } from './settings109.mjs';
 const $ = id => document.getElementById(id);
 
 export function installUi109({ speedKmh = () => 0 } = {}) {
+  installSettings109();
+  const drivingSpeed = () => speedKmh() / (display109.units === 'mph' ? .621371 : 1);
+  installMusic(drivingSpeed);
   // menu tabs (v109 game.js): one panel open at a time
   const tabs = [...document.querySelectorAll('.menu-tab')];
   for (const tab of tabs) tab.addEventListener('click', () => {
     const open = tab.getAttribute('aria-expanded') !== 'true';
     for (const o of tabs) { o.setAttribute('aria-expanded', 'false'); $(o.dataset.panel).hidden = true; }
     if (open) { tab.setAttribute('aria-expanded', 'true'); const p = $(tab.dataset.panel); p.hidden = false; requestAnimationFrame(() => p.scrollIntoView({ block: 'nearest', behavior: 'smooth' })); }
-    tab.blur();
   });
   const sel = el => el && (el.selectedOptions?.[0]?.textContent || el.value || '');
   const summaries = () => {
@@ -51,7 +55,7 @@ export function installUi109({ speedKmh = () => 0 } = {}) {
   // weather: selector, readout, overlay, grip
   const ws = $('weatherSelect');
   if (ws) { ws.value = weather; ws.addEventListener('change', () => { setWeather(ws.value); ws.blur(); }); }
-  installWeatherFx($('gameShell') || document.body, speedKmh);
+  installWeatherFx($('gameShell') || document.body, drivingSpeed);
   onWeather((key, w) => {
     if (ws && ws.value !== key) ws.value = key;
     const set = (id, t) => { const e = $(id); if (e) e.textContent = t; };
@@ -60,4 +64,55 @@ export function installUi109({ speedKmh = () => 0 } = {}) {
     document.body.dataset.weather = key;
     summaries();
   });
+}
+
+function installMusic(speedKmh) {
+  const toggle = $('musicBtn'), style = $('musicStyle'), track = $('musicTrack');
+  let playing = true, audio = null, soundtrack = null;
+  try {
+    playing = localStorage.getItem('tokyo-slipstream-music') !== 'off';
+    style.value = localStorage.getItem('tokyo-slipstream-music-style') === 'heavy' ? 'heavy' : 'calm';
+  } catch {}
+  const save = (key, value) => { try { localStorage.setItem(key, value); } catch {} };
+  const sync = () => { toggle.setAttribute('aria-pressed', String(playing)); toggle.textContent = playing ? 'Music on · N' : 'Music off · N'; };
+  sync();
+  function start(event) {
+    if (!event.isTrusted || !playing) return;
+    if (!audio) {
+      const Context = globalThis.AudioContext || globalThis.webkitAudioContext;
+      if (!Context) return;
+      audio = new Context();
+      soundtrack = buildSoundtrack(audio, audio.destination, song => { track.value = song.name + ' · ' + song.artist; });
+      soundtrack.setStyle(style.value);
+    }
+    if (audio.state === 'suspended') audio.resume().catch(() => {});
+  }
+  function toggleMusic(event) {
+    playing = !playing;
+    save('tokyo-slipstream-music', playing ? 'on' : 'off');
+    sync();
+    start(event);
+  }
+  toggle.addEventListener('click', toggleMusic);
+  $('skipTrackBtn').addEventListener('click', e => { start(e); soundtrack?.next(); });
+  style.addEventListener('change', () => {
+    save('tokyo-slipstream-music-style', style.value);
+    soundtrack?.setStyle(style.value);
+  });
+  addEventListener('pointerdown', start, { passive: true });
+  addEventListener('keydown', e => {
+    if (e.repeat || e.ctrlKey || e.altKey || e.metaKey || e.target.closest?.('input, select, textarea')) return;
+    if (e.code === 'KeyN') toggleMusic(e);
+    else {
+      if (e.code === 'BracketRight') soundtrack?.next();
+      if (['KeyW', 'ArrowUp', 'Enter', 'Space'].includes(e.code)) start(e);
+    }
+  });
+  setInterval(() => {
+    if (!soundtrack || audio.state !== 'running') return;
+    const body = document.body;
+    const audible = playing && !document.hidden && $('sound').getAttribute('aria-pressed') === 'true';
+    const level = body.classList.contains('game-active') ? .62 : body.classList.contains('game-paused') ? .2 : .45;
+    soundtrack.update(audible ? level * volume109.music : 0, speedKmh());
+  }, 40);
 }

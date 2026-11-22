@@ -9,7 +9,8 @@ import { boostStep } from './boost.mjs';
 import { rigSuspension, CHASSIS, CLASS_OF } from './vehicle-suspension.mjs';
 import { buildTerrain } from './grove-terrain.mjs';
 import { installPhase2 } from './grove-phase2.mjs';
-import { installFullscreen } from './fullscreen.mjs';
+import { bindFullscreenButtons } from './fullscreen.mjs';
+import { bindChaseView, bindDrawDistance } from './settings109.mjs';
 import { makeLook, buildHumanRig, humanGeometry, outfitOf, personMaterial } from './grove-people.mjs';
 import { UPGRADES, UPGRADE_LABEL, RIMS, TRIMS, loadMods, saveMods, tunedPerf, suspOverrides, rideDrop, caliperColors, trimRecolor, modsSummary } from './garage-tune.mjs';
 import { makeCollisionOverlay } from './collision-overlay.mjs';
@@ -427,6 +428,7 @@ async function boot() {
   app.scene.fog.type = pc.FOG_LINEAR; app.scene.fog.color = new pc.Color(.80, .52, .47); app.scene.fog.start = 160; app.scene.fog.end = 640;
   const camera = new pc.Entity('Drive camera');
   camera.addComponent('camera', { clearColor: new pc.Color(.83, .53, .46), nearClip: .3, farClip: 1100, fov: 58 });
+  bindDrawDistance(camera.camera);
   app.root.addChild(camera);
   const sun = new pc.Entity('Sun');
   sun.addComponent('light', { type: 'directional', color: new pc.Color(1, .79, .65), intensity: 1.33 });
@@ -754,10 +756,30 @@ async function boot() {
   };
   const help = byId('helpModal'), bigMap = byId('bigMap');
   const overlayOpen = () => !help.hidden || !bigMap.hidden;
+  let pointerLocked = false, releasingPointer = false, paused = false;
+  const inPlay = () => state.mode === 'driving' || state.mode === 'onfoot' || state.mode === 'leaving' || free.enabled;
+  let activeMenuState;
+  const syncGameMenu = () => {
+    const next = paused ? 'paused' : inPlay() ? 'active' : 'idle';
+    if (next !== activeMenuState) {
+      activeMenuState = next;
+      document.body.classList.toggle('game-active', next === 'active');
+      document.body.classList.toggle('game-paused', next === 'paused');
+    }
+  };
   function clearOverlayInput() {
     clearInput();
-    if (document.pointerLockElement === canvas) document.exitPointerLock();
+    if (document.pointerLockElement === canvas) {
+      releasingPointer = true;
+      document.exitPointerLock();
+    }
   }
+  document.addEventListener('pointerlockchange', () => {
+    const locked = document.pointerLockElement === canvas;
+    if (pointerLocked && !locked && !releasingPointer) setPaused(true);
+    pointerLocked = locked;
+    if (!locked) releasingPointer = false;
+  });
   for (const panel of [help, bigMap]) panel.addEventListener('game-overlay-open', clearOverlayInput);
   function setStick(x, y) { stick.x = x; stick.y = y; joystick.style.setProperty('--stick-x', x * 28 + 'px'); joystick.style.setProperty('--stick-y', y * -28 + 'px'); }
 
@@ -953,6 +975,7 @@ async function boot() {
   const fade = byId('fade');
   function flash() { fade.style.transition = 'none'; fade.style.opacity = '1'; requestAnimationFrame(() => { fade.style.transition = ''; fade.style.opacity = '0'; }); }
   function place(name) {
+    if (paused) setPaused(false);
     if (free.enabled) toggleFree();
     if (!bigMap.hidden) phase2?.toggleMap(false);
     lap.on = false;
@@ -1298,6 +1321,8 @@ async function boot() {
 
   // ---- camera
   let camDist = 7.9, chaseYaw = null, lastChaseAt = 0, viewRoll = 0, chaseDistance = 7.9, cockpitFov = 76, cockpitLookYaw = 0;
+  let chaseElevation = .25;
+  bindChaseView((distance, elevation) => { chaseDistance = distance; chaseElevation = elevation; });
   const v1 = new pc.Vec3(), v2 = new pc.Vec3();
   const qa = new pc.Quat(), qb = new pc.Quat();
   // v110.43 bike wheelie / stoppie pose: pitched about the rear tyre (front up) or the front tyre (rear up); rig pitch + is nose down
@@ -1361,7 +1386,7 @@ async function boot() {
       const dYaw = Math.atan2(Math.sin(state.heading - chaseYaw), Math.cos(state.heading - chaseYaw));
       chaseYaw = Math.abs(dYaw) > 1.2 ? state.heading - Math.sign(dYaw) * 1.2 : chaseYaw + dYaw * (1 - Math.exp(-3.5 * cdt));
       if (!mouseLook.drag && performance.now() - (mouseLook.movedAt || 0) > 1400) { const k = Math.exp(-2.5 * cdt); mouseLook.yaw = Math.atan2(Math.sin(mouseLook.yaw), Math.cos(mouseLook.yaw)) * k; mouseLook.pitch *= k; }   // v110.48: back behind the car
-      const yaw = chaseYaw + mouseLook.yaw, R = chaseDistance, elev = clamp(.25 - mouseLook.pitch, -1.45, 1.5);
+      const yaw = chaseYaw + mouseLook.yaw, R = chaseDistance, elev = clamp(chaseElevation - mouseLook.pitch, -1.45, 1.5);
       // keep the camera out of buildings: pull it in to the first wall between the car and the camera
       let Rc = R;
       if (state.place === 'roam' || state.place === 'garage') for (let d = 1.2; d <= R; d += .4) {
@@ -1409,7 +1434,16 @@ async function boot() {
     if (free.enabled) { free.position.copy(camera.getPosition()); const f = camera.forward; free.yaw = Math.atan2(f.x, f.z); free.pitch = Math.asin(clamp(f.y, -1, 1)); player.cabin.setView(false); camera.camera.fov = 60; }
     else player.cabin.setView(state.view === 'cockpit' && !inBay());
   }
-  function setPaused(p) { if (state.mode !== 'driving' && state.mode !== 'paused') return; state.mode = p ? 'paused' : 'driving'; byId('pause').textContent = p ? 'Resume · P' : 'Pause · P'; if (p) clearOverlayInput(); }
+  function setPaused(p) {
+    if (p === paused || (p && !inPlay())) return;
+    paused = p;
+    byId('pauseMenu').hidden = !p;
+    syncGameMenu();
+    if (p) {
+      clearOverlayInput();
+      if (!overlayOpen()) byId('resumeDrive').focus({ preventScroll: true });
+    } else canvas.focus({ preventScroll: true });
+  }
   function interact() { if (!thrown && !free.enabled) phase2.interact(); }
   function reset() {
     // Recovery sets the car upright. The Grove keeps damage until a garage repair.
@@ -1441,9 +1475,8 @@ async function boot() {
       showBanner('Garage Office', 'Walk up to the office marker to buy a garage or car', 3);
       return;
     }
-    if (state.place === 'garage') { if (state.mode === 'driving' || state.mode === 'paused') enterGarage(); return; }
-    if (state.mode !== 'driving' && state.mode !== 'paused' && state.mode !== 'onfoot') return;
-    if (state.mode === 'paused') setPaused(false);
+    if (state.place === 'garage') { if (state.mode === 'driving' || state.mode === 'leaving') enterGarage(); return; }
+    if (state.mode !== 'driving' && state.mode !== 'onfoot') return;
     let note = null;
     if (state.place === 'highway') note = endRun();
     enterGarage();
@@ -1455,14 +1488,24 @@ async function boot() {
     return `I-95 run ended: ${Math.round(run.score).toLocaleString('en-US')} pts · best ${Math.round(run.best).toLocaleString('en-US')}. Pick a car, then drive out.`;
   }
   addEventListener('keydown', e => {
+    if (e.code === 'Escape') {
+      if (e.repeat) return;
+      if (!bigMap.hidden && help.hidden) phase2.toggleMap(false);
+      setPaused(true);
+      return;
+    }
     if (overlayOpen()) {
-      if (help.hidden && !e.repeat && (e.code === 'Escape' || e.code === 'Tab')) {
+      if (help.hidden && !e.repeat && e.code === 'Tab') {
         e.preventDefault();
         phase2.toggleMap(false);
       }
       return;
     }
     if (e.ctrlKey || e.altKey || e.metaKey || e.target.closest?.('select, input')) return;
+    if (paused) {
+      if (e.code === 'KeyP' && !e.repeat) setPaused(false);
+      return;
+    }
     if (e.code === 'KeyF' && !e.repeat && state.place !== 'garage') { e.preventDefault(); toggleFree(); return; }
     // v110.48: E gets you in and out (and through doors); only up on the Roadster's jets does E still roll it
     if (e.code === 'KeyE' && !free.enabled && !(state.mode === 'driving' && hasJets() && (airborne(state) || state.jet?.lift))) {
@@ -1474,7 +1517,7 @@ async function boot() {
     audio.start(); audio.started = true;
     if (e.code === 'KeyC') changeCamera();
     if (e.code === 'KeyM') { audio.toggleMute(); showSound(); }
-    if (e.code === 'KeyP') setPaused(state.mode === 'driving');
+    if (e.code === 'KeyP') setPaused(true);
     if (e.code === 'KeyR') reset();
     if (e.code === 'KeyG') tryGarage();
     if (e.code === 'Enter' && !free.enabled && !e.target.closest?.('button, a')) {
@@ -1489,7 +1532,7 @@ async function boot() {
   const touchControls = document.querySelector('.touch');
   const readStick = t => { const r = joystick.getBoundingClientRect(), rad = r.width * .36, x = (t.clientX - r.left - r.width / 2) / rad, y = (r.top + r.height / 2 - t.clientY) / rad, l = Math.hypot(x, y), s = clamp((l - .08) / .92, 0, 1); setStick(l ? x / l * s : 0, l ? y / l * s : 0); };
   touchControls.addEventListener('touchstart', e => {
-    const b = e.target.closest('[data-drive]'); if (overlayOpen() || (!b && !joystick.contains(e.target)) || (state.mode !== 'driving' && state.mode !== 'onfoot')) return;
+    const b = e.target.closest('[data-drive]'); if (paused || overlayOpen() || (!b && !joystick.contains(e.target)) || (state.mode !== 'driving' && state.mode !== 'onfoot')) return;
     e.preventDefault();
     if (b && b.dataset.drive === 'use') { interact(); return; }
     for (const t of e.changedTouches) { if (b) touches.set(t.identifier, b.dataset.drive); else if (stick.id === null) { stick.id = t.identifier; readStick(t); } }
@@ -1511,7 +1554,7 @@ async function boot() {
     pinch = { a: a.identifier, b: b.identifier, dist, view: state.view + state.place };
   }, { passive: false });
   canvas.addEventListener('pointerdown', e => {
-    if (overlayOpen()) return;
+    if (paused || overlayOpen()) return;
     if (inBay() && e.button === 0) { orbit.drag = { id: e.pointerId, x: e.clientX, y: e.clientY }; orbit.lastInput = performance.now(); try { canvas.setPointerCapture(e.pointerId); } catch {} return; }
     if (e.button === 2 && !free.enabled) { mouseLook.drag = { id: e.pointerId, x: e.clientX, y: e.clientY }; try { canvas.setPointerCapture(e.pointerId); } catch {} e.preventDefault(); return; }
     if (free.enabled && e.button === 0) { lookDrag = { id: e.pointerId, x: e.clientX, y: e.clientY }; try { canvas.setPointerCapture(e.pointerId); } catch {} }
@@ -1520,7 +1563,7 @@ async function boot() {
   // v110.48: the mouse looks round all the time (no button): movement over the game turns the view; a click locks the
   // pointer so it can keep turning (Esc gives the cursor back). Driving, the view eases back behind the car once the
   // mouse rests; on foot it stays where you put it (you walk the way the camera faces).
-  const mouseLookOn = () => !overlayOpen() && !free.enabled && !inBay() && (state.mode === 'driving' || state.mode === 'onfoot');
+  const mouseLookOn = () => !paused && !overlayOpen() && !free.enabled && !inBay() && (state.mode === 'driving' || state.mode === 'onfoot');
   const locked = () => document.pointerLockElement === canvas;
   canvas.addEventListener('click', e => { if (e.button === 0 && mouseLookOn() && !locked() && matchMedia('(pointer: fine)').matches) { try { canvas.requestPointerLock?.()?.catch?.(() => {}); } catch {} } });
   addEventListener('mousemove', e => {
@@ -1548,7 +1591,7 @@ async function boot() {
     free.position.x += (f * Math.sin(free.yaw) - s * Math.cos(free.yaw)) * step; free.position.z += (f * Math.cos(free.yaw) + s * Math.sin(free.yaw)) * step;
     free.position.y = clamp(free.position.y + v * step, .25, 400);
   }
-  document.addEventListener('visibilitychange', () => { if (document.hidden) { clearInput(); if (state.mode === 'driving') setPaused(true); } });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { clearInput(); setPaused(true); } });
 
   byId('start').addEventListener('click', () => state.mode === 'garage' ? leaveBay() : driveOut());
   byId('skipOut').addEventListener('click', () => { if (state.mode === 'garage' || state.mode === 'leaving' || state.place === 'garage') driveOut(); });
@@ -1559,9 +1602,14 @@ async function boot() {
   soundButton.addEventListener('click', () => { audio.start(); audio.started = true; audio.toggleMute(); showSound(); }); showSound();
   byId('camera').addEventListener('click', changeCamera);
   byId('freeCamera').addEventListener('click', toggleFree);
-  byId('pause').addEventListener('click', () => setPaused(state.mode === 'driving'));
+  byId('pause').addEventListener('click', () => setPaused(true));
+  byId('resumeDrive').addEventListener('click', () => setPaused(false));
   byId('reset').addEventListener('click', reset);
   byId('garageButton').addEventListener('click', tryGarage);
+  byId('garageAccess').addEventListener('click', () => {
+    setPaused(false);
+    tryGarage();
+  });
   const openMap = () => { if (help.hidden && state.place === 'roam') phase2.toggleMap(); };
   byId('mapButton')?.addEventListener('click', openMap);
   const minimap = byId('minimap');
@@ -1575,8 +1623,7 @@ async function boot() {
   byId('traffic').addEventListener('change', e => { trafficCount = Number(e.target.value); if (state.place === 'highway') seedTraffic(false); else if (state.place === 'roam') seedDistrict(); });
   byId('resolution').addEventListener('change', resize);
   // v110.47: the game frame goes fullscreen (fullscreen.mjs); quick buttons at the top: fullscreen, garage, sound
-  const fs = installFullscreen(byId('gameShell'), on => { for (const id of ['fullscreen', 'startFullscreen', 'qFull']) byId(id)?.setAttribute('aria-pressed', String(on)); resize(); });
-  for (const id of ['fullscreen', 'startFullscreen', 'qFull']) byId(id)?.addEventListener('click', () => fs.toggle());
+  bindFullscreenButtons(['fullscreen', 'startFullscreen', 'qFull'], () => setPaused(true));
   byId('qGarage')?.addEventListener('click', tryGarage);
   byId('qSound')?.addEventListener('click', () => { audio.start(); audio.started = true; audio.toggleMute(); showSound(); });
   new ResizeObserver(resize).observe(canvas); addEventListener('resize', resize);
@@ -1601,7 +1648,8 @@ async function boot() {
     const now = performance.now(), dt = Math.min(.05, dtRaw);
     if (lastFrame) { frameTimes.push(now - lastFrame); if (frameTimes.length > 180) frameTimes.shift(); }
     lastFrame = now;
-    if (overlayOpen()) { audio.update(state, 0, false, false); audio.siren?.(Infinity); return; }
+    syncGameMenu();
+    if (paused || overlayOpen()) { audio.update(state, 0, false, false); audio.siren?.(Infinity); return; }
     if (free.enabled) moveFree(dt);
     else if (state.mode === 'driving') {
       const active = state.place === 'garage' ? [] : state.place === 'roam' ? traffic.slice(0, trafficCount).concat(phase2.unitsForPhysics()) : traffic.slice(0, trafficCount);

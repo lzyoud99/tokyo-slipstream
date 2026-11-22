@@ -5,7 +5,8 @@ import { dev, installDevMenu } from './dev-menu.mjs';
 import { boostStep } from './boost.mjs';
 import { rigSuspension } from './vehicle-suspension.mjs';
 import { installHud109 } from './hud109.mjs';
-import { installFullscreen } from './fullscreen.mjs';
+import { bindFullscreenButtons } from './fullscreen.mjs';
+import { bindChaseView, bindDrawDistance } from './settings109.mjs';
 import { buildThrusters } from './roadster-thrusters.mjs';
 import * as pc from './vendor/playcanvas-2.24.1.min.mjs';
 import { Geometry, attach, buildWorld } from './playcanvas-world.mjs';
@@ -129,6 +130,7 @@ function boot() {
 
   const camera = new pc.Entity('Drive camera');
   camera.addComponent('camera', { clearColor: new pc.Color(.83, .53, .46), nearClip: .075, farClip: 900, fov: 58 });
+  bindDrawDistance(camera.camera);
   app.root.addChild(camera);
   const sun = new pc.Entity('Sun');
   sun.addComponent('light', { type: 'directional', color: new pc.Color(1, .79, .65), intensity: 1.33 });
@@ -247,12 +249,16 @@ function boot() {
 
   function setMode(mode) {
     state.mode = mode;
-    byId('startPanel').hidden = free.enabled || mode === 'driving';
-    byId('stateTitle').textContent = mode === 'paused' ? 'Drive paused' : 'Drive Bayshore';
+    document.body.classList.toggle('game-active', mode === 'driving' || (free.enabled && mode !== 'paused'));
+    document.body.classList.toggle('game-paused', mode === 'paused');
+    byId('startPanel').hidden = mode === 'driving' || (free.enabled && mode !== 'paused');
+    byId('stateTitle').textContent = mode === 'paused' ? 'Streets on hold' : 'Drive Bayshore';
     byId('start').textContent = mode === 'paused' ? 'Resume drive' : 'Start drive';
-    byId('pause').textContent = mode === 'paused' ? 'Resume · P' : 'Pause · P';
+    byId('pause').textContent = 'Pause · Esc';
     if (mode !== 'driving') clearInput();
+    if (mode === 'paused' && help.hidden) byId('start').focus({ preventScroll: true });
   }
+  const pause = () => { if (state.mode === 'driving' || (free.enabled && state.mode !== 'paused')) setMode('paused'); };
 
   function reset() {
     chaseYaw = null;   // Claude: snap the trailing chase camera
@@ -286,7 +292,7 @@ function boot() {
   function toggleFreeCamera() {
     clearInput();
     free.enabled = !free.enabled;
-    byId('startPanel').hidden = free.enabled || state.mode === 'driving';
+    setMode(state.mode);
     document.body.classList.toggle('freecam', free.enabled);
     byId('freeCamera').setAttribute('aria-pressed', String(free.enabled));
     byId('freeCameraHint').hidden = !free.enabled;
@@ -379,6 +385,8 @@ function boot() {
   const chaseOffset = new pc.Vec3(), cockpitOffset = new pc.Vec3(), lookOffset = new pc.Vec3();
   const occlusionTarget = new pc.Vec3();
   let chaseDistance = 7.9, cockpitFov = 76;
+  let chaseElevation = .25;
+  bindChaseView((distance, elevation) => { chaseDistance = distance; chaseElevation = elevation; });
   function zoomCamera(scale) {
     if (state.view === 'cockpit') {
       cockpitFov = Math.max(42, Math.min(98, cockpitFov * scale));
@@ -448,7 +456,7 @@ function boot() {
       if (chaseYaw === null || cdt === 0) chaseYaw = p.heading;
       const dYaw = Math.atan2(Math.sin(p.heading - chaseYaw), Math.cos(p.heading - chaseYaw));
       chaseYaw = Math.abs(dYaw) > 1.2 ? p.heading - Math.sign(dYaw) * 1.2 : chaseYaw + dYaw * (1 - Math.exp(-3.5 * cdt));
-      const yaw = chaseYaw + mouseLook.yaw, R = chaseDistance, elev = Math.max(-1.45, Math.min(1.5, .25 - mouseLook.pitch));
+      const yaw = chaseYaw + mouseLook.yaw, R = chaseDistance, elev = Math.max(-1.45, Math.min(1.5, chaseElevation - mouseLook.pitch));
       const jy = state.jet ? state.jet.alt : 0;                 // the camera rises with the Roadster on its jets
       const height = Math.max(.3, jy + 1.17 + Math.sin(elev) * R);
       chaseOffset.set(p.x - Math.sin(yaw) * Math.cos(elev) * R, height, p.z - Math.cos(yaw) * Math.cos(elev) * R);
@@ -511,7 +519,12 @@ function boot() {
   }
 
   window.addEventListener('keydown', event => {
+    if (event.code === 'Escape') { if (!event.repeat) pause(); return; }
     if (!help.hidden || event.ctrlKey || event.altKey || event.metaKey || event.target.closest?.('select, input')) return;
+    if (state.mode === 'paused') {
+      if (event.code === 'KeyP' && !event.repeat) setMode('driving');
+      return;
+    }
     if (event.code === 'KeyF' && !event.repeat) {
       event.preventDefault();
       toggleFreeCamera();
@@ -689,13 +702,7 @@ function boot() {
     activeTraffic = traffic.slice(0, trafficCount);
   });
   byId('resolution').addEventListener('change', resize);
-  // v110.47: the game frame goes fullscreen (fullscreen.mjs; stretched over the page where that is not available)
-  const fullscreenButtons = [byId('fullscreen'), byId('startFullscreen')];
-  const fs = installFullscreen(byId('gameShell'), on => {
-    for (const button of fullscreenButtons) { button.textContent = on ? 'Exit fullscreen' : 'Fullscreen'; button.setAttribute('aria-pressed', String(on)); }
-    byId('qFull')?.setAttribute('aria-pressed', String(on)); resize();
-  });
-  for (const button of [...fullscreenButtons, byId('qFull')]) button?.addEventListener('click', () => fs.toggle());
+  bindFullscreenButtons(['fullscreen', 'startFullscreen', 'qFull'], pause);
   byId('qSound')?.addEventListener('click', () => { audio.start(); audio.toggleMute(); showSound(); });
   new ResizeObserver(resize).observe(canvas);
   window.addEventListener('resize', resize);
@@ -715,7 +722,7 @@ function boot() {
       }
     }
     lastFrame = now;
-    if (!help.hidden) { audio.update(state, 0, false, false); return; }
+    if (!help.hidden || state.mode === 'paused') { audio.update(state, 0, false, false); return; }
     if (free.enabled) moveFreeCamera(Math.min(.05, dt));
     else if (state.mode === 'driving') simulate(Math.min(.05, dt));
     // v110.47 (QA, as the Grove page since v110.45): the cockpit (cabin, gauges, mirror feeds) is drawn for one frame

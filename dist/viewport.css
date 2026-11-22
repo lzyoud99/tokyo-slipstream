@@ -1,0 +1,96 @@
+html:has(.viewport-game), body.viewport-game { overflow: hidden; }
+.viewport-game { --viewport-header: 62px; }
+.viewport-game #gameShell {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100vh;
+  height: 100dvh;
+  min-height: 0;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+}
+.viewport-game > .topbar {
+  position: fixed;
+  inset: 0 0 auto;
+  height: var(--viewport-header);
+  padding-inline: max(18px, env(safe-area-inset-left)) max(18px, env(safe-area-inset-right));
+  z-index: 8;
+  background: color-mix(in srgb, var(--bg, #101221) 94%, transparent);
+}
+.viewport-game > .topbar nav a { display: flex; align-items: center; color: var(--white); font: 700 10px var(--font); letter-spacing: .1em; text-decoration: none; }
+.viewport-game #garageSettings {
+  position: fixed;
+  inset: auto max(18px, env(safe-area-inset-right)) calc(24px + env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left));
+  z-index: 8;
+  max-height: min(46dvh, 390px);
+  min-height: 0;
+  overflow: auto;
+  margin: 0;
+  padding: 6px 14px;
+  border: 1px solid color-mix(in srgb, var(--lime) 25%, transparent);
+  background: color-mix(in srgb, var(--bg, #101221) 94%, transparent);
+  backdrop-filter: blur(12px);
+}
+.viewport-game > footer {
+  position: fixed;
+  inset: auto 18px env(safe-area-inset-bottom);
+  z-index: 8;
+  min-height: 0;
+  margin: 0;
+  padding: 4px 0;
+  text-align: right;
+}
+.viewport-game.game-active > :is(.topbar, footer),
+.viewport-game.game-active #garageSettings { display: none; }
+.viewport-game:not(.game-active) .game-top { top: calc(var(--viewport-header) + 16px); }
+.viewport-game:not(.game-active) #gameShell .beta-stats { top: calc(var(--viewport-header) + 126px); left: 24px; right: auto; transform: none; }
+.viewport-game:not(.game-active) #careerHud { top: calc(var(--viewport-header) + 53px); }
+.viewport-game.pc-page:not(.game-active) .bay-panel { top: calc(var(--viewport-header) + 65px); bottom: 128px; }
+.viewport-game.game-paused #scene { cursor: default; }
+.viewport-game.game-paused :is(.touch, .bottom-hud, #hotwire) { visibility: hidden; }
+.viewport-game.map-open :is(#garageSettings, #pauseMenu) { visibility: hidden; }
+.viewport-game.game-paused #startPanel .start-hint { display: none; }
+.viewport-game.pc-page.game-active #pause { display: block; }
+.viewport-game.pc-page.game-paused #pause { display: none; }
+.viewport-game:not(.pc-page).game-active .fullscreen-sound { display: grid; }
+.viewport-game .viewport-pause, .viewport-game.game-paused #startPanel {
+  position: absolute;
+  z-index: 7;
+  top: 43%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: min(420px, calc(100% - 32px));
+  padding: 24px;
+  text-align: center;
+  border: 1px solid color-mix(in srgb, var(--lime) 38%, transparent);
+  background: color-mix(in srgb, var(--bg, #101221) 90%, transparent);
+}
+.viewport-game.game-paused:has(.menu-tab[aria-expanded="true"]) :is(.viewport-pause, #startPanel) { top: 33%; }
+.viewport-pause h2 { margin: 0 0 16px; font: 800 italic clamp(24px, 4vw, 44px) var(--display); color: var(--white); text-transform: uppercase; }
+.viewport-pause .start-btn { display: inline-flex; justify-content: center; }
+.viewport-game.game-paused #startPanel > p:not(#failure) { display: none; }
+.viewport-game.game-paused #startPanel #stateTitle { font: 800 italic clamp(24px, 4vw, 44px) var(--display); color: var(--white); }
+.viewport-game #garageSettings :focus-visible { outline: 2px solid var(--lime); outline-offset: 2px; }
+.fullscreen-status { position: absolute; z-index: 7; right: 18px; top: 82px; padding: 8px 12px; background: #101221; color: #fff; }
+.viewport-game:not(.game-active) .fullscreen-status { top: calc(var(--viewport-header) + 82px); }
+.viewport-game .game-time { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+@media (max-width: 900px) {
+  .viewport-game.pc-page:not(.game-active) .bay-panel { top: auto; bottom: 110px; max-height: 35dvh; }
+}
+@media (max-width: 700px), (max-height: 500px) {
+  .viewport-game { --viewport-header: 46px; }
+  .viewport-game #garageSettings { inset-inline: 8px; padding: 4px 8px; }
+  .viewport-game #garageSettings .menu-bar { flex-wrap: wrap; }
+  .viewport-game #garageSettings .menu-hints { display: none; }
+  .viewport-game > footer { inset-inline: 8px; }
+  .viewport-game .viewport-pause { padding: 12px; }
+  .viewport-game .game-time { display: none; }
+  .viewport-game > .topbar { gap: 8px; padding-inline: 8px; }
+  .viewport-game > .topbar nav { min-width: 0; overflow-x: auto; gap: 10px; }
+  .viewport-game > .topbar nav > * { white-space: nowrap; }
+  .viewport-game > .topbar .brand > span { display: none; }
+}
