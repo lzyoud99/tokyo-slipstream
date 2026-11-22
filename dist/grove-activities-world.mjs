@@ -165,8 +165,9 @@ export function buildActivityWorld(ctx, course, chop) {
     const ms = [d.x + ofx * (streetAt - 3) + orx * 5.2, d.z + ofz * (streetAt - 3) + orz * 5.2];
     sign(ms[0], ms[1], out + Math.PI / 2, 3.6, 1.2, canvas(['GARAGE', 'Grove at Grand Bay · residents'], { w: 768, h: 240, bg: '#111418', border: '#ffd374', fg: '#ffd374', font: 'bold 96px system-ui, sans-serif', sub: 'bold 40px system-ui, sans-serif' }), 1.35, 'Garage street sign');
     // RAMP sign at the portal (on a stand beside it)
-    const rp = [d.x + ofx * .9 + orx * 4.1, d.z + ofz * .9 + orz * 4.1];
-    sign(rp[0] + orx * 1.3, rp[1] + orz * 1.3, d.heading, 1.4, .6, canvas(['RAMP ↓', '10 km/h'], { w: 384, h: 170, bg: '#111418', border: '#ffd374', fg: '#ffd374', font: 'bold 62px system-ui, sans-serif', sub: 'bold 38px system-ui, sans-serif' }), 1.2, 'Garage ramp sign');
+    // (out in front of the facade, beside the drive's edge line, clear of the neighbouring wall)
+    const rp = [d.x + ofx * 3.4 + orx * 4.4, d.z + ofz * 3.4 + orz * 4.4];
+    sign(rp[0], rp[1], d.heading, 1.4, .6, canvas(['RAMP ↓', '10 km/h'], { w: 384, h: 170, bg: '#111418', border: '#ffd374', fg: '#ffd374', font: 'bold 62px system-ui, sans-serif', sub: 'bold 38px system-ui, sans-serif' }), 1.2, 'Garage ramp sign');
     void e;
   }
   // the service bay in the showroom (the empty bays on its left wall)

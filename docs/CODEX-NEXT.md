@@ -1,6 +1,6 @@
 # For Codex: integrate the Coconut Grove activity slice (v110.57, branch `grove-slice-activities`)
 
-This branch is built on your v110.56 (`6a3cf8e`). The activity data, rules, playtests and expected times are in **`docs/ACTIVITIES.md`**. Screenshots are `docs/shots/slice-*.png`.
+This branch is built on your v110.56 (`6a3cf8e`). The activity data, rules, playtests and expected times are in **`docs/ACTIVITIES.md`**. Screenshots are `docs/shots/slice-*.jpg`, plus the overview map `docs/shots/slice-map.png`.
 
 ## Shared code touched: please review before merging
 
@@ -22,7 +22,7 @@ This branch is built on your v110.56 (`6a3cf8e`). The activity data, rules, play
 
 ## Please retest
 
-- `node tools/grove/activities-test.mjs` (34 checks), plus the existing suite.
+- `node tools/grove/activities-test.mjs` (31 checks), plus the existing suite. All 23 repo test scripts pass on this branch.
 - **The playtests** in `docs/ACTIVITIES.md` §1 and §2, on hardware and on a phone.
 - **The tracker panel** sits under the cash (`#careerHud`). Check it against your HUD at 844 × 390 and 390 × 844.
 

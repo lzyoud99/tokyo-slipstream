@@ -226,3 +226,43 @@ The escape routes act as the difficulty levels. The economy is unchanged: payout
 | `dist/playcanvas-grove-drive.mjs` | **shared, Codex** | Integration hook, 5 marked lines, see `docs/CODEX-NEXT.md` |
 
 Known issues are listed in `docs/CODEX-NEXT.md`, in the activity-slice section.
+
+---
+
+## 5. Verification
+
+- **Node:**
+  - `activities-test.mjs`: 31 checks pass. They cover:
+    - the data is current;
+    - the course and every route run on open road;
+    - pylons are off the asphalt, and hot-spot slots are off the road;
+    - a clean autopilot lap earns gold on Rookie and on Master;
+    - every rule: false start, trap, wide, missed, contact doubling, the four voids, entry rules, and best times;
+    - every tracker step and failure.
+  - The other 22 repo test scripts still pass, with the sight-line change and the hook in place.
+- **Browser** (headless Chromium, SwiftShader, 1–4 fps; scripts wait on game time):
+  - **Course:** the start box arms the run, then the countdown, GO, the timer, sections and next gate in the panel. Course dressing was checked at every location.
+  - **Chop Shop:** the whole loop end to end:
+    1. hot-spot cars waiting (4 of the Lot 72 slots filled on arrival);
+    2. the driver fight, the hotwire, and the police star;
+    3. "Lose the police", then "Deliver · 492 m";
+    4. in the bay, then the counter;
+    5. sold, +$650;
+    6. a second theft, then Busted, with its reason.
+  - **Layouts:** phone 390 × 844 and 844 × 390. No page errors in any run.
+
+## 6. Screenshots (`docs/shots/`)
+
+| File | Shows |
+|---|---|
+| `slice-map.png` | Overview: course, gates, hot spots, the seven escape routes, Chop Shop, garage |
+| `slice-precision-start.jpg`, `slice-precision-run-hud.jpg` | The start box, START paint, start sign, pylons; the run HUD (section, timer, next gate, contacts) |
+| `slice-precision-brake-box.jpg`, `-tigertail-curl.jpg`, `-darwin-turn.jpg`, `-finish.jpg` | Braking box and 50 board, apex pylons, the chequered finish and FINISH sign |
+| `slice-before-chop.jpg` → `slice-chop-entrance.jpg`, `slice-chop-bay.jpg` | Chop Shop before / after: street sign, bay lines = sale zone, DROP-OFF, COUNTER sign |
+| `slice-chop-1-find` … `slice-chop-8-fail-busted.jpg` | The delivery loop and its panel at each step |
+| `slice-before-garage.jpg` → `slice-garage-drive.jpg`, `slice-garage-portal.jpg`, `slice-garage-service-bay.jpg` | The garage drive, portal and service bay |
+| `slice-big-map.jpg`, `slice-phone-portrait.jpg`, `slice-phone-landscape.jpg` | The big map with the activity layers; the phone layouts |
+
+Two notes on these shots:
+- `slice-chop-6-bay.jpg` was taken before the floor-text fix. Its DROP-OFF shows rotated; `slice-chop-bay.jpg` shows the fixed version.
+- The panel wording in the Chop Shop sequence predates the final text pass. The current strings are in `chopObjective`.

@@ -29,7 +29,7 @@ const CSS = `
 #activityTracker .at-tiers button { flex: 1; padding: 4px 0; border-radius: 2px; border: 1px solid #3a4272; background: #151a3a; color: #e9f4ff; font: 700 10px var(--font, system-ui); letter-spacing: 1px; cursor: pointer; }
 #activityTracker .at-tiers button[aria-pressed="true"] { border-color: #ffd374; color: #ffd374; }
 #activityTracker .medal-gold { color: #ffd374; } #activityTracker .medal-silver { color: #d7dde8; } #activityTracker .medal-bronze { color: #e0a070; }
-@media (max-width: 700px) { #activityTracker { width: 230px; font-size: 9px; padding: 6px 8px; } #activityTracker .at-title { font-size: 11px; } #activityTracker .at-clock { font-size: 17px; } }
+@media (max-width: 700px), (max-height: 450px) { #activityTracker { width: 230px; font-size: 9px; padding: 6px 8px; } #activityTracker .at-title { font-size: 11px; } #activityTracker .at-clock { font-size: 17px; } }
 `;
 
 export async function installActivities(ctx) {
@@ -186,7 +186,7 @@ export async function installActivities(ctx) {
     // escape routes while delivering (from the hot spot it started at, or all of them on the big map)
     if (holding || big) for (const e of J.chop.escapes) { if (!e.pts || (holding && chop.hotspot && e.from !== chop.hotspot) || (!holding && !big)) continue;
       drawPath(g, toScreen, e.pts, COL[e.style] || '#fff', (big ? 3 : 4) * k, holding ? null : [6 * k, 6 * k]);
-      if (big && holding) { const m = e.pts[Math.floor(e.pts.length / 2)], [x, y] = toScreen(m[0], m[1]); g.font = `bold ${12 * k}px system-ui`; g.fillStyle = COL[e.style]; g.textAlign = 'center'; g.fillText(e.name, x, y - 6 * k); } }
+      if (big && holding) { const m = e.pts[Math.floor(e.pts.length / 2)], [x, y] = toScreen(m[0], m[1]); g.font = 'bold 10px system-ui'; g.fillStyle = COL[e.style]; g.textAlign = 'left'; g.fillText(e.name, x + 6, y); } }
     // the course (always on the big map; on the minimap while it runs or near its start)
     if (big || run.stage === 'running' || run.stage === 'armed' || Math.hypot(state.x - course.start.x, state.z - course.start.z) < 250) {
       drawPath(g, toScreen, course.path.pts, '#ffd374', (big ? 3 : 5) * k, run.stage === 'running' ? null : [8 * k, 5 * k]);
@@ -196,7 +196,7 @@ export async function installActivities(ctx) {
     // hot spots
     for (const h of J.chop.hotspots) { const [x, y] = toScreen(h.at[0], h.at[1]); g.fillStyle = '#ff9a2e'; g.strokeStyle = '#000'; g.lineWidth = 2; g.beginPath(); g.arc(x, y, 7 * k, 0, Math.PI * 2); g.fill(); g.stroke();
       g.fillStyle = '#000'; g.font = `bold ${9 * k}px system-ui`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('P', x, y + .5); g.textBaseline = 'alphabetic';
-      if (big) { g.font = 'bold 12px system-ui'; g.fillStyle = '#ffb35e'; g.fillText(h.name, x, y + 20); } }
+    }
   }
   // the big map: drawn after phase 2's own layers (its drawBig sets bigMap._toScreen)
   const bigMap = byId('bigMap'), drawBig0 = phase2.drawBig;
