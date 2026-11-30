@@ -3,6 +3,8 @@ import { realScale, scaleModel } from './vehicle-real.mjs';
 import { Geometry, attach } from './playcanvas-world.mjs';
 import { buildV109Traffic } from './playcanvas-traffic.mjs';
 import { PANELS, ENGINE, panelFrame, panelOf } from './vehicle-panels.mjs';
+import { dressBody } from './vehicle-bodywork.mjs';
+import { onWeather } from './playcanvas-atmosphere.mjs';
 import { installPanels } from './vehicle-damage-rig.mjs';
 
 /* Vehicles for the PlayCanvas build: the player's Porsche 911 GT3 R Rennsport and the traffic.
@@ -26,6 +28,38 @@ const DEG = 180 / Math.PI;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 /* ---------------------------------------------------------------------------- materials */
+/* What the paint reflects: a small picture of the sky over dark ground, redrawn from the time-of-day palette. It is a
+ * sphere map (the view of the surroundings in a mirror ball), so it costs one texture lookup and no extra passes. */
+let reflection = null;
+function skyReflection(device) {
+  if (reflection) return reflection;
+  const S = 128, canvas = document.createElement('canvas'); canvas.width = canvas.height = S;
+  const g = canvas.getContext('2d', { willReadFrequently: true });
+  const texture = new pc.Texture(device, { name: 'Paint reflection', width: S, height: S, format: pc.PIXELFORMAT_SRGBA8, mipmaps: true, flipY: false,
+    addressU: pc.ADDRESS_CLAMP_TO_EDGE, addressV: pc.ADDRESS_CLAMP_TO_EDGE, minFilter: pc.FILTER_LINEAR_MIPMAP_LINEAR, magFilter: pc.FILTER_LINEAR });
+  reflection = { texture, users: [], strength: 1 };
+  // night and bad weather reflect less; the colours are already darker
+  const STRENGTH = { day: 1, sunset: 1, night: .55, rain: .8, storm: .7, fog: .55, snow: .8 };
+  onWeather((key, w, P) => {
+    const img = g.createImageData(S, S), mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t), step = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+    const ground = P.asphaltNear.map(v => v * .55), low = P.skyHorizon, high = P.skyZenith;
+    for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) {
+      const x = (i + .5) / S * 2 - 1, y = (j + .5) / S * 2 - 1, r = Math.min(.999, x * x + y * y), nz = Math.sqrt(1 - r), up = 2 * nz * y;   // height of the reflected direction
+      let c = mix(mix(low, high, step(.05, .8, up)), P.cloudLit, .35 * step(.3, .42, up) * (1 - step(.5, .7, up)));
+      c = mix(ground, c, step(-.04, .03, up)); c = mix(c, P.sunGlow, .45 * Math.exp(-(((up - .06) / .07) ** 2)));
+      const k = (j * S + i) * 4; for (let q = 0; q < 3; q++) img.data[k + q] = Math.round(255 * Math.max(0, Math.min(1, c[q]))); img.data[k + 3] = 255;
+    }
+    g.putImageData(img, 0, 0); texture.setSource(canvas);
+    reflection.strength = STRENGTH[key] ?? 1;
+    for (const [m, base] of reflection.users) { m.reflectivity = base * reflection.strength; m.update(); }
+  });
+  return reflection;
+}
+function reflects(m, base) {
+  const device = pc.Application.getApplication()?.graphicsDevice; if (!device) return;
+  const r = skyReflection(device); m.sphereMap = r.texture; m.reflectivity = base * r.strength; r.users.push([m, base]);
+}
+
 const materialCache = new Map();
 function surface(kind, twoSided = false) {
   const key = kind + (twoSided ? '|2' : '');
@@ -36,9 +70,9 @@ function surface(kind, twoSided = false) {
   m.useSkybox = false;
   const set = (gloss, spec) => { m.gloss = gloss; m.specular.set(spec, spec, spec); };
   switch (kind) {
-    case 'paint': set(.84, .42); m.clearCoat = .65; m.clearCoatGloss = .9; break;   // clear-coated paint
-    case 'glass': set(.96, .9); m.diffuseVertexColor = false; m.diffuse.set(.012, .014, .017); break;   // plain shiny black glass
-    case 'metal': set(.72, .62); break;                                               // rotors, lips, exhaust tips
+    case 'paint': set(.84, .42); m.diffuse.set(.86, .86, .86); m.clearCoat = .65; m.clearCoatGloss = .9; reflects(m, .36); break;   // clear-coated paint: a deeper base under the reflections
+    case 'glass': set(.96, .9); m.diffuseVertexColor = false; m.diffuse.set(.012, .014, .017); reflects(m, .28); break;   // shiny black glass
+    case 'metal': set(.72, .62); reflects(m, .4); break;                                               // rotors, lips, exhaust tips
     case 'satin': set(.48, .18); break;                                               // painted wheels, carbon
     case 'rubber': set(.18, .035); break;                                             // tyres
     case 'light':
@@ -527,7 +561,7 @@ export const GARAGE = {
   batmobile: { name: 'Batmobile · The Batman (2022)', mass: 2000, power: 567000, traction: 8.6, brake: 11.4, top: 320, noEdition: true, secret: true }
 };
 GARAGE.rennsport = { ...GARAGE.porsche, ...GARAGE.rennsport };
-export const PAINTS = { silver: '#c8d3d2', red: '#dc655a', blue: '#75a7c6', yellow: '#ffe476', lime: '#c4ef6a', purple: '#c09aef',
+export const PAINTS = { silver: '#c8d3d2', red: '#c8261d', blue: '#75a7c6', yellow: '#ffe476', lime: '#c4ef6a', purple: '#c09aef',
   black: '#0d0e10', navy: '#2c4a7a' };
 
 /* Wheel assemblies measured from the model's own wheel parts (one cluster per corner, ground-touching
@@ -652,8 +686,11 @@ export function buildCar(app, { id = 'rennsport', paint = 'silver', special = fa
   const edition = rennsport ? (livery === 'clean' ? 'clean' : true) : special && !entry.noEdition && source.editions[modelId] ? true : false;
   // v110.46: scaled to the real car's body (vehicle-real.mjs); the Rennsport keeps its tuned race-car constants
   const raw = source.get(modelId, rennsport ? null : PAINTS[paint] || paint, edition, Math.max(detail, 2)), realS = rennsport ? null : realScale(modelId, raw);
-  const model = enlargeMirrors(scaleModel(raw, realS));
+  const plain = enlargeMirrors(scaleModel(raw, realS));
   // Windows and windscreen stay plain shiny black: livery decals lying on the glass are left out.
+  // v110.59 bodywork (vehicle-bodywork.mjs): the plain model is what everything is measured from; the dressed one is drawn
+  const model = plain, fit59 = cockpitFit(plain), wheels59 = rennsport ? RENNSPORT.wheels : measureWheels(plain);
+  const shown = dressBody(plain, { id, wheels: wheels59, F: panelFrame(plain, wheels59, fit59) });
   const onGlass = underGlass(source, model, true);
   // Tracked vehicles (RaptorTrax): the rollers stay in the body; the tread belts are animated separately.
   const tracked = !!(model.treads && model.treads.length);
@@ -667,8 +704,8 @@ export function buildCar(app, { id = 'rennsport', paint = 'silver', special = fa
     // faces are in the model's own frame (+x = the car's right); the rig mirrors x (+x = left), and so do the panels
     const c = [0, 0, 0]; for (const q of pts) { c[0] -= q[0] / pts.length; c[1] += q[1] / pts.length; c[2] += q[2] / pts.length; } return panelOf(c, [-n[0], n[1], n[2]], PFR); };
   const baseSkip = face => face.material !== 'glass' && onGlass(face);   // nothing at all under the windows: no depth fight in sunlight
-  const groups = partsToGeometry(source, model, skipPart, [0, 0, 0], face => baseSkip(face) || panelKey(face) !== null, false, recolor);
-  const panelGroups = PANELS.map(p => [p, partsToGeometry(source, model, skipPart, [0, 0, 0], face => baseSkip(face) || panelKey(face) !== p, false, recolor)]);
+  const groups = partsToGeometry(source, shown, skipPart, [0, 0, 0], face => baseSkip(face) || panelKey(face) !== null, false, recolor);
+  const panelGroups = PANELS.map(p => [p, partsToGeometry(source, shown, skipPart, [0, 0, 0], face => baseSkip(face) || panelKey(face) !== p, false, recolor)]);
   const body = geometryMeshes(app.graphicsDevice, groups);
   // Cockpit shell: the same body with the window areas opened (inner surfaces are drawn from inside).
   // Single-sided, so from inside only the inner pass (cabin) shows the shell; the outer pass still shows the
@@ -685,7 +722,7 @@ export function buildCar(app, { id = 'rennsport', paint = 'silver', special = fa
     return (n[1] > .55 && c[1] > .6 && Math.abs(c[0]) < fit0.halfW * .82 || c[1] > .4 && Math.abs(c[0]) < fit0.halfW * .74)
       && c[2] < fit0.wsZ + .05 && c[2] > fit0.wsZ - 1.85;
   };
-  const shellGroups = partsToGeometry(source, model, skipPart, [0, 0, 0], face => glassCut(face) || deck(face), true, recolor);
+  const shellGroups = partsToGeometry(source, shown, skipPart, [0, 0, 0], face => glassCut(face) || deck(face), true, recolor);
   const shellOuter = geometryMeshes(app.graphicsDevice, shellGroups);
   const cockpitShell = shellOuter.meshes.map(([mesh]) => mesh);
   const offroad = ['g63', 'raptor', 'rsq8'].includes(modelId), measured = rennsport ? RENNSPORT.wheels : measureWheels(model);
@@ -787,7 +824,7 @@ export function modelTrafficStyle(app, type, color, modelId = TRAFFIC_MODELS[typ
   const near0 = models ? models.near : source.get(modelId, color, false, 1), sN = models ? null : realScale(modelId, near0);   // garage-model traffic: real size too
   const near = scaleModel(near0, sN), far = models ? models.far : scaleModel(source.get(modelId, color, false, 0), sN);
   const skip = part => part.component === 'wheel';
-  const body = geometryMeshes(device, partsToGeometry(source, near, skip));
+  const body = geometryMeshes(device, partsToGeometry(source, dressBody(near, { wheels: measureWheels(near), light: true }), skip));
   const bodyFar = geometryMeshes(device, partsToGeometry(source, far, skip));
   const heavy = type === 'bus' || type === 'truck';
   const wheels = measureWheels(near).map(w => ({ ...w,

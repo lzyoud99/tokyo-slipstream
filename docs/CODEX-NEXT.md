@@ -1,3 +1,22 @@
+# For Codex: v110.59 (branch `grove-slice-activities`)
+
+v110.59 reworks the car bodies and checks their shapes against photos. It has not been deployed. Confirm **V110.59 BETA** / **v110.59**.
+
+- **Shapes** (`vehicle-fit.mjs`, used by `scaleModel`): cabin position, top outline, overhangs, mirrors and wings. `docs/VEHICLE-SHAPE-CHECK.md` gives the result for each car, how sure it is, and what was not checked. Published sizes still apply. The MX-5 is now sized as an NA with smaller tyres. The Roadster's size is an estimate.
+- **Body details** (`vehicle-bodywork.mjs`): arch lips, rims round lamps and grilles, splitters, skirts, shut lines, handles, fuel flap, wipers. They are only drawn: wheels, cockpit, panels and hitbox are measured from the plain model. Nearby traffic gets the arch lips and rims only. `ev_bus` and `ev_pickup` have no `body` part and are skipped.
+- **Paint:** paint, glass and metal reflect the sky colours. The red paint is deeper (`#c8261d`).
+- Do not run `dev/vehicle-src/splice.py`. `fleet-cars4.js` does not match the live library, so it would undo newer edits. Make each edit in both places.
+
+## Please test
+
+- Reload with a cleared cache. An old `vehicle-real.mjs` with a new `vehicle-fit.mjs` gives wrong shapes.
+- Driving view, doors, crash panels and hidden parts on the reshaped cars, and MX-5 and Roadster handling after their size changes.
+- Special editions, traffic, and frame rate. Performance has not been measured on v110.59.
+
+Not finished: front, rear and top shapes; a proper reshape of the Roadster; the Ninja; the bus, pickup and box truck; cockpits, interiors, buildings, landmarks, effects and the remaining animations.
+
+---
+
 # For Codex: v110.58 (branch `grove-slice-activities`)
 
 v110.58 joins Claude's activity slice (v110.57) with your activity systems (`fa48e7e`) and starts the full remodel. It has not been deployed. Confirm **V110.58 BETA** / **v110.58**.

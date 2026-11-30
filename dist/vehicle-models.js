@@ -959,7 +959,7 @@ function paintOr(ed,c){return ed?ed.accent:c;}
  * Built 4.56 x 2.00 x 1.19 m. Smooth wide body, no grille, glass targa roof,
  * slim light bars, thruster nozzles behind the plate.                          */
 {
- const D={L:4.56,H:1.19,wb:2.70,Wf:.97,Wr:1.0,waist:.05,roof:.50,aBase:.72,cBase:.52,beltIn:.22,crestIn:.09,hood:.58,floor:.12,sill:.15,noseBottom:.14,tailBottom:.26,yw:.52,fr:.55,rr:.40,tipF:.55,tipR:.74,wheels:[{R:.345},{R:.355}],archGap:.04,roofDrop:.04};
+ const D={L:4.56,H:1.19,wb:2.70,Wf:.97,Wr:1.0,waist:.05,roof:.50,aBase:.72,cBase:.52,beltIn:.22,crestIn:.09,hood:.58,floor:.12,sill:.15,noseBottom:.14,tailBottom:.26,yw:.52,fr:.55,rr:.40,tipF:.55,tipR:.74,wheels:[{R:.345},{R:.355}],archGap:.04,roofDrop:.04,angular:true};
  const PM={fOH:.92,top:[[0,.46],[.05,.56],[.3,.65],[.7,.72],[1.1,.78],[1.35,.82],[1.45,.84],[1.75,1.02],[2.05,1.15],[2.35,1.19],[2.7,1.17],[3.0,1.09],[3.3,.99],[3.6,.94],[4.0,.92],[4.35,.90],[4.56,.78]],
   belt:[[1.45,.84],[2.2,.85],[2.9,.90],[3.25,.95]],shoulder:[[0,.48],[.3,.65],[.92,.75],[1.5,.82],[2.4,.84],[3.2,.90],[3.9,.92],[4.56,.80]],ws:1.45,roofF:2.05,roofR:2.9,rw:3.3,
   dlo:[[1.52,.86],[1.85,1.05],[2.12,1.16],[2.75,1.15],[3.05,1.04],[3.2,.94],[2.5,.88]],glass:[[[1.60,.88],[1.88,1.05],[2.14,1.13],[2.72,1.12],[3.0,1.03],[3.12,.94],[2.5,.90]]]};
