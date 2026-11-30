@@ -7,7 +7,8 @@
  *  - Chop Shop: hot-spot parking slots (added to the page's slot list, filled by its parking pool), the objective
  *    tracker (what to do next) and delivery outcomes (why it failed), escape routes on the maps;
  *  - a "Precision" button in the waypoint guide and the course / hot spots / routes on both maps.
- * It reads phase 2 and the career (never writes the economy): the only shared state it touches is
+ * It reads phase 2 and the career and never pays anyone itself: each run event goes to ctx.onPrecision, and the page
+ * pays for and records the run (grove-activity-records.mjs). The only shared state it touches is
  * phase2.police.busted, which it clears after reporting a bust (nothing else reads it). */
 import { courseFromJson, makePrecisionRun, loadBest, chopObjective, makeChopTracker, inStartBox, checkEntry, TIERS, TIER_IDS } from './grove-activities.mjs';
 import { buildActivityWorld } from './grove-activities-world.mjs';
@@ -58,6 +59,7 @@ export async function installActivities(ctx) {
   let tierId = (() => { try { const t = store.getItem('slipstream-grove-precision-tier'); return TIERS[t] ? t : 'rookie'; } catch { return 'rookie'; } })();
   let run = makePrecisionRun(course, tierId), runShownT = 0, lastResult = null, flash = null;
   function setTier(t) {
+    if (t === 'master' && getPlayer()?.loaner) { showBanner('Master', 'Needs your own garage car', 2); return; }
     if (!TIERS[t] || (run.stage !== 'idle' && run.stage !== 'armed' && run.stage !== 'done' && run.stage !== 'void')) return;
     tierId = t; try { store.setItem('slipstream-grove-precision-tier', t); } catch {}
     run = makePrecisionRun(course, tierId); lastResult = null; render(true);
@@ -77,7 +79,7 @@ export async function installActivities(ctx) {
   function sample() {
     const P = getPlayer();
     return { x: state.x, z: state.z, speed: state.speed, heading: state.heading, contacts: state.contacts || 0, onRoad: onRoad(state.x, state.z),
-      airborne: !!(state.jet && (state.jet.alt > .4 || state.jet.lift)) || (ctx.airborne ? ctx.airborne(state) : false), wanted: phase2.police.wanted, bike: !!P?.bike, ownCar: !P?.stolen,
+      airborne: !!(state.jet && (state.jet.alt > .4 || state.jet.lift)) || (ctx.airborne ? ctx.airborne(state) : false), wanted: phase2.police.wanted, bike: !!P?.bike, ownCar: !P?.stolen && !P?.loaner,
       place: state.place, mode: state.mode };
   }
   function chopSnapshot() {
@@ -106,7 +108,7 @@ export async function installActivities(ctx) {
     if (state.place !== 'roam' && state.place !== 'garage') { panel.hidden = true; return; }
     // precision
     const s = sample();
-    for (const e of run.update(s, dt)) onRunEvent(e);
+    for (const e of run.update(s, dt)) { onRunEvent(e); ctx.onPrecision?.(e); }   // the page pays for and records the run
     if ((run.stage === 'done' || run.stage === 'void') && (runShownT += dt) > 12 && !inStartBox(course, s)) { run = makePrecisionRun(course, tierId); runShownT = 0; }
     if (run.stage === 'idle' && runShownT) runShownT = 0;
     // chop shop
@@ -205,5 +207,10 @@ export async function installActivities(ctx) {
 
   window.__groveActivities = { course, data: J, get run() { return run; }, chop, setTier, best, built, render: () => render(true) };
   render(true);
-  return { update, drawMinimap: (g, toScreen) => drawLayers(g, toScreen, 1, false), course, data: J };
+  /* for the paid run (playcanvas-grove-drive.mjs): a fresh run (a borrowed car cannot enter Master, so it runs Rookie
+   * this once), the silver time pay is measured against, and ending a run that was stopped from outside */
+  function prepare(borrowed = false) { run = makePrecisionRun(course, borrowed && tierId === 'master' ? (tierId = 'rookie') : tierId); lastResult = null; runShownT = 0; render(true); }
+  function cancelRun() { if (run.stage === 'done' || run.stage === 'void') return; run = makePrecisionRun(course, tierId); runShownT = 0; render(true); }
+  return { update, drawMinimap: (g, toScreen) => drawLayers(g, toScreen, 1, false), course, data: J, prepare, cancelRun,
+    par: t => course.medals[t].silver, get running() { return run.stage === 'running'; } };
 }

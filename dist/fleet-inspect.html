@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fleet Inspector</title>
+<style>html,body{margin:0;height:100%;background:#c9cfd4}canvas{width:100%;height:100%;display:block}</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script src="./vehicle-models.js"></script>
+<script type="module">
+/* Dev page: garage cars side by side. ?ids=mustang,gtr (default: all) &from=0&n=6 &view=q3|q3r|side|front|rear|top &paint=red
+ * &off=hood,doorL (panels hidden, to see what is under them) */
+import * as pc from './vendor/playcanvas-2.24.1.min.mjs';
+import { buildCar, GARAGE } from './playcanvas-vehicles.mjs';
+const q = new URLSearchParams(location.search), all = q.get('ids') ? q.get('ids').split(',') : Object.keys(GARAGE);
+const from = +(q.get('from') || 0), ids = all.slice(from, from + +(q.get('n') || 6)), view = q.get('view') || 'q3';
+const app = new pc.Application(document.getElementById('c'), { graphicsDeviceOptions: { antialias: true } });
+app.setCanvasFillMode(pc.FILLMODE_FILL_WINDOW); app.setCanvasResolution(pc.RESOLUTION_AUTO);
+app.scene.ambientLight = new pc.Color(.42, .44, .48);
+const sun = new pc.Entity(); sun.addComponent('light', { type: 'directional', color: new pc.Color(1, .97, .92), intensity: 1.25 }); sun.setEulerAngles(48, 35, 0); app.root.addChild(sun);
+const ground = new pc.Entity(); ground.addComponent('render', { type: 'plane' }); ground.setLocalScale(80, 1, 80);
+const gm = new pc.StandardMaterial(); gm.diffuse.set(.6, .62, .64); gm.update(); ground.render.material = gm; app.root.addChild(ground);
+const cols = Math.min(3, ids.length), gapX = 7, gapZ = 6.5, rows = Math.ceil(ids.length / cols), yaw = { q3: 40, q3r: 140, side: 90, front: 0, rear: 180, top: 90 }[view] ?? 40, rigs = {}, report = [];
+ids.forEach((id, i) => {
+  try {
+    const rig = rigs[id] = buildCar(app, { id, paint: q.get('paint') || 'silver', detail: 2 });
+    rig.root.setPosition(((i % cols) - (cols - 1) / 2) * gapX, 0, (Math.floor(i / cols) - (rows - 1) / 2) * gapZ); rig.root.setEulerAngles(0, yaw, 0);
+    const off = (q.get('off') || '').split(',').filter(Boolean), t0 = performance.now();
+    for (const k of off) rig.showUnder?.(k.startsWith('door') ? 'cabin' : k);
+    const underMs = Math.round(performance.now() - t0);
+    for (const k of off) if (rig.panelEntities?.[k]) rig.panelEntities[k].pivot.enabled = false;   // after every showUnder: it shows all the panels again
+    report.push({ id, underMs, triangles: rig.triangles, panels: rig.panelEntities ? Object.keys(rig.panelEntities) : null });
+  } catch (e) { report.push({ id, error: String(e.stack || e).slice(0, 300) }); }
+});
+const cam = new pc.Entity(); cam.addComponent('camera', { clearColor: new pc.Color(.79, .81, .83), fov: 30, nearClip: .1, farClip: 200 }); app.root.addChild(cam);
+const span = Math.max(cols * gapX * .62, rows * gapZ);
+if (view === 'top') { cam.setPosition(0, span * 2.1, .01); cam.setEulerAngles(-90, 0, 0); } else { cam.setPosition(0, span * (rows > 1 ? .75 : .22) + .6, span * 1.75); cam.lookAt(0, .5, 0); }
+if (q.get('cam')) { const c = q.get('cam').split(',').map(Number); cam.setPosition(c[0], c[1], c[2]); cam.lookAt(c[3], c[4], c[5]); }
+app.start();
+globalThis.__fleet = { rigs, report };
+</script>
+</body>
+</html>

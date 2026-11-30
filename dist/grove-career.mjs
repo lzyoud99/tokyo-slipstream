@@ -62,6 +62,12 @@ export function loadCareer(storage, now = Date.now) {
       save();
       return true;
     },
+    earn(amount) {
+      if (!Number.isSafeInteger(amount) || amount <= 0 || !Number.isSafeInteger(profile.cash + amount)) return false;
+      profile.cash += amount;
+      save();
+      return true;
+    },
     sell(style, damage) {
       const payout = chopPayout(style, damage);
       profile.cash += payout;

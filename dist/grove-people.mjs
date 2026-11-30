@@ -2,9 +2,10 @@
  *
  *  makeLook(seed)                   a person: height 1.55-1.95 m, build, skin tone, hair (short, long, bun, buzz, curly,
  *                                   cap), top (tee, shirt, tank, dress), bottom (jeans, chinos, shorts, skirt), shoes
- *  humanParts(look)                 the body as jointed parts (pelvis, torso with neck and head, upper arms, forearms with
- *                                   hands, thighs, shins with feet), each built about its own joint
- *  buildHumanRig(pc, app, kit, look) an articulated person (10 meshes): pose(phase, speed, opts) walks, runs, jumps
+ *  humanParts(look)                 the body as jointed parts (pelvis, torso with neck, head, upper arms, forearms with
+ *                                   hands, thighs, shins, feet), each built about its own joint
+ *  buildHumanRig(pc, app, kit, look) an articulated person (13 meshes): pose(phase, speed, opts) idles, walks, runs,
+ *                                   turns, jumps, falls, lands and punches
  *  humanGeometry(Geometry, look)    the same person merged into one mesh in a mid-stride pose (distant pedestrians)
  *  gait(phase, speed, opts)         the joint angles (degrees) of the walk / run cycle, shared by both
  *
@@ -28,171 +29,262 @@ export function makeLook(seed) {
 }
 export const PLAYER_LOOK = { female: false, height: 1.8, build: 1.05, skin: '#c99572', hair: '#2a1d14', hairStyle: 'short', top: '#2f6fd0', topKind: 'tee', bottom: '#2f3e57', bottomKind: 'jeans', shoes: '#f4f4f2', cap: '#1f2a36' };
 
-/* ---- geometry helpers: an elliptic tube between two points (tapered), stacked rings, caps */
-function tube(g, a, b, ra, rb, col, sides = 8) {
-  const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], L = Math.hypot(...d) || 1, ax = d.map(v => v / L);
-  const ref = Math.abs(ax[1]) > .9 ? [0, 0, 1] : [0, 1, 0];
-  let u = [ax[1] * ref[2] - ax[2] * ref[1], ax[2] * ref[0] - ax[0] * ref[2], ax[0] * ref[1] - ax[1] * ref[0]]; const ul = Math.hypot(...u); u = u.map(v => v / ul);
-  const w = [ax[1] * u[2] - ax[2] * u[1], ax[2] * u[0] - ax[0] * u[2], ax[0] * u[1] - ax[1] * u[0]];
-  const ring = (c, r) => Array.from({ length: sides }, (_, i) => { const t = i / sides * Math.PI * 2, cs = Math.cos(t), sn = Math.sin(t), rx = Array.isArray(r) ? r[0] : r, rz = Array.isArray(r) ? r[1] : r;
-    return [c[0] + u[0] * cs * rx + w[0] * sn * rz, c[1] + u[1] * cs * rx + w[1] * sn * rz, c[2] + u[2] * cs * rx + w[2] * sn * rz]; });
-  const A = ring(a, ra), B = ring(b, rb);
-  // v110.48: every face wound to face outwards whichever way the tube runs (limbs run down, the neck up: half the
-  // parts used to be inside-out, so back-face culling showed straight through the people)
-  const mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2];
-  for (let i = 0; i < sides; i++) { const j = (i + 1) % sides, q = [A[i], A[j], B[j], B[i]], c = centroid3(q), t = (c[0] - mid[0]) * ax[0] + (c[1] - mid[1]) * ax[1] + (c[2] - mid[2]) * ax[2];
-    outward(g, q, [c[0] - mid[0] - ax[0] * t, c[1] - mid[1] - ax[1] * t, c[2] - mid[2] - ax[2] * t], col); }
-  outward(g, A, ax.map(v => -v), col); outward(g, B, ax, col);
+/* ---- geometry helpers (remodel): smooth-shaded lofts through elliptic rings, with rounded-off ends */
+const norm3 = v => { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
+/* rings: [{ y, rx, rz, x, z, col }] in order along y. `map` turns the loft (a shoe runs along z); it must be a rotation. */
+function loft(g, rings, sides = 10, map = v => v) {
+  const n = rings.length, dir = Math.sign(rings[n - 1].y - rings[0].y) || 1;
+  const vert = (k, i) => {
+    const q = rings[k], a = rings[Math.max(0, k - 1)], c = rings[Math.min(n - 1, k + 1)], t = i / sides * Math.PI * 2, cs = Math.cos(t), sn = Math.sin(t);
+    const dy = (c.y - a.y) || 1e-6, slope = -((c.rx + c.rz) - (a.rx + a.rz)) / 2 / dy;
+    return { p: map([(q.x || 0) + cs * q.rx, q.y, (q.z || 0) + sn * q.rz]), n: map(norm3([cs * q.rz, slope * Math.min(q.rx, q.rz), sn * q.rx])) };
+  };
+  for (let k = 1; k < n; k++) for (let i = 0; i < sides; i++) {
+    const q = [vert(k - 1, i), vert(k - 1, i + 1), vert(k, i + 1), vert(k, i)];
+    g.polygon(q.map(v => v.p), rings[k].col || rings[0].col, q.map(v => v.n));
+  }
+  for (const [k, d] of [[0, -dir], [n - 1, dir]]) {
+    const cap = Array.from({ length: sides }, (_, i) => vert(k, i).p), up = map([0, d, 0]);
+    g.polygon(cap, rings[k].col || rings[0].col, cap.map(() => up));
+  }
 }
-const centroid3 = q => q.reduce((m, p) => [m[0] + p[0] / q.length, m[1] + p[1] / q.length, m[2] + p[2] / q.length], [0, 0, 0]);
-/* add a polygon wound so its face normal points along `out` (reversed if it would face inwards) */
-function outward(g, q, out, col) {
-  const a = q[0], b = q[1], c = q[2], n = [(b[1] - a[1]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[1] - a[1]), (b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2]), (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])];
-  g.polygon(n[0] * out[0] + n[1] * out[1] + n[2] * out[2] < 0 ? [...q].reverse() : q, col);
-}
-/* people are drawn two-sided (v110.48): the faces are wound outwards, and open edges (sleeves, hair) never show the
- * scene through a body */
+/* people are drawn two-sided (v110.48): open edges (sleeves, hems) never show the scene through a body */
 export function personMaterial(m) { m.cull = 0; m.twoSidedLighting = true; m.update(); return m; }   // 0 = CULLFACE_NONE
-/* a lofted body: rings [{ y, rx, rz, z (front offset), col }] stacked up the y axis */
-function loft(g, rings, sides = 12) {
-  const R = rings.map(q => Array.from({ length: sides }, (_, i) => { const t = i / sides * Math.PI * 2; return [Math.cos(t) * q.rx, q.y, Math.sin(t) * q.rz + (q.z || 0)]; }));
-  for (let k = 1; k < R.length; k++) for (let i = 0; i < sides; i++) { const j = (i + 1) % sides, q = [R[k - 1][i], R[k - 1][j], R[k][j], R[k][i]], c = centroid3(q), zc = ((rings[k - 1].z || 0) + (rings[k].z || 0)) / 2;
-    outward(g, q, [c[0], 0, c[2] - zc], rings[k].col || rings[k - 1].col); }
-  outward(g, R[0], [0, -1, 0], rings[0].col); outward(g, R.at(-1), [0, 1, 0], rings.at(-1).col);
+const shadeHex = (hex, f) => '#' + [1, 3, 5].map(i => Math.max(0, Math.min(255, Math.round(parseInt(hex.slice(i, i + 2), 16) * f))).toString(16).padStart(2, '0')).join('');
+
+/* the head's outline about its centre, chin to crown, for a 1.75 m person: [y, half width, half depth, forward offset] */
+const SKULL = [[-.106, .022, .026, .04], [-.094, .042, .052, .028], [-.066, .06, .075, .014], [-.03, .071, .087, .005], [.01, .077, .094, 0],
+  [.05, .077, .096, -.004], [.08, .064, .082, -.006], [.098, .041, .054, -.006], [.105, .014, .018, -.006]];
+function skullAt(y) {
+  let i = 1; while (i < SKULL.length - 1 && SKULL[i][0] < y) i++;
+  const a = SKULL[i - 1], b = SKULL[i], t = Math.max(0, Math.min(1, (y - a[0]) / (b[0] - a[0])));
+  return [1, 2, 3].map(k => a[k] + (b[k] - a[k]) * t);
+}
+/* hair (or a cap) as a shell over the skull, from a hairline that is high at the brow and low at the nape up to the crown */
+function hairShell(g, s, out, brow, nape, col, cols = 12, rows = 4) {
+  const vert = (r, i) => {
+    const t = i / cols * Math.PI * 2, front = Math.min(1, (Math.sin(t) + 1) * .78), e = front * front * (3 - 2 * front), low = nape + (brow - nape) * e;
+    const u = r / rows, y = low + (.104 - low) * Math.sin(u * Math.PI / 2), [rx, rz, z] = skullAt(y), k = u === 1 ? 0 : out;
+    const n = norm3([Math.cos(t) * (1 - u * u), u * 1.1, Math.sin(t) * (1 - u * u)]);
+    return { p: [Math.cos(t) * (rx + k) * s, (y + u * out) * s, (z + Math.sin(t) * (rz + k)) * s], n };
+  };
+  for (let r = 0; r < rows; r++) for (let i = 0; i < cols; i++) {
+    const q = [vert(r, i), vert(r, i + 1), vert(r + 1, i + 1), vert(r + 1, i)];
+    g.polygon(q.map(v => v.p), col, q.map(v => v.n));
+  }
 }
 
 /* ---- the jointed parts. Each: { key, parent, at: joint position in the parent joint's frame, build(g) about its joint } */
+const ANKLE = .045, HEEL = -.082, TOE = .178;      // sole below the ankle, and its ends ahead of it (m, for a 1.75 m person)
 export function humanParts(L) {
-  const H = L.height, s = H / 1.75, b = L.build, F = L.female;
+  const H = L.height, s = H / 1.75, b = L.build, F = L.female, w = s * b;
   const hipY = .52 * H, shY = .82 * H, neckY = .845 * H, headY = .925 * H;
   const thigh = .245 * H, shin = .245 * H, upper = .17 * H, fore = .145 * H;
-  const hipX = (F ? .095 : .088) * s * b, shX = (F ? .165 : .19) * s * b;
-  const skin = L.skin, top = L.top, bot = L.bottom, legsBare = L.bottomKind === 'shorts' || L.bottomKind === 'skirt';
-  const sleeve = L.topKind === 'shirt' ? 1 : L.topKind === 'tank' ? 0 : L.topKind === 'dress' ? .15 : .42;
-  const thighCover = L.bottomKind === 'jeans' || L.bottomKind === 'chinos' ? 1 : L.bottomKind === 'shorts' ? .55 : 0;
-  const parts = [];
-  // pelvis: hips and seat (in the bottoms), a skirt or the dress's skirt flaring to the knee
+  const hipX = (F ? .095 : .088) * w, shX = (F ? .165 : .19) * w;
+  const skin = L.skin, top = L.top, bot = L.bottom, topD = shadeHex(top, .8), dress = L.topKind === 'dress';
+  const trousers = L.bottomKind === 'jeans' || L.bottomKind === 'chinos';
+  const sleeve = L.topKind === 'shirt' ? 1 : L.topKind === 'tank' ? 0 : dress ? .15 : .46;
+  const parts = [], torsoY = hipY + .1 * s, base = shY - torsoY, neckAt = neckY - torsoY + .035 * s;
+  // pelvis: hips and seat, a belt over trousers, or a skirt flaring to the knee
   parts.push({ key: 'pelvis', parent: null, at: [0, hipY, 0], build: g => {
-    const lower = L.topKind === 'dress' ? top : bot;
-    loft(g, [{ y: -.07 * s, rx: (F ? .17 : .155) * s * b, rz: .11 * s * b, col: lower }, { y: .05 * s, rx: (F ? .175 : .16) * s * b, rz: .115 * s * b, col: lower }, { y: .1 * s, rx: (F ? .15 : .155) * s * b, rz: .11 * s * b, col: lower }]);
-    if (L.bottomKind === 'skirt') tube(g, [0, .06 * s, 0], [0, -.26 * s, 0], [(F ? .18 : .17) * s * b, .13 * s * b], [.25 * s * b, .2 * s * b], lower, 12);
+    const lower = dress ? top : bot, hip = F ? .172 : .156;
+    loft(g, [{ y: -.072 * s, rx: hip * .62 * w, rz: .05 * w, z: -.012 * s, col: lower }, { y: -.03 * s, rx: hip * .98 * w, rz: .1 * w, z: -.012 * s, col: lower },
+      { y: .02 * s, rx: hip * .99 * w, rz: .116 * w, z: -.006 * s, col: lower }, { y: .105 * s, rx: (F ? .137 : .15) * w, rz: .103 * w, col: lower }], 12);
+    if (trousers) loft(g, [{ y: .06 * s, rx: (F ? .162 : .163) * w, rz: .12 * w, col: '#2a211b' }, { y: .086 * s, rx: (F ? .156 : .163) * w, rz: .119 * w, col: '#2a211b' }], 12);
+    if (L.bottomKind === 'skirt') loft(g, [{ y: .05 * s, rx: (F ? .17 : .16) * w, rz: .12 * w, col: lower }, { y: -.1 * s, rx: .2 * w, rz: .155 * w, col: lower }, { y: -.27 * s, rx: .235 * w, rz: .19 * w, col: shadeHex(lower, .88) }], 12);
   } });
-  // torso: waist, ribs, chest, shoulders; the neck and the head ride on it
+  // torso: waist, ribs, chest, sloping shoulders and the neck; a collar and placket on a shirt, a neckband on a tee
   parts.push({ key: 'torso', parent: 'pelvis', at: [0, .1 * s, 0], build: g => {
-    const T = top, y0 = 0, chest = (F ? .165 : .18) * s * b;
-    loft(g, [{ y: y0, rx: (F ? .145 : .155) * s * b, rz: .105 * s * b, col: T }, { y: .12 * s, rx: (F ? .132 : .15) * s * b, rz: .1 * s * b, col: T }, { y: .24 * s, rx: chest, rz: (F ? .125 : .115) * s * b, z: F ? .01 * s : 0, col: T },
-      { y: (shY - hipY - .1 * s) - .02 * s, rx: shX * .98, rz: .1 * s * b, col: T }, { y: (shY - hipY - .1 * s) + .03 * s, rx: shX * .6, rz: .08 * s * b, col: L.topKind === 'tank' ? skin : T }]);
-    const base = shY - hipY - .1 * s;
-    tube(g, [0, base + .02 * s, -.005], [0, neckY - hipY - .1 * s + .06 * s, .005], .052 * s, .048 * s, skin, 8);
-    // head: skull, jaw, nose, ears, eyes, brows, hair
-    const hy = headY - hipY - .1 * s, hc = [0, hy, .01 * s];
-    const ell = (c, r, col, sl = 10, st = 7) => g.ellipsoid(c[0], c[1], c[2], r[0], r[1], r[2], col, sl, st, true);
-    ell(hc, [.081 * s, .105 * s, .093 * s], skin, 12, 8);
-    ell([0, hy - .055 * s, .03 * s], [.065 * s, .05 * s, .07 * s], skin, 8, 5);                                  // jaw
-    ell([0, hy - .018 * s, .103 * s], [.012 * s, .023 * s, .016 * s], skin, 8, 4);
-    ell([0, hy - .052 * s, .102 * s], [.023 * s, .004 * s, .004 * s], '#95665a', 6, 4);                                     // nose
-    for (const x of [-1, 1]) { ell([x * .084 * s, hy - .005 * s, 0], [.012 * s, .026 * s, .018 * s], skin, 6, 4);   // ears
-      ell([x * .032 * s, hy + .01 * s, .096 * s], [.012 * s, .005 * s, .004 * s], '#d6c4ad', 6, 4);
-      ell([x * .032 * s, hy + .01 * s, .1 * s], [.005 * s, .004 * s, .0025 * s], '#292322', 6, 4);                // eyes
-      g.box(x * .032 * s, hy + .032 * s, .086 * s, .03 * s, .007 * s, .012 * s, L.hair, L.hair); }                  // brows
-    const hairCap = (sc, col) => ell([0, hy + .047 * s, -.027 * s], [.088 * s * sc, .075 * s * sc, .085 * s * sc], col, 12, 6);
-    if (L.hairStyle === 'short') hairCap(1.06, L.hair);
-    else if (L.hairStyle === 'buzz') hairCap(1.02, L.hair);
-    else if (L.hairStyle === 'curly') { hairCap(1.16, L.hair); for (const [x, z] of [[-.06, .02], [.06, .02], [0, -.07]]) ell([x * s, hy + .07 * s, z * s], [.045 * s, .04 * s, .045 * s], L.hair, 6, 4); }
-    else if (L.hairStyle === 'long') { hairCap(1.08, L.hair); ell([0, hy - .11 * s, -.079 * s], [.088 * s, .165 * s, .041 * s], L.hair, 10, 6); }
-    else if (L.hairStyle === 'bun') { hairCap(1.06, L.hair); ell([0, hy + .08 * s, -.08 * s], [.045 * s, .045 * s, .045 * s], L.hair, 8, 5); }
-    else if (L.hairStyle === 'cap') { hairCap(1.05, L.hair); ell([0, hy + .045 * s, -.005 * s], [.093 * s, .07 * s, .104 * s], L.cap, 10, 4); g.box(0, hy + .03 * s, .12 * s, .14 * s, .012 * s, .09 * s, L.cap, L.cap); }
+    const chest = F ? .16 : .18, yoke = L.topKind === 'tank' ? skin : top;
+    loft(g, [{ y: -.012 * s, rx: (F ? .141 : .156) * w, rz: .108 * w, col: top }, { y: .09 * s, rx: (F ? .128 : .151) * w, rz: .1 * w, col: top },
+      { y: .2 * s, rx: chest * .96 * w, rz: (F ? .12 : .114) * w, z: .006 * s, col: top }, { y: .275 * s, rx: chest * w, rz: (F ? .126 : .12) * w, z: .009 * s, col: top },
+      { y: base - .04 * s, rx: shX * .99, rz: .1 * w, col: top }, { y: base - .006 * s, rx: shX * .9, rz: .088 * w, z: -.004 * s, col: yoke }, { y: base + .02 * s, rx: shX * .56, rz: .074 * w, z: -.006 * s, col: yoke }, { y: base + .042 * s, rx: .068 * s, rz: .062 * s, z: -.004 * s, col: yoke }], 12);
+    loft(g, [{ y: base + .01 * s, rx: .058 * s, rz: .058 * s, z: -.006 * s, col: skin }, { y: neckAt + .035 * s, rx: .048 * s, rz: .05 * s, z: .004 * s, col: skin }], 8);
+    if (L.topKind === 'shirt') { const line = [[-.008 * s, .108 * w], [.09 * s, .1 * w], [.2 * s, .114 * w + .006 * s], [.275 * s, .12 * w + .009 * s], [base - .04 * s, .1 * w]], h = .013 * s;
+      for (let i = 1; i < line.length; i++) { const [y0, z0] = line[i - 1], [y1, z1] = line[i], o = .004 * s; g.polygon([[-h, y0, z0 + o], [h, y0, z0 + o], [h, y1, z1 + o], [-h, y1, z1 + o]], topD, Array(4).fill([0, 0, 1])); }
+      loft(g, [{ y: base + .028 * s, rx: .078 * s, rz: .074 * s, col: topD }, { y: base + .062 * s, rx: .066 * s, rz: .064 * s, col: topD }], 8); }
+    else if (L.topKind === 'tee') loft(g, [{ y: base + .03 * s, rx: .075 * s, rz: .07 * s, z: -.004 * s, col: topD }, { y: base + .046 * s, rx: .066 * s, rz: .062 * s, z: -.004 * s, col: topD }], 8);
   } });
-  // arms: upper arm (sleeve over the top), forearm with the hand
+  // head: turns on the top of the neck
+  parts.push({ key: 'head', parent: 'torso', at: [0, neckAt, 0], build: g0 => {
+    const hy = headY - torsoY - neckAt, o = g0.positions.length, g = g0;
+    const ell = (x, y, z, rx, ry, rz, col, sl = 6, st = 4) => g.ellipsoid(x * s, y * s, z * s, rx * s, ry * s, rz * s, col, sl, st, true);
+    loft(g, SKULL.map(([y, rx, rz, z]) => ({ y: y * s, rx: rx * s, rz: rz * s, z: z * s, col: skin })), 12);
+    const N = [[0, .012, .09], [-.015, -.03, .088], [.015, -.03, .088], [0, -.027, .116]].map(v => v.map(q => q * s)), nose = shadeHex(skin, .95);
+    g.polygon([N[0], N[1], N[3]], nose, Array(3).fill(norm3([-.8, .2, .6]))); g.polygon([N[0], N[3], N[2]], nose, Array(3).fill(norm3([.8, .2, .6]))); g.polygon([N[1], N[2], N[3]], shadeHex(skin, .8), Array(3).fill(norm3([0, -1, .3])));
+    ell(0, -.054, .089, .022, .006, .006, F ? '#a3564f' : shadeHex(skin, .72), 6, 3);
+    for (const x of [-1, 1]) {
+      ell(x * .078, -.004, -.004, .01, .027, .017, skin, 5, 3);
+      ell(x * .03, .012, .085, .0135, .0075, .006, '#efe9e0', 6, 3); ell(x * .03, .012, .0905, .0058, .006, .0025, '#2b211c', 5, 3);
+      g.box(x * .029 * s, .029 * s, .084 * s, .025 * s, .005 * s, .007 * s, L.hair, L.hair);
+    }
+    const hs = L.hairStyle;
+    if (hs === 'buzz') hairShell(g, s, .003, .066, -.045, L.hair);
+    else if (hs === 'short') hairShell(g, s, .013, .064, -.06, L.hair);
+    else if (hs === 'curly') { hairShell(g, s, .024, .058, -.07, L.hair); for (const [x, y, z] of [[-.06, .075, .03], [.06, .075, .03], [0, .1, -.01], [-.06, .05, -.06], [.06, .05, -.06]]) ell(x, y, z, .034, .03, .034, L.hair, 6, 3); }
+    else if (hs === 'long') { hairShell(g, s, .016, .062, -.07, L.hair);
+      loft(g, [{ y: .04 * s, rx: .082 * s, rz: .04 * s, z: -.062 * s, col: L.hair }, { y: -.1 * s, rx: .086 * s, rz: .036 * s, z: -.078 * s, col: L.hair }, { y: -.215 * s, rx: .05 * s, rz: .018 * s, z: -.085 * s, col: shadeHex(L.hair, 1.15) }], 8); }
+    else if (hs === 'bun') { hairShell(g, s, .01, .064, -.06, L.hair); ell(0, .06, -.115, .036, .036, .034, L.hair, 8, 4); }
+    else if (hs === 'cap') { hairShell(g, s, .006, .03, -.06, L.hair, 10, 2); hairShell(g, s, .016, .048, .02, L.cap);
+      const brim = [[-.066, .05, .07], [-.05, .04, .155], [0, .037, .175], [.05, .04, .155], [.066, .05, .07]].map(v => v.map(q => q * s)); g.polygon(brim, shadeHex(L.cap, .85), brim.map(() => [0, 1, 0])); }
+    // everything above is about the head's centre; move it up onto the neck joint
+    for (let i = o + 1; i < g.positions.length; i += 3) g.positions[i] += hy;
+  } });
   for (const side of [1, -1]) {
     const k = side > 0 ? 'L' : 'R';
-    parts.push({ key: 'upper' + k, parent: 'torso', at: [side * shX, shY - hipY - .1 * s - .03 * s, 0], build: g => {
-      const r0 = .05 * s * b, r1 = .04 * s * b, cut = upper * sleeve;
-      if (cut > .01) tube(g, [0, .02 * s, 0], [0, -cut, 0], r0 * 1.12, (r0 + (r1 - r0) * sleeve) * 1.1, top, 8);
-      if (upper - cut > .01) tube(g, [0, -cut, 0], [0, -upper, 0], r0 + (r1 - r0) * sleeve, r1, skin, 8);
-      g.ellipsoid(0, 0, 0, r0 * 1.15, r0 * 1.1, r0 * 1.1, sleeve > 0 ? top : skin, 8, 5, true);              // shoulder ball
+    // upper arm: rounded shoulder and biceps, with the sleeve as a looser layer ending in a hem
+    parts.push({ key: 'upper' + k, parent: 'torso', at: [side * shX * .95, base - .03 * s, 0], build: g => {
+      const arm = t => (t < .35 ? .05 - .006 * t / .35 : .044 - .007 * (t - .35) / .65) * w, cut = sleeve;
+      loft(g, [{ y: .026 * s, rx: .014 * w, rz: .022 * w, x: -side * .012 * s, col: sleeve ? top : skin }, { y: .012 * s, rx: .036 * w, rz: .043 * w, col: sleeve ? top : skin },
+        { y: -.035 * s, rx: .053 * w, rz: .054 * w, col: sleeve ? top : skin }, { y: -upper * Math.max(.3, cut), rx: (arm(Math.max(.3, cut)) * (sleeve ? 1.14 : 1)), rz: arm(Math.max(.3, cut)) * (sleeve ? 1.14 : 1), col: sleeve ? top : skin }], 8);
+      if (cut < 1) loft(g, [{ y: -upper * Math.max(.26, cut - .05), rx: arm(.4), rz: arm(.4), col: skin }, { y: -upper * .75, rx: arm(.75), rz: arm(.75) * 1.05, col: skin }, { y: -upper - .006 * s, rx: arm(1) * .98, rz: arm(1) * .98, col: skin }], 8);
     } });
+    // forearm, palm, four fingers with a natural curl, and a thumb
     parts.push({ key: 'fore' + k, parent: 'upper' + k, at: [0, -upper, 0], build: g => {
-      const col = L.topKind === 'shirt' ? top : skin;
-      tube(g, [0, 0, 0], [0, -fore, 0], .038 * s * b, .029 * s * b, col, 8);
-      g.ellipsoid(0, -fore - .045 * s, .01 * s, .028 * s, .05 * s, .018 * s, skin, 7, 5, true);                  // hand
-      g.ellipsoid(side * -.022 * s, -fore - .025 * s, .025 * s, .011 * s, .026 * s, .011 * s, skin, 5, 3, true); // thumb
+      const long = L.topKind === 'shirt', col = long ? top : skin, e = long ? 1.12 : 1;
+      loft(g, [{ y: .018 * s, rx: .032 * w * e, rz: .032 * w * e, col }, { y: -fore * .22, rx: .04 * w * e, rz: .038 * w * e, col }, { y: -fore * .65, rx: .033 * w * e, rz: .03 * w * e, col },
+        { y: -fore, rx: .026 * w * e, rz: .022 * w * e, col: long ? topD : skin }], 8);
+      loft(g, [{ y: -fore + .008 * s, rx: .017 * s, rz: .022 * s, col: skin }, { y: -fore - .03 * s, rx: .016 * s, rz: .037 * s, col: skin }, { y: -fore - .066 * s, rx: .013 * s, rz: .036 * s, col: skin }], 6);
+      for (let f = 0; f < 4; f++) { const z = (-.027 + f * .018) * s, len = [.05, .062, .066, .058][f] * s;
+        loft(g, [{ y: -fore - .06 * s, rx: .008 * s, rz: .0085 * s, z, col: skin }, { y: -fore - .06 * s - len, x: -side * .016 * s, rx: .006 * s, rz: .0065 * s, z, col: skin }], 4); }
+      loft(g, [{ y: -fore - .018 * s, rx: .01 * s, rz: .011 * s, z: .03 * s, col: skin }, { y: -fore - .068 * s, x: -side * .012 * s, rx: .007 * s, rz: .008 * s, z: .052 * s, col: skin }], 4);
     } });
-    // legs: thigh (bottoms over the top, bare below shorts / skirt), shin with the shoe
+    // thigh: skin underneath only where it shows; shorts are a looser layer with a hem
     parts.push({ key: 'thigh' + k, parent: 'pelvis', at: [side * hipX, 0, 0], build: g => {
-      const r0 = .078 * s * b * (F ? 1.05 : 1), r1 = .055 * s * b, cut = thigh * thighCover;
-      if (cut > .01) tube(g, [0, .02 * s, 0], [0, -cut, 0], r0 * 1.06, (r0 + (r1 - r0) * thighCover) * 1.06, L.topKind === 'dress' ? skin : bot, 8);
-      if (thigh - cut > .01) tube(g, [0, -cut, 0], [0, -thigh, 0], r0 + (r1 - r0) * thighCover, r1, skin, 8);
+      const f = F ? 1.05 : 1, r = t => (.083 - .028 * t) * w * f, col = trousers ? bot : skin, e = trousers ? 1.07 : 1;
+      loft(g, [{ y: .035 * s, rx: r(0) * .8 * e, rz: r(0) * .85 * e, col }, { y: -.03 * s, rx: r(.1) * e, rz: r(.1) * 1.08 * e, col }, { y: -thigh * .5, rx: r(.5) * e, rz: r(.5) * 1.1 * e, z: .006 * s, col },
+        { y: -thigh * .85, rx: r(.9) * e, rz: r(.9) * 1.04 * e, col }, { y: -thigh - .012 * s, rx: r(1) * .96 * e, rz: r(1) * e, z: .004 * s, col }], 10);
+      if (L.bottomKind === 'shorts') loft(g, [{ y: .03 * s, rx: r(0) * .98, rz: r(0) * 1.05, col: bot }, { y: -thigh * .3, rx: r(.2) * 1.15, rz: r(.2) * 1.22, col: bot }, { y: -thigh * .62, rx: r(.5) * 1.3, rz: r(.5) * 1.36, col: shadeHex(bot, .9) }], 10);
     } });
+    // shin: calf behind, narrowing to the ankle; a straighter trouser leg that breaks over the shoe
     parts.push({ key: 'shin' + k, parent: 'thigh' + k, at: [0, -thigh, 0], build: g => {
-      const col = legsBare ? skin : bot;
-      tube(g, [0, 0, 0], [0, -shin * .7, -.01 * s], .052 * s * b, .042 * s * b, col, 8);
-      tube(g, [0, -shin * .7, -.01 * s], [0, -shin + .05 * s, 0], .042 * s * b, .032 * s * b, col, 8);
-      g.ellipsoid(0, -shin - .002 * s, .045 * s, .052 * s, .041 * s, .127 * s, L.shoes, 10, 5, true);                      // shoe
-      g.box(0, -shin - .04 * s, .045 * s, .095 * s, .02 * s, .265 * s, '#1b1b1d', '#1b1b1d');                    // sole
+      const col = trousers ? bot : skin;
+      loft(g, trousers
+        ? [{ y: .012 * s, rx: .058 * w, rz: .06 * w, col }, { y: -shin * .3, rx: .056 * w, rz: .062 * w, z: -.008 * s, col }, { y: -shin * .75, rx: .05 * w, rz: .056 * w, z: -.004 * s, col }, { y: -shin + .012 * s, rx: .05 * w, rz: .058 * w, z: .004 * s, col: shadeHex(bot, .85) }]
+        : [{ y: .012 * s, rx: .05 * w, rz: .054 * w, col }, { y: -shin * .3, rx: .05 * w, rz: .06 * w, z: -.014 * s, col }, { y: -shin * .65, rx: .038 * w, rz: .043 * w, z: -.006 * s, col }, { y: -shin * .9, rx: .029 * w, rz: .033 * w, col }, { y: -shin - .01 * s, rx: .031 * w, rz: .036 * w, col }], 10);
+    } });
+    // foot: the ankle joint, a shaped shoe (heel, instep, toe box) on a separate sole
+    parts.push({ key: 'foot' + k, parent: 'shin' + k, at: [0, -shin, 0], build: g => {
+      const along = v => [v[0], -v[2], v[1]];   // the loft's y runs along the shoe (+z); its z runs down
+      loft(g, [{ y: -.078, rx: .027, rz: .026, z: .002 }, { y: -.05, rx: .037, rz: .04, z: -.012 }, { y: .005, rx: .037, rz: .043, z: -.014 }, { y: .065, rx: .041, rz: .029, z: .002 }, { y: .13, rx: .043, rz: .021, z: .01 }, { y: .168, rx: .028, rz: .014, z: .016 }]
+        .map(q => ({ y: q.y * s, rx: q.rx * s, rz: q.rz * s, z: q.z * s, col: L.shoes })), 8, along);
+      const sole = [[HEEL, .03], [-.04, .04], [.03, .0435], [.11, .047], [.16, .036], [TOE, .014]], lo = -ANKLE * s, hi = lo + .016 * s, c = L.shoes === '#1b1b1d' ? '#3a3a3d' : '#1f1f22';
+      const edge = [...sole.map(([z, x]) => [x * s, z * s]), ...[...sole].reverse().map(([z, x]) => [-x * s, z * s])];
+      g.polygon(edge.map(([x, z]) => [x, lo, z]), c, edge.map(() => [0, -1, 0]));
+      for (let i = 0; i < edge.length; i++) { const p = edge[i], q = edge[(i + 1) % edge.length], n = norm3([p[0] + q[0], 0, (p[1] + q[1]) - .09 * s]);
+        g.polygon([[p[0], lo, p[1]], [q[0], lo, q[1]], [q[0], hi, q[1]], [p[0], hi, p[1]]], c, Array(4).fill(n)); }
     } });
   }
   return parts;
 }
 
-/* the walk / run cycle: joint angles in degrees. thigh / upper: + swings the limb forward; shin: + bends the knee (the
- * foot goes back); fore: - bends the elbow (the hand comes forward). Each arm swings against its own side's leg. */
+/* The walk / run cycle: joint angles in degrees. The left heel lands at phase pi/2 and its toe leaves at 3 pi/2; the right
+ * leg is half a cycle behind. thigh / upper: + swings the limb forward; shin: + bends the knee; fore: - bends the elbow;
+ * step: the foot's pitch against the ground, + toe down (heel strike, flat, push-off). Arms mirror their own side's leg.
+ * The hips swing almost evenly through the stance (not as a plain sine), so the planted foot does not skate. */
 export function gait(phase, speed, { air = false } = {}) {
   const run = Math.max(0, Math.min(1, (speed - 2.2) / 2.5)), amp = Math.min(1, speed / 1.4), s = Math.sin(phase), c = Math.cos(phase);
-  if (air) return { thighL: 40, thighR: -8, shinL: 75, shinR: 35, upperL: 35, upperR: -25, foreL: -55, foreR: -55, lean: 8, bob: 0, twist: 0 };
-  const swing = (26 + 14 * run) * amp, knee = phase => Math.max(0, Math.sin(phase + .6)) * (35 + 55 * run) * amp + 4 * amp;
+  if (air) return { thighL: 40, thighR: -8, shinL: 75, shinR: 35, stepL: 25, stepR: 30, upperL: 35, upperR: -25, foreL: -55, foreR: -55, lean: 8, bob: 0, twist: 0, sway: 0, tilt: 0 };
+  const swing = (26 + 14 * run) * amp, forward = (3 + 7 * run) * amp, peak = (x, n) => Math.max(0, Math.cos(x)) ** n;
+  const thigh = p => (Math.sin(p) - .09 * Math.sin(3 * p)) / 1.09 * swing + forward;
+  // knee: gives a little as the weight lands, straightens, then folds to clear the ground and opens before the heel lands
+  const knee = p => ((6 + 10 * run) + (13 + 14 * run) * peak(p - 2.1, 4) + (47 + 44 * run) * peak(p + .5, 2)) * amp;
+  const step = p => (-17 * (1 - run * .75) * peak(p - Math.PI / 2, 5) + (28 + 12 * run) * peak(p - Math.PI * 1.5, 3)) * amp;
+  const L = phase, R = phase + Math.PI, thighL = thigh(L), thighR = thigh(R), arm = .72 + .35 * run;
   return {
-    thighL: s * swing, thighR: -s * swing,
-    shinL: knee(phase + Math.PI), shinR: knee(phase),                     // the knee bends as the leg swings forward
-    upperL: -s * (20 + 25 * run) * amp, upperR: s * (20 + 25 * run) * amp,
-    foreL: -(12 + 70 * run) * amp - Math.max(0, -s) * 10 * amp, foreR: -(12 + 70 * run) * amp - Math.max(0, s) * 10 * amp,
-    lean: 3 * amp + 9 * run, bob: Math.abs(c) * (.02 + .05 * run) * amp, twist: s * (4 + 4 * run) * amp
+    thighL, thighR, shinL: knee(L), shinR: knee(R), stepL: step(L), stepR: step(R),
+    upperL: -thighL * arm, upperR: -thighR * arm,
+    foreL: -(14 + 68 * run) * amp - Math.max(0, -s) * 14 * amp, foreR: -(14 + 68 * run) * amp - Math.max(0, s) * 14 * amp,
+    lean: 2.5 * amp + 9.5 * run, bob: run * .055 * s * s * amp, twist: s * (5 + 4 * run) * amp,
+    sway: -c * (1 - run * .5) * amp, tilt: -c * 3 * amp               // weight over the standing leg (+ = left)
   };
+}
+
+const clamp01 = v => Math.max(0, Math.min(1, v));
+const wrapPi = a => Math.atan2(Math.sin(a), Math.cos(a));
+/* How far the sole reaches below the hip joint, for leg angles in degrees: puts the lower foot exactly on the ground. */
+function legReach(thighDeg, shinDeg, footDeg, leg, s) {
+  const r = Math.PI / 180, hip = -thighDeg * r, kneeA = hip + shinDeg * r, f = footDeg * r;
+  const sole = z => -ANKLE * s * Math.cos(f) - z * s * Math.sin(f);
+  return leg * Math.cos(hip) + leg * Math.cos(kneeA) - Math.min(sole(HEEL), sole(TOE));
 }
 
 export function buildHumanRig(pc, app, kit, look, parent = app.root) {
   const { Geometry, attach, material } = kit, mat = personMaterial(material(.22)), parts = humanParts(look);
   const root = new pc.Entity('Person'); parent.addChild(root);
-  const joints = {};
+  const joints = {}, rest = {};
   for (const p of parts) {
-    const j = new pc.Entity(p.key); (p.parent ? joints[p.parent] : root).addChild(j); j.setLocalPosition(...p.at); joints[p.key] = j;
+    const j = new pc.Entity(p.key); (p.parent ? joints[p.parent] : root).addChild(j); j.setLocalPosition(...p.at); joints[p.key] = j; rest[p.key] = p.at;
     const g = new Geometry(); p.build(g); const e = attach(app, p.key + ' mesh', [[g.mesh(app.graphicsDevice), mat]], j); e.render.castShadows = true;
   }
-  const hipY = parts[0].at[1], legLen = .245 * look.height, shoeScale = look.height / 1.75;
-  let airBlend = 0;
+  const hipY = parts[0].at[1], leg = .245 * look.height, size = look.height / 1.75;
+  const beat = look.height * 37 + look.build * 91;                   // each person idles in their own time
+  const st = { air: 0, land: 0, v: null, turn: 0, vy: 0, guard: 0, last: 0, y: null, yaw: null, wasAir: false };
   return {
     root, joints, look,
-    /* phase: the stride (radians, advanced by the distance walked); speed m/s; opts.air: in a jump */
+    /* phase: the stride (radians, advanced by the distance walked); speed m/s; opts.air: off the ground; opts.punch:
+     * { t 0..1, side }; opts.dt: frame time (measured here when not given). Turning and falling are read from the root. */
     pose(phase, speed, opts = {}) {
-      const a = gait(phase, speed);
-      const blend = opts.dt === undefined ? 1 : 1 - Math.exp(-16 * opts.dt);
-      airBlend += (Number(!!opts.air) - airBlend) * blend;
-      if (airBlend > .001) {
-        const jump = gait(phase, speed, { air: true });
-        for (const key of Object.keys(a)) a[key] += (jump[key] - a[key]) * airBlend;
+      const now = performance.now() / 1000, gap = now - st.last, fresh = st.v === null || gap > .5; st.last = now;
+      const dt = Math.min(.1, Math.max(.001, opts.dt ?? gap)), ease = k => fresh ? 1 : 1 - Math.exp(-k * dt);
+      const y = root.getPosition().y, q = root.getLocalRotation(), yaw = 2 * Math.atan2(q.y, q.w);
+      const jumped = fresh || Math.abs(y - st.y) > 1.5;                // placed somewhere new: no swoop or lean from it
+      st.v = fresh ? speed : st.v + (speed - st.v) * ease(12);
+      st.vy += ((jumped ? 0 : (y - st.y) / dt) - st.vy) * ease(14);
+      st.turn += ((jumped ? 0 : Math.max(-4, Math.min(4, wrapPi(yaw - st.yaw) / dt))) - st.turn) * ease(7);
+      st.y = y; st.yaw = yaw;
+      const air = !!opts.air;
+      if (st.wasAir && !air && !fresh) st.land = clamp01(Math.max(.25, -st.vy / 6));
+      st.wasAir = air; st.land *= Math.exp(-7 * dt);
+      st.air += (Number(air) - st.air) * ease(air ? 16 : 20);
+      st.guard += (Number(!!opts.punch) - st.guard) * ease(opts.punch ? 26 : 9);
+
+      const v = st.v, a = gait(phase, v), idle = 1 - clamp01(v / .7), t = now + beat;
+      // standing: breathing, a slow shift of weight from leg to leg, and a look around
+      const shift = Math.sin(t * .55) * idle, breath = Math.sin(t * 1.7);
+      a.sway += shift * .9; a.tilt += shift * 2.2; a.lean += breath * .8 * idle;
+      a.shinL += Math.max(0, -shift) * 9; a.thighL += Math.max(0, -shift) * 4.5; a.shinR += Math.max(0, shift) * 9; a.thighR += Math.max(0, shift) * 4.5;
+      a.foreL -= (9 + breath) * idle; a.foreR -= (9 + breath) * idle;
+      // landing: knees and hips take it, the arms drop forward
+      a.thighL += 30 * st.land; a.thighR += 30 * st.land; a.shinL += 58 * st.land; a.shinR += 58 * st.land; a.lean += 14 * st.land;
+      a.foreL -= 25 * st.land; a.foreR -= 25 * st.land;
+      if (st.air > .001) {
+        // going up: one knee drives; coming down: the legs reach for the ground and the arms rise for balance
+        const up = gait(phase, v, { air: true }), down = { thighL: 16, thighR: 4, shinL: 24, shinR: 16, stepL: 14, stepR: 14, upperL: 22, upperR: 12, foreL: -38, foreR: -38, lean: 4, bob: 0, twist: 0, sway: 0, tilt: 0 };
+        const fall = clamp01(.5 - st.vy / 4);
+        for (const key of Object.keys(a)) a[key] += (up[key] + (down[key] - up[key]) * fall - a[key]) * st.air;
       }
+      const armsOut = 5 + 34 * st.air * clamp01(.5 - st.vy / 4) + 10 * st.land, bank = Math.max(-11, Math.min(11, -st.turn * v * 1.1));
+      let reach = 0;
       for (const k of ['L', 'R']) {
-        joints['thigh' + k].setLocalEulerAngles(-a['thigh' + k], 0, 0); joints['shin' + k].setLocalEulerAngles(a['shin' + k], 0, 0);
-        joints['upper' + k].setLocalEulerAngles(-a['upper' + k], 0, k === 'L' ? -4 : 4); joints['fore' + k].setLocalEulerAngles(a['fore' + k], 0, 0);
+        const th = a['thigh' + k], kn = Math.max(0, a['shin' + k]), foot = a['step' + k], out = k === 'L' ? 1 : -1;
+        joints['thigh' + k].setLocalEulerAngles(-th, 0, -a.tilt); joints['shin' + k].setLocalEulerAngles(kn, 0, 0);
+        joints['foot' + k].setLocalEulerAngles(Math.max(-35, Math.min(45, foot - (kn - th))), 0, 0);
+        joints['upper' + k].setLocalEulerAngles(-a['upper' + k], 0, out * armsOut); joints['fore' + k].setLocalEulerAngles(a['fore' + k], 0, 0);
+        reach = Math.max(reach, legReach(th, kn, Math.max(-35, Math.min(45, foot - (kn - th))) + kn - th, leg, size));
       }
-      const reach = k => {
-        const hipAngle = -a['thigh' + k] * Math.PI / 180;
-        const shinAngle = hipAngle + a['shin' + k] * Math.PI / 180;
-        return legLen * Math.cos(hipAngle) + (legLen + .045 * shoeScale) * Math.cos(shinAngle)
-          + .045 * shoeScale * Math.sin(shinAngle);
-      };
-      const stance = Math.max(reach('L'), reach('R'));
-      joints.pelvis.setLocalPosition(0, stance + (hipY - stance) * airBlend + a.bob * .18, 0);
-      joints.pelvis.setLocalEulerAngles(0, -a.twist * .5, 0);
-      joints.torso.setLocalEulerAngles(a.lean, a.twist, 0);
-      // v110.47 a punch (opts.punch = { t 0..1, side 'L' | 'R' }): fists up in a guard, the striking arm drives straight
-      // out at shoulder height and back, the shoulders turn into it; the other hand stays up by the chin
-      if (opts.punch) {
-        const { t, side } = opts.punch, e = Math.sin(Math.min(1, Math.max(0, t)) * Math.PI) ** .7, o = side === 'L' ? 'R' : 'L', sg = side === 'R' ? 1 : -1;
-        joints['upper' + side].setLocalEulerAngles(-(35 + 52 * e), 0, side === 'L' ? -4 : 4); joints['fore' + side].setLocalEulerAngles(-(105 - 95 * e), 0, 0);
-        joints['upper' + o].setLocalEulerAngles(-30, 0, o === 'L' ? -6 : 6); joints['fore' + o].setLocalEulerAngles(-120, 0, 0);
-        joints.torso.setLocalEulerAngles(a.lean + 5 * e, -sg * 22 * e, 0);
+      joints.pelvis.setLocalPosition(a.sway * .02 * size, reach + (hipY - reach) * st.air + a.bob, 0);
+      joints.pelvis.setLocalEulerAngles(0, -a.twist * .5, a.tilt);
+      let lean = a.lean, twist = a.twist, headTurn = 0;
+      // a punch: the fists come up, the arm is drawn back, drives straight out (full reach halfway, when it lands) and
+      // recovers; hips and shoulders turn into it and the other hand stays by the chin
+      if (st.guard > .001) {
+        const p = opts.punch || { t: 1, side: st.side || 'R' }, side = st.side = p.side, o = side === 'L' ? 'R' : 'L', sg = side === 'R' ? 1 : -1, u = clamp01(p.t);
+        const smooth = x => { const k = clamp01(x); return k * k * (3 - 2 * k); };
+        const back = u < .28 ? Math.sin(u / .28 * Math.PI) : 0, hit = u < .5 ? smooth((u - .2) / .28) : 1 - smooth((u - .56) / .44), g = st.guard;
+        const mix = (from, to) => from + (to - from) * g;
+        joints['upper' + side].setLocalEulerAngles(mix(-a['upper' + side], -(38 - 34 * back + 50 * hit)), 0, mix((side === 'L' ? 1 : -1) * armsOut, 0));
+        joints['fore' + side].setLocalEulerAngles(mix(a['fore' + side], -(112 + 12 * back - 106 * hit)), 0, 0);
+        joints['upper' + o].setLocalEulerAngles(mix(-a['upper' + o], -42), 0, mix((o === 'L' ? 1 : -1) * armsOut, o === 'L' ? 4 : -4));
+        joints['fore' + o].setLocalEulerAngles(mix(a['fore' + o], -126), 0, 0);
+        // + yaw turns the left side back: a right-hand punch brings the right shoulder (-x) forward
+        const turn = sg * (30 * hit - 14 * back) * g;
+        lean += (4 + 6 * hit) * g; twist += turn; headTurn -= turn;
       }
+      joints.torso.setLocalEulerAngles(lean, twist, -a.tilt * .8 + bank);
+      // the head stays level and looks ahead (into a turn, or about while standing)
+      const glance = (Math.sin(t * .37) * 16 + Math.sin(t * .91) * 7) * idle * (1 - st.guard);
+      joints.head.setLocalEulerAngles(-lean * .75 + Math.sin(t * .6) * 2 * idle, -twist * .6 + headTurn * .4 + glance + Math.max(-14, Math.min(14, st.turn * 7)), -bank * .7);
     },
     setVisible(v) { root.enabled = v; }
   };
@@ -202,7 +294,8 @@ export function buildHumanRig(pc, app, kit, look, parent = app.root) {
  * so a limb's rotation is the sum of its own and its parents'. */
 export function humanGeometry(Geometry, look) {
   const parts = humanParts(look), a = gait(1.2, 1.4), out = new Geometry();
-  const own = { thighL: -a.thighL, thighR: -a.thighR, shinL: a.shinL, shinR: a.shinR, upperL: -a.upperL, upperR: -a.upperR, foreL: a.foreL, foreR: a.foreR };
+  const own = { thighL: -a.thighL, thighR: -a.thighR, shinL: a.shinL, shinR: a.shinR, upperL: -a.upperL, upperR: -a.upperR, foreL: a.foreL, foreR: a.foreR,
+    footL: a.stepL - (a.shinL - a.thighL), footR: a.stepR - (a.shinR - a.thighR) };
   const rot = (deg, v) => { const t = deg * Math.PI / 180, c = Math.cos(t), sn = Math.sin(t); return [v[0], v[1] * c - v[2] * sn, v[1] * sn + v[2] * c]; };
   const W = {};
   for (const p of parts) {

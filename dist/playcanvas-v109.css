@@ -176,6 +176,9 @@ select option:checked { background: #2a3170; color: #ffffff; }
 }
 #careerWallet { color: #affbca; font-size: 21px; text-shadow: 0 2px 8px #000; }
 #careerLoot { color: #ffd374; text-shadow: 0 2px 7px #000; }
+#activityHud { display: grid; gap: 4px; justify-items: start; width: fit-content; max-width: min(330px, 100%); padding: 8px 10px; background: #0b0f27e6; border-left: 2px solid var(--lime); color: var(--white); }
+#activityHud strong { font-size: 13px; }
+#activityHud button { color: var(--lime); text-decoration: underline; text-underline-offset: 3px; padding: 3px 0; }
 #careerGuide { display: flex; flex-wrap: wrap; gap: 4px; }
 #careerGuide[hidden] { display: none; }
 #careerGuide button {

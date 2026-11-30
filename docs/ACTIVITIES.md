@@ -1,5 +1,7 @@
 # Coconut Grove gameplay slice: activity handoff (v110.57, branch `grove-slice-activities`)
 
+> **v110.58:** paid runs, the Civic loaner and saved results were added to this course. Where this document says the activities never touch the economy, see `GROVE-ACTIVITY-HANDOFF.md` for how it works now.
+
 This slice was built from Codex's v110.56 beta (`6a3cf8e`). It adds two activities and polishes the places players see on every run.
 
 1. **Bayshore Precision:** a signed 901 m point-to-point course on real streets.

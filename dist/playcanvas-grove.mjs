@@ -1,7 +1,7 @@
 import { buildRelief, RELIEF } from './grove-relief.mjs';
 import { makePropColliders, addTrackColliders } from './grove-colliders.mjs';
 import * as pc from './vendor/playcanvas-2.24.1.min.mjs';
-import { Geometry, attach, material, palm, shadeTree } from './playcanvas-world.mjs';
+import { Geometry, attach, material, palm, palmFar, shadeTree, taperedTube } from './playcanvas-world.mjs';
 import { asphaltMaterial, waterMaterial, onWeather } from './playcanvas-atmosphere.mjs';
 import { findChopShop } from './grove-chop-shop.mjs';
 import { S } from './grove-raster.mjs';
@@ -525,12 +525,11 @@ export function buildGroveWorld(app, data, design, raster, terrain = null) {
   {
     const variants = [];
     const treeMat = material(.08);
-    for (let k = 0; k < 5; k++) { const g = new Geometry(); palm(g, 0, 0, 8, 37 + k * 211); variants.push({ kind: 'palm', mesh: g.mesh(device), tris: g.indices.length / 3 }); }
+    for (let k = 0; k < 5; k++) { const g = new Geometry(); palm(g, 0, 0, 8, 37 + k * 211); variants.push({ kind: 'palm', palmSeed: 37 + k * 211, mesh: g.mesh(device), tris: g.indices.length / 3 }); }
     for (let k = 0; k < 3; k++) { const g = new Geometry(); shadeTree(g, 0, 0, 11 + k * 7); variants.push({ kind: 'tree', mesh: g.mesh(device), tris: g.indices.length / 3 }); }
     // far versions (beyond ~280 m): the same silhouettes in a few dozen triangles
     const farOf = v => { const g = new Geometry(), r = rnd(v.seed || 3);
-      if (v.kind === 'palm') { g.beam([0, -.05, 0], [.3, 8, .1], .18, '#94805f', 5); for (let f = 0; f < 8; f++) { const a = f / 8 * Math.PI * 2, dx = Math.cos(a) * 3.2, dz = Math.sin(a) * 3.2, px = -Math.sin(a) * .5, pz = Math.cos(a) * .5;
-          const q = [[.3 - px, 8, .1 - pz], [.3 + dx - px * .3, 6.8, .1 + dz - pz * .3], [.3 + dx + px * .3, 6.8, .1 + dz + pz * .3], [.3 + px, 8, .1 + pz]]; g.polygon(q, f % 2 ? '#2f7a36' : '#4f9d45'); g.polygon([...q].reverse(), '#22592a'); } }
+      if (v.kind === 'palm') palmFar(g, v.palmSeed);
       else { g.beam([0, -.05, 0], [0, 3.2, 0], .2, '#6b6152', 5); for (let i = 0; i < 3; i++) g.ellipsoid((r() - .5) * 2.4, 4.6 + r() * .8, (r() - .5) * 2.4, 2.6, 1.9, 2.6, i ? '#4a8634' : '#3d7330', 8, 4); }
       return g.mesh(device); };
     variants.forEach((v, i) => { v.seed = i + 1; v.far = farOf(v); });
@@ -701,9 +700,12 @@ export function buildGroveWorld(app, data, design, raster, terrain = null) {
         if (!sidewalk(x, z) || !sidewalk(x + rx * .6, z + rz * .6) || !free(x, z, 14)) return;
         placed.push([x, z]);
         const g = chunkOf(x, z).lit, top = 7.6, ax = x - rx * 1.9, az = z - rz * 1.9;
-        g.beam([x, 0, z], [x, top, z], .085, '#5b6065', 6); g.box(x, 0, z, .34, .45, .34, '#6f7378');
-        g.beam([x, top - .05, z], [ax, top + .25, az], .05, '#5b6065', 5);
-        g.box(ax, top + .12, az, .62, .16, .3, '#3b3f44', '#3b3f44', h);
+        // remodel: stepped plinth (same 0.34 m footprint), tapered pole, arm swept out to the same lamp position, slim head
+        const steel = [.34, .36, .38], steelD = [.25, .27, .29], arm = (u, y) => [x - rx * 1.9 * u, y, z - rz * 1.9 * u];
+        g.box(x, 0, z, .34, .28, .34, '#6f7378', '#7f8388', h); g.box(x, .28, z, .26, .17, .26, '#595e63', '#6a6f74', h);
+        taperedTube(g, [[[x, .4, z], .105, steelD], [[x, 1.1, z], .09, steel], [[x, top - .5, z], .06, steel]], 8);
+        taperedTube(g, [[[x, top - .5, z], .06, steel], [arm(.1, top - .08), .052, steel], [arm(.4, top + .18), .045, steel], [arm(1, top + .25), .036, steel]], 6);
+        g.box(ax, top + .12, az, .66, .1, .3, '#3b3f44', '#4a4f55', h); g.box(ax, top + .22, az, .4, .07, .2, '#33373c', '#4a4f55', h);
         lens.box(ax, top + .06, az, .5, .05, .22, '#ffffff', '#ffffff', h);
         // a soft pool: bright under the lamp, fading to nothing at 6 m (vertex colour drives the additive glow)
         { const R = 6, o = pool.positions.length / 3; pool.positions.push(ax, .09, az); pool.normals.push(0, 1, 0); pool.colors.push(1, 1, 1, 1);
@@ -729,11 +731,15 @@ export function buildGroveWorld(app, data, design, raster, terrain = null) {
         placed.push([x, z]); shelters.push(p);
         const c = chunkOf(x, z), P = (u, v) => [x + fx * u + rx * v, z + fz * u + rz * v];
         for (const u of [-1.75, 1.75]) for (const v of [-.6, .6]) { const q = P(u, v); c.lit.beam([q[0], 0, q[1]], [q[0], 2.5, q[1]], .045, '#4b5258', 5); }
-        const roof = P(0, 0); c.lit.box(roof[0], 2.5, roof[1], 1.7, .12, 4.1, '#2f6f8f', '#2f6f8f', h);
-        const back = P(0, .62); c.rail.box(back[0], .15, back[1], .04, 2.2, 3.4, '#bfe0ea', '#bfe0ea', h);           // glass back
-        const ad = P(1.62, 0); c.glow.box(ad[0], .3, ad[1], 1.1, 1.8, .04, '#f4e7c8', '#f4e7c8', h);                  // lit ad panel
-        const bench = P(0, .35); c.lit.box(bench[0], .44, bench[1], .42, .06, 2.6, '#8a6a48', '#9a7a55', h);
-        for (const u of [-1.1, 1.1]) { const q = P(u, .35); c.lit.box(q[0], 0, q[1], .36, .44, .06, '#4b5258', '#4b5258', h); }
+        // remodel: layered roof with a pale fascia, glass back in mullions and rails, framed ad panel, slatted bench
+        const frame = '#3f464c', roof = P(0, 0), back = P(0, .62);
+        c.lit.box(roof[0], 2.5, roof[1], 1.62, .07, 4.0, frame, frame, h); c.lit.box(roof[0], 2.57, roof[1], 1.7, .07, 4.1, '#d9e2e2', '#2f6f8f', h);
+        c.rail.box(back[0], .25, back[1], .04, 2.1, 3.4, '#bfe0ea', '#bfe0ea', h);
+        for (const y of [.2, 2.35]) c.lit.box(back[0], y, back[1], .07, .06, 3.5, frame, frame, h);
+        for (const u of [-.85, 0, .85]) { const q = P(u, .62); c.lit.box(q[0], .2, q[1], .06, 2.2, .05, frame, frame, h); }
+        const ad = P(1.62, 0); c.lit.box(ad[0], .22, ad[1], 1.18, 1.96, .03, frame, frame, h); c.glow.box(ad[0], .3, ad[1], 1.1, 1.8, .05, '#f4e7c8', '#f4e7c8', h);
+        for (const v of [.21, .35, .49]) { const q = P(0, v); c.lit.box(q[0], .44, q[1], .11, .05, 2.6, '#8a6a48', '#a27c56', h); }
+        for (const u of [-1.1, 1.1]) { const q = P(u, .35); c.lit.box(q[0], 0, q[1], .36, .44, .06, frame, frame, h); }
         for (const u of [-1.4, 0, 1.4]) { const q = P(u, .1); props.add(q[0], q[1], .55, 2.6, 'bus shelter'); }
         furniture.shelters++; triangles += 120;
       });

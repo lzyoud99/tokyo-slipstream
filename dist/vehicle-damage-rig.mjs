@@ -1,3 +1,4 @@
+import { underStructure, measureHull, fitInside } from './vehicle-internals.mjs';
 import * as pc from './vendor/playcanvas-2.24.1.min.mjs';
 import { Geometry, attach, material } from './playcanvas-world.mjs';
 import { PANELS, makeDamage, applyHit, tickDamage, damageEffects, makeDebris, stepDebris } from './vehicle-panels.mjs';
@@ -18,7 +19,6 @@ import { PANELS, makeDamage, applyHit, tickDamage, damageEffects, makeDebris, st
  * Active debris is capped (oldest settled pieces are hidden). Body frame: +x left, +z forward, y up. */
 const MAX_DEBRIS = 10;
 const debrisPool = [];
-const V8 = new Set(['mustang', 'hellcat', 'corvette', 'amg', 'g63', 'raptor', 'rsq8', 'batmobile', 'jesko']);
 let charred = null, fireMat = null;
 const charredMat = () => charred ??= (() => { const m = new pc.StandardMaterial(); m.diffuse = new pc.Color(.07, .065, .06); m.gloss = .12; m.useSkybox = false; m.update(); return m; })();
 const fireMaterial = () => fireMat ??= (() => { const m = new pc.StandardMaterial(); m.useLighting = false; m.useFog = false; m.diffuse = new pc.Color(0, 0, 0); m.emissive = new pc.Color(1, .45, .1); m.opacity = .75; m.blendType = pc.BLEND_ADDITIVE; m.depthWrite = false; m.cull = pc.CULLFACE_NONE; m.update(); return m; })();
@@ -47,73 +47,6 @@ function thickness(groups) {
   return g;
 }
 
-/* what lies under each panel, for this car (model frame) */
-function underStructure(region, F, carId, layout) {
-  const g = new Geometry(), hw = F.halfW, R = F.R, belt = F.belt, black = '#17181a', ecoat = '#34373a', alu = '#8a8f94', dark = '#26282b';
-  const box = (x, y, z, w, h, d, col, top) => g.box(x, y, z, w, h, d, col, top || col);
-  const engineBay = (z0, z1, kind) => {
-    const zc = (z0 + z1) / 2, len = z1 - z0, y0 = R * .7, top = belt - .07;
-    box(0, y0 - .04, zc, hw * 1.5, .04, len, black);                                         // bay floor / undertray
-    for (const s of [-1, 1]) box(s * hw * .76, y0, zc, .04, top - y0, len, ecoat);           // inner fenders
-    box(0, y0, z0 + .02, hw * 1.5, top - y0, .04, ecoat);                                     // firewall / bulkhead
-    if (kind === 'trunk') { box(0, y0 + .02, zc, hw * 1.3, .03, len * .9, '#2a2b2e'); for (const s of [-1, 1]) box(s * hw * .62, y0, zc, .03, (top - y0) * .7, len * .85, '#2e2f32'); return; }
-    const v8 = kind === 'v8' || kind === 'v12', flat6 = kind === 'flat6', ew = flat6 ? hw * 1.15 : v8 ? .66 : .5, eh = flat6 ? .3 : .38, el = Math.min(len * .62, flat6 ? .62 : v8 ? .78 : .6);
-    box(0, y0 + .05, zc, ew, eh, el, '#5c6066', '#676b70');                                   // engine block
-    const cam = carId === 'hellcat' ? '#b5222b' : carId === 'mustang' ? '#22262b' : carId === 'amg' || carId === 'chiron' ? '#a9adb2' : '#2a2c30';
-    if (v8) for (const s of [-1, 1]) box(s * ew * .28, y0 + .05 + eh, zc, ew * .32, .09, el * .95, cam);
-    else box(0, y0 + .05 + eh, zc, ew * .62, .08, el * .95, cam);
-    if (flat6) for (const s of [-1, 1]) g.beam([s * hw * .2, y0 + eh + .14, zc - el * .2], [s * hw * .2, y0 + eh + .14, zc + el * .2], .16, black, 10);   // cooling fan shroud
-    box(0, y0 + .05 + eh + .08, zc + el * .05, ew * .4, .1, el * .45, '#1c1d20');             // intake plenum
-    box(hw * .45, y0 + .12, z1 - len * .3, .28, .2, .22, black);                              // air box
-    box(-hw * .48, y0 + .1, z0 + len * .22, .2, .18, .26, '#141516', '#2b2e33');              // battery
-    box(-hw * .5, y0 + .25, z1 - len * .25, .12, .14, .12, '#d9dcd2');                        // coolant tank
-    for (const s of [-1, 1]) g.beam([s * hw * .62, y0, z0 + len * .55], [s * hw * .62, top - .02, z0 + len * .55], .16, '#4a4d52', 8);   // strut towers
-    if (kind !== 'flat6') box(0, y0, z1 - .08, hw * 1.35, top - y0 - .05, .06, '#2c2f33', '#3b3f44');   // radiator
-  };
-  if (region === 'hood') {
-    const z0 = F.wsZ + .05, z1 = F.zMax - .3;
-    engineBay(z0, z1, layout === 'front' ? (V8.has(carId) ? 'v8' : 'i4') : 'trunk');
-  } else if (region === 'lidR') {
-    const z0 = F.zMin + .3, z1 = F.rgZ - .05;
-    engineBay(z0, z1, layout === 'rear' ? 'flat6' : layout === 'mid' ? (carId === 'revuelto' || carId === 'zonda' ? 'v12' : 'v8') : 'trunk');
-  } else if (region === 'bumperF') {
-    const z = F.zMax - .28, y = R * 1.05;
-    box(0, y, z, hw * 1.7, .12, .1, alu, '#a5aab0');                                          // bumper beam
-    for (const s of [-1, 1]) box(s * hw * .55, y, z - .14, .1, .1, .2, '#7d8287');            // crash cans
-    box(0, R * .45, z - .26, hw * 1.25, .4, .05, '#202326', '#33373b');                       // radiator / intercooler core
-    for (let k = -4; k <= 4; k++) box(k * hw * .14, R * .45, z - .23, .012, .4, .02, '#4a4f55');
-    box(0, R * .3, z + .05, hw * 1.5, .05, .25, black);                                       // undertray lip
-  } else if (region === 'bumperR') {
-    const z = F.zMin + .28, y = R * 1.05;
-    box(0, y, z, hw * 1.7, .12, .1, alu, '#a5aab0');
-    if (layout !== 'ev') for (const s of [-1, 1]) { g.beam([s * hw * .45, R * .55, z + .35], [s * hw * .45, R * .55, z - .05], .2, '#3b3e42', 10); g.beam([s * hw * .45, R * .55, z - .05], [s * hw * .5, R * .5, z - .22], .09, '#8f949a', 8); }
-    box(0, R * .25, z + .1, hw * 1.5, .05, .3, black);
-  } else if (region.startsWith('fender')) {
-    const front = region[6] === 'F', s = region[7] === 'L' ? 1 : -1, wz = front ? F.fz : F.rz, wx = s * (hw - .16), r = R * 1.18;
-    for (let k = 0; k < 9; k++) { const a0 = Math.PI * k / 9, a1 = Math.PI * (k + 1) / 9; g.polygon([[wx - s * .14, R + Math.sin(a0) * r, wz + Math.cos(a0) * r], [wx + s * .12, R + Math.sin(a0) * r, wz + Math.cos(a0) * r], [wx + s * .12, R + Math.sin(a1) * r, wz + Math.cos(a1) * r], [wx - s * .14, R + Math.sin(a1) * r, wz + Math.cos(a1) * r]], black); }   // wheel liner
-    g.beam([wx - s * .2, R * .95, wz], [wx - s * .3, R * 2.1, wz - (front ? .05 : 0)], .1, '#56595e', 8);   // strut / damper
-    g.beam([wx - s * .1, R * .9, wz], [-s * hw * .1, R * .85, wz], .05, '#3e4146', 6);         // control arm / driveshaft
-  } else if (region === 'cardL' || region === 'cardR') {
-    // the inside of a door that is still on: seen across the cabin through the opposite, missing door
-    const s = region === 'cardL' ? 1 : -1, z0 = F.doorR - .1, z1 = F.doorF + .05;
-    box(s * hw * .86, R * .75, (z0 + z1) / 2, .03, belt - R * .75 + .02, (z1 - z0) * .92, '#2a2a2e', '#323236');
-    g.beam([s * hw * .84, belt - .2, z1 - .35], [s * hw * .84, belt - .2, z1 - .7], .05, '#3c3d40', 6);   // door pull
-  } else if (region === 'cabin') {
-    const z0 = F.doorR - .1, z1 = F.doorF + .05, zc = (z0 + z1) / 2, len = z1 - z0, trim = '#2a2a2e', y0 = R * .75, top = F.roof - .08;
-    box(0, y0 - .03, zc, hw * 1.7, .03, len, '#1d1e21');                                      // floor / carpet
-    box(0, y0, z1, hw * 1.7, belt - y0 + .05, .08, '#222326');                                 // dash / front bulkhead
-    box(0, y0, z0 - .04, hw * 1.7, top - y0, .06, trim);                                       // rear bulkhead
-    box(0, top, zc, hw * 1.6, .03, len, '#3a3a3e');                                            // headliner
-    for (const s of [-1, 1]) {
-      const sx = s * hw * .42, seat = carId === 'rennsport' || carId === 'porsche' ? '#262628' : '#30302f';
-      box(sx, y0 + .02, zc - len * .05, hw * .62, .18, .5, seat);                              // seat base
-      g.polygon([[sx - hw * .31, y0 + .2, zc - len * .05 - .22], [sx + hw * .31, y0 + .2, zc - len * .05 - .22], [sx + hw * .28, y0 + .78, zc - len * .05 - .34], [sx - hw * .28, y0 + .78, zc - len * .05 - .34]], seat);   // seat back
-      g.polygon([[sx + hw * .31, y0 + .2, zc - len * .05 - .26], [sx - hw * .31, y0 + .2, zc - len * .05 - .26], [sx - hw * .28, y0 + .78, zc - len * .05 - .38], [sx + hw * .28, y0 + .78, zc - len * .05 - .38]], seat);
-    }
-    g.beam([hw * .42, belt - .02, z1 - .3], [hw * .42, belt + .1, z1 - .42], .32, '#151517', 14);   // steering wheel (left-hand drive)
-  }
-  return g;
-}
 const regionOf = p => p.startsWith('door') ? 'cabin' : p;
 const HINGE = (p, F, bb) => {
   const hw = F.halfW;
@@ -128,7 +61,7 @@ const HINGE = (p, F, bb) => {
   }
 };
 
-export function installPanels(app, rig, { id, panelGroups, F, layout, meshesOf, wheels }) {
+export function installPanels(app, rig, { id, panelGroups, shell, F, layout, meshesOf, wheels }) {
   const panels = {}, centroids = {};
   for (const [p, groups] of panelGroups) {
     const bb = bboxOf(groups); if (!bb) continue;
@@ -150,7 +83,10 @@ export function installPanels(app, rig, { id, panelGroups, F, layout, meshesOf, 
   const showSplit = on => { split = on; intact.enabled = !on && !inCockpit; for (const P of Object.values(panels)) if (!P.root) P.pivot.enabled = on && !inCockpit; };
   showSplit(false);
   const under = {};
-  const structure = region => under[region] ??= (() => { const g = underStructure(region, F, id, layout); const e = attach(app, 'Under ' + region, [[g.mesh(app.graphicsDevice), material(.25)]], rig.body); e.enabled = false; return e; })();
+  let hull = null;   // measured once, the first time something is uncovered
+  const structure = region => under[region] ??= (() => { const g = underStructure(region, F, id, layout);
+    hull ??= measureHull([...(shell ? shell.values() : []), ...panelGroups.flatMap(([, m]) => [...m.values()])], F); fitInside(g, hull, { ends: region !== 'bumperR' }); const e = attach(app, 'Under ' + region, [[g.mesh(app.graphicsDevice), material(.25)]], rig.body); e.enabled = false; return e; })();
+  rig.showUnder = region => { structure(region).enabled = true; showSplit(true); return under[region]; };   // inspection pages
   const fire = (() => { const g = new Geometry(); const ez = layout === 'front' ? (F.wsZ + F.zMax) / 2 : layout === 'ev' ? F.zMax - .5 : (F.rgZ + F.zMin) / 2;
     for (const [dx, dz, s] of [[0, 0, 1], [.25, .2, .7], [-.28, -.15, .8]]) for (let k = 0; k < 8; k++) { const a = k / 8 * 6.283, b = (k + 1) / 8 * 6.283, r = .32 * s, y0 = F.belt - .05;
       g.polygon([[dx + Math.sin(a) * r, y0, ez + dz + Math.cos(a) * r], [dx + Math.sin(b) * r, y0, ez + dz + Math.cos(b) * r], [dx, y0 + 1.1 * s, ez + dz]], '#ffffff'); }

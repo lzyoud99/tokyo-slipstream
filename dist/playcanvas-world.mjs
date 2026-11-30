@@ -189,65 +189,167 @@ function shadeLast(g, count, colorAt) {
 const hexRGB = h => [parseInt(h.slice(1, 3), 16) / 255, parseInt(h.slice(3, 5), 16) / 255, parseInt(h.slice(5, 7), 16) / 255];
 const mixRGB = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
 
-/* v109 palm (legacy palm3D): a tall two-tone trunk curving into its lean, and 7-10 lens-shaped fronds that
- * rise to mid-length and droop to the tip, back fronds darker, a darker midrib, three coconuts.
- * Legacy proportions: H 7.3-10.8 m, lean up to ~1.1 m, frond 3.3 m (x0.85-1.13), rise .28, droop .48, blade .25 m. */
-export function palm(mesh, x, z, height, seed) {
+/* Palm (remodel): the height, lean and crown reach are the v109 ones, so placement and the 0.25 m trunk collider
+ * still fit. A ringed trunk with a flared base, a green crownshaft, and two tiers of feather fronds: an arching
+ * midrib with separate, drooping leaflets. palmFar() is the same palm (same height, lean and frond curves) in a
+ * few dozen triangles. */
+function palmShape(seed) {
   const H = (880 + (seed % 7) * 70) / 120, lx = ((((seed >> 3) % 9) - 4) * 28) / 120, lz = ((((seed >> 6) % 5) - 2) * 30) / 120;
-  const seg = 7, pt = u => [x + lx * u * u, -.03 + H * u, z + lz * u * u];
-  for (let i = 1; i <= seg; i++) {
-    const u0 = (i - 1) / seg, u1 = i / seg, r = (17 + (9 - 17) * u0) / 120;
-    mesh.beam(pt(u0), pt(u1), r, i % 2 ? '#9c8463' : '#8d7656', 7);
+  const fronds = [], count = 12;
+  for (let f = 0; f < count; f++) {
+    const young = f % 2 === 0, phi = f / count * Math.PI * 2 + ((((seed >> (f % 9)) & 3) - 1.5) * .09);
+    const len = 400 / 120 * (.85 + ((seed + f * 7) % 5) * .07) * (young ? .9 : 1);
+    fronds.push({ young, dx: Math.cos(phi), dz: Math.sin(phi), len, up: (young ? .56 : .26) * len, drop: (young ? .06 : .55) * len });
   }
-  const top = pt(1), fronds = 8 + (seed % 3), leaf = ['#22592a', '#2f7a36', '#4f9d45'];
-  for (let i = 0; i < 3; i++) mesh.ellipsoid(top[0] + (i - 1) * .1, top[1] - .14 - (i % 2) * .05, top[2] + .06, .075, .075, .075, '#6a4a26', 6, 4, true);
-  for (let f = 0; f < fronds; f++) {
-    const phi = f / fronds * Math.PI * 2 + ((((seed >> (f % 9)) & 3) - 1.5) * .08), len = 400 / 120 * (.85 + ((seed + f * 7) % 5) * .07);
-    const dx = Math.cos(phi), dz = Math.sin(phi), up = .28 * len, dr = .48 * len, W = 30 / 120 * 1.1;
-    const A = top, M = [top[0] + dx * len * .5, top[1] + up, top[2] + dz * len * .5], T = [top[0] + dx * len, top[1] - dr, top[2] + dz * len];
-    const q = t => [0, 1, 2].map(k => (1 - t) * (1 - t) * A[k] + 2 * (1 - t) * t * M[k] + t * t * T[k]);
-    const px = -dz, pz = dx;                                   // blade spreads horizontally across the frond
-    const col = f % 3 === 0 ? leaf[0] : f % 3 === 1 ? leaf[1] : leaf[2];
-    const N = 8;
-    for (let k = 0; k < N; k++) {
-      const t0 = k / N, t1 = (k + 1) / N, P0 = q(t0), P1 = q(t1), w0 = W * Math.sin(Math.PI * t0), w1 = W * Math.sin(Math.PI * t1);
-      const fold = .25;                                       // slight V along the midrib
-      for (const sd of [-1, 1]) {
-        const e0 = [P0[0] + px * sd * w0, P0[1] - w0 * fold, P0[2] + pz * sd * w0], e1 = [P1[0] + px * sd * w1, P1[1] - w1 * fold, P1[2] + pz * sd * w1];
-        const blade = sd > 0 ? [P0, P1, e1, e0] : [P0, e0, e1, P1];
-        mesh.polygon(blade, col); mesh.polygon([...blade].reverse(), leaf[0]);
-      }
-      const r0 = [P0[0], P0[1] + .01, P0[2]], r1 = [P1[0], P1[1] + .01, P1[2]], m = .02;
-      const rib = [[r0[0] - px * m, r0[1], r0[2] - pz * m], [r0[0] + px * m, r0[1], r0[2] + pz * m], [r1[0] + px * m, r1[1], r1[2] + pz * m], [r1[0] - px * m, r1[1], r1[2] - pz * m]];
-      mesh.polygon(rib, '#1d4a22'); mesh.polygon([...rib].reverse(), '#1d4a22');
+  const at = u => [lx * u * u, -.03 + H * u, lz * u * u], top = at(1);
+  // Point and tangent of a frond's midrib at t (quadratic curve: out, up, then down to the tip).
+  const rib = (f, t) => {
+    const M = [f.dx * f.len * .5, f.up, f.dz * f.len * .5], T = [f.dx * f.len, -f.drop, f.dz * f.len];
+    return { p: [0, 1, 2].map(k => top[k] + 2 * (1 - t) * t * M[k] + t * t * T[k]),
+      d: unit3([0, 1, 2].map(k => 2 * (1 - 2 * t) * M[k] + 2 * t * T[k])) };
+  };
+  return { H, at, top, fronds, rib };
+}
+function unit3(v) { const l = Math.hypot(...v) || 1; return [v[0] / l, v[1] / l, v[2] / l]; }
+const cross3 = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+
+/* One face with its own vertex normals and colours. Each triangle is wound to its own vertices' normals, so a
+ * slightly bent quad cannot leave one half facing inward. */
+function face3(g, pts, normals, colors) {
+  const o = g.positions.length / 3;
+  pts.forEach((p, i) => { g.positions.push(p[0], p[1], p[2]); g.normals.push(...normals[i]); g.colors.push(...colors[i], 1); if (g.uvs) g.uvs.push(0, 0); });
+  for (let i = 1; i < pts.length - 1; i++) {
+    const A = pts[0], B = pts[i], C = pts[i + 1];
+    const n = cross3([B[0] - A[0], B[1] - A[1], B[2] - A[2]], [C[0] - A[0], C[1] - A[1], C[2] - A[2]]);
+    let d = 0; for (let k = 0; k < 3; k++) d += n[k] * (normals[0][k] + normals[i][k] + normals[i + 1][k]);
+    g.indices.push(o, o + i + (d < 0 ? 1 : 0), o + i + (d < 0 ? 0 : 1));
+  }
+}
+/* A leaf face seen from both sides: lit on top (normal eased upward, for soft light), darker underneath. */
+function leaf3(g, pts, n, top, under) {
+  const up = n[1] < 0 ? n.map(v => -v) : n, soft = unit3([up[0], up[1] + .6, up[2]]), down = up.map(v => -v);
+  face3(g, pts, pts.map(() => soft), top); face3(g, pts, pts.map(() => down), under);
+}
+
+export function palm(mesh, x, z, height, seed) {
+  const S = palmShape(seed), move = p => [p[0] + x, p[1], p[2] + z];
+  // trunk: each ring flares a little over the one above (old leaf scars); the last part is the crownshaft
+  const sides = 8, rings = 18, shaft = .88;
+  const radius = u => .112 - .036 * u + .07 * Math.exp(-u * 15);
+  const tube = (u0, u1, r0, r1, c0, c1) => {
+    const a = S.at(u0), b = S.at(u1);
+    for (let k = 0; k < sides; k++) {
+      const n = [k, k + 1].map(i => { const t = i / sides * Math.PI * 2; return [Math.cos(t), 0, Math.sin(t)]; });
+      const q = (c, m, r) => move([c[0] + m[0] * r, c[1], c[2] + m[2] * r]);
+      face3(mesh, [q(a, n[0], r0), q(a, n[1], r0), q(b, n[1], r1), q(b, n[0], r1)], [n[0], n[1], n[1], n[0]], [c0, c0, c1, c1]);
     }
+  };
+  const bark = hexRGB('#a08a6b'), scar = hexRGB('#74624b');
+  for (let i = 0; i < rings; i++) {
+    const u0 = i / rings * shaft, u1 = (i + 1) / rings * shaft;
+    tube(u0, u1, radius(u0) * (i ? 1.035 : 1), radius(u1) * .975, i ? scar : bark, bark);
+  }
+  const green = hexRGB('#6f9150'), pale = hexRGB('#8fae62');
+  tube(shaft, .95, .118, .108, green, pale); tube(.95, 1, .108, .06, pale, green);
+  const top = move(S.top);
+  for (let i = 0; i < 3; i++) { const a = i * 2.1 + seed; mesh.ellipsoid(top[0] + Math.cos(a) * .16, top[1] - .2, top[2] + Math.sin(a) * .16, .085, .1, .085, '#7a5a2e', 6, 4, true); }
+
+  const deep = hexRGB('#1d4f27'), mid = hexRGB('#34803a'), tip = hexRGB('#74ad4c'), dark = hexRGB('#1b4424'), ribC = hexRGB('#8c9f4e');
+  for (const f of S.fronds) {
+    const across = [-f.dz, 0, f.dx], base = f.young ? mid : mixRGB(deep, mid, .6);
+    const parts = 4;
+    for (let k = 0; k < parts; k++) {
+      const a = S.rib(f, k / parts), b = S.rib(f, (k + 1) / parts), wa = .036 * (1 - k / parts * .8), wb = .036 * (1 - (k + 1) / parts * .8);
+      const e = (p, w) => move([p[0] + across[0] * w, p[1] + .008, p[2] + across[2] * w]);
+      const pts = [e(a.p, -wa), e(a.p, wa), e(b.p, wb), e(b.p, -wb)];
+      leaf3(mesh, pts, unit3(cross3(a.d, across)), pts.map(() => ribC), pts.map(() => dark));
+    }
+    const leaflets = 13;
+    for (let i = 0; i < leaflets; i++) {
+      const t = .12 + i / (leaflets - 1) * .86, { p, d } = S.rib(f, t);
+      const size = .78 * Math.pow(Math.sin(Math.PI * (.14 + .76 * t)), .7), w = .095;
+      for (const side of [-1, 1]) {
+        // out to the side, swept toward the tip, hanging more on the older fronds
+        const out = unit3([across[0] * side + d[0] * .6, d[1] * .6 - (f.young ? .22 : .5), across[2] * side + d[2] * .6]);
+        const s = (along, wide) => move([0, 1, 2].map(k => p[k] + out[k] * size * along + d[k] * wide - (k === 1 ? along * along * size * .14 : 0)));
+        const pts = [s(0, 0), s(.42, w), s(1, 0), s(.42, -w)], body = mixRGB(base, tip, t * .45);
+        leaf3(mesh, pts, unit3(cross3(out, d)), [base, body, mixRGB(body, tip, .6), body], [dark, dark, base, dark]);
+      }
+    }
+  }
+}
+
+export function palmFar(mesh, seed) {
+  const S = palmShape(seed), colors = [hexRGB('#34803a'), hexRGB('#286a30')], dark = hexRGB('#1b4424');
+  const half = S.at(.5);
+  mesh.beam(S.at(0), half, .12, '#957f61', 5); mesh.beam(half, S.top, .09, '#957f61', 5);
+  for (const f of S.fronds) {
+    const m = S.rib(f, .5), t = S.rib(f, 1), w = .34, c = colors[f.young ? 0 : 1];
+    const side = k => [m.p[0] - f.dz * w * k, m.p[1] - .16, m.p[2] + f.dx * w * k];
+    const pts = [S.top, side(1), t.p, side(-1)];
+    leaf3(mesh, pts, [0, 1, 0], pts.map(() => c), pts.map(() => dark));
   }
 }
 function royalPalm(mesh, x, z, height, seed) { palm(mesh, x, z, height, seed); }
 
-/* v109 broadleaf shade tree (legacy drawShadeTree + canopy3D): short forked trunk, three limbs, and a wide,
- * flat crown of rounded clumps, each shaded dark underneath, lit body and a bright highlight on top.
- * Legacy proportions: trunk 3.3-4.8 m, crown radius 3.5-4.9 m, 13 clumps of 1.2-2.3 m (16 here). */
+/* Tapered round tube through a list of [point, radius, rgb], smooth-shaded round its axis (no end caps). */
+export function taperedTube(g, stations, sides = 8) {
+  const rings = stations.map(([p, r, c], i) => {
+    const a = stations[Math.max(0, i - 1)][0], b = stations[Math.min(stations.length - 1, i + 1)][0];
+    const d = unit3([b[0] - a[0], b[1] - a[1], b[2] - a[2]]);
+    const u = unit3(cross3(d, Math.abs(d[1]) > .9 ? [1, 0, 0] : [0, 1, 0])), v = cross3(d, u);
+    return Array.from({ length: sides }, (_, k) => {
+      const t = k / sides * Math.PI * 2, n = [0, 1, 2].map(j => u[j] * Math.cos(t) + v[j] * Math.sin(t));
+      return { p: p.map((q, j) => q + n[j] * r), n, c };
+    });
+  });
+  for (let i = 1; i < rings.length; i++) for (let k = 0; k < sides; k++) {
+    const q = [rings[i - 1][k], rings[i - 1][(k + 1) % sides], rings[i][(k + 1) % sides], rings[i][k]];
+    // rings can turn relative to each other where the axis passes vertical; face each quad outward from its own middle
+    face3(g, q.map(e => e.p), q.map(e => e.n), q.map(e => e.c));
+  }
+}
+
+/* Broadleaf shade tree (remodel): the same trunk height and crown spread as the v109 tree, so placement and the
+ * 0.32 m trunk collider still fit. A root-flared, tapering trunk divides into limbs that reach into the crown; the
+ * crown is a dome of uneven, lobed leaf masses with loose sprigs of leaves breaking up their outline. */
 export function shadeTree(mesh, x, z, seed) {
   const rng = random(seed * 97 + 5);
   const hU = (400 + (seed % 5) * 45) / 120, RU = Math.min(4.2, (470 + (seed % 4) * 60) / 120);
-  const fork = [x, hU * .62, z];
-  mesh.beam([x, -.05, z], fork, .17, '#6b6152', 7);
-  const limbs = [[-.5, .15], [.45, -.1], [0, .5], [.05, -.55]];
-  for (const [ox, oz] of limbs) mesh.beam(fork, [x + ox * RU * .6, hU + RU * .1, z + oz * RU * .6], .09, '#5a5246', 6);
-  const SH = hexRGB('#2b5025'), MID = hexRGB('#4a8634'), HI = hexRGB('#80b547');
-  const R = RU * .9, H = hU + RU * .3;
-  for (let i = 0; i < 16; i++) {
-    const th = rng() * Math.PI * 2, d = Math.sqrt(rng()), size = R * (.30 + rng() * .18) * 1.12;
-    const cx = x + Math.cos(th) * d * R, cz = z + Math.sin(th) * d * R, cy = H + (rng() - .35) * R * .55;
-    // smooth sphere, coloured per vertex by its normal: shade below, lit body, highlight cap
-    const slices = 12, stacks = 7;
-    for (let r = 0; r < stacks; r++) for (let c = 0; c < slices; c++) {
-      const v = (rr, cc) => { const ph = Math.PI * rr / stacks, a = 2 * Math.PI * cc / slices; return [Math.sin(ph) * Math.cos(a), Math.cos(ph), Math.sin(ph) * Math.sin(a)]; };
-      const n = [v(r, c), v(r, c + 1), v(r + 1, c + 1), v(r + 1, c)];
-      const pts = n.map(([a, b, cc]) => [cx + a * size, cy + b * size * .9, cz + cc * size]);
-      mesh.polygon(pts, '#4a8634', n);
-      shadeLast(mesh, 4, k => { const ny = n[k][1]; return ny > .55 ? mixRGB(MID, HI, Math.min(1, (ny - .55) / .3)) : mixRGB(SH, MID, Math.max(0, Math.min(1, (ny + .5) / 1.05))); });
+  const bark = hexRGB('#6b5f4e'), barkD = hexRGB('#4f463a'), fork = [x, hU * .62, z];
+  taperedTube(mesh, [[[x, -.05, z], .27, barkD], [[x, .22, z], .19, bark], [[x, hU * .35, z], .16, bark], [fork, .15, bark]], 8);
+  const R = RU * .9, H = hU + RU * .3, limbs = 5, spin = rng() * 6.28;
+  for (let i = 0; i < limbs; i++) {
+    const a = spin + i / limbs * Math.PI * 2, reach = RU * (.42 + rng() * .2), rise = hU + RU * (.05 + rng() * .2);
+    const end = [x + Math.cos(a) * reach, rise, z + Math.sin(a) * reach];
+    const bend = [x + Math.cos(a) * reach * .4, fork[1] + (rise - fork[1]) * .62, z + Math.sin(a) * reach * .4];
+    taperedTube(mesh, [[fork, .1, bark], [bend, .08, bark], [end, .035, barkD]], 5);
+  }
+  const SH = hexRGB('#28492a'), MID = hexRGB('#4a8634'), HI = hexRGB('#86b54c');
+  const tone = (ny, k) => ny > .45 ? mixRGB(MID, HI, Math.min(1, (ny - .45) / .5) * k) : mixRGB(SH, MID, Math.max(0, Math.min(1, (ny + .6) / 1.05)));
+  const masses = 12, slices = 10, stacks = 6;
+  for (let i = 0; i < masses; i++) {
+    // one mass on top, the rest spiralling out to the rim, lower toward the edge
+    const d = i ? Math.sqrt((i + .3) / masses) : 0, th = spin + i * 2.4, size = R * (.47 - d * .1 + rng() * .07);
+    const c = [x + Math.cos(th) * d * R * .9, H + R * (.34 - d * d * .42) + (rng() - .5) * .25, z + Math.sin(th) * d * R * .9];
+    const p1 = rng() * 6.28, p2 = rng() * 6.28, bright = .7 + rng() * .3;
+    const at = (r, k) => {
+      const ph = Math.PI * r / stacks, a = 2 * Math.PI * (k % slices) / slices, n = [Math.sin(ph) * Math.cos(a), Math.cos(ph), Math.sin(ph) * Math.sin(a)];
+      const lobe = size * (1 + Math.sin(ph) * (.11 * Math.sin(3 * a + p1) + .07 * Math.sin(5 * a + p2)) + .05 * Math.sin(4 * ph + p1) * Math.sin(ph));
+      return { p: [c[0] + n[0] * lobe, c[1] + n[1] * lobe * (n[1] < 0 ? .55 : .8), c[2] + n[2] * lobe], n, c: tone(n[1], bright) };
+    };
+    for (let r = 0; r < stacks; r++) for (let k = 0; k < slices; k++) {
+      const q = r === 0 ? [at(0, k), at(1, k + 1), at(1, k)] : r === stacks - 1 ? [at(r, k), at(r, k + 1), at(stacks, k)]
+        : [at(r, k), at(r, k + 1), at(r + 1, k + 1), at(r + 1, k)];
+      face3(mesh, q.map(e => e.p), q.map(e => e.n), q.map(e => e.c));
+    }
+    for (let k = 0; k < 18; k++) {
+      const e = at(1 + Math.floor(rng() * (stacks - 2)), Math.floor(rng() * slices)), l = .15 + rng() * .1, w = l * .42, turn = rng() < .5 ? -1 : 1;
+      const side = unit3(cross3(e.n, [.2, 1, .1])), out = unit3([e.n[0] * .45 + side[0] * turn, e.n[1] * .3 - .1, e.n[2] * .45 + side[2] * turn]);
+      const pt = (f, g2) => [0, 1, 2].map(j => e.p[j] + out[j] * l * f + side[j] * w * g2);
+      const pts = [pt(-.25, 0), pt(.35, 1), pt(1, 0), pt(.35, -1)], lit = mixRGB(e.c, HI, .25);
+      face3(mesh, pts, pts.map(() => e.n), pts.map(() => lit));
+      const back = e.n.map(v => -v); face3(mesh, pts, pts.map(() => back), pts.map(() => SH));
     }
   }
 }

@@ -189,13 +189,50 @@ function bar(g, a, b, w0, w1, d, color, up = [1, 0, 0]) {
   }
 }
 
+/* Rim designs (remodel). n: how many times the pattern repeats; arms: the bars in one repeat, each a path of
+ * [share of the way from hub to lip, angle (radians), half width (m)]. */
+const RIM_STYLES = {
+  multi: { n: 10, arms: [[[0, 0, .017], [.5, .02, .013], [1, .05, .016]]] },
+  y: { n: 5, arms: [[[0, 0, .034], [.48, 0, .024]], [[.4, 0, .02], [.7, .13, .014], [1, .24, .017]], [[.4, 0, .02], [.7, -.13, .014], [1, -.24, .017]]] },
+  twin: { n: 5, arms: [[[0, .2, .015], [.5, .13, .013], [1, .12, .017]], [[0, -.2, .015], [.5, -.13, .013], [1, -.12, .017]]] },
+  blade: { n: 7, arms: [[[0, -.06, .024], [.35, .02, .026], [.7, .13, .024], [1, .26, .032]]] },
+  mesh: { n: 10, arms: [[[0, 0, .013], [.5, .1, .0095], [1, .31, .011]], [[0, 0, .013], [.5, -.1, .0095], [1, -.31, .011]]] },
+  offroad: { n: 6, arms: [[[0, 0, .038], [.55, 0, .028], [1, 0, .044]]] }
+};
+const WHEEL_STYLE = { porsche: 'twin', mustang: 'multi', corvette: 'y', amg: 'twin', revuelto: 'y', gtr: 'mesh', supra: 'twin', civic: 'multi', rsq8: 'blade', g63: 'offroad',
+  raptor: 'offroad', chiron: 'blade', jesko: 'y', zonda: 'mesh', miata: 'blade', hellcat: 'multi', roadster: 'blade', batmobile: 'offroad' };
+const TRAFFIC_WHEEL = { sedan: 'multi', hatch: 'blade', suv: 'twin', van: 'blade', kei: 'twin', pickup: 'offroad', sport: 'y' };
+
+/* one tapered, bevelled bar along a path; xAt(t) is the face's depth, so the rim can be dished toward the hub */
+function rimArm(g, path, base, r0, r1, xAt, side, depth, color, face, steps) {
+  const at = t => { let i = 1; while (i < path.length - 1 && path[i][0] < t) i++; const a = path[i - 1], b = path[i], k = Math.max(0, Math.min(1, (t - a[0]) / (b[0] - a[0] || 1))), e = k * k * (3 - 2 * k);
+    return [a[1] + (b[1] - a[1]) * e, a[2] + (b[2] - a[2]) * k]; };
+  const ring = t => {
+    const [da, hw] = at(t), a = base + da, r = r0 + (r1 - r0) * t, x = xAt(t), cy = Math.sin(a), cz = Math.cos(a);
+    const P = (u, dx) => [(x - dx) * side, cy * r + cz * u, cz * r - cy * u];       // u runs round the wheel
+    return { p: [P(-hw, depth), P(-hw, .005), P(-hw * .68, 0), P(hw * .68, 0), P(hw, .005), P(hw, depth)], tan: [0, cz, -cy] };
+  };
+  const t0 = path[0][0], t1 = path.at(-1)[0];
+  for (let k = 0; k < steps; k++) {
+    const A = ring(t0 + (t1 - t0) * k / steps), B = ring(t0 + (t1 - t0) * (k + 1) / steps);
+    for (let i = 0; i < 5; i++) {
+      const q = [A.p[i], A.p[i + 1], B.p[i + 1], B.p[i]], w = [-1, -.6, 0, .6, 1][i], out = [side * (1 - Math.abs(w)), A.tan[1] * w, A.tan[2] * w];
+      const u = [0, 1, 2].map(j => q[1][j] - q[0][j]), v = [0, 1, 2].map(j => q[3][j] - q[0][j]);
+      let n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]; const l = Math.hypot(...n) || 1; n = n.map(c => c / l);
+      if (n[0] * out[0] + n[1] * out[1] + n[2] * out[2] < 0) n = n.map(c => -c);
+      g.polygon(q, i === 0 || i === 4 ? color : face, [n, n, n, n]);
+    }
+  }
+}
+
 /* One wheel in local space: axle along X, centred on the origin, outer face toward +X * side.
  * Returns separate geometry for the spinning assembly and the fixed caliper.
- * spec: {R, width, rim, disc, spokes, caliperA, colors{...}, detail: 2 full / 1 traffic / 0 far} */
+ * spec: {R, width, rim, disc, spokes, style (RIM_STYLES), tread: 'road' | 'slick' | 'offroad', caliperA, colors{...},
+ *        detail: 2 full / 1 traffic / 0 far} */
 export function wheelGeometry(spec) {
   const { R, width: w, rim, disc = rim * .82, spokes = 10, side = 1, detail = 2 } = spec;
   const col = { tread: '#1f2124', wall: '#17191b', wallBand: '#25282b', barrel: '#191c20', spoke: '#2a2e33',
-    spokeFace: '#3e444b', lip: '#565d63', nut: '#d82637', rotor: '#8a9095', rotorHat: '#454a50', slot: '#3a3e42',
+    spokeFace: '#3e444b', lip: '#565d63', nut: '#d82637', slot2: '#0c0d0e', rotor: '#8a9095', rotorHat: '#454a50', slot: '#3a3e42',
     caliper: '#3a4047', caliperFace: '#4b525a', ...spec.colors };
   const sides = detail >= 2 ? 40 : detail === 1 ? 18 : 10;
   // merge: one mesh and one material per wheel (traffic), so each wheel costs a single draw call.
@@ -207,13 +244,25 @@ export function wheelGeometry(spec) {
   const P = (x, r) => [X(x), r];
   // Slick tyre: rounded shoulders, flat tread, sidewalls down to the rim flange (closed on both sides).
   const hw = w / 2, sh = Math.min(.045, (R - rim) * .38);
-  const tyre = [P(-hw * .93, rim + .006), P(-hw, rim + .035), P(-hw, R - sh), P(-hw + sh * .35, R - sh * .28),
-    P(-hw + sh, R), P(hw - sh, R), P(hw - sh * .35, R - sh * .28), P(hw, R - sh), P(hw, rim + .035), P(hw * .93, rim + .006)];
-  if (side < 0) tyre.reverse();
-  const tyreColors = side < 0
-    ? [col.wall, col.wall, col.wallBand, col.wall, col.tread, col.wall, col.wallBand, col.wall, col.wall]
-    : [col.wall, col.wall, col.wallBand, col.wall, col.tread, col.wall, col.wallBand, col.wall, col.wall];
-  lathe(spin.rubber, tyre.map(([x, r]) => [x, r]), sides, tyreColors);
+  const offroad = spec.tread === 'offroad' && detail >= 2, grooved = detail >= 2 && spec.tread !== 'slick' && !offroad;
+  const Rt = offroad ? R - .016 : R, flat = hw - sh, half = [[-hw * .93, rim + .006, col.wall], [-hw, rim + .035, col.wallBand], [-hw, (rim + R) / 2, col.wall], [-hw, R - sh, col.wallBand], [-hw + sh * .35, Rt - sh * .28, col.wall], [-flat, Rt, col.tread]];
+  if (grooved) for (const f of [-.62, -.2]) half.push([flat * f - .005, R, col.slot2], [flat * f - .003, R - .007, col.slot2], [flat * f + .003, R - .007, col.slot2], [flat * f + .005, R, col.tread]);
+  // each entry's colour is for the band after it; mirrored, a band keeps the colour it has on the near side
+  const pts = [...half.map(([x, r]) => [x, r]), ...[...half].reverse().map(([x, r]) => [-x, r])], near = half.map(h => h[2]);
+  const bands = [...near, ...near.slice(0, -1).reverse()], profile = pts.map(([x, r]) => P(x, r));
+  if (side < 0) profile.reverse();
+  lathe(spin.rubber, profile, sides, bands);
+  if (offroad) {
+    // staggered tread blocks out to the full radius, the outer rows wrapping onto the shoulders
+    const n = 26, block = (x0, x1, a0, a1) => {
+      const q = (x, r, t) => [x, Math.sin(t) * r, Math.cos(t) * r], i = .012, o = [q(x0 + i * .4, R, a0 + i), q(x1 - i * .4, R, a0 + i), q(x1 - i * .4, R, a1 - i), q(x0 + i * .4, R, a1 - i)], d = [q(x0, Rt - .004, a0), q(x1, Rt - .004, a0), q(x1, Rt - .004, a1), q(x0, Rt - .004, a1)];
+      const m = (a0 + a1) / 2, up = [0, Math.sin(m), Math.cos(m)], tan = [0, Math.cos(m), -Math.sin(m)];
+      spin.rubber.polygon(o, '#26292c', Array(4).fill(up));
+      [[0, 1, tan.map(v => -v)], [1, 2, [1, 0, 0]], [2, 3, tan], [3, 0, [-1, 0, 0]]].forEach(([j, k, nrm]) => spin.rubber.polygon([d[j], d[k], o[k], o[j]], col.tread, Array(4).fill(nrm)));
+    };
+    for (let i = 0; i < n; i++) { const t = i / n * Math.PI * 2, st = Math.PI * 2 / n;
+      block(-hw + .004, -hw * .5, t, t + st * .62); block(hw * .5, hw - .004, t + st * .5, t + st * 1.12); block(-hw * .4, -.008, t + st * .5, t + st * 1.08); block(.008, hw * .4, t, t + st * .58); }
+  }
   // Rim barrel (seen through the spokes) and the outer lip.
   const barrel = [P(hw * .93, rim + .004), P(hw * .86, rim - .004), P(-hw * .86, rim - .004), P(-hw * .93, rim + .004)];
   lathe(spin.satin, side < 0 ? barrel : barrel, sides, col.barrel);
@@ -231,15 +280,25 @@ export function wheelGeometry(spec) {
         const a = i / 24 * Math.PI * 2, b = a + .05, r0 = disc * .66, r1 = disc * .95, x = X(rx + .0015);
         const q = [[x, Math.sin(a) * r0, Math.cos(a) * r0], [x, Math.sin(a + .1) * r1, Math.cos(a + .1) * r1],
           [x, Math.sin(b + .1) * r1, Math.cos(b + .1) * r1], [x, Math.sin(b) * r0, Math.cos(b) * r0]];
-        spin.metal.polygon(side > 0 ? q : q.reverse(), col.slot);
+        if (i % 2 === 0) spin.metal.polygon(side > 0 ? q : q.reverse(), col.slot);
+        else for (const f of [.7, .8, .9]) { const t = a + f * .12, r = disc * f, hole = Array.from({ length: 6 }, (_, k) => { const h = k / 6 * Math.PI * 2; return [x, Math.sin(t) * r + Math.sin(h) * .0048, Math.cos(t) * r + Math.cos(h) * .0048]; }); spin.metal.polygon(hole, '#1b1d20', hole.map(() => [side, 0, 0])); }
       }
     }
   }
   // Forged spokes from the centre-lock hub out to the lip, dished inward at the hub.
   const xHub = hw * .58, xLip = hw * .9, hub = detail >= 2 ? .062 : .07;
-  const count = detail >= 1 ? spokes : 5;
-  for (let i = 0; i < count; i++) {
-    const a = i / count * Math.PI * 2;
+  const style = detail >= 1 ? RIM_STYLES[spec.style] : null;
+  if (style) {
+    // dished: deep at the hub, rising steeply to the lip
+    const xAt = t => xHub + (xLip - xHub) * t ** 1.7, steps = detail >= 2 ? 5 : 2, k = Math.min(1.25, rim / .24);
+    for (let i = 0; i < style.n; i++) for (const arm of style.arms) rimArm(spin.satin, arm.map(([t, a0, h]) => [t, a0, h * k]), i / style.n * Math.PI * 2, hub * .9, rim - .004, xAt, side, detail >= 2 ? .032 : .024, col.spoke, col.spokeFace, Math.max(1, Math.ceil(steps * (arm.at(-1)[0] - arm[0][0]))));
+    if (detail >= 2) {
+      const dot = (r, t, x, size, color) => { const q = Array.from({ length: 6 }, (_, j) => { const h = j / 6 * Math.PI * 2; return [X(x), Math.sin(t) * r + Math.sin(h) * size, Math.cos(t) * r + Math.cos(h) * size]; }); spin.metal.polygon(q, color, q.map(() => [side, 0, 0])); };
+      if (spec.style === 'offroad') for (let i = 0; i < 18; i++) dot(rim - .002, i / 18 * Math.PI * 2, hw * .94, .0055, '#b4babf');   // beadlock bolts
+      dot(rim - .016, .31, hw * .93, .004, '#b4babf');                                                                                // tyre valve
+    }
+  } else for (let i = 0; i < (detail >= 1 ? spokes : 5); i++) {
+    const a = i / (detail >= 1 ? spokes : 5) * Math.PI * 2;
     const dirY = Math.sin(a), dirZ = Math.cos(a);
     const A = [X(xHub), dirY * hub, dirZ * hub], B = [X(xLip), dirY * (rim - .006), dirZ * (rim - .006)];
     bar(spin.satin, A, B, detail >= 2 ? .032 : .04, .022, .028, [col.spoke, col.spokeFace, col.spoke, col.spoke], [side, 0, 0]);
@@ -266,6 +325,11 @@ export function wheelGeometry(spec) {
       fixed.satin.polygon(side > 0 ? faces[0] : faces[0].reverse(), col.caliper);
       fixed.satin.polygon(side > 0 ? faces[1] : faces[1].reverse(), col.caliper);
       fixed.satin.polygon(side > 0 ? faces[2].reverse() : faces[2], col.caliperFace);
+    }
+    if (detail >= 2) for (let k = 0; k < 3; k++) {
+      const a = a0 + (k - 1) * span * .29, r = (r0 + r1) / 2, size = (r1 - r0) * .27, ring = (x, f) => Array.from({ length: 10 }, (_, j) => { const h = j / 10 * Math.PI * 2, c = pt(a, r, x); return [c[0], c[1] + Math.sin(h) * size * f, c[2] + Math.cos(h) * size * f]; });
+      const lo = ring(xo, 1), hi = ring(xo + X(.007), .82); fixed.satin.polygon(hi, col.caliperFace, hi.map(() => [side, 0, 0]));
+      for (let j = 0; j < 10; j++) { const m = (j + .5) / 10 * Math.PI * 2, n = [0, Math.sin(m), Math.cos(m)]; fixed.satin.polygon([lo[j], lo[(j + 1) % 10], hi[(j + 1) % 10], hi[j]], col.caliper, [n, n, n, n]); }
     }
     for (const a of [a0 - span / 2, a0 + span / 2]) {
       const q = [pt(a, r0, xi), pt(a, r1, xi), pt(a, r1, xo), pt(a, r0, xo)];
@@ -629,6 +693,7 @@ export function buildCar(app, { id = 'rennsport', paint = 'silver', special = fa
     ...w,
     geometry: { R: w.R, width: w.width, rim: rennsport ? RENNSPORT.rim : w.R * (offroad ? .58 : .66), disc: w.disc,
       spokes: rennsport || modelId === 'porsche' ? 10 : offroad ? 6 : 5, side: w.side, detail: 2,
+      style: rennsport ? 'multi' : WHEEL_STYLE[modelId] || 'multi', tread: rennsport ? 'slick' : ['g63', 'raptor'].includes(modelId) ? 'offroad' : 'road',
       caliperA: w.front ? -2.05 : -2.15,
       colors: { ...(offroad ? { caliper: '#3a3f44', caliperFace: '#4d5359' } : { caliper: '#c4232f', caliperFace: '#de3a43' }), ...(rims || {}), ...(calipers || {}) } }
   }));
@@ -682,7 +747,7 @@ export function buildCar(app, { id = 'rennsport', paint = 'silver', special = fa
   rig.repair = () => { for (const [mesh, pos] of originals) { mesh.setPositions(pos); mesh.update(); } originals.clear(); };
   // local panel damage, debris, exposed structure, breakdown and wrecks (vehicle-damage-rig.mjs); replaces rig.dent's
   // whole-body squish for driving hits (rig.dent stays for the legacy callers)
-  installPanels(app, rig, { id, panelGroups, F: PFR, layout: ENGINE[id] || 'front', meshesOf: g => geometryMeshes(app.graphicsDevice, g), wheels: wheelsP });
+  installPanels(app, rig, { id, panelGroups, shell: groups, F: PFR, layout: ENGINE[id] || 'front', meshesOf: g => geometryMeshes(app.graphicsDevice, g), wheels: wheelsP });
   const cockpitOuter = attach(app, 'Rennsport shell (cockpit view)', shellOuter.meshes, rig.bodyPivot);
   cockpitOuter.setLocalPosition(-cg[0], -cg[1], -cg[2]);
   cockpitOuter.enabled = false;
@@ -726,7 +791,7 @@ export function modelTrafficStyle(app, type, color, modelId = TRAFFIC_MODELS[typ
   const bodyFar = geometryMeshes(device, partsToGeometry(source, far, skip));
   const heavy = type === 'bus' || type === 'truck';
   const wheels = measureWheels(near).map(w => ({ ...w,
-    geometry: { R: w.R, width: w.width, rim: w.R * (heavy ? .6 : .66), disc: w.R * .5, spokes: heavy ? 8 : 5, side: w.side,
+    geometry: { R: w.R, width: w.width, rim: w.R * (heavy ? .6 : .66), disc: w.R * .5, spokes: heavy ? 8 : 5, side: w.side, style: heavy ? undefined : TRAFFIC_WHEEL[type] || 'multi',
       detail: 1, merge: true, noCaliper: true,
       colors: heavy ? { spoke: '#a3a9ae', spokeFace: '#bcc2c6', barrel: '#585e63', lip: '#aeb4b8', nut: '#6c7277' }
         : { spoke: '#a9b4b7', spokeFace: '#c3ccce', barrel: '#262d31', lip: '#b4bec1', nut: '#7f8a8e' } } }));

@@ -1,3 +1,37 @@
+# For Codex: v110.58 (branch `grove-slice-activities`)
+
+v110.58 joins Claude's activity slice (v110.57) with your activity systems (`fa48e7e`) and starts the full remodel. It has not been deployed. Confirm **V110.58 BETA** / **v110.58**.
+
+## Combined activities
+
+See `docs/GROVE-ACTIVITY-HANDOFF.md`. There is one Bayshore Precision, using the finished course, tiers and medals with your Civic loaner, pay, records and theft changes.
+
+- Your ledger moved from `grove-activities.mjs` to `grove-activity-records.mjs`. Phase 2 still receives it as `activities`; the drive page calls it `records`.
+- The pilot course (`grove-precision-route.json`) and its gate checks are gone. `activity-test.mjs` was rewritten to run the finished course.
+- Pay is scaled by the course's reference time over the pilot's 95 s. It has not been balanced against the Chop Shop, and harder tiers pay no more.
+
+## Remodel so far
+
+- **Street:** palms near and far (`palmFar`), near shade trees, streetlights, bus shelters. Far shade trees are unchanged. Trunk collider sizes are unchanged.
+- **People** (`grove-people.mjs`): new bodies with `head` and `foot` joints (13 meshes, at most 2,203 triangles in the test). New idle, walk, run, turn, jump, fall, land and punch poses. The rig reads turning and falling from its root entity.
+- **On foot:** early and late jump presses count; punches slow you by elapsed time, can step in to a target, and keep a late press for the next punch; traffic hits use the car's oriented box.
+- **Under the panels** (`vehicle-internals.mjs`): engines, cooling, suspension, crash structure, exhausts and the cabin seen through a missing door. They are built when first uncovered and pulled inside the car's measured body. The C8 Corvette's engine layout is now mid, which changes where hits damage it.
+- **Wheels:** six rim designs, tyre tread, drilled discs, caliper details. Wheel sizes and positions are unchanged.
+- **Dev pages:** `people-inspect.html`, `fleet-inspect.html`.
+
+## Please test
+
+- Precision in your own car, practice in a stolen car, Master with the loaner, and the 180 s limit.
+- A full Chop Shop theft and sale, including the End / Stop tracking button.
+- The punch step toward a target, and a theft fight.
+- Real crashes: the first time parts are uncovered took 11-48 ms in the fleet viewer (hood only, five cars) and may hitch.
+- Driving by hand, Bayshore mode, other browsers, and both HUD panels at 844 x 390 and 390 x 844.
+- Frame rate. It was last measured before the wheels and the combined activities.
+
+Vehicle bodies, cockpits, interiors, buildings, landmarks, effects and the remaining animations have not been remodelled yet.
+
+---
+
 # For Codex: integrate the Coconut Grove activity slice (v110.57, branch `grove-slice-activities`)
 
 This branch is built on your v110.56 (`6a3cf8e`). The activity data, rules, playtests and expected times are in **`docs/ACTIVITIES.md`**. Screenshots are `docs/shots/slice-*.jpg`, plus the overview map `docs/shots/slice-map.png`.

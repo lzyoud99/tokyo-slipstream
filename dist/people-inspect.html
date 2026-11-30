@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>People Inspector</title>
+<style>html,body{margin:0;height:100%;background:#c9cfd4}canvas{width:100%;height:100%;display:block}</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script type="module">
+/* Dev page: people and their animations. ?set=crowd|walk|run|moves|face &view=front|side|q3 &seed=0 &live=1 (animate) */
+import * as pc from './vendor/playcanvas-2.24.1.min.mjs';
+import { Geometry, attach, material } from './playcanvas-world.mjs';
+import { buildHumanRig, makeLook, PLAYER_LOOK } from './grove-people.mjs';
+const q = new URLSearchParams(location.search), set = q.get('set') || 'crowd', view = q.get('view') || 'q3', seed = +(q.get('seed') || 0);
+const app = new pc.Application(document.getElementById('c'), { graphicsDeviceOptions: { antialias: true } });
+app.setCanvasFillMode(pc.FILLMODE_FILL_WINDOW); app.setCanvasResolution(pc.RESOLUTION_AUTO);
+app.scene.ambientLight = new pc.Color(.45, .47, .52);
+const sun = new pc.Entity(); sun.addComponent('light', { type: 'directional', color: new pc.Color(1, .96, .9), intensity: 1.2 }); sun.setEulerAngles(48, 35, 0); app.root.addChild(sun);
+const ground = new pc.Entity(); ground.addComponent('render', { type: 'plane' }); ground.setLocalScale(30, 1, 30);
+const gm = new pc.StandardMaterial(); gm.diffuse.set(.6, .62, .64); gm.update(); ground.render.material = gm; app.root.addChild(ground);
+const TAU = Math.PI * 2, at = f => f * TAU;
+const poses = {
+  crowd: Array.from({ length: 8 }, (_, i) => ({ look: makeLook((i + seed) * 7 + 3), phase: 0, speed: 0 })),
+  face: Array.from({ length: 4 }, (_, i) => ({ look: i || seed ? makeLook((i + seed) * 7 + 3) : PLAYER_LOOK, phase: 0, speed: 0 })),
+  walk: Array.from({ length: 8 }, (_, i) => ({ look: PLAYER_LOOK, phase: at(i / 8), speed: 1.5 })),
+  run: Array.from({ length: 8 }, (_, i) => ({ look: PLAYER_LOOK, phase: at(i / 8), speed: 7 })),
+  moves: [{ phase: 0, speed: 0 }, { phase: 1, speed: 2, rise: 2.5 }, { phase: 1, speed: 2, rise: -3 }, { phase: 1, speed: 0, land: true },
+    { phase: 0, speed: 0, punch: .14 }, { phase: 0, speed: 0, punch: .5 }, { phase: 0, speed: 0, punch: .85 }, { phase: 2, speed: 6, turn: 2 }].map(p => ({ look: PLAYER_LOOK, ...p }))
+}[set];
+const gap = set === 'face' ? .7 : 1.15, facing = { front: 0, side: 90, q3: 35 }[view] ?? 35;
+const rigs = poses.map((p, i) => { const rig = buildHumanRig(pc, app, { Geometry, attach, material }, p.look); rig.root.setPosition(((poses.length - 1) / 2 - i) * gap, 0, 0); rig.root.setEulerAngles(0, facing, 0); return rig; });
+// settle every rig into its pose with the same steps the game would take
+const settle = () => poses.forEach((p, i) => {
+  const rig = rigs[i], x = rig.root.getPosition().x, dt = 1 / 60, N = 40;
+  for (let k = 0; k < N; k++) {
+    const left = N - 1 - k, air = p.rise !== undefined || (p.land && left > 1);
+    const y = p.rise !== undefined ? .35 - p.rise * left * dt : p.land ? Math.max(0, (left - 1) * dt * 5) : 0;
+    rig.root.setPosition(x, y, 0); rig.root.setEulerAngles(0, facing - (p.turn || 0) * left * dt * 180 / Math.PI, 0);
+    rig.pose(p.phase, p.speed, { dt, air, punch: p.punch !== undefined ? { t: p.punch, side: 'R' } : null });
+  }
+});
+settle();
+const cam = new pc.Entity(); cam.addComponent('camera', { clearColor: new pc.Color(.79, .81, .83), fov: 28, nearClip: .05, farClip: 60 }); app.root.addChild(cam);
+if (set === 'face') { cam.setPosition(0, 1.68, 3.1); cam.lookAt(0, 1.55, 0); } else { cam.setPosition(0, 1.25, 10.5); cam.lookAt(0, .95, 0); }
+app.start();
+if (q.get('live')) app.on('update', dt => poses.forEach((p, i) => { p.phase += p.speed * dt * TAU / (1.5 + 1.4 * Math.max(0, Math.min(1, (p.speed - 2.15) / 4.95))); rigs[i].pose(p.phase, p.speed, { dt }); }));
+globalThis.__people = { rigs, poses };
+</script>
+</body>
+</html>

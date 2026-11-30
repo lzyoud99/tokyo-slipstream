@@ -54,7 +54,10 @@ export function stepPerson(p, inp, dt, env) {
   // frame (a quarter of the control, the jump pose, no jumping)
   if (p.grounded && (p.vy || 0) <= 0 && p.y > p.ground && p.y - p.ground < .45) { p.y = p.ground; p.vy = 0; }
   const onGround = p.y <= p.ground + .02;
-  if (onGround && inp.jump && !p.jumpHeld) p.vy = P.jump;
+  // forgiving jump: a press up to 0.13 s before landing is kept, and one up to 0.1 s after leaving an edge still jumps
+  p.jumpWait = inp.jump && !p.jumpHeld ? .13 : Math.max(0, (p.jumpWait || 0) - dt);
+  p.coyote = onGround && (p.vy || 0) <= 0 ? .1 : Math.max(0, (p.coyote || 0) - dt);
+  if (p.jumpWait > 0 && p.coyote > 0) { p.vy = P.jump; p.jumpWait = p.coyote = 0; }
   p.jumpHeld = !!inp.jump;
   p.vy = (p.vy || 0) - P.g * dt; p.y += p.vy * dt;
   if (p.y < p.ground) { p.y = p.ground; p.vy = 0; }
