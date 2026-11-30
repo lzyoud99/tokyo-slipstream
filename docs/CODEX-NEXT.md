@@ -1,3 +1,15 @@
+# For Codex: v110.60 (branch `grove-slice-activities`)
+
+v110.60 fixes special-edition heights that v110.59 got wrong. It has not been deployed. Confirm **V110.60 BETA** / **v110.60**.
+
+- **Cause:** the photo correction in `vehicle-fit.mjs` expects a closed roof. It stretched the open Zonda edition to 1.34 m (should be 1.14 m). The Hellcat edition's tall hood intake was counted as part of its roof, which lowered the car to 1.39 m (should be 1.45 m). The Chiron edition was 2 cm too tall.
+- **Different bodies:** the GT-R, Chiron, Zonda, Hellcat and Corvette editions (`r34`, `divo`, `zonda_roadster`, `charger`, `c8r`) are different cars. They no longer use the standard car's photo corrections, which had also left pale patches on the Hellcat edition. They are still scaled to the standard car's published size, as before, and their own real sizes have not been checked.
+- **Fix:** open editions also skip the cabin and roof correction, and only parts standing on the roof count towards its height.
+- **Test:** `real-test.mjs` now checks the size of every special edition of a real car. It fails on v110.59 and passes here. A second check covers editions with their own body.
+- `fleet-inspect.html` takes `&special=1` to show special editions.
+
+---
+
 # For Codex: v110.59 (branch `grove-slice-activities`)
 
 v110.59 reworks the car bodies and checks their shapes against photos. It has not been deployed. Confirm **V110.59 BETA** / **v110.59**.

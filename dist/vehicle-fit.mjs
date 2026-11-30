@@ -72,6 +72,8 @@ export function fitWarp(fit, parts, ax, height) {
   }
   const body = fit && parts.find(p => p.component === 'body');
   if (!body || !(fit.top || fit.wing || fit.mirrorBy)) return done;
+  // an open special edition has no roof to fit: it keeps its own shape above the waist
+  if (fit.top && Math.max(...body.v.map(v => v[1])) < height * .85) fit = { ...fit, top: null, shift: null };
   // beside the wheels the shift only starts above the arch, so the arches keep their shape and their gap to the tyres
   const beside = z => smooth((ax.R + .24 - Math.min(Math.abs(z - ax.zf), Math.abs(z - ax.zr))) / .16);
   // only the outer part of the car needs that: across the whole width it would ripple the hood
@@ -86,19 +88,20 @@ export function fitWarp(fit, parts, ax, height) {
   const ownTop = z => { const g = z / C + N / 2, i = Math.floor(g), t = g - i, a = own[i], b = own[i + 1]; return a == null ? b : b == null ? a : a + (b - a) * t; };
   let change = () => 0;
   if (fit.top) {
-  const peak = Math.max(...fit.top.map(p => p[1])), bodyPeak = Math.max(...own.filter(y => y !== null)), low = .6;
-  let total = 0; for (const p of parts) if (!['wheel', 'mirror', 'rearWing', 'splitter'].includes(p.component)) for (const v of p.v) if (v[1] > total) total = v[1];
-  // whatever stands above the roof (a scoop, an aerial) is part of the published height
-  const roof = height - Math.max(0, total - bodyPeak) * (fit.scoop ?? 1), want = y => y > low ? low + (y - low) * k : y;
-  let k = (roof - low) / (peak - low);
+  const peak = Math.max(...fit.top.map(p => p[1])), low = .6;
+  // whatever stands on the roof (a scoop, an aerial) is part of the published height; a tall hood intake is not
+  const zPeak = fit.top.find(p => p[1] === peak)[0], stands = [];
+  for (const p of parts) if (p !== body && !['wheel', 'mirror', 'rearWing', 'splitter'].includes(p.component)) for (const v of p.v) { const z = slide(v), mine = ownTop(z); if (Math.abs(z - zPeak) < .9 && mine != null && v[1] > mine) stands.push([z, v[1] - mine]); }
+  const want = y => y > low ? low + (y - low) * k : y;
+  let k = (height - low) / (peak - low);
   const z1 = fit.top[0][0], z0 = fit.top.at(-1)[0];
   // the height change along the car, smoothed (about 12 cm each way) so the panels stay fair
   const reach = () => { const raw = own.map((_, i) => { const z = (i - N / 2) * C, mine = ownTop(z); return mine == null ? null : (want(straight(fit.top, z)) - mine) * smooth((z1 + .25 - z) / .25) * smooth((z - z0 + .25) / .25); });
     return raw.map((v, i) => { if (v === null) return 0; let sum = 0, w = 0; for (let j = -7; j <= 7; j++) { const q = raw[i + j]; if (q == null) continue; const g = Math.exp(-((j * C / .12) ** 2)); sum += q * g; w += g; } return sum / w; }); };
   let fair = reach();
-  // smoothing takes a little off the roof: put it back, so the published height still holds
-  for (let n = 0; n < 4; n++) { let got = 0; own.forEach((y, i) => { if (y !== null) got = Math.max(got, y + fair[i]); }); k *= (roof - low) / (got - low); fair = reach(); }
   change = z => { const g = Math.max(0, Math.min(N - 1.001, z / C + N / 2)), i = Math.floor(g); return fair[i] + (fair[i + 1] - fair[i]) * (g - i); };
+  // smoothing takes a little off the roof: put it back, so the published height still holds
+  for (let n = 0; n < 4; n++) { let got = 0; own.forEach((y, i) => { if (y !== null) got = Math.max(got, y + fair[i]); }); for (const [z, up] of stands) got = Math.max(got, ownTop(z) + change(z) + up * (fit.scoop ?? 1)); k *= (height - low) / (got - low); fair = reach(); }
   }
   const move = v => {
     if (!fit.top) return v;

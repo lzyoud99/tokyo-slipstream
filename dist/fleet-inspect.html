@@ -24,7 +24,7 @@ const gm = new pc.StandardMaterial(); gm.diffuse.set(.6, .62, .64); gm.update();
 const cols = Math.min(3, ids.length), gapX = 7, gapZ = 6.5, rows = Math.ceil(ids.length / cols), yaw = { q3: 40, q3r: 140, side: 90, front: 0, rear: 180, top: 90 }[view] ?? 40, rigs = {}, report = [];
 ids.forEach((id, i) => {
   try {
-    const rig = rigs[id] = buildCar(app, { id, paint: q.get('paint') || 'silver', detail: 2 });
+    const rig = rigs[id] = buildCar(app, { id, paint: q.get('paint') || 'silver', special: q.has('special'), detail: 2 });
     rig.root.setPosition(((i % cols) - (cols - 1) / 2) * gapX, 0, (Math.floor(i / cols) - (rows - 1) / 2) * gapZ); rig.root.setEulerAngles(0, yaw, 0);
     const off = (q.get('off') || '').split(',').filter(Boolean), t0 = performance.now();
     for (const k of off) rig.showUnder?.(k.startsWith('door') ? 'cabin' : k);

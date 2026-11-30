@@ -13,6 +13,18 @@ for (const id of Object.keys(R.REAL)) { if (R.REAL[id].keep) continue; const e =
   const a = R.crossReference(id, m, V.measureWheels(m)), b = R.crossReference(id, raw, V.measureWheels(raw)); rows.push({ id, a, b, m, raw }); }
 { const bad = rows.filter(r => ['L', 'W', 'H'].some(k => Math.abs(r.a.dev[k]) > .015));
   out(bad.length === 0, 'body L / W / H within 1.5% of the real car', bad.length ? bad.map(r => r.id + ' ' + JSON.stringify(r.a.dev)).join('; ') : `${rows.length} cars`); }
+{ // special editions share the car's size, even with an open top or a tall intake (up to 2.5%: they add their own parts)
+  const bad = [], done = [];
+  for (const id of Object.keys(VM.editions || {})) { const r = R.REAL[id]; if (!r || r.keep) continue; const raw = VM.get(id, '#c8d3d2', true, 2), d = R.bodyDims(R.scaleModel(raw, R.realScale(id, raw))); done.push(id);
+    for (const k of ['L', 'W', 'H']) if (Math.abs(d[k] / r[k] - 1) > .025) bad.push(`${id} ${k} ${d[k].toFixed(3)} for ${r[k]}`); }
+  out(done.length > 10 && bad.length === 0, 'special editions within 2.5% of the real car', bad.length ? bad.join('; ') : `${done.length} editions`); }
+{ // an edition with a different body is another car: the standard car's photo corrections must not reshape it
+  const bad = [], own = [];
+  for (const id of Object.keys(VM.editions || {})) { if (!R.REAL[id] || R.REAL[id].keep) continue; const at = e => VM.get(id, '#c8d3d2', e, 2).parts.find(p => p.component === 'body')?.v || [], a = at(false), b = at(true);
+    const same = a.length === b.length && a.every((v, i) => Math.hypot(v[0] - b[i][0], v[1] - b[i][1], v[2] - b[i][2]) < .03); if (same) continue;
+    if (id === 'mustang') continue;   // the same car with extra body detail
+    own.push(id); if (R.realScale(id, VM.get(id, '#c8d3d2', true, 2))?.fit) bad.push(id); }
+  out(own.length > 3 && bad.length === 0, 'editions with their own body keep their own shape', bad.length ? bad.join(', ') : own.join(', ')); }
 { const bad = rows.filter(r => Math.abs(r.a.wheelbase - r.b.wheelbase) > .005);
   out(bad.length === 0, 'the scaling leaves the wheelbase as modelled', bad.length ? bad.map(r => r.id).join(', ') : 'all within 5 mm'); }
 { const worst = rows.map(r => ({ id: r.id, wb: Math.abs(r.a.dev.WB) })).sort((x, y) => y.wb - x.wb)[0];

@@ -29,6 +29,8 @@ export const REAL = {
 };
 /* how far (m) the flat nose panels (grilles, lamps) move forward so the body's creases do not show through them */
 const LIFT = { chiron: .018, rsq8: .0095, g63: .0045, jesko: .0045, zonda: .0035, revuelto: .0045, amg: .0035, gtr: .0025, civic: .002, miata: .002 };
+/* special editions with a body of their own: they are different cars, so the standard car's photo corrections do not apply */
+const OWN_BODY = new Set(['r34', 'divo', 'zonda_roadster', 'charger', 'c8r', 'rennsport', 'raptortrax']);
 const SKIP_W = new Set(['mirror']), SKIP_H = new Set(['mirror', 'rearWing', 'splitter']);
 
 /* the body's own dimensions: bumper to bumper, body side to body side (no mirrors), ground to roof (no wing) */
@@ -62,7 +64,7 @@ export function realScale(id, model) {
   if (ax) {
     let z0 = Infinity, z1 = -Infinity; for (const p of model.parts) if (p.component !== 'mirror') for (const v of p.v) { if (v[2] < z0) z0 = v[2]; if (v[2] > z1) z1 = v[2]; }
     const a = ax.R + .08, Lf = z1 - (ax.zf + a), Lr = (ax.zr - a) - z0;
-    const fit = FIT[id], lim = v => Math.max(.6, Math.min(1.6, v));
+    const own = OWN_BODY.has(model.variantId), fit = own ? null : FIT[id], lim = v => Math.max(.6, Math.min(1.6, v));
     if (Lf + Lr > .3) {
       const k = lim(1 + (r.L - d.L) / (Lf + Lr));
       Object.assign(s, { zf: ax.zf, zr: ax.zr, a, k, kf: k, kr: k, c: 0 });
@@ -73,7 +75,7 @@ export function realScale(id, model) {
         const n1 = ax.zf + a + Lf * s.kf, n0 = ax.zr - a - Lr * s.kr, o1 = ax.zf + a + Lf * k, o0 = ax.zr - a - Lr * k;
         s.c = (n1 + n0) / 2 - (o1 + o0) / 2;
       }
-      if (LIFT[id]) s.lift = LIFT[id];
+      if (LIFT[id] && !own) s.lift = LIFT[id];
       if (fit) { s.fit = fit; s.R = ax.R; s.height = r.H; }
     }
     else s.sz = c(r.L / d.L);
