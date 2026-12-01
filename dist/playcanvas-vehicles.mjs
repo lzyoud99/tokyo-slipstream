@@ -5,7 +5,7 @@ import { buildV109Traffic } from './playcanvas-traffic.mjs';
 import { PANELS, ENGINE, panelFrame, panelOf } from './vehicle-panels.mjs';
 import { dressBody } from './vehicle-bodywork.mjs';
 import { HEAVY, loft } from './vehicle-heavy.mjs';
-import { buildRider } from './vehicle-rider.mjs';
+import { buildRider, riderBones, riderJoints } from './vehicle-rider.mjs';
 import { onWeather } from './playcanvas-atmosphere.mjs';
 import { installPanels } from './vehicle-damage-rig.mjs';
 
@@ -432,6 +432,7 @@ export function poseRig(rig, pose) {
     if (pose.steer !== undefined && w.front) w.steer = rig.maxSteer ? clamp(pose.steer, -rig.maxSteer, rig.maxSteer) : pose.steer;
     if (pose.travel !== undefined) w.travel = Array.isArray(pose.travel) ? pose.travel[i] : pose.travel;
     if (pose.spin !== undefined) w.angle = Array.isArray(pose.spin) ? pose.spin[i] : pose.spin;
+    if (w.front && rig.fork) { rig.fork.pose(w); w.spin.setLocalEulerAngles(w.angle * DEG, 0, 0); return; }   // v110.71: a bike's wheel turns with its fork
     w.mount.setLocalPosition(w.center[0], w.center[1] + w.travel, w.center[2]);
     w.mount.setLocalEulerAngles(0, w.steer * DEG, 0);
     w.spin.setLocalEulerAngles(w.angle * DEG, 0, 0);
@@ -690,7 +691,7 @@ function buildBike(app, entry, id, paint, parent, rims = null) {
   const source = globalThis.VehicleModels, device = app.graphicsDevice;
   const raw = source.get(id, PAINTS[paint] || paint, false, 2), model = scaleModel(raw, realScale(id, raw)), rider = buildRider(source.riderPose('sport'), '#c4ef6a');
   const { specs, parts } = bikeWheels(model);
-  const body = geometryMeshes(device, partsToGeometry(source, model, p => parts.has(p)));
+  const body = geometryMeshes(device, partsToGeometry(source, model, p => parts.has(p) || p.steer));
   // the bike's own wheels (five twin spokes and drilled-through hubs), not the car wheels with their deep barrels
   const rimColor = rims && rims.spokeFace ? face => face.color === '#151719' ? [rims.spokeFace, 'satin'] : null : null;
   const wheels = specs.map(({ parts: mine, ...w }) => ({ ...w, geometry: { R: w.R, width: w.width },
@@ -701,8 +702,41 @@ function buildBike(app, entry, id, paint, parent, rims = null) {
   for (const w of rig.wheels) w.mount.reparent(rig.bodyPivot);      // wheels lean with the bike (pivot at the origin)
   rig.maxSteer = .5;
   brakeLights(rig);
-  const riderEntity = attach(app, 'Rider', geometryMeshes(device, partsToGeometry(source, rider)).meshes, rig.bodyPivot);
-  riderEntity.render.castShadows = true;
+  // v110.71: the fork, bars and front wheel turn together about the fork's own line; the sliders, calipers and fender
+  // slide along it with the wheel's suspension travel
+  const front = rig.wheels.find(w => w.front), sy = realScale(id, raw)?.sy || 1, axle = front.center;
+  const line = [0, (raw.fork.top[1] - raw.fork.axle[1]) * sy, raw.fork.top[2] - raw.fork.axle[2]], size = Math.hypot(...line), axis = new pc.Vec3(0, line[1] / size, line[2] / size);
+  const turn = new pc.Entity('Fork'), slide = new pc.Entity('Fork sliders'), swing = new pc.Quat();
+  rig.bodyPivot.addChild(turn); turn.setLocalPosition(...axle); turn.addChild(slide);
+  for (const [kind, parent2] of [['upper', turn], ['lower', slide]]) {
+    const made = geometryMeshes(device, partsToGeometry(source, model, p => p.steer !== kind, [0, -axle[1], -axle[2]]));
+    attach(app, 'Fork ' + kind, made.meshes, parent2).render.castShadows = true; rig.triangles += made.triangles;
+  }
+  front.mount.reparent(slide); front.mount.setLocalPosition(0, 0, 0); front.mount.setLocalEulerAngles(0, 0, 0);
+  rig.fork = { axis, axle, pose(w) {
+    swing.setFromAxisAngle(axis, w.steer * DEG); turn.setLocalRotation(swing);
+    const t = w.travel / axis.y; slide.setLocalPosition(0, axis.y * t, axis.z * t);
+  } };
+  // the rider: one mesh for each bone (vehicle-rider.mjs)
+  const riderEntity = new pc.Entity('Rider'), bones = {}, joints = riderJoints(source.riderPose('sport')); rig.bodyPivot.addChild(riderEntity);
+  for (const name of new Set(rider.parts.map(p => p.bone))) {
+    bones[name] = attach(app, 'Rider ' + name, geometryMeshes(device, partsToGeometry(source, rider, p => p.bone !== name)).meshes, riderEntity); bones[name].render.castShadows = true;
+  }
+  const point = new pc.Vec3(), spinQ = new pc.Quat(), seen = { tuck: 0, lean: 0, speed: null, accel: 0 };
+  const onBars = p => { swing.setFromAxisAngle(axis, front.steer * DEG); point.set(p[0] - axle[0], p[1] - axle[1], p[2] - axle[2]); swing.transformVector(point, point); return [point.x + axle[0], point.y + axle[1], point.z + axle[2]]; };
+  /* call each frame after poseRig: tucks in with speed, eases back under braking and leans with the bike */
+  const ride = (dt, { speed = 0, lean = 0 } = {}) => {
+    if (!riderEntity.enabled || !(dt > 0)) { seen.speed = null; return; }
+    const ease = rate => 1 - Math.exp(-dt * rate);
+    seen.accel += ((seen.speed === null ? 0 : Math.max(-15, Math.min(15, (speed - seen.speed) / dt))) - seen.accel) * ease(6); seen.speed = speed;
+    const want = Math.max(0, Math.min(1, (speed - 14) / 34)) * Math.max(0, Math.min(1, 1 + (seen.accel + 1.5) / 4));
+    seen.tuck += (want - seen.tuck) * ease(3); seen.lean += (lean - seen.lean) * ease(9);
+    const pose = riderBones(joints, { hand: onBars, tuck: seen.tuck, lean: seen.lean, steer: front.steer });
+    for (const [name, b] of Object.entries(pose.bones)) {
+      const e = bones[name]; if (!e) continue; spinQ.set(...b.q); point.set(...b.pivot); spinQ.transformVector(point, point);
+      e.setLocalRotation(spinQ); e.setLocalPosition(b.to[0] - point.x, b.to[1] - point.y, b.to[2] - point.z);
+    }
+  };
   // the side stand (shown while the bike is parked): its foot meets the ground when the bike leans left by standLean
   const standLean = .2, out = .32, foot = out * Math.tan(standLean), leg = { id: 'stand', parts: [], paint: '#1d2024' };
   const ring = (x, y, z, r) => Array.from({ length: 8 }, (_, k) => { const a = k / 8 * Math.PI * 2; return [x + Math.cos(a) * r * .5, y + Math.cos(a) * r, z + Math.sin(a) * r]; });
@@ -711,7 +745,7 @@ function buildBike(app, entry, id, paint, parent, rims = null) {
   const stand = attach(app, 'Side stand', geometryMeshes(device, partsToGeometry(source, leg)).meshes, rig.bodyPivot); stand.enabled = false;
   rig.dent = () => {}; rig.repair = () => {};
   const b = model.bounds;
-  return { ...rig, model, bounds: b, carId: id, entry, special: false, bike: true, rider: riderEntity, stand, standLean, paint: PAINTS[paint] || paint,
+  return { ...rig, model, bounds: b, carId: id, entry, special: false, bike: true, rider: riderEntity, ride, stand, standLean, paint: PAINTS[paint] || paint,
     seat: model.seat, mass: entry.mass, perf: performance(entry), width: Math.max(.35, b.max[0]), length: b.max[2] - b.min[2] };
 }
 

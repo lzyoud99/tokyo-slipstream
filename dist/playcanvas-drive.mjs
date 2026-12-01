@@ -428,6 +428,7 @@ function boot() {
       steer: state.wheelAngle, roll: airborne(state) ? 0 : state.roll, pitch: state.pitch, heave: state.suspension,
       spin: player.wheels.map(wheel => ((wheel.front ? state.wheelTravel : (state.rearTravel ?? state.wheelTravel)) / wheel.radius) % (Math.PI * 2))   // locked rears stop
     });
+    player.ride?.(dt, { speed: state.speed, lean: state.roll || 0 });
     if (free.enabled) {
       camera.setPosition(free.position);
       const distance = Math.cos(free.pitch);

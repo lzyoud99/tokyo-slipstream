@@ -1,3 +1,19 @@
+# For Codex: v110.71 (branch `grove-slice-activities`)
+
+v110.71 makes the Ninja's fork and bars turn with its front wheel, and the rider moves with them. It has not been deployed. Confirm **V110.71 BETA** / **v110.71**.
+
+- **Steering:** Ninja parts marked `steer: 'upper'` (fork legs, clamp, bars) or `'lower'` (sliders, calipers, front fender) are drawn on their own entities. They turn with the front wheel about the line from the axle to the top of the fork (`model.fork`), not straight up and down. `poseRig` uses `rig.fork` for the bike's front wheel. Steering angles, physics and collision are unchanged.
+- **Suspension:** the sliders can move with the front wheel's travel, but bikes have no suspension travel in the game yet, so they stay still.
+- **Rider** (`vehicle-rider.mjs`): every part has a `bone`. `riderBones` turns the torso, head and arms; the hands stay on the bars and the elbows bend. The legs and seat do not move. `player.ride(dt, { speed, lean })` runs after `poseRig` in both modes.
+  - With the usual upright pose, the outer arm is about 6 cm short at full lock. The shoulders turn with the bars, and the torso tips only as far as both arms need (at most 11.6 degrees in the test).
+  - The rider tucks in at speed and returns to the usual pose under braking. It cannot sit up further, because the arms are already nearly straight.
+- `Player.rider` is now a parent entity with one child for each bone. Turn it on and off as before.
+- **Test:** `bike-test.mjs` checks the marked parts, the usual pose, and hands, elbows and smoothness in 909 poses from lock to lock.
+
+The rider's helmet view (a 2D overlay) is unchanged. Not checked: riding by hand, wheelies, jumps, crashes and getting back on with the new rider, small screens and other browsers. Set poses (steering, leaning, speed) were checked with the bike switched on by script: by eye in Bayshore, and by joint angles in The Grove. Nothing was ridden there.
+
+---
+
 # For Codex: v110.70 (branch `grove-slice-activities`)
 
 v110.70 remodels Bayshore's scenery and the tyre effects, and makes new Bayshore sections faster to build. It has not been deployed. Confirm **V110.70 BETA** / **v110.70**.

@@ -1390,6 +1390,7 @@ async function boot() {
     poseRig(player, sus ? { steer: state.wheelAngle, roll: sus.roll, pitch: sus.pitch, heave: sus.heave, travel: sus.travel,
       spin: player.wheels.map(w => ((w.front ? state.wheelTravel : (state.rearTravel ?? state.wheelTravel)) / w.radius) % (Math.PI * 2)) } : { steer: state.wheelAngle, roll: up ? 0 : bikeRoll(dt), pitch: up ? 0 : state.pitch - wheelieTilt(), heave: up ? 0 : state.suspension + wheelieLift(),
       spin: player.wheels.map(w => ((w.front ? state.wheelTravel : (state.rearTravel ?? state.wheelTravel)) / w.radius) % (Math.PI * 2)) });
+    player.ride?.(dt, { speed: state.speed, lean: state.roll || 0 });   // v110.71: the rider's body, arms and head
     if (inBay() && !free.enabled) {
       // showroom orbit: slow auto-turn until dragged (kept inside the room)
       if (!orbit.drag && performance.now() - orbit.lastInput > 2500) orbit.yaw += dt * .25;

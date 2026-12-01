@@ -72,4 +72,22 @@ out(Math.sign(town.roll) === -Math.sign(town.lean) && Math.abs(Math.abs(town.rol
   for (const p of m.parts) { const e = new Map(); for (const f of p.faces) { if (f.i.some(i => !p.v[i]?.every(Number.isFinite))) bad++; if (p.closed) f.i.forEach((a, k) => { const c = f.i[(k + 1) % f.i.length], key = Math.min(a, c) + '_' + Math.max(a, c); e.set(key, (e.get(key) || 0) + (a < c ? 1 : -1)); }); } if ([...e.values()].some(v => v)) open++; }
   out(!open && !bad, 'the rider is built from closed, valid parts', `${m.parts.length} parts`);
 }
+{ // v110.71: the fork and bars turn with the wheel, and the rider's hands stay on them
+  const VM = globalThis.VehicleModels, { buildRider, riderBones, riderJoints, qTurn } = await import('../../dist/vehicle-rider.mjs'), { realScale, scaleModel } = await import('../../dist/vehicle-real.mjs');
+  const raw = VM.get('ninja', '#c8d3d2', false, 2), bike = scaleModel(raw, realScale('ninja', raw)), kinds = k => bike.parts.filter(p => p.steer === k);
+  out(kinds('upper').length >= 7 && kinds('lower').length >= 5 && raw.fork && bike.parts.filter(p => p.material === 'rubber' && !p.steer).length >= 2, 'fork, bars, sliders and fender are marked to turn', `${kinds('upper').length} upper and ${kinds('lower').length} lower parts`);
+  const pose = VM.riderPose('sport'), J = riderJoints(pose), parts = buildRider(pose).parts, names = new Set(parts.map(p => p.bone)), A = raw.fork.axle, L = Math.hypot(raw.fork.top[1] - A[1], raw.fork.top[2] - A[2]), u = [0, (raw.fork.top[1] - A[1]) / L, (raw.fork.top[2] - A[2]) / L];
+  const dist = (a, b) => Math.hypot(...a.map((v, i) => v - b[i])), move = (b, p) => qTurn(b.q, p.map((v, i) => v - b.pivot[i])).map((v, i) => v + b.to[i]);
+  const bars = t => p => qTurn([...u.map(v => v * Math.sin(t / 2)), Math.cos(t / 2)], p.map((v, i) => v - A[i])).map((v, i) => v + A[i]);
+  const still = riderBones(J), moved = Math.max(...Object.values(still.bones).map(b => dist(b.to, b.pivot) + Math.hypot(b.q[0], b.q[1], b.q[2])));
+  out(['torso', 'head', 'legs', 'upper1', 'upper-1', 'lower1', 'lower-1'].every(n => names.has(n) && still.bones[n]) && parts.every(p => p.bone) && moved < .03, 'every rider part has a bone, and riding straight keeps the usual pose', `at most ${moved.toFixed(4)} off it`);
+  let miss = 0, elbow = 0, tip = 0, jump = 0, hands = 0, n = 0;
+  for (const lean of [-.42, 0, .42]) for (const tuck of [0, .5, 1]) { let last = null; for (let t = -.5; t <= .5001; t += .01) {
+    const r = riderBones(J, { hand: bars(t), tuck, lean, steer: t }); n++; miss = Math.max(miss, r.miss); tip = Math.max(tip, r.tip);
+    for (const s of [-1, 1]) { elbow = Math.max(elbow, dist(move(r.bones['upper' + s], J.arms[s].E), r.bones['lower' + s].to)); hands = Math.max(hands, dist(move(r.bones['lower' + s], J.arms[s].G), bars(t)(J.arms[s].G))); }
+    const now = [move(r.bones.torso, J.neck), r.bones['lower1'].to, r.bones['lower-1'].to].flat(); if (last) jump = Math.max(jump, ...[0, 3, 6].map(k => dist(now.slice(k, k + 3), last.slice(k, k + 3)))); last = now;
+  } }
+  out(hands < .002 && miss < .002 && elbow < .002, 'hands stay on the bars and elbows stay joined, lock to lock', `${n} poses: hands within ${(hands * 1000).toFixed(2)} mm, elbows within ${(elbow * 1000).toFixed(2)} mm`);
+  out(tip < .3 && jump < .05, 'the rider leans no further than needed, without jumps', `torso tipped at most ${deg(tip)}°, at most ${(jump * 100).toFixed(1)} cm for each 0.6° of bars`);
+}
 process.exitCode = fail ? 1 : 0;

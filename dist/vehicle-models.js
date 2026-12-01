@@ -2017,12 +2017,18 @@ FLEET.ninja=(paint,ed,detail)=>{
  (m.exhausts=[]).push([.17,by(400),bz(765),.06]);
  // ---- front: fork, wheel, brakes, fender, clip-ons, mirrors
  const top=[0,by(232),bz(290)];
- for(const s of [-1,1]){tubeN(m,[s*.095,RF,zF],[s*.095,top[1],top[2]],.026,8,'trim',DARK);tubeN(m,[s*.095,RF+.02,zF+.01],[s*.095,RF+.22,zF-.08],.031,8,'metal','#b5babf');
-  box(m,s*.105,RF-.06,zF+.05,.04,.11,.07,'metal','#8d9196');}// calipers
+ /* v110.71: parts that turn with the bars carry steer: 'upper' (legs, clamp, bars) or 'lower' (sliders, calipers, fender, which also move with the wheel) */
+ const tag=(from,kind)=>{for(let i=from;i<m.parts.length;i++)m.parts[i].steer=kind;};let at=m.parts.length;
+ for(const s of [-1,1]){tubeN(m,[s*.095,RF,zF],[s*.095,RF+.22,zF+.22*(top[2]-zF)/(top[1]-RF)],.031,8,'metal','#b5babf');
+  box(m,s*.105,RF-.06,zF+.05,.04,.11,.07,'metal','#8d9196');}// sliders and calipers
+ tag(at,'lower');at=m.parts.length;
+ for(const s of [-1,1])tubeN(m,[s*.095,RF+.12,zF+.12*(top[2]-zF)/(top[1]-RF)],[s*.095,top[1],top[2]],.026,8,'trim',DARK);
  box(m,0,top[1]-.02,top[2],.26,.03,.10,'metal','#2a2d31');
  for(const s of [-1,1]){path(m,[[s*.12,top[1]-.03,top[2]-.04],[s*.30,top[1]-.07,top[2]-.10]],.015,6,'trim',BLACK);tubeN(m,[s*.27,top[1]-.065,top[2]-.095],[s*.36,top[1]-.075,top[2]-.11],.021,8,'rubber','#121315');}
+ tag(at,'upper');
  bikeWheel(m,zF,RF,.216,.12,{spokes:5,twin:true,discs:[-.075,.075],discR:.165,stripe:'#3cc23a'},detail);
- hardLoft(m,[[100,.57,.615,.07],[160,.60,.65,.085],[230,.57,.62,.085]].map(([px,yb,yt,hw])=>angRing(bz(px),yb,yt,hw,{tw:.8,bw:.8})),'trim');m.parts.at(-1).faces.forEach(f=>f.color=BLACK);
+ at=m.parts.length;hardLoft(m,[[100,.57,.615,.07],[160,.60,.65,.085],[230,.57,.62,.085]].map(([px,yb,yt,hw])=>angRing(bz(px),yb,yt,hw,{tw:.8,bw:.8})),'trim');m.parts.at(-1).faces.forEach(f=>f.color=BLACK);tag(at,'lower');
+ m.fork={axle:[0,RF,zF],top};
  for(const s of [-1,1])mirror(m,s,[s*.17,.93,bz(215)],[s*.25,.955,bz(222)],detail);
  // ---- rear: single-sided swingarm (right), chain (left), wheel
  path(m,[[.10,piv[1],piv[2]],[.13,by(445),bz(650)],[.13,RR+.01,zR]],.04,8,'trim',DARK);
