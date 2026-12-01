@@ -3,6 +3,7 @@ import { Geometry, attach, material } from './playcanvas-world.mjs';
 import { palette } from './playcanvas-atmosphere.mjs';
 import { makeCockpit109 } from './playcanvas-cockpit109.mjs';
 import { buildHands } from './playcanvas-hands.mjs';
+import { dashDetails, seat, ventRect } from './cabin-details.mjs';
 import { CARS, makeGearbox } from './playcanvas-engine109.mjs';
 
 /* Interior surfaces: lit by the sun through the glass plus a soft fill (window bounce light), so dark
@@ -91,16 +92,20 @@ function paintGauge(c, x, y, r, value, max, label, unit, major) {
   c.save(); c.translate(x, y);
   const gr = c.createRadialGradient(0, -r * .3, r * .1, 0, 0, r); gr.addColorStop(0, '#0d1c24'); gr.addColorStop(1, '#050d12');
   c.fillStyle = gr; c.beginPath(); c.arc(0, 0, r, 0, TAU); c.fill();
-  c.strokeStyle = '#506167'; c.lineWidth = 3; c.stroke();
+  const edge = c.createLinearGradient(0, -r, 0, r); edge.addColorStop(0, '#c3cfd3'); edge.addColorStop(.5, '#3d4b51'); edge.addColorStop(1, '#8b999e');
+  c.strokeStyle = edge; c.lineWidth = Math.max(2.5, r * .05); c.stroke();
+  const A0 = Math.PI * .76, SPAN = Math.PI * 1.48, frac = Math.max(0, Math.min(1, value / max));   // v110.79
+  c.strokeStyle = '#8f2f2b'; c.lineWidth = r * .07; c.beginPath(); c.arc(0, 0, r * .84, A0 + SPAN * .87, A0 + SPAN); c.stroke();
+  c.strokeStyle = '#2f7f93'; c.lineWidth = r * .035; c.beginPath(); c.arc(0, 0, r * .92, A0, A0 + SPAN * frac); c.stroke();
   for (let i = 0; i <= 20; i++) {
-    const a = Math.PI * .76 + i / 20 * Math.PI * 1.48, o = r * .87, n = r * (i % 5 === 0 ? .68 : .78);
-    c.strokeStyle = i > 17 ? '#ba6359' : '#a3b3ad'; c.lineWidth = i % 5 === 0 ? 3 : 1.5;
+    const a = A0 + i / 20 * SPAN, o = r * .87, n = r * (i % 5 === 0 ? .70 : .79);
+    c.strokeStyle = i > 17 ? '#ff8d80' : '#c4d1cc'; c.lineWidth = i % 5 === 0 ? 3 : 1.3;
     c.beginPath(); c.moveTo(Math.cos(a) * n, Math.sin(a) * n); c.lineTo(Math.cos(a) * o, Math.sin(a) * o); c.stroke();
   }
-  const a = Math.PI * .76 + Math.max(0, Math.min(1, value / max)) * Math.PI * 1.48;
-  c.strokeStyle = '#ee765b'; c.lineWidth = major ? 4.5 : 3.5; c.lineCap = 'round';
-  c.beginPath(); c.moveTo(-Math.cos(a) * r * .12, -Math.sin(a) * r * .12); c.lineTo(Math.cos(a) * r * .7, Math.sin(a) * r * .7); c.stroke();
-  c.fillStyle = '#26343b'; c.beginPath(); c.arc(0, 0, r * .09, 0, TAU); c.fill();
+  const a = A0 + frac * SPAN;
+  c.strokeStyle = '#ee765b'; c.lineWidth = major ? 4.5 : 3.5; c.lineCap = 'round'; c.shadowColor = '#ff6a45'; c.shadowBlur = r * .12;
+  c.beginPath(); c.moveTo(-Math.cos(a) * r * .14, -Math.sin(a) * r * .14); c.lineTo(Math.cos(a) * r * .74, Math.sin(a) * r * .74); c.stroke(); c.shadowBlur = 0;
+  c.fillStyle = '#26343b'; c.beginPath(); c.arc(0, 0, r * .1, 0, TAU); c.fill(); c.strokeStyle = '#74838a'; c.lineWidth = 1.2; c.stroke();
   c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#bdcfc4';
   c.font = `${Math.round(r * .19)}px Arial, sans-serif`; c.fillText(label, 0, -r * .33);
   if (major) {
@@ -335,7 +340,7 @@ export function buildCabin(app, body, skyLayer, options = {}) {
       g.box(x, y + h * .35, z + .005, w * 1.25, h * .3, .02, '#020a11');
       lit.box(x, y + h * .5, z - .006, w * 1.2, .003, .003, ACCENT);
     } else {
-      g.box(x, y, z + .005, w, h, .02, BLACK); for (let k = 1; k < 5; k++) g.box(x, y + h * k / 5, z - .004, w * .94, .006, .012, '#7f8d94');
+      ventRect(g, x, y, z, w, h, '#b9bec3');   // v110.79 (cabin-details.mjs)
     }
   };
   vent(.64, .70, .40, .12, .08); vent(-.14, .62, .40, .12, .05); vent(.02, .62, .40, .12, .05);
@@ -406,17 +411,12 @@ export function buildCabin(app, body, skyLayer, options = {}) {
   outward(m0);
   // Sport bucket seats (driver and passenger): shell, bolsters, alcantara centre with red stitching, belts.
   for (const sx of [.36, -.36]) {
-    g.loft([-.70, -.58, -.46], [[.24, .21, .24, .42], [.26, .23, .26, 1.04], [.24, .2, .32, 1.08]], P.shell, IN ? shadeHex(P.shell, 1.3) : '#16191c',
-      (x, y, z) => [x + sx, y, z - (y - .3) * .18]);
-    alc.box(sx, .26, -.30, .48, .14, .54, P.seatBase, IN ? P.seatBase : ALC);
-    alc.box(sx, .336, -.30, .16, .006, .46, P.insert, P.insert2);                                 // centre insert
-    g.box(sx, .78, -.585, .17, .44, .01, P.insert, P.insert2);                                  // backrest insert
-    for (const b2 of [-1, 1]) alc.box(sx + b2 * .2, .38, -.30, .07, .1, .5, P.bolster, IN ? P.bolster : ALC2);   // cushion bolsters
-    g.beam([sx - .09, .41, -.06], [sx - .09, .41, -.54], .006, STITCH, 3); g.beam([sx + .09, .41, -.06], [sx + .09, .41, -.54], .006, STITCH, 3);
+    seat(alc, g, sx, P);   // v110.79 (cabin-details.mjs)
     const bx = sx + (sx > 0 ? .22 : -.22);
-    g.beam([bx, 1.0, -.66], [sx - Math.sign(sx) * .12, .45, -.22], .018, ACCENT, 4);        // 3-point belts in the Rennsport blue
-    g.box(sx - Math.sign(sx) * .12, .43, -.24, .05, .03, .03, '#b9bec3');                           // buckle
+    g.beam([bx, 1.0, -.66], [sx - Math.sign(sx) * .12, .475, -.22], .018, ACCENT, 4);        // 3-point belts in the Rennsport blue
+    g.box(sx - Math.sign(sx) * .12, .455, -.24, .05, .03, .03, '#b9bec3');                           // buckle
   }
+  dashDetails(alc, g, P);   // v110.79
   // Roof lining, A-pillar trim, sun visors.
   m0 = mark();
   if (!openTop) alc.box(0, 1.185, (liningFront - .84) / 2, 1.18, .012, liningFront + .84, P.roof);   // roof lining, back to the header rail
@@ -593,9 +593,6 @@ export function buildCabin(app, body, skyLayer, options = {}) {
     g.box(x, .565, .19, .014, .045, .02, '#8a9096');
   }
   outward(m0);
-  if (ventStyle === 'rect') for (const [vx, vy, vw, vh] of [[.64, .70, .12, .08], [-.14, .62, .12, .05], [.02, .62, .12, .05], [-.64, .70, .12, .08]]) {
-    g.box(vx, vy - .006, .388, vw + .014, .006, .012, '#b9bec3'); g.box(vx, vy + vh, .388, vw + .014, .006, .012, '#b9bec3');
-  }
   if (!kit) for (let i = 0; i < 6; i++) lit.box(-.20 + i * .055, .681, .380, .012, .004, .002, ['#ffffff', '#ffb02e', '#ffffff', '#ffffff', '#3ac06a', '#ffffff'][i]);
   if (shifter === 'auto') lit.box(0, .772, .052, .022, .006, .004, '#f2c94c');                 // selector position light
   for (let j = 0; j < 2; j++) for (let i = 0; i < 4; i++) lit.box(-.075 + i * .05, .6365, .31 - j * .05, .016, .002, .004, i + j ? '#cfe3ea' : '#ff8a7a');

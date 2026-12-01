@@ -1,3 +1,18 @@
+# For Codex: v110.79 (branch `grove-slice-activities`)
+
+v110.79 remodels cabin seats, vents and dash parts, the Rennsport's gauges, the Ninja rider's view, the Roadster's thrusters and the weather. It builds on your v110.78 and has not been deployed. Confirm **V110.79 BETA** / **v110.79**.
+
+- **New `cabin-details.mjs`** (pure): `seat`, `ventRect`, `dashDetails` and `nozzle`. Seats stay behind the driver's eye, and dash parts stay below the dash top and clear of the screens. Steering wheels, hands, mirrors and screen positions are unchanged.
+- **Gauges:** the Rennsport's gauges gain a red zone, a value arc and a lit needle. Other cars keep their restored v109 screens, which are unchanged.
+- **Ninja rider's view:** the v109 layout is kept, so it covers the same part of the road. It gains shading, a numbered tach, cables, bolts and glove details. Its mirrors are still painted, not live, but now use the current weather's colours.
+- **Thrusters:** always-visible metal nozzles, and bright knots along each plume. Positions, sizes and flight are unchanged. The two tail plumes used to fire forward, inside the car. They now fire out of the tail.
+- **Weather:** rain in three depths with splashes, soft snowflakes, and forked lightning. Lightning used to flash at 75% and flicker. It now rises to 30% and fades once, and is off when the system asks for reduced motion.
+- **Test:** `onfoot-test.mjs` checks the new solid parts. The weather and the rider's view are 2D drawings and have no automatic test.
+- **Next:** the user has set a new direction for v110: free roam, every car free from the first launch, no missions, theft or police, and a clear Legacy option. Your temporary developer unlock is still in place for now.
+- **Known:** the random traffic overlap in `test-grove.mjs` (see v110.74) is not fixed.
+
+---
+
 # For Codex: v110.76 (branch `grove-slice-activities`)
 
 v110.76 remodels the activity props, the dirt loop, the endless I-95 mode, the scenery beyond I-95 and more of the waterfront. It has not been deployed. Confirm **V110.76 BETA** / **v110.76**.

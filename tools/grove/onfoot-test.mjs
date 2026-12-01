@@ -231,4 +231,19 @@ const spawnAt = (near, minD, maxD) => { for (let k = 0; k < 200; k++) { const e 
   const lift = made(g => W.liftDetails(g, 0, 0)), between = lift.p.filter(([x, y, z]) => y > .5 && y < 2.4 && Math.abs(z) < 1.2).length; out(lift.ok && !between, 'service lift: the space for a car stays clear', `${lift.n} triangles`);
   { const at = y => { const g = new Geometry(); return F.signFrame(g, (u, v) => [u, v], y + 2.4, 4, 1.2, { ground: y }); }; out(at(0) === at(14), 'sign frames are the same on a hill', `${at(14)} triangles`); }
 }
+{ // v110.79: cabin parts and thruster nozzles: sound, counted, and clear of the driver's view, screens and the ground
+  const { Geometry } = await import('../../dist/playcanvas-world.mjs'), C = await import('../../dist/cabin-details.mjs');
+  const P = { insert: '#1f4a66', insert2: '#2a5f80', seatBase: '#17191c', bolster: '#1f2225', shell: '#0e1012', stitch: '#348fe9', trim: '#bac3c7', accent: '#348fe9', dashTop: '#1c1f22' };
+  const pts = (...gs) => gs.flatMap(g => Array.from({ length: g.positions.length / 3 }, (_, i) => g.positions.slice(i * 3, i * 3 + 3)));
+  const sound = (n, ...gs) => n > 0 && n === gs.reduce((s, g) => s + g.indices.length / 3, 0) && gs.every(g => g.positions.concat(g.normals).every(Number.isFinite));
+  for (const x of [.36, -.36]) { const a = new Geometry(), b = new Geometry(), n = C.seat(a, b, x, P);
+    const bad = pts(a, b).filter(q => Math.abs(q[0] - x) > C.SEAT.half + 1e-6 || q[1] > C.SEAT.top || q[2] > C.SEAT.front).length;
+    const eye = pts(a, b).filter(q => q[1] > .95 && q[2] > -.5).length;
+    out(sound(n, a, b) && !bad && !eye, `cabin seat at ${x}: in its space, behind the eye`, `${n} triangles, ${bad} outside, ${eye} near the eye`); }
+  { const a = new Geometry(), b = new Geometry(), n = C.dashDetails(a, b, P), q = pts(a, b);
+    const high = q.filter(p => p[1] > .905).length, screen = q.filter(p => p[0] > -.23 && p[0] < .11 && p[1] > .7 && p[1] < .9 && p[2] < .4).length;
+    out(sound(n, a, b) && !high && !screen, 'dash details: below the dash top and clear of the screen', `${n} triangles, ${high} high, ${screen} over the screen`); }
+  { const g = new Geometry(), n = C.ventRect(g, .64, .7, .4, .12, .08, '#b9bec3'), big = pts(g).filter(p => Math.abs(p[0] - .64) > .0661 || p[1] < .6939 || p[1] > .7861).length; out(sound(n, g) && !big, 'air vent: only its frame goes past its opening', `${n} triangles`); }
+  { const g = new Geometry(), n = C.nozzle(g, .12, .085), low = pts(g).filter(p => p[1] < -1e-6 || Math.hypot(p[0], p[2]) > .121).length; out(sound(n, g) && !low, 'thruster nozzle: nothing below its mouth', `${n} triangles, ${low} outside`); }
+}
 console.log(fail ? `${fail} FAILED` : 'all passed'); process.exit(fail ? 1 : 0);
