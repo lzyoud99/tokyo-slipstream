@@ -49,7 +49,6 @@ html:has(.viewport-game), body.viewport-game { overflow: hidden; }
 .viewport-game:not(.game-active) .game-top { top: calc(var(--viewport-header) + 16px); }
 .viewport-game:not(.game-active) #gameShell .beta-stats { top: calc(var(--viewport-header) + 126px); left: 24px; right: auto; transform: none; }
 .viewport-game:not(.game-active) #careerHud { top: calc(var(--viewport-header) + 53px); }
-.viewport-game.pc-page:not(.game-active) .bay-panel { top: calc(var(--viewport-header) + 65px); bottom: 128px; }
 .viewport-game.game-paused #scene { cursor: default; }
 .viewport-game.game-paused :is(.touch, .bottom-hud, #hotwire) { visibility: hidden; }
 .viewport-game.map-open :is(#garageSettings, #pauseMenu) { visibility: hidden; }
@@ -78,9 +77,6 @@ html:has(.viewport-game), body.viewport-game { overflow: hidden; }
 .fullscreen-status { position: absolute; z-index: 7; right: 18px; top: 82px; padding: 8px 12px; background: #101221; color: #fff; }
 .viewport-game:not(.game-active) .fullscreen-status { top: calc(var(--viewport-header) + 82px); }
 .viewport-game .game-time { display: flex; align-items: center; gap: 8px; margin-left: auto; }
-@media (max-width: 900px) {
-  .viewport-game.pc-page:not(.game-active) .bay-panel { top: auto; bottom: 110px; max-height: 35dvh; }
-}
 @media (max-width: 700px), (max-height: 500px) {
   .viewport-game { --viewport-header: 46px; }
   .viewport-game #garageSettings { inset-inline: 8px; padding: 4px 8px; }

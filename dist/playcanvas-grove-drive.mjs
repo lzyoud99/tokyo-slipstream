@@ -922,7 +922,7 @@ async function boot() {
 
   // ---- your bay (v110.42): the 3D car on the turntable is the preview; every change is built and saved at once
   const bay = (() => {
-    const el = byId('bayPanel'), esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+    const el = byId('bayPanel'), access = byId('garageAccess'), esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
     const chips = (name, list, cur) => list.map(([v, label, sw]) => `<button type="button" data-${name}="${v}" aria-pressed="${String(v) === String(cur)}"${sw ? ` style="--sw:${sw}"` : ''}>${sw ? '<i></i>' : ''}${esc(label)}</button>`).join('');
     const bar = (label, v, max, txt) => `<div class="bay-stat"><span>${label}</span><b style="--v:${Math.max(4, Math.min(100, v / max * 100)).toFixed(1)}%"><i></i></b><em>${txt}</em></div>`;
     function render() {
@@ -939,18 +939,21 @@ async function boot() {
       const stages = k => UPGRADES[k].map((u, i) => { const cost = dev.allCars ? 0 : upgradeCost(mods, k, i); return [i, u.name + (cost ? ' · ' + dollars(cost) : !dev.allCars && i && i !== mods.tune[k] ? ' · owned' : '')]; });
       const inventory = forSale.map(([id, item]) => `<option value="${id}">${esc(item.name)} · ${dollars(carPrice(id, item))}</option>`).join('');
       el.innerHTML = `<header><small>YOUR CAR · BALANCE ${dollars(career.cash)}</small><b>${esc(e.name)}</b><span class="bay-saved" ${!dev.allCars && savedAt && performance.now() - savedAt < 2500 ? '' : 'hidden'}>Saved ✓</span></header>
+        <div class="bay-columns"><div>
+        <label class="bay-row"><span>Car</span><select id="carSelect" data-car aria-label="Car">${roster}</select></label>
         ${goals ? `<div class="bay-goals">${goals}</div>` : ''}
-        <label class="bay-row"><span>Car</span><select data-car aria-label="Car">${roster}</select></label>
         ${c.id !== 'rennsport' && edition && !e.noEdition ? `<label class="bay-row"><span>${esc(e.editionName || edition.name)}</span><input type="checkbox" data-edition ${c.special ? 'checked' : ''}></label>` : ''}
         ${paintable ? `<div class="bay-row"><span>Paint</span><div class="bay-chips swatches">${chips('paint', Object.entries(PAINTS).map(([k, v]) => [k, k[0].toUpperCase() + k.slice(1), v]), c.paint)}<label class="bay-custom" style="--sw:${paintHex(c.paint)}"><i></i>Custom<input type="color" data-custom value="${/^#/.test(paintHex(c.paint)) ? paintHex(c.paint) : '#c8d3d2'}" aria-label="Custom paint"></label></div></div>` : `<p class="bay-note">${c.id === 'rennsport' ? 'Rennsport: its race livery stays on.' : 'Special edition: its own finish.'}</p>`}
         <div class="bay-row"><span>Wheels</span><div class="bay-chips swatches">${chips('rims', Object.entries(RIMS).map(([k, r]) => [k, r.name, r.colors ? r.colors.spokeFace : '#454b52']), c.rims)}</div></div>
         ${looks ? `<div class="bay-row"><span>Trim</span><div class="bay-chips">${chips('trim', Object.entries(TRIMS).map(([k, t]) => [k, t.name]), c.trim)}</div></div>` : ''}
+        </div><div>
         ${Object.keys(UPGRADES).filter(k => !(e.bike && k === 'susp')).map(k => `<div class="bay-row"><span>${UPGRADE_LABEL[k]}</span><div class="bay-chips seg">${chips('up-' + k, stages(k), mods.tune[k])}</div></div><p class="bay-effect">${esc(UPGRADE_LABEL[k])}: ${esc(UPGRADES[k].map((u, i) => i ? u.name + ' ' + upgradeEffect(k, i) : '').filter(Boolean).join(' · '))}</p>`).join('')}
         ${inventory ? `<label class="bay-row"><span>For sale</span><select data-inventory aria-label="Car for sale">${inventory}</select></label><div class="bay-repair"><span>Each upgrade stage is paid for once. Refitting a part you own is free.</span><button type="button" data-buy>Buy car</button></div>` : ''}
         <div class="bay-stats">${bar('Power', kw, 1300, kw + ' kW')}${bar('Top speed', top, 560, Math.round(top) + ' km/h')}${bar('Grip', PF ? PF.grip : 1, 1.6, '×' + (PF ? PF.grip : 1).toFixed(2))}${bar('Braking', PF ? PF.brake : 1, 1.5, '×' + (PF ? PF.brake : 1).toFixed(2))}</div>
         <div class="bay-repair ${damaged ? 'bad' : ''}"><span>${damaged ? `Damage: ${bad} panel${bad === 1 ? '' : 's'} · engine ${eng}%` : 'No damage'}</span><button type="button" data-repair ${damaged ? '' : 'disabled'}>Repair · free</button></div>
-        <p class="bay-note">${esc(modsSummary(mods))} · ${dev.allCars ? 'temporary dev setup' : 'saved for this car'}</p>`;
+        <p class="bay-note">${esc(modsSummary(mods))} · ${dev.allCars ? 'temporary dev setup' : 'saved for this car'}</p></div></div>`;
       el.querySelector('[data-car]').value = c.id;
+      byId('garageSummary').textContent = e.name.toUpperCase();
     }
     el.addEventListener('click', ev => {
       const b = ev.target.closest('button'); if (!b) return;
@@ -971,7 +974,7 @@ async function boot() {
       else if (ev.target.matches('[data-edition]') && state.mode === 'garage' && state.place === 'garage' && canUseCar(player.choice.id)) swapCar(visualOf(player.choice.id, mods, ev.target.checked));
       else if (ev.target.matches('[data-custom]')) commitMods({ paint: ev.target.value.toLowerCase() });
     });
-    return { sync() { if (!el.hidden) render(); }, show(on) { el.hidden = !on; if (on) render(); }, render };
+    return { sync() { if (!el.hidden) render(); }, show(on) { el.hidden = !on; access.hidden = on; if (on) render(); } };
   })();
   function restoreCareerCar() {
     if (dev.allCars || (!devSelection && !devMods.size && career.owns(player.choice.id))) return;
@@ -1728,6 +1731,7 @@ async function boot() {
   byId('resumeDrive').addEventListener('click', () => setPaused(false));
   byId('reset').addEventListener('click', reset);
   byId('garageButton').addEventListener('click', tryGarage);
+  byId('garageAccess').addEventListener('click', () => { setPaused(false); tryGarage(); });
   const openMap = () => { if (help.hidden && state.place === 'roam') phase2.toggleMap(); };
   byId('mapButton')?.addEventListener('click', openMap);
   const minimap = byId('minimap');

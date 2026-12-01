@@ -90,11 +90,14 @@ body.in-garage #minimap, body.in-bay .touch { display: none; }
 #damageHud.warn b { color: #ffb020; } #damageHud.bad { border-color: #ff5a4a88; } #damageHud.bad b { color: #ff6a5a; }
 @media (max-width: 700px) { #damageHud { left: 20px; bottom: 210px; } }
 /* v110.42: your bay (drive-in garage): car, paint, wheels, trim, upgrades, repair; the turntable car is the preview */
-.bay-panel { position: absolute; right: 24px; top: 96px; bottom: 24px; width: 330px; z-index: 4; overflow-y: auto; padding: 14px 16px 12px; border-radius: 4px;
-  background: #0b0f27e6; border: 1px solid #323967; box-shadow: 0 8px 30px #0008; font: 600 9px var(--font); letter-spacing: .8px; color: #c8cdf0; scrollbar-width: thin; }
-.bay-panel header { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; margin-bottom: 10px; }
-.bay-panel header small { grid-column: 1 / -1; color: #7d85ba; letter-spacing: 1.6px; font-size: 8px; }
-.bay-panel header b { font: 800 italic 19px var(--display); color: var(--white); letter-spacing: .2px; line-height: 1.1; }
+#garagePanel { padding: 12px 0; }
+.bay-controls { font: 600 11px var(--font); letter-spacing: .5px; color: #c8cdf0; }
+.bay-columns { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px 24px; }
+.bay-row input[type="checkbox"] { justify-self: start; accent-color: var(--lime); }
+@media (max-width: 700px) { .bay-columns { grid-template-columns: 1fr; } }
+.bay-controls header { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; margin-bottom: 10px; }
+.bay-controls header small { grid-column: 1 / -1; color: #7d85ba; letter-spacing: 1.6px; font-size: 8px; }
+.bay-controls header b { font: 800 italic 19px var(--display); color: var(--white); letter-spacing: .2px; line-height: 1.1; }
 .bay-saved { align-self: end; color: var(--lime); font-size: 8px; letter-spacing: 1.4px; }
 .bay-row { display: grid; grid-template-columns: 70px 1fr; align-items: start; gap: 8px; padding: 7px 0; border-top: 1px solid #1d2242; }
 .bay-row > span { padding-top: 6px; color: #7d85ba; text-transform: uppercase; letter-spacing: 1.4px; font-size: 8px; }
@@ -117,7 +120,7 @@ body.in-garage #minimap, body.in-bay .touch { display: none; }
 .bay-effect { margin: -2px 0 6px 78px; color: #9aa2d6; font-size: 8px; line-height: 1.5; }
 .bay-note { margin: 6px 0 0; color: #7d85ba; font-size: 8px; line-height: 1.6; }
 body.in-bay .hero h1, body.in-bay .hero > p:not(.start-hint):not(#failure) { display: none; }
-@media (max-width: 900px) { .bay-panel { left: 12px; right: 12px; width: auto; top: auto; bottom: 12px; max-height: 44%; } body.in-bay .hero h1, body.in-bay .hero > p:not(.start-hint) { display: none; } body.in-bay .hero .start-hint#startHint { display: none; } }
+@media (max-width: 900px) { body.in-bay .hero .start-hint#startHint { display: none; } }
 /* v110.44 phase 2: the context prompt, the wanted stars, the full map */
 #prompt { position: absolute; left: 50%; bottom: 150px; transform: translateX(-50%); z-index: 4; padding: 8px 16px; border-radius: 3px; background: #0b0f27e6; border: 1px solid #ffd374; color: #ffd374; font: 700 11px var(--font); letter-spacing: 1.2px; text-transform: uppercase; pointer-events: none; white-space: nowrap; }
 #wanted { position: absolute; right: 24px; top: 150px; z-index: 4; font: 900 26px var(--display); letter-spacing: 4px; color: #ffd374; text-shadow: 0 2px 8px #000a; pointer-events: none; }
