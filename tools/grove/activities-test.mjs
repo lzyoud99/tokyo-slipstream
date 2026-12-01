@@ -1,7 +1,7 @@
 /* Claude (activity slice): the activities' data and rules (node tools/grove/activities-test.mjs).
  *  - dist/grove-activities.json matches what grove-activities.mjs builds from the map (rebuild with build-activities.mjs)
- *  - the course and every escape route run on open road (no wall, building or barrier under them)
- *  - gates are in order, pylons stand off the carriageway, hot-spot slots sit on pavement / grass, not on the road
+ *  - the course runs on open road (no wall, building or barrier under them)
+ *  - gates are in order, pylons stand off the carriageway
  *  - a clean autopilot lap finishes with a result and a medal; the rules: false start, trap, missed gate, contact
  *    (doubled in the Clean Line), voids (flight, leaving the car, leaving the course), no bikes, best times. */
 import fs from 'fs';
@@ -21,13 +21,10 @@ const solidOn = pts => { let bad = 0; for (let i = 1; i < pts.length; i++) { con
 // 1. data
 const course = courseFromJson(J); course.medals = J.precision.medals;
 { const drivable = (ax, az, bx, bz) => { const L = Math.hypot(bx - ax, bz - az); for (let d = 0; d <= L; d += .4) if (surfaceAt(ax + (bx - ax) * d / L, az + (bz - az) * d / L).solid) return false; return true; };
-  const A = buildActivities(data, { chopShop: J.chop.shop ? { ...J.chop.shop } : null, drivable, codeAt: R.codeAt, road: [S.ROAD, S.KERB], bad: [S.WATER, S.BUILDING, S.BARRIER, S.TREE, S.OUT] });
-  const same = A.precision.gates.length === J.precision.gates.length && A.precision.gates.every((g, i) => Math.hypot(g.x - J.precision.gates[i].x, g.z - J.precision.gates[i].z) < .2)
-    && A.chop.escapes.every((e, i) => e.length === J.chop.escapes[i].length);
-  out(same, 'grove-activities.json is up to date with the builder', `${J.precision.gates.length} gates · ${J.chop.escapes.length} routes`); }
+  const A = buildActivities(data, { drivable, codeAt: R.codeAt, road: [S.ROAD, S.KERB] });
+  const same = A.precision.gates.length === J.precision.gates.length && A.precision.gates.every((g, i) => Math.hypot(g.x - J.precision.gates[i].x, g.z - J.precision.gates[i].z) < .2) && !('chop' in J) && !('chop' in A);
+  out(same, 'grove-activities.json is up to date with the builder', `${J.precision.gates.length} gates`); }
 out(solidOn(course.path.pts) === 0, 'the course runs on open road (no solid under it)', `${Math.round(course.path.length)} m · ${J.precision.streets.join(' > ')}`);
-{ const bad = J.chop.escapes.filter(e => !e.pts || solidOn(e.pts.slice(0, -1)) > 0);
-  out(bad.length === 0, 'every escape route runs on open road', bad.map(e => e.id).join(', ') || `${J.chop.escapes.length} routes`); }
 { const ordered = course.gates.every((g, i) => !i || g.s > course.gates[i - 1].s), ids = course.gates.map(g => g.id).join(' > ');
   out(ordered && course.gates[0].id === 'start' && course.gates.at(-1).id === 'finish', 'gates in course order, start to finish', ids); }
 { let onRoad = 0, solid = 0;
@@ -35,11 +32,6 @@ out(solidOn(course.path.pts) === 0, 'the course runs on open road (no solid unde
     for (const s of [-1, 1]) { const x = g.x + rx * (g.half + .2) * s, z = g.z + rz * (g.half + .2) * s, c = R.codeAt(x, z); if (c === S.ROAD) onRoad++; if (SURFACE[c].solid) solid++; } }
   out(solid === 0, 'no gate pylon inside a building or wall', `${course.gates.length * 2} pylons`);
   out(onRoad === 0, 'gate pylons stand just off the asphalt', `${onRoad} on road cells`); }
-{ let bad = 0, n = 0; for (const h of J.chop.hotspots) for (const s of h.slots) { n++; const c = R.codeAt(s.x, s.z); if (c === S.ROAD || SURFACE[c].solid || c === S.WATER) bad++; }
-  out(n >= 15 && bad === 0, 'hot-spot slots on pavement / grass (not the road, not solid)', `${n} slots, ${bad} bad`); }
-{ const shop = J.chop.shop, ends = J.chop.escapes.every(e => Math.hypot(e.pts.at(-1)[0] - shop.x, e.pts.at(-1)[1] - shop.z) < 4);
-  const per = Object.fromEntries(J.chop.hotspots.map(h => [h.id, J.chop.escapes.filter(e => e.from === h.id).length]));
-  out(ends && Object.values(per).every(v => v >= 2), 'escape routes end at the shop; every hot spot has 2+ ways', JSON.stringify(per)); }
 out(['rookie', 'pro', 'master'].every(t => J.precision.medals[t] && J.precision.medals[t].gold < J.precision.medals[t].silver && J.precision.expected[t].civic.reference),
   'medal times and expected times for every tier', JSON.stringify(J.precision.medals));
 

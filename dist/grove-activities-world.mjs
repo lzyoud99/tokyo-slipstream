@@ -14,7 +14,7 @@ import { signFrame } from './grove-fixtures.mjs';
 import { liftDetails, pylon as drawPylon } from './grove-roadside.mjs';
 const DEG = 180 / Math.PI;
 
-export function buildActivityWorld(ctx, course, chop) {
+export function buildActivityWorld(ctx, course) {
   const { pc, app, world, terrain, Geometry, attach, material, showroom, GX, GZ } = ctx;
   const device = app.graphicsDevice, root = new pc.Entity('Activities'); world.root.addChild(root);
   const Y = (x, z) => terrain.at(x, z) + (world.relief?.heightAt?.(x, z) || 0);
@@ -178,13 +178,6 @@ export function buildActivityWorld(ctx, course, chop) {
     sg.polygon([[x0 + .07, 2.6, cz - 1.5], [x0 + .07, 2.6, cz + 1.5], [x0 + .07, 3.25, cz + 1.5], [x0 + .07, 3.25, cz - 1.5]], '#ffffff', [[1, 0, 0], [1, 0, 0], [1, 0, 0], [1, 0, 0]]);
     attach(app, 'Service bay', [[sb.mesh(device), material(.3)]], showroom.root);
     attach(app, 'Service bay sign', [[sg.mesh(device, [1, 1, 0, 1, 0, 0, 1, 0]), unlit(tex(canvas(['SERVICE BAY', 'repairs · tuning'], { w: 768, h: 170, bg: '#111418', border: '#ffd374', fg: '#ffd374', font: 'bold 78px system-ui, sans-serif', sub: 'bold 40px system-ui, sans-serif' }), 'Service sign'))]], showroom.root);
-  }
-
-  /* ---------------------------------------------------------------- hot spots */
-  for (const hsp of chop?.hotspots || []) {
-    const s0 = hsp.slots?.[0]; if (!s0) continue;
-    const [fx, fz] = fwd(s0.heading); const p = [s0.x - fx * 3.4, s0.z - fz * 3.4];
-    sign(p[0], p[1], s0.heading, 1.1, 1.1, canvas(['P'], { w: 256, h: 256, bg: '#1d4fa8', fg: '#ffffff', border: '#ffffff', font: 'bold 190px system-ui, sans-serif' }), 1.6, 'Hot spot P sign');
   }
 
   // ground text quads (textured, alpha)

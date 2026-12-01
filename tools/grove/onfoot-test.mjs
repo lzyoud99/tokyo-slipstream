@@ -144,8 +144,8 @@ const walk = (p, inp, secs, e = env) => { for (let i = 0; i < secs * 60; i++) st
 { // v110.80: free roam. No file the game loads still holds a removed system, and every car is open
   const dist = new URL('../../dist/', import.meta.url), read = f => fs.readFileSync(new URL(f, dist), 'utf8');
   const gone = ['grove-police.mjs', 'grove-takeover.mjs', 'grove-career.mjs', 'grove-activity-records.mjs'], left = gone.filter(f => fs.existsSync(new URL(f, dist)));
-  const words = /hotwire|chop ?shop|startTheft|pullDriver|makePolice|policePool|loadCareer|career\.|GARAGE_COST|BANK_TAKE|punchWalker|batUnlocked|canUseCar|upgradeCost|noPolice|addMoney|stepActivity|finishPrecision|data-buy|for sale|paid for once/i;
-  const found = ['grove.html', 'playcanvas.html', 'playcanvas-grove-drive.mjs', 'grove-phase2.mjs', 'grove-activities-page.mjs', 'grove-activities-world.mjs', 'playcanvas-grove.mjs', 'playcanvas-drive.mjs', 'playcanvas-vehicles.mjs', 'garage-tune.mjs', 'dev-menu.mjs', 'playcanvas-v109.css']
+  const words = /hotwire|chop ?shop|startTheft|pullDriver|makePolice|policePool|loadCareer|career\.|GARAGE_COST|BANK_TAKE|punchWalker|batUnlocked|canUseCar|upgradeCost|noPolice|addMoney|stepActivity|finishPrecision|data-buy|for sale|paid for once|theftHeld|hot-?spot|HOTSPOTS|ESCAPES|siren/i;
+  const found = ['grove.html', 'playcanvas.html', 'playcanvas-grove-drive.mjs', 'grove-phase2.mjs', 'grove-activities-page.mjs', 'grove-activities-world.mjs', 'grove-activities.mjs', 'grove-activities.json', 'grove-traffic.mjs', 'playcanvas-audio.mjs', 'playcanvas-grove.mjs', 'playcanvas-drive.mjs', 'playcanvas-vehicles.mjs', 'garage-tune.mjs', 'dev-menu.mjs', 'playcanvas-v109.css']
     .flatMap(f => read(f).split('\n').filter(l => words.test(l) && !/^\s*(\/\*|\*|\/\/)/.test(l)).map(l => f + ': ' + l.trim().slice(0, 70)));
   out(!left.length && !found.length, 'free roam: theft, police, bank, Chop Shop and money code is gone', [...left, ...found].slice(0, 4).join(' | ') || 'none left');
   // every id the page's scripts need is on the page

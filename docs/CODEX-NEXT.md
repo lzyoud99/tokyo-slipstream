@@ -1,3 +1,20 @@
+# For Codex: v110.82 (branch `v110-beta`)
+
+v110.82 fixes The Grove's roads, I-95 entrances and exits, curbs and road lines. The user asked for updates to go to `v110-beta` unless they say otherwise. It has not been deployed by Claude. Confirm **V110.82 BETA** / **v110.82**.
+
+- **I-95 entrances:** `grove-mouths.mjs` makes one list of openings. The drawn wall, the solid wall, the paving and the lines all use it, so there are no leftover solid pieces beside an opening. South Dixie Highway (both sides), SW 22nd Avenue, Aviation Avenue, Tigertail Avenue and Mary Street now open onto I-95. The ramps' openings match their paving (SW 27th and Grand had about 92 m of missing wall). 32 other streets stay closed, each with a barricade on top of the wall. `design.i95.connections` is gone: use `design.i95.mouths`.
+- **Traffic:** ordinary traffic still does not join I-95 (`raster.trafficAt`).
+- **Endless I-95 exits:** `highway-exit.mjs` holds the shape for both drawing and collision. Before, the shoulder after an exit was solid for about 190 m with nothing drawn, the taper did not match its wall, and the end wall and closed exits were solid beyond what was drawn.
+- **Roads:** 505 of the 506 mapped streets are drawn as road surfaces (115 before; the other one has nothing to draw). Residential streets get centre lines and flush concrete edges. Streets get give-way or stop lines where they meet a higher-ranked street. Lines are all at one height (`MARK`), stop at the right places, and run through the joins between pieces of one street (`grove-streets.mjs`). Nothing of a street is drawn on I-95.
+- **Curbs:** raised sidewalks turn bends as one joined piece (`runSpan`, `j0`, `j1`, `m0`, `m1`). None overlap (149 pairs did) and none stand on a road.
+- **Signals:** crosswalks and new stop lines use the place worked out in `grove-traffic.mjs` (`approach.cross`), and traffic stops before them. Streets too short for a crosswalk have none (17 of 118 approaches).
+- **Traffic overlap fixed:** two cars moving into each other in the same step were both let through. Both now go back. All 200 fixed sequences pass (5 failed before).
+- **Removed:** the last Chop Shop map pins, signs, parking spots, routes and data, the police siren sound and an unused theft check. Bayshore Precision's course, medals and times are unchanged. Legacy still has its own Police Chase mode.
+- **Tests:** new `roads-test.mjs`. `wall-test.mjs`, `activities-test.mjs` and `onfoot-test.mjs` were updated for the changes above.
+- **Not done:** frame rate was not measured. Asphalt and I-95 closure signs were not remodelled. The rest of the new vehicle, track, boat and aircraft list is still to do.
+
+---
+
 # For Codex: v110.81 (branch `grove-slice-activities`)
 
 v110.81 adds the first five new vehicles from the user's list, and pink paint. It has not been deployed. Confirm **V110.81 BETA** / **v110.81**.

@@ -1,4 +1,4 @@
-/* Claude (Coconut Grove gameplay slice): the two activities' content and rules, pure (no PlayCanvas, no DOM) so the
+/* Claude (Coconut Grove gameplay slice): the Precision course's content and rules, pure (no PlayCanvas, no DOM) so the
  * activity builder (tools/grove/build-activities.mjs), the Node tests (tools/grove/activities-test.mjs) and the page
  * (grove-activities-page.mjs) share one source.
  *
@@ -7,12 +7,10 @@
  *     Cornelia Corners (the winding residential Cornelia Drive and the Tigertail hairpin, apex gates) and
  *     Clean Line (Tigertail Avenue and SW 27th Avenue north to a stop box by the garage drive, where contacts and
  *     running off the road cost double). Score = time + penalties - stop bonus; medals per tier; best kept per tier.
- *  2. Chop Shop deliveries: curated hot spots where parked cars are always waiting, named escape routes from each to
- *     the drop-off, and an objective tracker that says what to do next and why a delivery failed.
  *
  * Coordinates are world metres (x, z); heading h faces (sin h, cos h). The minimap draws +x to the west and +z to the
  * north, so compass words are avoided here: directions are given by street names and landmarks. */
-import { streetGraph, pathLength } from './grove-street-graph.mjs';
+import { streetGraph } from './grove-street-graph.mjs';
 
 export const ACTIVITY_VERSION = 1;
 const kmh = v => v / 3.6;
@@ -66,39 +64,6 @@ export const RESTRICTIONS = {
   ]
 };
 
-/* ------------------------------------------------------------------------------------------------ Chop Shop */
-// hot spots: where parked cars always wait (fixed kerbside and lot slots, filled by the page's parking pool)
-export const HOTSPOTS = [
-  { id: 'lot72', name: 'Lot 72 (Aviation Avenue)', at: [-639, 187], kind: 'lot', why: 'A big lot by Aviation Avenue: lots of cars, far from the shop (long delivery, three ways back).' },
-  { id: 'marina', name: 'Dinner Key Marina lot', at: [-476, -317], kind: 'lot', why: 'The marina car park behind City Hall: two ways out, through the park or along Pan American Drive.' },
-  { id: 'florida', name: 'Florida Avenue kerbside', at: [16, -100], kind: 'kerb', why: 'Quiet residential kerbs past Mary Street: a short run down busy Mary Street, or the long Grand Avenue loop.' }
-];
-// escape routes to the drop-off; `via` points are routed on the street graph. `service` allows service lanes.
-export const ESCAPES = [
-  { id: 'lot72-bayshore', from: 'lot72', name: 'Bayshore Run', style: 'fast',
-    via: [[-639, 187], [-650, 268], [-468, 128], [-361, -13], [-260, -143]],
-    note: 'Straight up the one-way Bayshore carriageway: fastest, but in plain sight of any unit behind you.' },
-  { id: 'lot72-darwin', from: 'lot72', name: 'Darwin Back Streets', style: 'cover',
-    via: [[-639, 187], [-478, 116], [-347, 271], [-290, 223], [-256, 180], [-254, 41]],
-    note: 'Darwin Street and the Tigertail curl, then 27th Avenue past the garage: slower, but buildings and trees break line of sight. About 110 m runs against a one-way.' },
-  { id: 'lot72-charthouse', from: 'lot72', name: 'Charthouse Waterfront', style: 'shortcut',
-    via: [[-639, 187], [-660, -47], [-426, 76], [-361, -13], [-260, -143]],
-    note: 'The marina service lane past the boat yards: tight, few police, rejoins Bayshore at Pan American Drive.' },
-  { id: 'marina-park', from: 'marina', name: 'Regatta Park Cut', style: 'cover',
-    via: [[-476, -317], [-316, -317], [-263, -216], [-261, -162]],
-    note: 'The park road round Regatta Park to the quiet end of 27th Avenue: the shortest delivery of all.' },
-  { id: 'marina-panam', from: 'marina', name: 'Pan American', style: 'fast',
-    via: [[-476, -317], [-557, -193], [-481, -122], [-378, -15], [-361, -13], [-260, -143]],
-    note: 'Pan American Drive to Bayshore: wide and quick, long sight lines for the police.' },
-  { id: 'florida-mary', from: 'florida', name: 'Mary Street', style: 'fast',
-    via: [[16, -100], [-52, -95], [-54, -143], [-122, -259], [-223, -194], [-261, -162]],
-    note: 'Mary Street to the Bayshore carriageway toward the shop: short and busy.' },
-  { id: 'florida-grand', from: 'florida', name: 'Grand Avenue Loop', style: 'decoy',
-    via: [[16, -100], [-52, -95], [-54, -143], [-63, -192], [30, -204], [-1, -397], [-122, -259], [-223, -194], [-261, -162]],
-    note: 'Out along Grand Avenue and back down McFarlane and Bayshore: twice the distance, for shaking a unit off before the shop.' }
-];
-export const RECOMMENDED = { precision: 'rookie', chop: 'lot72-darwin' };
-
 /* ----------------------------------------------------------------------------------------------- the builder */
 const lerp = (a, b, t) => a + (b - a) * t;
 function resample(pts, step) {
@@ -136,17 +101,16 @@ export function pointAt(path, s) {
 }
 export const roundPts = pts => pts.map(p => [Math.round(p[0] * 10) / 10, Math.round(p[1] * 10) / 10]);
 
-/* everything the page and the handoff need, built from the map data (and the live Chop Shop, which the world places) */
+/* everything the page and the handoff need, built from the map data */
 // the asphalt either side of (x, z) across heading h: distances to the left and right road edges (codeAt: the raster's
 // exact surface code; road and kerb count, gaps under .75 m are bridged)
 export function roadSpan(codeAt, road, x, z, h, max = 14) {
   const lx = Math.cos(h), lz = -Math.sin(h), edge = sd => { let last = 0, gap = 0; for (let u = .25; u <= max; u += .25) { if (road.includes(codeAt(x + lx * u * sd, z + lz * u * sd))) { last = u; gap = 0; } else if ((gap += .25) > .75) break; } return last; };
   return { left: edge(1), right: edge(-1) };
 }
-export function buildActivities(data, { chopShop = null, drivable = null, codeAt = null, road = [], bad = [] } = {}) {
+export function buildActivities(data, { drivable = null, codeAt = null, road = [] } = {}) {
   // drivable(ax, az, bx, bz): false where a solid (a wall, a building) crosses a mapped road segment
   const graph = streetGraph(data, { skip: ['service', 'track', 'construction'], drivable });
-  const graphAll = streetGraph(data, { skip: ['track', 'construction'], cost: { service: 2.5 }, drivable, wrongWay: 2.5 });
   // --- the precision course
   const route = graph.route(PRECISION.via);
   if (!route) throw new Error('precision course: no route');
@@ -177,47 +141,7 @@ export function buildActivities(data, { chopShop = null, drivable = null, codeAt
     gates, sections, brakeBox, boards, path: { pts: path.pts, S: path.S, W: path.W, names: path.names, length: path.length },
     streets: [...new Set(path.names)]
   };
-  // --- Chop Shop: hot spots and escape routes to the drop-off approach
-  const shop = chopShop ? { x: chopShop.x, z: chopShop.z, heading: chopShop.heading, approach: chopShop.approach, counter: chopShop.counter } : null;
-  const toShop = shop ? shop.approach : [-255, -123];
-  const hotspots = HOTSPOTS.map(h => ({ ...h, slots: hotspotSlots(data, h).filter(sl => !codeAt || ![...road, ...bad].includes(codeAt(sl.x, sl.z))) }));
-  const escapes = ESCAPES.map(e => {
-    const r = graphAll.route([...e.via, toShop]);
-    if (!r) return { ...e, pts: null, length: 0, streets: [] };
-    const pts = r.map(p => [p.x, p.z]); if (shop) pts.push([shop.x + Math.sin(shop.heading) * 2, shop.z + Math.cos(shop.heading) * 2]);
-    const streets = []; for (const p of r) { const n = p.name; if (n && streets.at(-1) !== n && !/^(service|secondary|secondary_link|tertiary_link)$/.test(n)) streets.push(n); }
-    const wrongWay = Math.round(r.reduce((a, p, i) => a + (i && p.wrong ? Math.hypot(p.x - r[i - 1].x, p.z - r[i - 1].z) : 0), 0));
-    return { ...e, pts: roundPts(pts), length: Math.round(pathLength(r)), streets, wrongWay };
-  });
-  return { version: ACTIVITY_VERSION, precision, chop: { shop, hotspots, escapes, recommended: RECOMMENDED.chop }, tiers: TIERS, restrictions: RESTRICTIONS };
-}
-
-/* fixed parked-car slots at a hot spot: a lot gets a row along its longest edge, a kerb its residential street */
-function hotspotSlots(data, h) {
-  const slots = [];
-  if (h.kind === 'lot') {
-    let best = null; for (const p of data.parking) { const c = p.p.reduce((m, q) => [m[0] + q[0] / p.p.length, m[1] + q[1] / p.p.length], [0, 0]), d = Math.hypot(c[0] - h.at[0], c[1] - h.at[1]); if (d < 60 && (!best || d < best.d)) best = { p, d, c }; }
-    if (!best) return slots;
-    const P = best.p.p; let bi = 0, bl = 0;
-    for (let i = 0; i < P.length; i++) { const a = P[i], b = P[(i + 1) % P.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l > bl) { bl = l; bi = i; } }
-    const a = P[bi], b = P[(bi + 1) % P.length], hd = Math.atan2(b[0] - a[0], b[1] - a[1]);
-    // inward normal: toward the lot's centre
-    let nx = Math.cos(hd), nz = -Math.sin(hd); if ((best.c[0] - a[0]) * nx + (best.c[1] - a[1]) * nz < 0) { nx = -nx; nz = -nz; }
-    for (let t = 4; t < bl - 4 && slots.length < 6; t += 3) {
-      const x = a[0] + (b[0] - a[0]) * t / bl + nx * 3.2, z = a[1] + (b[1] - a[1]) * t / bl + nz * 3.2;
-      slots.push({ x, z, heading: Math.atan2(-nx, -nz), kerb: false, hotspot: h.id });
-    }
-  } else {
-    // kerbside along the nearest residential street, both sides, every 7 m
-    let best = null; for (const r of data.roads) { if (r.c !== 'residential') continue; for (const p of r.p) { const d = Math.hypot(p[0] - h.at[0], p[1] - h.at[1]); if (d < 80 && (!best || d < best.d)) best = { r, d }; } }
-    if (!best) return slots;
-    const pts = resample(best.r.p, 7);
-    for (let i = 1; i < pts.length - 1 && slots.length < 6; i += 2) {
-      const a = pts[i - 1], b = pts[i + 1], hd = Math.atan2(b[0] - a[0], b[1] - a[1]), off = best.r.w / 2 + 1.1;
-      for (const side of [1, -1]) slots.push({ x: pts[i][0] - Math.cos(hd) * off * side, z: pts[i][1] + Math.sin(hd) * off * side, heading: hd + (side < 0 ? Math.PI : 0), kerb: true, hotspot: h.id });
-    }
-  }
-  return slots;
+  return { version: ACTIVITY_VERSION, precision, tiers: TIERS, restrictions: RESTRICTIONS };
 }
 
 /* the runtime course from dist/grove-activities.json (what the page loads): distances rebuilt from the polyline */

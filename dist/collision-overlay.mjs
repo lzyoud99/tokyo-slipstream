@@ -8,6 +8,7 @@ import * as pc from './vendor/playcanvas-2.24.1.min.mjs';
  *   cyan     each wheel: ground contact to wheel centre (suspension travel), red when the wheel is unloaded
  *   white    raised kerb edges (grove-relief.mjs) within 40 m */
 const C = { wall: new pc.Color(1, .25, .2), prop: new pc.Color(1, .6, .1), me: new pc.Color(.2, 1, .35), car: new pc.Color(1, .9, .2), wheel: new pc.Color(.2, .9, 1), off: new pc.Color(1, .1, .1), kerb: new pc.Color(1, 1, 1) };
+import { runSpan } from './grove-relief.mjs';
 export function makeCollisionOverlay(app, { raster, props, relief, solidCode, groundAt = null }) {
   let on = false; try { on = new URLSearchParams(location.search).has('hitboxes'); } catch {}
   const P = [], K = [];
@@ -44,7 +45,7 @@ export function makeCollisionOverlay(app, { raster, props, relief, solidCode, gr
       if (relief) for (const run of relief.runs) {
         if (Math.abs(run.a[0] - state.x) > 60 || Math.abs(run.a[1] - state.z) > 60) continue;
         const pt = (s2, lat) => [run.a[0] + run.fx * s2 + run.rx * lat * run.side, .17, run.a[1] + run.fz * s2 + run.rz * lat * run.side];
-        seg(pt(run.s0, run.w / 2), pt(run.s1, run.w / 2), C.kerb);
+        { const [a, b] = runSpan(run, run.w / 2); seg(pt(a, run.w / 2), pt(b, run.w / 2), C.kerb); }
       }
       // the player's physics box (vehicle.width is the half width), and every other car's
       const alt = state.jet ? state.jet.alt : 0;

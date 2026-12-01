@@ -1,4 +1,5 @@
-import { buildRelief, RELIEF } from './grove-relief.mjs';
+import { buildRelief, RELIEF, runSpan } from './grove-relief.mjs';
+import { continuations, isMain } from './grove-streets.mjs';
 import { cone, roadLamp, roadPalm, truss, tyre } from './grove-roadside.mjs';
 import { TOWER, airliner, controlTower, garageTrim, signFrame } from './grove-fixtures.mjs';
 import { dockCover, dockStrip, dockPlate, walkDetails, roadDetails } from './grove-street-details.mjs';
@@ -8,7 +9,7 @@ import { Geometry, attach, material, palm, palmFar, shadeTree, shadeTreeFar, tap
 import { asphaltMaterial, waterMaterial, onWeather } from './playcanvas-atmosphere.mjs';
 import { placeWorkshop } from './grove-workshop.mjs';
 import { S } from './grove-raster.mjs';
-import { headingOf, spline } from './grove-design.mjs';
+import { headingOf } from './grove-design.mjs';
 import { addBuilding, facadeMaterial } from './grove-buildings.mjs';
 import { LANDMARKS, LANDMARK_SKIP } from './grove-landmarks.mjs';
 
@@ -53,7 +54,7 @@ function unlitTextured(tex, opts = {}) {
   m.update(); return m;
 }
 
-export function buildGroveWorld(app, data, design, raster, terrain = null) {
+export function buildGroveWorld(app, data, design, raster, terrain = null, lights = []) {
   const device = app.graphicsDevice;
   // v110.43 elevation (grove-terrain.mjs): every static mesh is lifted by the ground height at its own (x, z); long
   // triangles are split first so roads, kerbs and lawns follow the same curve. Entities placed by position sit on TH.
@@ -115,21 +116,30 @@ export function buildGroveWorld(app, data, design, raster, terrain = null) {
   }
   // dashed line along a polyline
   function dashes(pts, width, y, color, dash, gap, offset = 0, mask = null) {
-    let acc = 0, on = true, run = [];
-    for (let i = 1; i < pts.length; i++) {
-      const a = pts[i - 1], b = pts[i], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (!l) continue;
-      const nx = -(b[1] - a[1]) / l, nz = (b[0] - a[0]) / l;
+    let acc = 0, on = true;
+    // v110.82: the line follows the road round a bend (each point is moved along the bend's own mitre), and the short
+    // steps used to test the mask are drawn as one piece
+    const N = pts.length, norm = (a, b) => { const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [-(b[1] - a[1]) / l, (b[0] - a[0]) / l]; };
+    const moved = pts.map((p, i) => {
+      const loop = N > 2 && Math.hypot(pts[0][0] - pts[N - 1][0], pts[0][1] - pts[N - 1][1]) < .01;
+      const prev = i ? pts[i - 1] : loop ? pts[N - 2] : null, next = i < N - 1 ? pts[i + 1] : loop ? pts[1] : null;
+      const a = prev && norm(prev, p), b = next && norm(p, next), m = a && b ? [a[0] + b[0], a[1] + b[1]] : a || b, l = Math.hypot(m[0], m[1]) || 1, u = [m[0] / l, m[1] / l], k = a ? Math.max(.5, u[0] * a[0] + u[1] * a[1]) : 1;
+      return [p[0] + u[0] * offset / k, p[1] + u[1] * offset / k];
+    });
+    let open = null;
+    const close = () => { if (open) { ribbon(open, width, y, color, { kind: 'lit' }); open = null; } };
+    for (let i = 1; i < N; i++) {
+      const a = moved[i - 1], b = moved[i], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l < 1e-6) continue;
       let t = 0;
-      while (t < l) {
-        const left = (on ? dash : gap) - acc, step = Math.min(left, l - t, mask ? 1.5 : Infinity);
-        const p = [a[0] + (b[0] - a[0]) * (t / l) + nx * offset, a[1] + (b[1] - a[1]) * (t / l) + nz * offset];
-        const q = [a[0] + (b[0] - a[0]) * ((t + step) / l) + nx * offset, a[1] + (b[1] - a[1]) * ((t + step) / l) + nz * offset];
-        if (on && !(mask && mask([(p[0] + q[0]) / 2, (p[1] + q[1]) / 2]))) ribbon([p, q], width, y, color, { kind: 'lit' });
+      while (t < l - 1e-6) {
+        const step = Math.min((on ? dash : gap) - acc, l - t, mask ? 1 : Infinity);
+        const p = [a[0] + (b[0] - a[0]) * (t / l), a[1] + (b[1] - a[1]) * (t / l)], q = [a[0] + (b[0] - a[0]) * ((t + step) / l), a[1] + (b[1] - a[1]) * ((t + step) / l)];
+        if (on && !(mask && mask([(p[0] + q[0]) / 2, (p[1] + q[1]) / 2]))) { if (!open) open = [p, q]; else if (t > 1e-6) open[open.length - 1] = q; else open.push(q); } else close();
         t += step; acc += step;
-        if (acc >= (on ? dash : gap) - 1e-6) { acc = 0; on = !on; }
+        if (acc >= (on ? dash : gap) - 1e-6) { acc = 0; on = !on; close(); }
       }
     }
-    void run;
+    close();
   }
   const polyFill = (g, ring, y, color, uvScale = 0) => {
     const pts = ring.map(p => [p[0], y, p[1]]);
@@ -208,66 +218,124 @@ export function buildGroveWorld(app, data, design, raster, terrain = null) {
   }
 
   // ---------- roads
-  const MAJOR = new Set(['trunk', 'primary', 'secondary', 'tertiary', 'primary_link', 'secondary_link', 'tertiary_link', 'trunk_link']);
-  let roadIndex = 0;
-  // Markings stop at the mouth of a junction: a street's lines are not drawn inside I-95 (and its ramps) or inside a
-  // wider street it meets (equal widths: the earlier street keeps its lines). Where a street's end meets such a road,
-  // a broken give-way line is painted across it.
-  const majors = data.roads.filter(r => MAJOR.has(r.c));
+  /* v110.82: every mapped street is drawn as a real road (before, 391 of the 506 were only painted on the 1 m ground
+   * picture). Streets are ranked: main streets first, then residential, then service lanes.
+   *  - all the lines lie at one height (MARK), above every road surface, so no road covers another road's lines;
+   *  - a street's lines stop where it meets a street that ranks above it, and run straight through the joins between
+   *    pieces of the same street (grove-streets.mjs);
+   *  - nothing of a street is drawn on I-95 itself;
+   *  - where a street meets one that ranks above it, its approach side gets a give-way line (main streets) or a stop line. */
+  const MARK = .07, WHITE = '#f2f2ee', YELLOW = '#e7c24a', EDGING = '#b9b5aa';
+  const order = r => isMain(r) ? 0 : r.c === 'service' || r.c === 'track' || r.c === 'construction' ? 2 : 1;
+  const streets = data.roads.map((r, index) => ({ r, index })).sort((a, b) => order(a.r) - order(b.r) || a.index - b.index);
+  const majorCount = streets.filter(q => isMain(q.r)).length, rankOf = new Map(streets.map((q, rank) => [q.index, rank]));
+  const joined = continuations(data.roads), sameStreet = streets.map(q => new Set([...joined[q.index]].map(i => rankOf.get(i))));
   const segGrid = new Map(), G2 = 25, gk = (x, z) => Math.floor(x / G2) + ',' + Math.floor(z / G2);
   const addSegs = (pts, w, rank) => { for (let i = 1; i < pts.length; i++) { const a = pts[i - 1], b = pts[i], seg = { a, b, w, rank };
     const n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 10) + 1; const keys = new Set();
     for (let k = 0; k <= n; k++) keys.add(gk(a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n));
     for (const key of keys) { if (!segGrid.has(key)) segGrid.set(key, []); segGrid.get(key).push(seg); } } };
-  majors.forEach((r, i) => addSegs(r.p, r.w, i));
-  addSegs(design.i95.dense, design.i95.width, -2); for (const j of data.layout.junctions) addSegs(j.road, 9, -1);
   const segDist = (p, s2) => { const dx = s2.b[0] - s2.a[0], dz = s2.b[1] - s2.a[1], l2 = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((p[0] - s2.a[0]) * dx + (p[1] - s2.a[1]) * dz) / l2)); return Math.hypot(s2.a[0] + dx * t - p[0], s2.a[1] + dz * t - p[1]); };
+  const nearSegs = function* (p) { const cx = Math.floor(p[0] / G2), cz = Math.floor(p[1] / G2); for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) yield* segGrid.get((cx + dx) + ',' + (cz + dz)) || []; };
+  streets.forEach((q, rank) => addSegs(q.r.p, q.r.w, rank));
+  // a ramp that lies along a main street (Grand Avenue) uses that street's own lines
+  const ramps = design.i95.ramps.map(j => ({ ...j, along: j.dense.filter(p => { for (const s2 of nearSegs(p)) if (s2.rank < majorCount && segDist(p, s2) < 2.5) return true; return false; }).length > j.dense.length * .6 }));
+  for (const j of ramps) if (!j.along) addSegs(j.dense, 9, -1);
+  addSegs(design.i95.dense, design.i95.width, -2);
+  const on95 = (p, reach = 12.6) => { for (const s2 of nearSegs(p)) if (s2.rank === -2 && segDist(p, s2) < reach) return true; return false; };
+  const paved = (poly, p) => { let c = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const [ax, az] = poly[i], [bx, bz] = poly[j]; if ((az > p[1]) !== (bz > p[1]) && p[0] < (bx - ax) * (p[1] - az) / (bz - az) + ax) c = !c; } return c; };
   // (I-95 masks out to the far face of its wall, 12.9 + 0.32 m, plus 0.5 m: no street line touches the barrier)
-  const maskFor = (w, rank) => p => { const cx = Math.floor(p[0] / G2), cz = Math.floor(p[1] / G2);
-    for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) for (const s2 of segGrid.get((cx + dx) + ',' + (cz + dz)) || []) {
-      if (s2.rank === rank || !(s2.w > w || (s2.w === w && s2.rank < rank) || s2.rank < 0)) continue;
-      if (segDist(p, s2) < (s2.rank === -2 ? 13.75 : s2.w / 2 + .3)) return s2.rank === -2 ? 'i95' : 'road';
+  const maskFor = (w, rank) => p => {
+    for (const s2 of nearSegs(p)) {
+      if (s2.rank === rank || (rank >= 0 && sameStreet[rank].has(s2.rank))) continue;
+      const above = s2.rank < 0 ? s2.rank < rank : rank < 0 ? s2.rank < majorCount
+        : rank < majorCount ? s2.rank < majorCount && (s2.w > w || (s2.w === w && s2.rank < rank)) : s2.rank < rank;
+      if (above && segDist(p, s2) < (s2.rank === -2 ? 13.75 : s2.w / 2 + .3)) return s2.rank === -2 ? 'i95' : 'road';
     }
     return false; };
-  const openTo95 = p => design.i95.connections.some(c => Math.hypot(c.at[0] - p[0], c.at[1] - p[1]) < 25)
-    || data.layout.junctions.some(j => j.road.some(q => Math.hypot(q[0] - p[0], q[1] - p[1]) < 18));
+  // edges and edge lines also stop at any street that joins from the side, at turning circles and in the I-95 entrances
+  const edgeMask = (mask, rank) => p => {
+    if (mask(p)) return true;
+    for (const s2 of nearSegs(p)) if (s2.rank !== rank && !(rank >= 0 && sameStreet[rank].has(s2.rank)) && segDist(p, s2) < s2.w / 2 + .1) return true;
+    return raster.culdesacs.some(c => Math.hypot(c.x - p[0], c.z - p[1]) < c.r + .3) || design.i95.mouths.some(m => Math.hypot(m.at[0] - p[0], m.at[1] - p[1]) < 60 && m.polys.some(q => paved(q, p))); };
+  // the parts of a line that may be drawn: cut every half metre only where something has to be left out
+  const pieces = (pts, keep) => {
+    const all = []; let run = [], whole = true;
+    for (let i = 1; i < pts.length; i++) {
+      const a = pts[i - 1], b = pts[i], n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / .5));
+      for (let k = i === 1 ? 0 : 1; k <= n; k++) { const p = [a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n];
+        if (keep(p)) { if (k === 0 || k === n || !run.length) run.push(p); else run.tail = p; if (k === 0 || k === n) run.tail = null; }
+        else { whole = false; if (run.tail) run.push(run.tail); if (run.length > 1) all.push([...run]); run = []; } }
+    }
+    if (run.length > 1) all.push([...run]);
+    return whole ? [pts] : all;
+  };
+  const solid = (pts, w, color, off, mask) => dashes(pts, w, MARK, color, 1e9, 0, off, mask);
+  // a line across the side of the street that drives towards `dir`, at a point on its middle (all of a one-way street)
+  const approach = (at, dir, w, oneway, kind) => {
+    const r = [-dir[1], dir[0]], from = oneway ? -w / 2 + .3 : .25, to = w / 2 - .3, P = (k, f = 0) => [at[0] + r[0] * k + dir[0] * f, at[1] + r[1] * k + dir[1] * f];
+    if (kind === 'stop') ribbon([P(from), P(to)], .45, MARK, WHITE, { kind: 'lit' });
+    else for (let k = from; k < to; k += .9) ribbon([P(k), P(Math.min(to, k + .55))], .3, MARK, WHITE, { kind: 'lit' });
+  };
+  const atSignal = p => lights.some(l => Math.hypot(l.x - p[0], l.z - p[1]) < 28);
   const litAt = (x, z) => chunkOf(x, z).lit, pointY = new Map(), pointKey = p => p[0].toFixed(1) + ',' + p[1].toFixed(1);   // the drawn height of the road at each of its points
-  majors.forEach((r, rank) => {
-    const y = .03 + (roadIndex++ % 24) * .0012, mask = maskFor(r.w, rank);
-    ribbon(r.p, r.w, y, '#ffffff', { kind: 'road' });
-    for (const p of r.p) pointY.set(pointKey(p), Math.max(y, pointY.get(pointKey(p)) || 0));
-    if (r.w >= 6) triangles += roadDetails(litAt, r.p, r.w, y, rank, p => !!mask(p));   // v110.69: covers and repaired patches
-    if (r.w >= 9 && !r.o) { dashes(r.p, .12, y + .004, '#e7c24a', 1e9, 0, .14, mask); dashes(r.p, .12, y + .004, '#e7c24a', 1e9, 0, -.14, mask); }
-    else if (r.o && r.w >= 6.5) dashes(r.p, .12, y + .004, '#f2f2ee', 3, 6, 0, mask);
-    else if (!r.o) dashes(r.p, .11, y + .004, '#e7c24a', 3, 5, 0, mask);
-    if (!r.o && r.w >= 12.8) for (const sd of [-1, 1]) dashes(r.p, .12, y + .004, '#f2f2ee', 3, 6, sd * r.w / 4, mask);   // two lanes each way (grove-traffic lanesOf)
-    if (r.w >= 9) { dashes(r.p, .14, y + .004, '#f2f2ee', 1e9, 0, r.w / 2 - .35, mask); dashes(r.p, .14, y + .004, '#f2f2ee', 1e9, 0, -(r.w / 2 - .35), mask); }
-    // give-way line at each end that opens onto a wider road: walk in from the end to the first unmasked metre
-    for (const end of [0, 1]) {
-      const pts = end ? [...r.p].reverse() : r.p, what = mask(pts[0]); if (!what) continue;
-      const closed = what === 'i95' && !openTo95(pts[0]);   // meets the motorway wall with no opening: a dead end
-      let walked = 0;
-      for (let i = 1; i < pts.length && walked < 40; i++) {
-        const a = pts[i - 1], b = pts[i], l = Math.hypot(b[0] - a[0], b[1] - a[1]); let found = null;
-        for (let t = 0; t <= l; t += .5) { const q = [a[0] + (b[0] - a[0]) * t / l, a[1] + (b[1] - a[1]) * t / l]; if (!mask(q)) { found = q; break; } }
-        walked += l;
-        if (found) { const ux = (b[0] - a[0]) / l, uz = (b[1] - a[1]) / l, nx = -uz, nz = ux, half = r.w / 2 - .3, at = [found[0] + ux * .4, found[1] + uz * .4];
-          if (closed) {
-            // dead end at the wall: a solid end line across the street, and a red/white chevron board on the wall
-            ribbon([[at[0] - nx * half, at[1] - nz * half], [at[0] + nx * half, at[1] + nz * half]], .45, y + .005, '#f2f2ee', { kind: 'lit' });
-            const wallAt = [at[0] - ux * 1.2, at[1] - uz * 1.2], c2 = chunkOf(...wallAt), hb = Math.atan2(ux, uz);   // boards face along the street (box width runs across it)
-            // two rows of chevron boards across the street mouth (0.9-2.1 m: readable over the bonnet from the street)
-            const span = Math.min(half, 3.2), nb = Math.max(4, Math.round(span * 2 / .6));
-            for (const [yb, ph] of [[.9, 0], [1.55, 1]]) for (let k = 0; k < nb; k++) { const t = -span + (k + .5) * (2 * span / nb), col = (k + ph) % 2 ? '#f4f2ec' : '#c8202f';
-              c2.lit.box(wallAt[0] + nx * t, yb, wallAt[1] + nz * t, 2 * span / nb - .04, .55, .05, col, col, hb); }
-            for (const t of [-span - .1, span + .1]) c2.lit.box(wallAt[0] + nx * t, 0, wallAt[1] + nz * t, .09, 2.2, .09, '#9aa0a5', '#9aa0a5', hb);
-            c2.glow.box(wallAt[0] - nx * span, 2.22, wallAt[1] - nz * span, .2, .2, .2, '#ffb43a'); c2.glow.box(wallAt[0] + nx * span, 2.22, wallAt[1] + nz * span, .2, .2, .2, '#ffb43a');
-            triangles += 80;
-          } else for (let k = -half; k < half; k += .9) ribbon([[at[0] + nx * k, at[1] + nz * k], [at[0] + nx * Math.min(half, k + .55), at[1] + nz * Math.min(half, k + .55)]], .3, y + .005, '#f2f2ee', { kind: 'lit' });
-          break; }
+  const roadStats = { streets: 0, approaches: 0 };
+  streets.forEach(({ r }, rank) => {
+    if (r.p.length < 2) return;
+    const main = rank < majorCount, y = main ? .03 + (rank % 24) * .0012 : order(r) === 1 ? .022 + (rank % 6) * .001 : .014 + (rank % 7) * .001, mask = maskFor(r.w, rank), edges = edgeMask(mask, rank);
+    const keep = p => { if (on95(p)) return false; if (main) return true; const c = raster.at(p[0], p[1]); return c !== S.OUT && c !== S.WATER; };
+    const drawn = pieces(r.p, keep); if (drawn.length) roadStats.streets++;
+    for (const part of drawn) ribbon(part, r.w, y, '#ffffff', { kind: 'road' });
+    if (main) for (const p of r.p) pointY.set(pointKey(p), Math.max(y, pointY.get(pointKey(p)) || 0));
+    for (const part of drawn) {
+      if (main && r.w >= 6) triangles += roadDetails(litAt, part, r.w, y, rank, p => !!mask(p));   // v110.69: covers and repaired patches
+      if (main) {
+        if (r.w >= 9 && !r.o) { solid(part, .12, YELLOW, .14, mask); solid(part, .12, YELLOW, -.14, mask); }
+        else if (r.o && r.w >= 6.5) dashes(part, .12, MARK, WHITE, 3, 6, 0, mask);
+        else if (!r.o) dashes(part, .11, MARK, YELLOW, 3, 5, 0, mask);
+        if (!r.o && r.w >= 12.8) for (const sd of [-1, 1]) dashes(part, .12, MARK, WHITE, 3, 6, sd * r.w / 4, mask);   // two lanes each way (grove-traffic lanesOf)
+        if (r.w >= 9) for (const sd of [1, -1]) solid(part, .14, WHITE, sd * (r.w / 2 - .35), edges);
+      } else {
+        if (order(r) === 1 && !r.o && r.w >= 5.5) dashes(part, .11, MARK, YELLOW, 3, 6, 0, p => mask(p) || raster.culdesacs.some(c => Math.hypot(c.x - p[0], c.z - p[1]) < c.r + 1));
+        // a flush concrete edge (raised curbs stay on the main streets: cars park half on these verges)
+        for (const sd of [1, -1]) solid(part, order(r) === 1 ? .3 : .18, EDGING, sd * (r.w / 2 - .12), edges);
       }
     }
+    // each end that meets a street ranking above it: walk in from the end to the first open metre
+    for (const end of [0, 1]) {
+      const pts = end ? [...r.p].reverse() : r.p; if (mask(pts[0]) !== 'road' || atSignal(pts[0]) || (r.o && !end)) continue;   // a one-way street starts here: nothing arrives
+      let walked = 0, found = null;
+      for (let i = 1; i < pts.length && walked < 40 && !found; i++) {
+        const a = pts[i - 1], b = pts[i], l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        for (let t = 0; t <= l; t += .5) { const q = [a[0] + (b[0] - a[0]) * t / l, a[1] + (b[1] - a[1]) * t / l]; if (!mask(q)) { found = { q, d: [(a[0] - b[0]) / l, (a[1] - b[1]) / l] }; break; } }
+        walked += l;
+      }
+      if (found && keep(found.q)) { roadStats.approaches++; approach([found.q[0] - found.d[0] * .5, found.q[1] - found.d[1] * .5], found.d, r.w, r.o, main ? 'give' : 'stop'); }
+    }
   });
+  // turning circles: the road surface, with the same flush edge
+  for (const c of raster.culdesacs) {
+    const ring = Array.from({ length: 28 }, (_, k) => [c.x + Math.sin(k / 28 * 6.2832) * c.r, c.z + Math.cos(k / 28 * 6.2832) * c.r]), g = chunkOf(c.x, c.z);
+    polyFill(g.road, ring, .0125, '#ffffff', .25);
+    solid([...ring, ring[0]], .3, EDGING, 0, p => { for (const s2 of nearSegs(p)) if (segDist(p, s2) < s2.w / 2 + .1) return true; return false; });
+  }
+  // v110.82: the I-95 entrances. Paved corners, a give-way line for drivers joining, and barricades on the streets that stop at the wall
+  for (const m of design.i95.mouths) {
+    for (const q of m.polys) polyFill(chunkOf(m.at[0], m.at[1]).road, q, m.kind === 'street' ? .0605 : .0485, m.kind === 'street' ? '#ffffff' : '#d9d9d6', .25);
+    const d = [-m.u[0], -m.u[1]], across = Math.max(.3, Math.abs(d[0] * m.n[0] + d[1] * m.n[1])), back = Math.min(16, 1.4 / across + m.w / 2 * Math.sqrt(1 - across * across) / across);
+    if (!m.oneway || (m.line.at(-1)[0] - m.line[0][0]) * d[0] + (m.line.at(-1)[1] - m.line[0][1]) * d[1] > 0) approach([m.at[0] - d[0] * back, m.at[1] - d[1] * back], d, m.w, m.oneway, 'give');
+  }
+  for (const e of design.i95.deadEnds) {
+    const across = Math.max(.35, Math.abs(e.u[0] * e.n[0] + e.u[1] * e.n[1])), half = Math.min(9, e.w / 2 / across), hb = Math.atan2(-e.t[1], e.t[0]), g = chunkOf(e.at[0], e.at[1]);
+    // two rows of chevron boards on top of the wall itself, so they add nothing new to hit
+    const n = Math.max(4, Math.round(half * 2 / .6));
+    for (const [yb, ph] of [[.9, 0], [1.5, 1]]) for (let k = 0; k < n; k++) { const t = -half + (k + .5) * 2 * half / n, col = (k + ph) % 2 ? '#f4f2ec' : '#c8202f';
+      g.lit.box(e.at[0] + e.t[0] * t, yb, e.at[1] + e.t[1] * t, 2 * half / n - .04, .52, .05, col, col, hb); }
+    for (const t of [-half, half]) { g.lit.box(e.at[0] + e.t[0] * t, .8, e.at[1] + e.t[1] * t, .09, 1.34, .09, '#9aa0a5', '#9aa0a5', hb); g.glow.box(e.at[0] + e.t[0] * t, 2.16, e.at[1] + e.t[1] * t, .2, .2, .2, '#ffb43a'); }
+    const back = Math.min(12, 1.6 / across + e.w / 2 * Math.sqrt(1 - across * across) / across), q = [e.at[0] + e.u[0] * back, e.at[1] + e.u[1] * back];
+    ribbon([[q[0] - e.u[1] * (e.w / 2 - .3), q[1] + e.u[0] * (e.w / 2 - .3)], [q[0] + e.u[1] * (e.w / 2 - .3), q[1] - e.u[0] * (e.w / 2 - .3)]], .45, MARK, WHITE, { kind: 'lit' });
+    triangles += 80;
+  }
   // v110.39: raised sidewalks and kerbs on the main streets (grove-relief.mjs): the same runs the suspension drives on.
   // Sidewalk top 0.13 m over the road, a lighter kerb-top strip with a bevelled face to the road, an outer face to
   // the verge, and each end ramps down over 0.6 m (a curb cut at every junction, driveway and access lane).
@@ -278,20 +346,20 @@ export function buildGroveWorld(app, data, design, raster, terrain = null) {
     const P = (run, s, lat, y) => [run.a[0] + run.fx * s + run.rx * lat * run.side, y, run.a[1] + run.fz * s + run.rz * lat * run.side];
     for (const run of relief.runs) {
       const g = chunkOf(run.a[0] + run.fx * (run.s0 + run.s1) / 2, run.a[1] + run.fz * (run.s0 + run.s1) / 2).lit;
-      const i0 = run.w / 2, i1 = i0 + inner, k1 = i0 + .28, o = i0 + RELIEF.walk, s0 = run.s0, s1 = run.s1, a0 = s0 + cut, a1 = Math.max(a0 + .1, s1 - cut);
+      const i0 = run.w / 2, i1 = i0 + inner, k1 = i0 + .28, o = i0 + RELIEF.walk;
       const up = [0, 1, 0], toRoad = [-run.rx * run.side, 0, -run.rz * run.side], out = [run.rx * run.side, 0, run.rz * run.side];
       const quad = (pts, n, col) => { g.polygon(pts, col, [n, n, n, n]); triangles += 2; };
+      // the ends at each distance from the road (v110.82: mitred at a bend), and where the full height starts and stops
+      const lo = lat => runSpan(run, lat)[0], hi = lat => runSpan(run, lat)[1], a0 = lat => lo(lat) + (run.j0 ? 0 : cut), a1 = lat => Math.max(a0(lat) + .05, hi(lat) - (run.j1 ? 0 : cut));
       // tops: kerb strip and sidewalk, full height between the ramps
-      quad([P(run, a0, i1, top), P(run, a0, k1, top), P(run, a1, k1, top), P(run, a1, i1, top)], up, '#e6e2d9');
-      quad([P(run, a0, k1, top), P(run, a0, o, top), P(run, a1, o, top), P(run, a1, k1, top)], up, '#c9c4b8');
-      // the ramps down at both ends (curb cuts)
-      for (const [e0, e1] of [[s0, a0], [a1, s1]]) {
-        const lowFirst = e0 === s0, y0 = lowFirst ? Y0 + .004 : top, y1 = lowFirst ? top : Y0 + .004;
-        quad([P(run, e0, i1, y0), P(run, e0, o, y0), P(run, e1, o, y1), P(run, e1, i1, y1)], up, '#c3beb2');
-      }
+      quad([P(run, a0(i1), i1, top), P(run, a0(k1), k1, top), P(run, a1(k1), k1, top), P(run, a1(i1), i1, top)], up, '#e6e2d9');
+      quad([P(run, a0(k1), k1, top), P(run, a0(o), o, top), P(run, a1(o), o, top), P(run, a1(k1), k1, top)], up, '#c9c4b8');
+      // the ramps down at both ends (curb cuts), but not where the next piece carries on
+      if (!run.j0) quad([P(run, lo(i1), i1, Y0 + .004), P(run, lo(o), o, Y0 + .004), P(run, a0(o), o, top), P(run, a0(i1), i1, top)], up, '#c3beb2');
+      if (!run.j1) quad([P(run, a1(i1), i1, top), P(run, a1(o), o, top), P(run, hi(o), o, Y0 + .004), P(run, hi(i1), i1, Y0 + .004)], up, '#c3beb2');
       // the kerb face (bevelled) toward the road, and the outer face toward the verge
-      quad([P(run, a0, i0, Y0), P(run, a0, i1, top), P(run, a1, i1, top), P(run, a1, i0, Y0)], toRoad, '#aaa497');
-      quad([P(run, a0, o, top), P(run, a0, o, Y0), P(run, a1, o, Y0), P(run, a1, o, top)], out, '#9f998c');
+      quad([P(run, a0(i0), i0, Y0), P(run, a0(i1), i1, top), P(run, a1(i1), i1, top), P(run, a1(i0), i0, Y0)], toRoad, '#aaa497');
+      quad([P(run, a0(o), o, top), P(run, a0(o), o, Y0), P(run, a1(o), o, Y0), P(run, a1(o), o, top)], out, '#9f998c');
       triangles += walkDetails(g, run, { top, walk: RELIEF.walk, gutter: (pointY.get(pointKey(run.a)) ?? .0576) + .004 });   // v110.69: joints and drains
     }
   }
@@ -300,12 +368,22 @@ export function buildGroveWorld(app, data, design, raster, terrain = null) {
   {
     const hw = design.i95.dense, W = design.i95.width;   // same curve as the raster and the barriers
     ribbon(hw, W, .045, '#d9d9d6', { kind: 'road' });
-    for (const o of [-.3, .3]) dashes(hw, .15, .055, '#e7c24a', 1e9, 0, o);
+    for (const o of [-.3, .3]) dashes(hw, .15, MARK, '#e7c24a', 1e9, 0, o);
     for (const s of [-1, 1]) {
-      dashes(hw, .18, .055, '#f4f4f0', 1e9, 0, s * (W / 2 - .6));
-      for (const k of [1, 2]) dashes(hw, .14, .055, '#f4f4f0', 3, 9, s * (.9 + k * 3.65));
+      // the edge line becomes short dashes across each entrance
+      const gate = p => design.i95.mouths.some(m => Math.hypot(m.at[0] - p[0], m.at[1] - p[1]) < 60 && m.edge.some((q, k) => k && segDist(p, { a: m.edge[k - 1], b: q }) < 2.2));
+      dashes(hw, .18, MARK, '#f4f4f0', 1e9, 0, s * (W / 2 - .6), gate);
+      dashes(hw, .18, MARK, '#f4f4f0', .9, 1.8, s * (W / 2 - .6), p => !gate(p));
+      for (const k of [1, 2]) dashes(hw, .14, MARK, '#f4f4f0', 3, 9, s * (.9 + k * 3.65));
     }
-    for (const j of data.layout.junctions) { const p = spline(j.road, false, 3); ribbon(p, 9, .05, '#d9d9d6', { kind: 'road' }); }
+    // ramps: the same curve the car drives on, drawn up to the carriageway, with their own lines
+    for (const j of ramps) for (const part of pieces(j.dense, p => !on95(p))) {
+      if (!j.along) ribbon(part, 9, .0475, '#d9d9d6', { kind: 'road' });
+      if (j.along) continue;
+      const mask = maskFor(9, -1), edges = edgeMask(mask, -1);
+      for (const o of [-.14, .14]) solid(part, .12, YELLOW, o, mask);
+      for (const o of [-1, 1]) solid(part, .14, WHITE, o * 4.15, edges);
+    }
     // jersey barriers (both sides of I-95 and the closures: design.barriers, the same lines the raster makes solid)
     const jersey = b => { for (let i = 1; i < b.length; i++) {
       const a = b[i - 1], c = b[i], c2 = chunkOf(a[0], a[1]);
@@ -696,7 +774,7 @@ export function buildGroveWorld(app, data, design, raster, terrain = null) {
     const walk = (pts, every, start, fn) => { let acc = start; for (let i = 1; i < pts.length; i++) { const a = pts[i - 1], b = pts[i], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (!l) continue;
       while (acc <= l) { fn([a[0] + (b[0] - a[0]) * acc / l, a[1] + (b[1] - a[1]) * acc / l], headingOf(a, b)); acc += every; } acc -= l; } };
     for (const r of data.roads) {
-      if (!MAJOR.has(r.c) || r.p.length < 2 || /link/.test(r.c)) continue;
+      if (!isMain(r) || r.p.length < 2 || /link/.test(r.c)) continue;
       let k = 0;
       walk(r.p, 17, 8, (p, h) => {
         const side = k++ % 2 ? 1 : -1, rx = -Math.cos(h) * side, rz = Math.sin(h) * side, off = r.w / 2 + 1.1;   // right of travel x side
@@ -826,7 +904,7 @@ export function buildGroveWorld(app, data, design, raster, terrain = null) {
 
   let frame = 0;
   return {
-    root, triangles, buildingKinds: kinds, relief, props, workshop, chunkEntities, beacons, garageDoor, minimap, water, textCanvas, ground: TH, terrain, furniture,
+    root, triangles, roadStats, buildingKinds: kinds, relief, props, workshop, chunkEntities, beacons, garageDoor, minimap, water, textCanvas, ground: TH, terrain, furniture,
     update(camera, phase) {
       frame++;
       const p = camera.getPosition();

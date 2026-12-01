@@ -34,7 +34,8 @@ import { furnishGarage, GARAGE_BENCH } from './grove-interiors.mjs';
 import { buildDesign, headingOf } from './grove-design.mjs';
 import { S, SURFACE, buildRaster, reachable, snapMarkers, ROAD_ONLY } from './grove-raster.mjs';
 import { buildGroveWorld } from './playcanvas-grove.mjs';
-import { buildRoadGraph, makeTraffic, parkingSlots, walkways, walkPose, signal, poseOn } from './grove-traffic.mjs';
+import { HIGHWAY, exitEdge, highwayCode, exitCuts, DIVIDER, END_WALL, CLOSED_EXIT } from './highway-exit.mjs';
+import { buildRoadGraph, makeTraffic, parkingSlots, walkways, walkPose, signal, poseOn, STOP_LINE } from './grove-traffic.mjs';
 
 /* Coconut Grove open world (v110 beta). Three places share one PlayCanvas scene and one car:
  *   garage   - the Grove at Grand Bay showroom (off-map room): pick a car, paint and edition; the car is
@@ -86,8 +87,8 @@ function makeTrafficStyle(app, [type, paint, modelId]) {
 /* ------------------------------------------------------------------ the endless I-95 (off-map, along +Z) */
 // The endless run and the garage room live near the origin (the district is hidden while they are shown): at
 // x = 9000 the 1 mm float32 spacing made closely layered body panels z-fight (black blotches on the paint).
-const DIVIDER_FROM = 40, VERGE = 200;
-const HX = 0, LANE = 3.6, LANES = [1.5, .5, -.5, -1.5].map(n => HX + n * LANE), EDGE = 7.6, SHOULDER = 10.1, PERIOD = 1500, EXIT_AT = 1100, EXIT_LEN = 210;
+const VERGE = 200;
+const HX = 0, LANE = 3.6, LANES = [1.5, .5, -.5, -1.5].map(n => HX + n * LANE), EDGE = HIGHWAY.edge, SHOULDER = HIGHWAY.shoulder, PERIOD = HIGHWAY.period, EXIT_AT = HIGHWAY.exitAt, EXIT_LEN = HIGHWAY.exitLength;
 const EXITS = [
   { id: 'grove', title: 'The Grove', sub: 'Exit 1A · Grand Ave · Bayshore', open: true },
   { id: 'gp', title: 'Miami GP', sub: 'Hard Rock Stadium · Coming soon', open: false },
@@ -100,17 +101,9 @@ let HW_SHIFT = 0;
 const REBASE_AT = 2 * 1500 + 100;
 const exitOf = z => { const k = Math.floor(z / PERIOD); return { k, type: EXITS[(((k + HW_SHIFT) % 3) + 3) % 3], z0: k * PERIOD + EXIT_AT }; };
 function highwaySurface(x, z) {
-  const dx = x - HX, e = exitOf(z), into = z - e.z0;
-  // right side (-X) gets an exit lane between z0 - 60 (taper) and z0 + EXIT_LEN
-  let right = -SHOULDER;
-  if (into > -60 && into < EXIT_LEN) right = -(SHOULDER + 3.6 * clamp((into + 60) / 60, 0, 1));
-  if (dx > SHOULDER || dx < right) return HSOLID;
-  if (!e.type.open && into > 40 && into < 46 && dx < -EDGE - .3) return HSOLID;              // barrels across a closed exit
-  if (into >= EXIT_LEN - 4 && dx < -EDGE - .3) return HSOLID;                                // exit lane end
-  // the concrete divider between the through lanes and the exit lane, from the end of the gore to the ramp end:
-  // exactly the drawn box (centre EDGE + .45, 0.5 m wide, DIVIDER_FROM..EXIT_LEN)
-  if (into >= DIVIDER_FROM && into <= EXIT_LEN && dx <= -EDGE - .2 && dx >= -EDGE - .7) return HSOLID;
-  return Math.abs(dx) < EDGE ? HROAD : HSHOULDER;
+  // v110.82: exactly the walls that are drawn (highway-exit.mjs)
+  const e = exitOf(z), c = highwayCode(x - HX, z - e.z0, e.type.open);
+  return c === 'wall' ? HSOLID : c === 'road' ? HROAD : HSHOULDER;
 }
 /* v110.47 (QA): the endless I-95's overhead gantries (advance sign 450 m before each exit, exit sign at the gore) are solid
  * at their height for a flying Roadster: the crossbar (7.03-7.48 m) and the sign panels on it (7.85-9.95 m); cars pass
@@ -139,11 +132,16 @@ function buildHighway(app, textCanvas) {
   for (let z = 0; z < L; z += 50) {
     strip(HX - EDGE, HX + EDGE, z, z + 50, .02, '#ffffff', road, true);
     strip(HX + EDGE, HX + SHOULDER + .6, z, z + 50, .02, '#c9c9c4', road, true);
-    const into = z - EXIT_AT, wide = into >= -60 && into < EXIT_LEN ? 3.6 : 0;
-    strip(HX - SHOULDER - wide - .6, HX - EDGE, z, z + 50, .02, '#c9c9c4', road, true);
+    // the exit side follows the wall: one straight-sided piece between each change of the outline
+    const cuts = exitCuts(z, z + 50);
+    for (let i = 1; i < cuts.length; i++) {
+      const a = cuts[i - 1], b = cuts[i], xa = HX - exitEdge(a + .01 - EXIT_AT) - .6, xb = HX - exitEdge(b - .01 - EXIT_AT) - .6, up = [0, 1, 0];
+      const paved = [[xa, .02, a], [xb, .02, b], [HX - EDGE, .02, b], [HX - EDGE, .02, a]];
+      road.polygon(paved, '#c9c9c4', [up, up, up, up], null, paved.map(p => [p[0] * .25, p[2] * .25]));
+      lit.polygon([[HX - VERGE, .01, a], [HX - VERGE, .01, b], [xb, .01, b], [xa, .01, a]], '#5d7a4a', [up, up, up, up]);
+    }
     // verges out to VERGE (past the farthest roadside building, 75-145 m out plus half its width), so every building
     // stands on ground; each tile is exactly one PERIOD long, so the ground is continuous where tiles repeat
-    strip(HX - VERGE, HX - SHOULDER - wide - .6, z, z + 50, .01, '#5d7a4a');
     strip(HX + SHOULDER + .6, HX + VERGE, z, z + 50, .01, '#5d7a4a');
   }
   // lane lines: dashed between lanes, solid edges, gore stripes at the exit
@@ -153,12 +151,24 @@ function buildHighway(app, textCanvas) {
   // jersey barriers and light poles
   const barrier = (x, z0, z1) => lit.box(x, 0, (z0 + z1) / 2, .5, .85, z1 - z0, '#bdbcb5', '#cfcec7');
   for (let z = 0; z < L; z += 50) {
-    barrier(HX + SHOULDER + .35, z, z + 50);
-    const into = z - EXIT_AT;
-    if (into >= -60 && into < EXIT_LEN) barrier(HX - SHOULDER - 3.6 - .35, z, z + 50); else barrier(HX - SHOULDER - .35, z, z + 50);
+    barrier(HX + SHOULDER + HIGHWAY.wall / 2, z, z + 50);
+    // the exit side, along the same edge the car stops at
+    const cuts = exitCuts(z, z + 50);
+    for (let i = 1; i < cuts.length; i++) {
+      const a = cuts[i - 1], b = cuts[i], xa = HX - exitEdge(a + .01 - EXIT_AT), xb = HX - exitEdge(b - .01 - EXIT_AT), w = HIGHWAY.wall, top = .85;
+      if (Math.abs(xa - xb) < .01) { barrier(xa - w / 2, a, b); continue; }
+      // the slanted piece along the taper: its road side, its back and its top
+      for (const [q, n] of [[[[xa, 0, a], [xb, 0, b], [xb, top, b], [xa, top, a]], [1, 0, 0]], [[[xb - w, 0, b], [xa - w, 0, a], [xa - w, top, a], [xb - w, top, b]], [-1, 0, 0]], [[[xa - w, top, a], [xb - w, top, b], [xb, top, b], [xa, top, a]], [0, 1, 0]]])
+        lit.polygon(q, n[1] ? '#cfcec7' : '#bdbcb5', [n, n, n, n]);
+    }
   }
-  barrier(HX - EDGE - .45, EXIT_AT + DIVIDER_FROM, EXIT_AT + EXIT_LEN);   // exit lane divider after the gore (solid in highwaySurface)
-  lit.box(HX - SHOULDER - 1.8, 0, EXIT_AT + EXIT_LEN - 2, 4.4, .9, .5, '#bdbcb5');   // exit lane end wall
+  // the divider after the gore, and the wall at the end of the exit lane
+  for (const [x0, x1, z0, z1, h] of [DIVIDER, END_WALL]) lit.box(HX + (x0 + x1) / 2, 0, EXIT_AT + (z0 + z1) / 2, x1 - x0, h, z1 - z0, '#bdbcb5', '#cfcec7');
+  // the exit lane's outer edge line, following the taper
+  for (let z = -HIGHWAY.taper; z < EXIT_LEN - 9; z += 6) {
+    const xa = HX - exitEdge(z) + .45, xb = HX - exitEdge(z + 6) + .45, up = [0, 1, 0];
+    lit.polygon([[xa - .09, .031, EXIT_AT + z], [xb - .09, .031, EXIT_AT + z + 6], [xb + .09, .031, EXIT_AT + z + 6], [xa + .09, .031, EXIT_AT + z]], '#f2f2ee', [up, up, up, up]);
+  }
   for (let z = 20; z < L; z += 60) {
     const x = HX + SHOULDER + .35;
     roadLamp(lit, glow, x, z, { y0: .85, H: 10, reach: 3 });   // v110.76 (grove-roadside.mjs)
@@ -192,7 +202,10 @@ function buildHighway(app, textCanvas) {
       for (const x of [HX + SHOULDER + .4, HX - SHOULDER - (dz > -100 ? 4 : 0) - .4]) frame.beam([x, 0, EXIT_AT + dz], [x, 7.6, EXIT_AT + dz], .2, '#6c7378', 8);
       { const m = HX - (dz > -100 ? 2 : 0), half = (2 * SHOULDER + (dz > -100 ? 4.8 : 1)) / 2; truss(frame, [m - half, 7.475, EXIT_AT + dz], [m + half, 7.475, EXIT_AT + dz], .45); }
     }
-    if (!ex.open) for (let k = 0; k < 4; k++) frame.beam([HX - EDGE - 1 - k * .85, 0, EXIT_AT + 42], [HX - EDGE - 1 - k * .85, 1, EXIT_AT + 42], .32, k % 2 ? '#e8742a' : '#f4f4f0', 8);
+    if (!ex.open) {   // v110.82: a barricade right across the exit lane, the same size as what the car hits
+      const [x0, x1, z0, z1, h] = CLOSED_EXIT, n = 10, w = (x1 - x0) / n;
+      for (let k = 0; k < n; k++) frame.box(HX + x0 + (k + .5) * w, 0, EXIT_AT + (z0 + z1) / 2, w, h, z1 - z0, k % 2 ? '#e8742a' : '#f4f4f0');
+    }
     attach(app, 'Exit frame ' + ex.id, [[frame.mesh(device), material(.2)]], group);
     const colour = ex.open ? '#0f6b3a' : '#5a5f66';
     const t1 = tex(textCanvas([(ex.open ? 'EXIT 1A  ' : 'EXIT  ') + ex.title, ex.open ? ex.sub + ' · 1/4 mile' : ex.sub], { w: 640, h: 180, bg: colour }));
@@ -326,8 +339,12 @@ function buildSignals(app, lights, propColliders = null, terrain = null) {
   // v110.43 zebra crossings on every approach of a signalled junction, between the stop line and the junction mouth
   const zebra = new Geometry();
   for (const l of lights) for (const a of l.approaches) {
-    const H = a.heading, fx = Math.sin(H), fz = Math.cos(H), rx = -Math.cos(H), rz = Math.sin(H), back = Math.max(7, a.w / 2 + 5) - 2.4;
-    const cx = l.x - fx * back, cz = l.z - fz * back;
+    if (!a.cross) continue;   // v110.82: the place grove-traffic.mjs found for it (none on short streets)
+    const at = poseOn(a.e, a.e.L - a.cross, a.end ? 1 : -1, 0), H = at.heading, fx = Math.sin(H), fz = Math.cos(H), rx = -Math.cos(H), rz = Math.sin(H), cx = at.x, cz = at.z;
+    { // the stop line, on the side that drives into the junction
+      const v0 = a.e.oneway ? -a.w / 2 + .3 : .25, v1 = a.w / 2 - .3, L = (u, v) => [cx + fx * u + rx * v, .085, cz + fz * u + rz * v];
+      zebra.polygon([L(-STOP_LINE - .2, v0), L(-STOP_LINE - .2, v1), L(-STOP_LINE + .2, v1), L(-STOP_LINE + .2, v0)], '#eeeee8', Array(4).fill([0, 1, 0]));
+    }
     for (let t = -a.w / 2 + .45; t <= a.w / 2 - .45; t += 1.05) {
       const P = (u, v) => [cx + fx * u + rx * v, .085, cz + fz * u + rz * v];
       zebra.polygon([P(-1.3, t - .25), P(-1.3, t + .25), P(1.3, t + .25), P(1.3, t - .25)], '#eeeee8', Array(4).fill([0, 1, 0]));
@@ -447,7 +464,8 @@ async function boot() {
   const reach = reachable(raster, design.garage.exit.x, design.garage.exit.z, ROAD_ONLY);
   snapMarkers(raster, design.markers, reach);
   const terrain = buildTerrain(raster);                        // v110.43 elevation (grove-terrain.mjs)
-  const world = buildGroveWorld(app, data, design, raster, terrain);
+  const roadGraph = buildRoadGraph(data, raster);
+  const world = buildGroveWorld(app, data, design, raster, terrain, roadGraph.lights);
   const textCanvas = world.textCanvas;
   const highway = buildHighway(app, textCanvas);
   const showroom = buildShowroom(app, textCanvas);
@@ -465,7 +483,7 @@ async function boot() {
     return ((side < 6 && along >= -6 && along <= 6) || (side < 3.4 && along > 6 && along < apron)) ? SURFACE[S.ROAD] : surface;
   };   // v110.47: exact building / wall edges
   // district street life
-  const roadGraph = buildRoadGraph(data, raster), streets = makeTraffic(roadGraph);
+  const streets = makeTraffic(roadGraph);
   const slots = parkingSlots(data, raster), walks = walkways(data, raster);
   const signals = buildSignals(app, roadGraph.lights, world.props, terrain);
   const overlay = makeCollisionOverlay(app, { raster, props: world.props, relief: world.relief, solidCode: c => !!SURFACE[c]?.solid, groundAt: (x, z) => gy(x, z) });
@@ -678,7 +696,7 @@ async function boot() {
 
   // ---- state
   const state = { mode: 'garage', place: 'garage', view: 'chase', ...initialVehicle({ x: GX, z: GZ, heading: 0 }) };
-  let phase2 = null, activities = null;   // activities: grove-activities-page.mjs (Claude activity slice)   // on foot, police, map, buildings (grove-phase2.mjs), installed once everything it uses exists
+  let phase2 = null, activities = null;   // activities: grove-activities-page.mjs (Claude activity slice)   // on foot, map, buildings (grove-phase2.mjs), installed once everything it uses exists
   // v110.43 elevation: the ground height in the free-roam district (0 in the garage room and on the endless I-95); things
   // on the ground sit on it and tilt with its slope (pitch along the heading, roll across it)
   const gy = (x, z) => state.place === 'roam' ? terrain.at(x, z) : 0;
@@ -1599,7 +1617,7 @@ async function boot() {
     if (lastFrame) { frameTimes.push(now - lastFrame); if (frameTimes.length > 180) frameTimes.shift(); }
     lastFrame = now;
     syncGameMenu();
-    if (paused || overlayOpen()) { audio.update(state, 0, false, false); audio.siren?.(Infinity); return; }
+    if (paused || overlayOpen()) { audio.update(state, 0, false, false); return; }
     if (free.enabled) moveFree(dt);
     else if (state.mode === 'driving') {
       const active = state.place === 'garage' ? [] : traffic.slice(0, trafficCount);

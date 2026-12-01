@@ -1,6 +1,7 @@
 /* Coconut Grove game design on top of the mapped world (pure JS: shared by the renderer, the drive-surface
  * raster and the Node tests). Coordinates: world X/Z (see tools/grove/build-grove.mjs); M(x, y) converts the
  * map package's local metres (x east, y south) to world space. Heading convention: forward = (sin h, cos h). */
+import { buildMouths } from './grove-mouths.mjs';
 export const M = (x, y) => [-x, -y];
 export function pointInPolygon(poly, [x, y]) {
   let c = false;
@@ -122,7 +123,7 @@ export function buildDesign(data) {
   const hw = L.highway;
   const i95 = { line: hw, dense: spline(hw, false, 6), width: 25, north: { x: hw[0][0], z: hw[0][1], heading: headingOf(hw[1], hw[0]) },
     northEntry: { x: hw[1][0] + (hw[0][0] - hw[1][0]) * .6, z: hw[1][1] + (hw[0][1] - hw[1][1]) * .6, heading: headingOf(hw[0], hw[1]) },
-    south: { x: hw.at(-1)[0], z: hw.at(-1)[1], heading: headingOf(hw.at(-2), hw.at(-1)) }, ramps: L.junctions };
+    south: { x: hw.at(-1)[0], z: hw.at(-1)[1], heading: headingOf(hw.at(-2), hw.at(-1)) }, ramps: L.junctions.map(j => ({ ...j, dense: spline(j.road, false, 3) })) };   // ramps: the same curve is drawn and driven on
 
   /* ---- Future gameplay entrances (Coming soon) and landmarks. Positions are set on the nearest drivable spot by
    * the raster (snapMarkers). */
@@ -150,12 +151,10 @@ export function buildDesign(data) {
       if (!f) return null; const c = f.p.length && Array.isArray(f.p[0]) ? centroidOf(f.p) : f.p; return { name: n, x: c[0], z: c[1] }; })
     .filter(Boolean);
 
-  /* ---- Jersey barriers along I-95's inner (district) side, open at the ramps and the airport exit. */
-  const openings = [...L.junctions.map(j => j.anchor), L.airport.highwayRoad[0]];
+  /* ---- Jersey barriers along I-95's inner (district) side, open where grove-mouths.mjs says. */
   const barriers = [];
   {
     const side = 12.5 + .4;
-    let run = [];
     const dense = i95.dense;
     const frame = i => { const a = dense[Math.max(0, i - 1)], b = dense[Math.min(dense.length - 1, i + 1)], h = headingOf(a, b); return [Math.cos(h), -Math.sin(h)]; };
     // the district side is chosen ONCE for the whole motorway (majority of samples whose offset lies inside the district
@@ -165,12 +164,11 @@ export function buildDesign(data) {
     for (let i = 0; i < dense.length; i++) { const [nx, nz] = frame(i), p = dense[i];
       vote += (pointInPolygon(data.outline, [p[0] + nx * side, p[1] + nz * side]) ? 1 : 0) - (pointInPolygon(data.outline, [p[0] - nx * side, p[1] - nz * side]) ? 1 : 0); }
     const sgn = vote >= 0 ? 1 : -1;
-    for (let i = 0; i < dense.length; i++) {
-      const [nx, nz] = frame(i), p = dense[i], open = openings.some(o => Math.hypot(o[0] - p[0], o[1] - p[1]) < 46);
-      const q = [p[0] + sgn * nx * side, p[1] + sgn * nz * side];
-      if (open || i === 0 || i === dense.length - 1) { if (run.length > 1) barriers.push(run); run = []; } else run.push(q);
-    }
-    if (run.length > 1) barriers.push(run);
+    const inner = dense.map((p, i) => { const [nx, nz] = frame(i); return [p[0] + sgn * nx * side, p[1] + sgn * nz * side]; });
+    // from a point near the wall straight towards the carriageway
+    const inward = p => { let b = 0, bd = Infinity; for (let i = 0; i < dense.length; i++) { const d = Math.hypot(dense[i][0] - p[0], dense[i][1] - p[1]); if (d < bd) { bd = d; b = i; } } const [nx, nz] = frame(b); return [-sgn * nx, -sgn * nz]; };
+    Object.assign(i95, buildMouths({ roads: data.roads, ramps: i95.ramps, airportRoad: L.airport.highwayRoad, wall: inner, inward }));
+    barriers.push(...i95.walls);
     // the outer (non-district) side: one unbroken wall (no ramp or airport road leaves on that side)
     i95.inner = sgn; i95.outer = -sgn;
     const outerWall = dense.map((p, i) => { const [nx, nz] = frame(i); return [p[0] - sgn * nx * side, p[1] - sgn * nz * side]; });

@@ -1,12 +1,11 @@
 /* Claude (Coconut Grove gameplay slice): builds the activity handoff data (node tools/grove/build-activities.mjs).
  *
  *  dist/grove-activities.json   start / finish / stop boxes, checkpoints and gates, sections, the course polyline, tiers,
- *                               medal times, vehicle restrictions, expected completion times; Chop Shop hot spots (with
- *                               their fixed parking slots), escape routes (polylines, streets, lengths, expected times)
+ *                               medal times, vehicle restrictions, expected completion times
  *
  * Expected times come from an autopilot driving the real physics (playcanvas-physics.mjs) over the real surfaces
  * (grove-raster.mjs): a speed profile from the path's curvature (lateral grip limit), the tier's trap limit, braking
- * at the car's deceleration, and pure-pursuit steering. No traffic, no police: they are clean-lap reference times. */
+ * at the car's deceleration, and pure-pursuit steering. No traffic: they are clean-lap reference times. */
 import fs from 'fs';
 import { buildDesign } from '../../dist/grove-design.mjs';
 import { buildRaster, S, SURFACE } from '../../dist/grove-raster.mjs';
@@ -19,10 +18,8 @@ globalThis.localStorage ??= { getItem: () => null, setItem() {} };
 const root = new URL('../../', import.meta.url);
 const data = JSON.parse(fs.readFileSync(new URL('dist/grove-world.json', root)));
 const design = buildDesign(data), R = buildRaster(data, design);
-// the Chop Shop as the page places it (placeWorkshop with the world's props; verified in the browser, v110.56)
-export const CHOP_SHOP_LIVE = { x: -245, z: -123, heading: 3 * Math.PI / 2, approach: [-255, -123], counter: { x: -249.15, z: -118.45 } };
 const drivable = (ax, az, bx, bz) => { const L = Math.hypot(bx - ax, bz - az); for (let d = 0; d <= L; d += .4) { const x = ax + (bx - ax) * d / L, z = az + (bz - az) * d / L; if (SURFACE[R.codeAt(x, z)].solid) return false; } return true; };
-const A = buildActivities(data, { chopShop: CHOP_SHOP_LIVE, drivable, codeAt: R.codeAt, road: [S.ROAD, S.KERB], bad: [S.WATER, S.BUILDING, S.BARRIER, S.TREE, S.OUT] });
+const A = buildActivities(data, { drivable, codeAt: R.codeAt, road: [S.ROAD, S.KERB] });
 
 const surfaceAt = (x, z) => SURFACE[R.codeAt(x, z)];
 
@@ -58,15 +55,6 @@ for (const tierId of TIER_IDS) {
   P.expected[tierId] = Object.fromEntries(Object.entries(expected[tierId]).map(([c, r]) => [c, r.score ? { reference: r.score, typical: [Math.round(r.score * 1.15), Math.round(r.score * 1.45)], trapKmh: r.trap, sections: r.sections } : r]));
 }
 
-/* ---------------------------------------------------------------------------- escape routes: expected times (civic, clean) */
-for (const e of A.chop.escapes) {
-  if (!e.pts) continue;
-  const pts = [e.pts[0]]; for (const p of e.pts.slice(1)) { const a = pts.at(-1), L = Math.hypot(p[0] - a[0], p[1] - a[1]); for (let d = 2; d < L; d += 2) pts.push([a[0] + (p[0] - a[0]) * d / L, a[1] + (p[1] - a[1]) * d / L]); pts.push(p); }
-  const S2 = [0]; for (let i = 1; i < pts.length; i++) S2.push(S2[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
-  const { t } = drive(pts, S2, 'civic', surfaceAt, { stopAt: S2.at(-1), maxT: 600 });
-  e.expected = { reference: Math.round(t), typical: [Math.round(t * 1.2), Math.round(t * 1.8)] };
-}
-
 /* ---------------------------------------------------------------------------- write */
 const out = { ...A, generated: 'tools/grove/build-activities.mjs', note: 'Coordinates: world metres (x, z). Heading h faces (sin h, cos h). Times in seconds.' };
 out.precision.path = { length: Math.round(path.length), step: 2, pts: path.pts.map(p => [Math.round(p[0] * 10) / 10, Math.round(p[1] * 10) / 10]) };
@@ -75,10 +63,6 @@ out.precision.sections = P.sections.map(s => ({ id: s.id, name: s.name, test: s.
 out.precision.boards = P.boards.map(b => ({ metresToTrap: b.d, x: +b.x.toFixed(1), z: +b.z.toFixed(1) }));
 out.precision.brakeBox = { from: Math.round(P.brakeBox.s0 - startS), to: Math.round(P.brakeBox.s1 - startS) };
 for (const k of ['start', 'finish', 'stop']) for (const f of ['x', 'z', 'heading']) out.precision[k][f] = +out.precision[k][f].toFixed(3);
-out.chop.hotspots = A.chop.hotspots.map(h => ({ ...h, slots: h.slots.map(s => ({ x: +s.x.toFixed(1), z: +s.z.toFixed(1), heading: +s.heading.toFixed(3) })) }));
 fs.writeFileSync(new URL('dist/grove-activities.json', root), JSON.stringify(out, null, 1));
 console.log('precision', P.length, 'm ·', P.streets.join(' > '));
 for (const t of TIER_IDS) console.log(' ', t.padEnd(7), JSON.stringify(expected[t]), 'medals', JSON.stringify(P.medals[t]));
-for (const h of A.chop.hotspots) console.log('hotspot', h.id, h.slots.length, 'slots');
-for (const e of A.chop.escapes) console.log('escape', e.id.padEnd(18), e.length, 'm', 'wrong-way', e.wrongWay, JSON.stringify(e.expected), e.streets.join(' > '));
-

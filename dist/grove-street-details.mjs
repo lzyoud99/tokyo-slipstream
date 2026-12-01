@@ -89,7 +89,8 @@ export function dockPlate(at, ring, y, covered = () => false) {
 export function walkDetails(g, run, { top, walk, gutter }) {
   let tris = 0; const { s0, s1, w, side } = run, P = (s, lat) => [run.a[0] + run.fx * s + run.rx * lat * side, run.a[1] + run.fz * s + run.rz * lat * side];
   const i0 = w / 2 + .3, o = w / 2 + walk - .02;
-  for (let s = s0 + 1.8; s < s1 - .8; s += 2.4) { const [x, z] = P(s, (i0 + o) / 2); tris += plate(g, x, top + .004, z, run.fx, run.fz, .012, (o - i0) / 2, '#a8a297'); }
+  const lost = k => Math.max(0, -(run[k] || 0)) * (w / 2 + walk);   // the inside of a mitred bend is shorter
+  for (let s = s0 + 1.8 + lost('m0'); s < s1 - .8 - lost('m1'); s += 2.4) { const [x, z] = P(s, (i0 + o) / 2); tris += plate(g, x, top + .004, z, run.fx, run.fz, .012, (o - i0) / 2, '#a8a297'); }
   for (let s = s0 + 9; s < s1 - 3; s += 38) {
     const [x, z] = P(s, w / 2 - .24); tris += plate(g, x, gutter, z, run.fx, run.fz, .42, .17, '#2a2e31');
     for (const k of [-.28, -.14, 0, .14, .28]) { const [a, b] = P(s + k, w / 2 - .24); tris += plate(g, a, gutter + .003, b, run.fx, run.fz, .03, .15, '#6d7377'); }

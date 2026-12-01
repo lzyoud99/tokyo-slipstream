@@ -29,7 +29,7 @@ function clipLanes(e, raster) {
       for (const lane of lanes) {
         const p = poseOn(e, dir > 0 ? s : e.L - s, dir, lane), f = [Math.sin(p.heading), Math.cos(p.heading)], r = [-f[1], f[0]];
         // the car's footprint at this point: centre and both sides (1 m out)
-        for (const k of [0, -1, 1]) if (!DRIVABLE.has(raster.at(p.x + r[0] * k, p.z + r[1] * k))) good = false;
+        for (const k of [0, -1, 1]) if (!DRIVABLE.has((raster.trafficAt || raster.at)(p.x + r[0] * k, p.z + r[1] * k))) good = false;
       }
     }
     ok.push(good);
@@ -113,6 +113,16 @@ export function buildRoadGraph(data, raster) {
     });
     const ref = approaches.reduce((m, a) => MAJOR.has(a.e.cls) && (!m || a.w > m.w) ? a : m, null) || approaches[0];
     for (const a of approaches) { const d = Math.abs(Math.sin(a.heading - ref.heading)); a.group = d < .7 ? 0 : 1; }
+    // v110.82: where each approach's crosswalk is (metres from the junction; drawn there, and traffic stops before it).
+    // It moves back until it is clear of every other street, or is left out where a short street has no room for one.
+    for (const a of approaches) {
+      a.cross = null; if (a.e.oneway && a.end === 0) continue;
+      for (let d = Math.max(4.6, a.w / 2 + 2.6); d < 24 && d < a.e.L - 12; d += .5) {
+        const p = poseOn(a.e, a.e.L - d, a.end ? 1 : -1, 0), f = [Math.sin(p.heading), Math.cos(p.heading)], r = [-f[1], f[0]], pts = [];
+        for (const u of [-1.3, 1.3]) for (const v of [-1, -.5, 0, .5, 1]) pts.push([p.x + f[0] * u + r[0] * v * a.w / 2, p.z + f[1] * u + r[1] * v * a.w / 2]);
+        if (edges.every(o => o === a.e || pts.every(q => polyDist(q, o.pts) > o.w / 2 + .2))) { a.cross = d; break; }
+      }
+    }
     const l = { id: lights.length, node: n, x: n.x, z: n.z, approaches, offset: (n.id * 7.3) % CYCLE };
     n.light = l; lights.push(l);
   }
@@ -124,6 +134,11 @@ export function signal(light, group, t) {
   const c = ((t + light.offset) % CYCLE + CYCLE) % CYCLE, half = CYCLE / 2, local = group === 0 ? c : (c + half) % CYCLE;
   return local < PHASE.green ? 'green' : local < PHASE.green + PHASE.amber ? 'amber' : 'red';
 }
+
+// the stop line is STOP_LINE metres behind the middle of the crosswalk; a car's nose stops just short of it (the 1 m is
+// the gap the signal code leaves in front of the point it stops at)
+export const STOP_LINE = 2.3;
+const stopBefore = (a, car) => a.cross ? a.cross + STOP_LINE + .5 + car.length / 2 - 1 : 0;
 
 // position on an edge at distance s (from a), with a lateral offset to the right of travel in direction dir
 export function poseOn(e, s, dir, lateral) {
@@ -248,7 +263,7 @@ export function makeTraffic(graph, rnd = Math.random) {
     const holder = holds;
     const follow = (c, o, gap) => Math.max(0, o.speed + (gap - 4) / 1.3);
     for (const c of cars) {
-      if (c.dynamic || c.theftHeld) continue;
+      if (c.dynamic) continue;
       const e = c.edge, togo = e.L - c.s;
       let target = c.cruise;
       // the car ahead on this edge, same direction
@@ -304,7 +319,7 @@ export function makeTraffic(graph, rnd = Math.random) {
       if (node.light && togo < 45) {
         const ap = node.light.approaches.find(a => a.e === e && a.end === (c.dir > 0 ? 1 : 0));
         if (ap) {
-          const st = signal(node.light, ap.group, t), stopAt = togo - Math.max(5, e.w * .5 + 2.5, (c.dir > 0 ? e.stopB : e.stopA) || 0);
+          const st = signal(node.light, ap.group, t), stopAt = togo - Math.max(5, e.w * .5 + 2.5, (c.dir > 0 ? e.stopB : e.stopA) || 0, stopBefore(ap, c));
           if (st === 'red' || (st === 'amber' && stopAt > c.speed * 1.2)) target = Math.min(target, Math.max(0, (stopAt - 1) / 1.4));
           c.atLight = st;
         }
@@ -314,7 +329,7 @@ export function makeTraffic(graph, rnd = Math.random) {
         const ne = c.next.e, nn = c.next.dir > 0 ? ne.b : ne.a, end = c.next.dir > 0 ? 1 : 0;
         const ap = nn.light && nn.light.approaches.find(a => a.e === ne && a.end === end);
         if (ap) {
-          const st = signal(nn.light, ap.group, t), stopAt = togo + ne.L - Math.max(5, ne.w * .5 + 2.5);
+          const st = signal(nn.light, ap.group, t), stopAt = togo + ne.L - Math.max(5, ne.w * .5 + 2.5, stopBefore(ap, c));
           if (st === 'red' || (st === 'amber' && stopAt > c.speed * 1.2)) target = Math.min(target, Math.max(0, (stopAt - 1) / 1.4));
         }
       }
@@ -339,7 +354,7 @@ export function makeTraffic(graph, rnd = Math.random) {
       c.braking = target < c.speed - .3;
       c.speed += Math.max(-7 * dt, Math.min(2.4 * dt, target - c.speed));
       if (c.speed < 0) c.speed = 0;
-      const before = { s: c.s, edge: c.edge, dir: c.dir, next: c.next, x: c.x, z: c.z, heading: c.heading, lat: c.lat };
+      const before = { s: c.s, edge: c.edge, dir: c.dir, next: c.next, x: c.x, z: c.z, heading: c.heading, lat: c.lat, recycle: c.recycle };
       c.s += c.speed * dt;
       c.wheelTravel = (c.wheelTravel || 0) + c.speed * dt;
       if (c.s >= e.L) {
@@ -356,22 +371,23 @@ export function makeTraffic(graph, rnd = Math.random) {
       c.stopped = c.speed < .3 ? c.stopped + dt : 0;
       if (c.stopped > 40 && c.atLight !== 'red') c.recycle = true;   // gridlocked: respawn elsewhere
     }
-    // last resort, after everyone has moved: a step that newly overlaps another car (where it is now) is undone and
-    // that car waits; repeated until nothing changes, so an undone car cannot land on someone who moved in meanwhile
-    for (let pass = 0; pass < 4; pass++) {
-      let changed = false;
-      for (const c of cars) {
-        const b0 = c._before; if (c.dynamic || !b0 || (b0.x === c.x && b0.z === c.z)) continue;
-        for (const o of cars) {
-          const r = (c.length + o.length) / 2 + 3;   // two 11 m buses touch with their centres 10 m apart
-          if (o === c || o.x === undefined || Math.abs(o.x - c.x) > r || Math.abs(o.z - c.z) > r) continue;
-          if (boxesOverlap(c, o) && !boxesOverlap(b0, o, 0, c)) {
-            Object.assign(c, { s: b0.s, edge: b0.edge, dir: b0.dir, next: b0.next, x: b0.x, z: b0.z, heading: b0.heading, lat: b0.lat, speed: 0 });
-            c.targetHeading = c.heading; changed = true; break;
-          }
-        }
+    // last resort, after everyone has moved: two cars that were apart and now overlap. One goes back; if the other has
+    // moved into that place too, both go back (v110.82: two cars moving into each other in the same step were both let
+    // through). Going back can meet a third car, so repeat until nothing changes; each car goes back at most once, and
+    // if everyone went back they would all be where they were.
+    const undone = new Set(), was = c => !c.dynamic && c._before && !undone.has(c) ? c._before : c;
+    const moved = c => { const b = was(c); return b !== c && (b.x !== c.x || b.z !== c.z || b.heading !== c.heading); };
+    const undo = c => { const b = c._before; Object.assign(c, { s: b.s, edge: b.edge, dir: b.dir, next: b.next, x: b.x, z: b.z, heading: b.heading, lat: b.lat, speed: 0, recycle: b.recycle }); c.targetHeading = c.heading; undone.add(c); };
+    for (let changed = true; changed;) {
+      changed = false;
+      for (const c of cars) for (const o of cars) {
+        if (!moved(c)) break;
+        const r = (c.length + o.length) / 2 + 3;   // two 11 m buses touch with their centres 10 m apart
+        if (o === c || o.x === undefined || Math.abs(o.x - c.x) > r || Math.abs(o.z - c.z) > r || !boxesOverlap(c, o)) continue;
+        const b = was(o); if (boxesOverlap(was(c), b === o ? o : { ...b, length: o.length, width: o.width }, 0, c)) continue;   // already touching before this step
+        undo(c); changed = true;
+        if (moved(o) && boxesOverlap(c, o)) undo(o);
       }
-      if (!changed) break;
     }
   }
   return { place, update, pose, randomEdge, setFleet: list => { fleet = list; } };

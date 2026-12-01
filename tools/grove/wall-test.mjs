@@ -12,7 +12,7 @@ const data = JSON.parse(fs.readFileSync(new URL('../../dist/grove-world.json', i
 const design = buildDesign(data), R = buildRaster(data, design), hw = design.i95.dense;
 const surfaceAt = (x, z) => SURFACE[R.codeAt(x, z)];
 const car = { wheelbase: 2.55, width: .96, length: 4.55, perf: null, mass: 1400, world: { surfaceAt } };
-const openings = [...data.layout.junctions.map(j => j.anchor), data.layout.airport.highwayRoad[0], ...design.i95.connections.map(c => c.at)];   // ramps and designated connections
+const openings = design.i95.mouths.map(m => m.at);   // ramps and designated connections
 let runs = 0, fails = [], minOuter = 1e9, minInner = 1e9, minFace = 1e9;
 const distLine = (line, x, z) => { let d = 1e9; for (let i = 1; i < line.length; i++) { const a = line[i - 1], b = line[i]; if (Math.abs(a[0] - x) > 60 && Math.abs(b[0] - x) > 60) continue; const dx = b[0] - a[0], dz = b[1] - a[1], l2 = dx * dx + dz * dz || 1e-9, t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / l2)); d = Math.min(d, Math.hypot(a[0] + dx * t - x, a[1] + dz * t - z)); } return d; };
 const frame = i => { const a = hw[Math.max(0, i - 1)], b = hw[Math.min(hw.length - 1, i + 1)], h = headingOf(a, b); return { h, n: [Math.cos(h), -Math.sin(h)] }; };

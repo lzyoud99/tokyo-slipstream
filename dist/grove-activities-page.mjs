@@ -26,14 +26,12 @@ const CSS = `
 `;
 
 export async function installActivities(ctx) {
-  const { state, phase2, slots, byId, showBanner, getPlayer, raster, S, world } = ctx;
+  const { state, phase2, byId, showBanner, getPlayer, raster, S, world } = ctx;
   let J;
   try { J = await (await fetch('./grove-activities.json')).json(); } catch (e) { console.warn('activities: no data', e); return { update() {}, drawMinimap() {} }; }
   const course = courseFromJson(J);
   course.medals = J.precision.medals;
-  const built = buildActivityWorld(ctx, course, J.chop);
-  // hot-spot parking: fixed slots the page's parking pool fills (always cars waiting there)
-  for (const h of J.chop.hotspots) for (const s of h.slots) slots.push({ x: s.x, z: s.z, heading: s.heading, kerb: false, hotspot: h.id });
+  const built = buildActivityWorld(ctx, course);
   phase2.services.precision = { name: 'Bayshore Precision', x: course.start.x, z: course.start.z };   // named on the map
   // the tracker panel
   const style = document.createElement('style'); style.textContent = CSS; document.head.appendChild(style);
@@ -136,15 +134,11 @@ export async function installActivities(ctx) {
       if (run.stage === 'running') { const nx = course.gates[run.next]; if (nx) { const [x, y] = toScreen(nx.x, nx.z); g.fillStyle = '#ffd374'; g.strokeStyle = '#000'; g.lineWidth = 2; g.beginPath(); g.arc(x, y, 7 * k, 0, Math.PI * 2); g.fill(); g.stroke(); } }
       const [sx, sy] = toScreen(course.start.x, course.start.z); g.fillStyle = '#16181a'; g.strokeStyle = '#ffd374'; g.lineWidth = 3; g.fillRect(sx - 7 * k, sy - 7 * k, 14 * k, 14 * k); g.strokeRect(sx - 7 * k, sy - 7 * k, 14 * k, 14 * k);
     }
-    // car parks
-    for (const h of J.chop.hotspots) { const [x, y] = toScreen(h.at[0], h.at[1]); g.fillStyle = '#7fb2ff'; g.strokeStyle = '#000'; g.lineWidth = 2; g.beginPath(); g.arc(x, y, 7 * k, 0, Math.PI * 2); g.fill(); g.stroke();
-      g.fillStyle = '#000'; g.font = `bold ${9 * k}px system-ui`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('P', x, y + .5); g.textBaseline = 'alphabetic';
-    }
   }
   // the big map: drawn after phase 2's own layers (its drawBig sets bigMap._toScreen)
   const bigMap = byId('bigMap'), drawBig0 = phase2.drawBig;
   phase2.drawBig = () => { drawBig0(); if (!bigMap || bigMap.hidden || !bigMap._toScreen) return; const g = bigMap.getContext('2d'); drawLayers(g, bigMap._toScreen, 1, true);
-    g.fillStyle = '#c8cdf0'; g.font = '600 12px system-ui'; g.textAlign = 'right'; g.fillText('■ Bayshore Precision start · ● P car parks', bigMap.width - 16, bigMap.height - 16); };
+    g.fillStyle = '#c8cdf0'; g.font = '600 12px system-ui'; g.textAlign = 'right'; g.fillText('■ Bayshore Precision start', bigMap.width - 16, bigMap.height - 16); };
 
   window.__groveActivities = { course, data: J, get run() { return run; }, setTier, best, built, render: () => render(true) };
   render(true);

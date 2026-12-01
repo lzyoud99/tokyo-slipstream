@@ -1,6 +1,6 @@
 /* Claude (activity slice): a clean-lap autopilot on the real physics, for expected times (build-activities.mjs) and the
  * activity tests: a speed profile from the path's curvature (lateral grip), limits (the speed trap), braking at a fixed
- * deceleration, pure-pursuit steering. No traffic, no police. */
+ * deceleration, pure-pursuit steering. No traffic. */
 import { advanceVehicle, initialVehicle } from '../../dist/playcanvas-physics.mjs';
 import { GARAGE, performance as perfOf } from '../../dist/playcanvas-vehicles.mjs';
 import { nearestOnPath } from '../../dist/grove-activities.mjs';
