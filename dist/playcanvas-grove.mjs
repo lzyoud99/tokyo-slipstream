@@ -1,4 +1,5 @@
 import { buildRelief, RELIEF } from './grove-relief.mjs';
+import { TOWER, airliner, controlTower, garageTrim, signFrame } from './grove-fixtures.mjs';
 import { dockCover, dockStrip, dockPlate, walkDetails, roadDetails } from './grove-street-details.mjs';
 import { makePropColliders, addTrackColliders } from './grove-colliders.mjs';
 import * as pc from './vendor/playcanvas-2.24.1.min.mjs';
@@ -464,24 +465,15 @@ export function buildGroveWorld(app, data, design, raster, terrain = null) {
     for (const j of design.jets) jet(chunkOf(j.x, j.z), j.x, j.z, j.seed, j.h, j.k);
     {
       const tc = A.terminal.reduce((m, p) => [m[0] + p[0] / 4, m[1] + p[1] / 4], [0, 0]), t = [tc[0] - 70, tc[1] + 20], c2 = chunkOf(...t);
-      c2.lit.beam([t[0], 0, t[1]], [t[0], 34, t[1]], 2.2, '#d9dcd6', 10);
-      c2.gloss.ellipsoid(t[0], 37, t[1], 5.5, 3.2, 5.5, '#30495a', 12, 4);
-      c2.lit.box(t[0], 39.5, t[1], 7, 1, 7, '#c9ccc6');
-      triangles += 140;
+      triangles += controlTower(c2, t[0], t[1]);   // v110.75; it was never solid before
+      props.add(t[0], t[1], TOWER.radius, TOWER.height, 'control tower');
     }
   }
   function jet(c2, x, z, seed, h, k = 1) {
-    const L = 34, fx = Math.sin(h), fz = Math.cos(h), sx = Math.cos(h), sz = -Math.sin(h);
+    const fx = Math.sin(h), fz = Math.cos(h), sx = Math.cos(h), sz = -Math.sin(h);
     const P = (a, b, y) => [x + (fx * a + sx * b) * k, y * k, z + (fz * a + sz * b) * k];
     const livery = ['#e7ecee', '#e7ecee', '#f2f3f2'][seed % 3], tail = ['#c03a3a', '#244c8a', '#1f6d5c', '#e09a2a', '#5a5aa8', '#c03a3a'][seed];
-    c2.gloss.beam(P(-L / 2, 0, 3.4), P(L / 2, 0, 3.4), 2 * k, livery, 10);
-    c2.gloss.ellipsoid(...P(L / 2, 0, 3.4), 3 * k, 2 * k, 2 * k, livery, 10, 5);
-    c2.gloss.polygon([P(2, 0, 3), P(-6, 15, 3.3), P(-9, 15, 3.3), P(-6, 0, 3)], livery); c2.gloss.polygon([P(-6, 0, 3), P(-9, 15, 3.3), P(-6, 15, 3.3), P(2, 0, 3)], livery);
-    c2.gloss.polygon([P(2, 0, 3), P(-6, -15, 3.3), P(-9, -15, 3.3), P(-6, 0, 3)], livery); c2.gloss.polygon([P(-6, 0, 3), P(-9, -15, 3.3), P(-6, -15, 3.3), P(2, 0, 3)], livery);
-    c2.gloss.polygon([P(-13, 0, 4.5), P(-17, 0, 11), P(-19, 0, 11), P(-18, 0, 4.5)], tail); c2.gloss.polygon([P(-18, 0, 4.5), P(-19, 0, 11), P(-17, 0, 11), P(-13, 0, 4.5)], tail);
-    for (const s of [-1, 1]) c2.gloss.beam(P(-1, s * 7, 2), P(3.5, s * 7, 2), .9 * k, '#9aa2a8', 8);
-    { const q = P(10, 0, 0); c2.lit.box(q[0], 0, q[2], .3, 1.6 * k, .3, '#2a2d30'); }
-    triangles += 160;
+    triangles += airliner(c2, (a, b, y) => P(a, b, y), { body: livery, tail });   // v110.75 (grove-fixtures.mjs)
   }
 
   // ---------- buildings (v109 Miami style on the mapped footprints, grove-buildings.mjs)
@@ -607,6 +599,8 @@ export function buildGroveWorld(app, data, design, raster, terrain = null) {
     const e = attach(app, 'Sign', [[g.mesh(device, [0, 1, 1, 1, 1, 0, 0, 0, 1, 0, 0, 0, 0, 1, 1, 1]), unlitTextured(tex)]], root);
     e.setPosition(x, TH(x, z), z); e.setEulerAngles(0, heading * 180 / Math.PI, 0);
     const cx = Math.cos(heading) * a, cz = -Math.sin(heading) * a;
+    // v110.75: a frame, ribs and lamps. The panel's front faces (sin, cos) of its heading
+    triangles += signFrame(chunkOf(x, z).lit, (u, v) => [x + Math.cos(heading) * u + Math.sin(heading) * v, z - Math.sin(heading) * u + Math.cos(heading) * v], y, w, h, { back: false });
     if (posts) for (const s of [-1, 1]) { chunkOf(x, z).lit.beam([x + cx * s * .9, 0, z + cz * s * .9], [x + cx * s * .9, y - b, z + cz * s * .9], .1, '#4a4e52', 6); props.add(x + cx * s * .9, z + cz * s * .9, .1, y + b, 'sign post'); }
     // v110.47 (QA): the panel itself is solid in its own height band (a flying Roadster hits it; cars pass beneath)
     if (solid) props.addSegment([x - cx, z - cz], [x + cx, z + cz], .06, y + b, 'sign panel', y - b);
@@ -642,6 +636,7 @@ export function buildGroveWorld(app, data, design, raster, terrain = null) {
   }
   // ---------- garage door (Grove at Grand Bay)
   const garageDoor = (() => {
+    // (v110.75: its trim is in grove-fixtures.mjs)
     // a concrete entrance portal on the tower's west face: frame, canopy, lit ramp going down, chevrons, sign
     const G = design.garage, d = G.door, h = d.heading, cx = Math.cos(h), cz = -Math.sin(h), fx = Math.sin(h), fz = Math.cos(h);
     const g = new Geometry(), lit = new Geometry(), W = 6, H = 3.6, D = .7;          // shallow: the service drive passes right in front
@@ -663,6 +658,7 @@ export function buildGroveWorld(app, data, design, raster, terrain = null) {
     for (let k = 0; k < 2; k++) { const v = .1 + k * .3; lit.polygon([P(-1.2, .035, v), P(0, .035, v + .25), P(1.2, .035, v), P(1.2, .035, v + .18), P(0, .035, v + .43), P(-1.2, .035, v + .18)].slice(0, 4), '#ffd374'); }
     for (let k = 0; k < 1; k++) lit.polygon([P(-1.6, H - .02, .2 + k * .7), P(1.6, H - .02, .2 + k * .7), P(1.6, H - .02, .45 + k * .7), P(-1.6, H - .02, .45 + k * .7)], '#fff4dc', [down, down, down, down]);
     lit.polygon([P(-W / 2 + .3, .6, -.03), P(W / 2 - .3, .6, -.03), P(W / 2 - .3, .75, -.03), P(-W / 2 + .3, .75, -.03)], '#ffd374', [out, out, out, out]);
+    triangles += garageTrim(g, lit, P, { W, H, D, out });
     lift(g, 0); lift(lit, 0);
     const e = attach(app, 'Garage entrance', [[g.mesh(device), material(.25)], [lit.mesh(device), material(0, false)]], root);
     // v110.42: a working roll-up door (slats rolling up into the head box), opened by the page as a car comes in.
@@ -674,6 +670,8 @@ export function buildGroveWorld(app, data, design, raster, terrain = null) {
       slats.polygon([Pd(-W / 2, y1 - .025), Pd(W / 2, y1 - .025), Pd(W / 2, y1), Pd(-W / 2, y1)], '#7f8380', [out, out, out, out]);
     }
     slats.polygon([Pd(-W / 2, -H), Pd(W / 2, -H), Pd(W / 2, -H + .12), Pd(-W / 2, -H + .12)], '#2a2d30', [out, out, out, out]);   // bottom rail
+    // v110.75: a row of small windows, lifted off the slats so they roll up with the door
+    for (let k = -2; k <= 2; k++) { const w = (u, y) => { const q = P(u, y + H, .035); return [q[0], y, q[2]]; }; slats.polygon([w(k * 1.05 - .32, -H + 1.9), w(k * 1.05 + .32, -H + 1.9), w(k * 1.05 + .32, -H + 2.12), w(k * 1.05 - .32, -H + 2.12)], '#39505e', [out, out, out, out]); triangles += 2; }
     for (const su of [-.4, .4]) slats.polygon([Pd(su - .25, -H + .55), Pd(su + .25, -H + .55), Pd(su + .25, -H + .7), Pd(su - .25, -H + .7)], '#ffd374', [out, out, out, out]);
     const door = attach(app, 'Garage roll-up door', [[slats.mesh(device), material(.35)]], root);
     door.setLocalPosition(0, H + TH(d.x, d.z), 0);

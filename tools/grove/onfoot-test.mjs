@@ -192,4 +192,26 @@ const spawnAt = (near, minD, maxD) => { for (let k = 0; k < 200; k++) { const e 
   { const T = makeTakeover(), got = run(T, 4, () => ({ ...gone, driverBack: T.t > 3 })); out(got[0] === 'left' && got[1] === 'driverIn' && got.indexOf('enter') < 0, 'leave for good: the driver gets the car back', got.slice(0, 2).join());
     const U = makeTakeover(), stuck = run(U, TAKEOVER.giveUp + 3, gone); out(stuck.includes('driverIn'), 'a driver who cannot reach the car does not hold it for ever', stuck.slice(0, 2).join()); }
 }
+{ // v110.75: signals, jets, the tower and signs: what a car or person could touch is inside what is solid
+  const { Geometry } = await import('../../dist/playcanvas-world.mjs'), F = await import('../../dist/grove-fixtures.mjs'), { makePropColliders } = await import('../../dist/grove-colliders.mjs');
+  const design = buildDesign(data), R4 = buildRaster(data, design), points = (...gs) => gs.flatMap(g => Array.from({ length: g.positions.length / 3 }, (_, i) => g.positions.slice(i * 3, i * 3 + 3)));
+  let low = 0, count = 0, tris = 0, shown = 0; const sound = g => g.positions.concat(g.normals).every(Number.isFinite);
+  for (const H of [0, 1.1, -2.4]) { const g = new Geometry(); tris += F.signalStand(g, [0, 0], [-Math.cos(H) * 4, Math.sin(H) * 4], H); shown += g.indices.length / 3; if (!sound(g)) low++;
+    for (const [x, y, z] of points(g)) { count++; if (y > .25 && y < 2.4 && Math.hypot(x, z) > F.SIGNAL.pole + .001) low++; if (y < 4.5 && y > 3 && Math.hypot(x, z) > .5) low++; } }
+  out(!low && tris === shown, 'signals: only the solid pole below 2.4 m, the head above 4.5 m', `${count} points, ${tris / 3} triangles each`);
+  let out1 = 0, touch = 0, far = 0, size = 0;
+  for (const j of design.jets) { const gloss = new Geometry(), lit = new Geometry(), f = [Math.sin(j.h), Math.cos(j.h)], sd = [Math.cos(j.h), -Math.sin(j.h)];
+    size = F.airliner({ gloss, lit }, (a, b, y) => [j.x + (f[0] * a + sd[0] * b) * j.k, y * j.k, j.z + (f[1] * a + sd[1] * b) * j.k]); if (!sound(gloss) || !sound(lit) || size !== (gloss.indices.length + lit.indices.length) / 3) far++;
+    for (const [x, y, z] of points(gloss, lit)) { const dx = x - j.x, dz = z - j.z, a = (dx * f[0] + dz * f[1]) / j.k, b = (dx * sd[0] + dz * sd[1]) / j.k; if (a > F.JET.nose + .01 || a < F.JET.tail - .01 || Math.abs(b) > F.JET.half + .01 || y / j.k > F.JET.top) out1++;
+      // up to 1.5 m a car could meet it: every such point is on a solid cell, or within one cell (1 m) of one
+      if (y < 1.5) { touch++; let near = false; for (let u = -1; u <= 1; u++) for (let v = -1; v <= 1; v++) if (R4.solidAt(x + u, z + v)) near = true; if (!near) far++; } } }
+  out(design.jets.length > 0 && !out1 && !far && touch > 50, 'jets: inside their old size, low parts where the map is solid', `${design.jets.length} jets, ${size} triangles each, ${touch} low points, ${out1} too big, ${far} wrong`);
+  { const lit = new Geometry(), gloss = new Geometry(), n = F.controlTower({ lit, gloss }, 10, 20), props = makePropColliders(); props.add(10, 20, F.TOWER.radius, F.TOWER.height, 'control tower');
+    const wide = points(lit, gloss).filter(([x, y, z]) => y < 2.5 && Math.hypot(x - 10, z - 20) > F.TOWER.radius + .01).length;
+    out(!wide && sound(lit) && sound(gloss) && n === (lit.indices.length + gloss.indices.length) / 3 && !!props.hit(11.5, 20, 0) && !props.hit(13, 20, 0), 'control tower: its shaft is solid and no wider than that', `${n} triangles`); }
+  { let thick = 0; for (const [y, w, h] of [[2.2, 10, 2.2], [3, 5, 1.6], [8.9, 8, 2.5], [1.6, 2, 1]]) { const g = new Geometry(); F.signFrame(g, (u, v) => [u, v], y, w, h); if (!sound(g)) thick++; for (const [x, py, z] of points(g)) if (py < 2.4 && (Math.abs(z) > .0601 || Math.abs(x) > w / 2 + .0601)) thick++; }
+    out(!thick, 'signs: frames no thicker than the solid panel below 2.4 m', thick ? thick + ' points' : 'four sizes'); }
+  { const g = new Geometry(), lit = new Geometry(); F.garageTrim(g, lit, (u, y, v) => [u, y, v], { W: 6, H: 3.6, D: .7, out: [0, 0, 1] });
+    const bad = points(g, lit).filter(([x, y, z]) => y < 3.6 && Math.abs(x) < 3 || y < 2.4 && z > .72).length; out(!bad && sound(g) && sound(lit), 'garage entrance: its trim leaves the opening clear', bad ? bad + ' points' : `${(g.indices.length + lit.indices.length) / 3} triangles`); }
+}
 console.log(fail ? `${fail} FAILED` : 'all passed'); process.exit(fail ? 1 : 0);

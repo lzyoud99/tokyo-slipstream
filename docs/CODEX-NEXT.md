@@ -1,3 +1,18 @@
+# For Codex: v110.75 (branch `grove-slice-activities`)
+
+v110.75 remodels The Grove's traffic signals, airliners, control tower, sign frames and garage entrance. It has not been deployed. Confirm **V110.75 BETA** / **v110.75**.
+
+- **New `grove-fixtures.mjs`** (pure): `signalStand`, `signalLamp`, `airliner`, `controlTower`, `signFrame` and `garageTrim`.
+- **Signals:** tapered poles, backplates, hooded round lamps and a pedestrian signal that is drawn only and does not light up. Positions, phases and the solid pole are unchanged.
+- **Jets:** same length, span and places. The engines stay where `grove-raster.mjs` makes them solid (7 m out), and the main wheels are inside the solid body.
+- **Control tower:** it was never solid, so cars drove through it. It is now solid (2.2 m radius, 34 m high). It stands on grass, 18.5 m from the nearest runway, taxiway or road centre line.
+- **Signs made by `sign()`** gain frames and lamps. The two I-95 closure signs drawn separately, runway markings and sign lettering are unchanged. The garage entrance gains edge stripes, lamps and a canopy strip, and its door gains windows. Runways, taxiways, aprons and terminal shapes are unchanged.
+- **Correction:** the remodel was not finished at v110.74. Still using v110.57 drawing code: activity props, the dirt loop, the endless I-95 mode and the scenery beyond I-95, the yacht club and Monty's palapas, Roadster thrusters, 2D weather, the Ninja rider's view, and cockpit dashes and gauges.
+- **Test:** `onfoot-test.mjs` checks signal and sign clearance, the jets against the real solid map (to within one 1 m cell), the tower's collider and the garage opening.
+- **Known:** the random traffic overlap in `test-grove.mjs` (see v110.74) is not fixed.
+
+---
+
 # For Codex: v110.74 (branch `grove-slice-activities`)
 
 v110.74 adds the Ford GT40 Mk II. It has not been deployed. Confirm **V110.74 BETA** / **v110.74**.

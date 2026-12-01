@@ -26,6 +26,7 @@ import { buildCabin } from './playcanvas-cabin.mjs';
 import { aimSun, asphaltMaterial, buildAtmosphere, contactMaterial } from './playcanvas-atmosphere.mjs';
 import { buildEffects } from './playcanvas-effects.mjs';
 import { trafficContact } from './grove-police.mjs';
+import { signalLamp, signalStand } from './grove-fixtures.mjs';
 import { buildAudio, engineFor } from './playcanvas-audio.mjs';
 import { GARAGE, PAINTS, buildCar, modelTrafficStyle, poseRig, trafficRig, performance as perfOf } from './playcanvas-vehicles.mjs';
 import { TRAFFIC_COLORS } from './playcanvas-traffic.mjs';
@@ -320,18 +321,13 @@ function buildSignals(app, lights, propColliders = null, terrain = null) {
     const H = a.heading, fx = Math.sin(H), fz = Math.cos(H), rx = -Math.cos(H), rz = Math.sin(H);
     const back = Math.max(7, a.w / 2 + 5), side = a.w / 2 + 1.2, lane = a.e.oneway ? 0 : Math.max(1.3, Math.min(3.2, a.w / 4));
     const px = l.x - fx * back + rx * side, pz = l.z - fz * back + rz * side, hx = l.x - fx * back + rx * lane, hz = l.z - fz * back + rz * lane;
-    poles.beam([px, 0, pz], [px, 6, pz], .11, '#3d4246', 6);
+    signalStand(poles, [px, pz], [hx, hz], H);   // v110.75 (grove-fixtures.mjs)
     propColliders?.add(px, pz, .11, 6, 'signal pole');   // the drawn pole's radius (v110.47 QA: no padding)
-    poles.beam([px, 5.85, pz], [hx, 5.85, hz], .06, '#3d4246', 5);
-    poles.box(hx, 4.65, hz, .38, 1.15, .3, '#22262a', '#22262a', H);
-    poles.box(px, 0, pz, .4, .2, .4, '#8f8d88');
     for (const [k, c] of [['red', 0], ['amber', 1], ['green', 2]]) {
-      const y = 5.5 - c * .36, x = hx - fx * .17, z = hz - fz * .17;
-      poles.box(x, y - .12, z, .24, .24, .04, '#141618', '#141618', H);
       for (const st of STATES) if ((a.group === 0 ? st[0] : st[1]) === k) {
         const id = l.id + '|' + st.join();
         if (!lamps.has(id)) lamps.set(id, { l, st, g: new Geometry() });
-        lamps.get(id).g.box(x - fx * .025, y - .11, z - fz * .025, .22, .22, .03, COL[k], COL[k], H);
+        signalLamp(lamps.get(id).g, [hx, hz], H, c, COL[k]);
       }
     }
   }
