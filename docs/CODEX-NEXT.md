@@ -1,3 +1,16 @@
+# For Codex: v110.63 (branch `grove-slice-activities`)
+
+v110.63 adds movements for getting up and for getting in and out of cars. It has not been deployed. Confirm **V110.63 BETA** / **v110.63**.
+
+- **Movements** (`ACTIONS`, `actionPose` and `rig.play` in `grove-people.mjs`): `rise`, `exit` and `enter`.
+- **Getting up:** after a fall you push up and stand where the body lies, with no walking, jumping or punching for about a second. The wait before that is shorter (0.35 s still, 5.2 s at most). Knocked-down pedestrians also get up before they run.
+- **Cars:** you still take control at once. The movement is only drawn. Getting in is skipped in cockpit view, on bikes and once the car moves off. Getting out is skipped on bikes and at speed.
+- **Test:** `people-test.mjs` checks the movement keys. `people-inspect.html?set=rise` and `?set=car` show them.
+
+Please play-test falls, bail-outs, knocked-down pedestrians, thefts, slopes and walls. Only the poses and the start of the game were checked for this version.
+
+---
+
 # For Codex: v110.62 (branch `grove-slice-activities`)
 
 v110.62 rebuilds the motorcycle rider and shows the bike's own wheels. It has not been deployed. Confirm **V110.62 BETA** / **v110.62**.

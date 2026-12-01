@@ -16,4 +16,11 @@ out(dims.every(d => d.y1 - d.y0 > d.L.height - .09 && d.y1 - d.y0 < d.L.height +
   out(bad === 0 && opposite === n, 'knees and elbows bend one way; arms swing against the legs', `${n} poses · ${bad} wrong bends`); }
 { const run = P.gait(1, 6), walk = P.gait(1, 1.4); out(run.shinL + run.shinR > walk.shinL + walk.shinR && Math.abs(run.foreL) > Math.abs(walk.foreL) && run.lean > walk.lean, 'running: higher knees, bent elbows, leaning in', `knees ${(walk.shinL + walk.shinR).toFixed(0)}° → ${(run.shinL + run.shinR).toFixed(0)}° · lean ${walk.lean.toFixed(0)}° → ${run.lean.toFixed(0)}°`); }
 out(dims.every(d => d.tris < 2500), 'a person stays light', `at most ${Math.max(...dims.map(d => d.tris))} triangles`);
+{ // one-off movements (getting up, out of and into a car): no jumps, joints bend the right way, right start and end
+  let jump = 0, wrong = 0; const ends = [];
+  for (const name of Object.keys(P.ACTIONS)) { let last = null;
+    for (let i = 0; i <= 200; i++) { const a = P.actionPose(name, i / 200); if (a.shinL < 0 || a.shinR < 0 || a.foreL > 0 || a.foreR > 0 || a.w < 0 || a.w > 1 || Object.values(a).some(v => v !== null && !Number.isFinite(v))) wrong++;
+      if (last) for (const k of ['pitch', 'thighL', 'thighR', 'shinL', 'shinR', 'upperL', 'upperR', 'foreL', 'foreR', 'lean']) jump = Math.max(jump, Math.abs(a[k] * a.w - last[k] * last.w)); last = a; }
+    ends.push(name + ' ' + P.actionPose(name, 0).w + '-' + P.actionPose(name, 1).w); }
+  out(wrong === 0 && jump < 5 && ends.join() === 'rise 1-0,exit 1-0,enter 0-1', 'getting up, out and in: smooth, joints bend one way', `largest step ${jump.toFixed(1)} degrees in 1/200 of a movement · ${ends.join(', ')}`); }
 console.log(fail ? `${fail} FAILED` : 'all passed'); process.exit(fail ? 1 : 0);

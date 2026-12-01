@@ -26,9 +26,32 @@ export function installPhase2(ctx) {
   // v110.46: you on foot are a full person (grove-people.mjs): the walk / run cycle follows your speed, legs tuck in a jump
   const human = buildHumanRig(pc, app, { Geometry, attach, material }, PLAYER_LOOK);
   const rig = {
-    pose(p, ground = 0, dt) { human.root.setPosition(p.x, p.y + .005, p.z); human.root.setEulerAngles(0, p.heading * 180 / Math.PI, 0); human.pose(p.phase || 0, p.speed || 0, { air: p.y > ground + .08, punch: p.punch, dt }); },
-    setVisible(v) { human.root.enabled = v; }
+    pose(p, ground = 0, dt) {
+      // stepping out: the body starts nearer the seat and moves to where you already stand
+      let ox = 0, oz = 0; if (stepOut) { stepOut.t += dt; const k = Math.max(0, 1 - stepOut.t / .38); ox = stepOut.x * k * k; oz = stepOut.z * k * k; if (!k) stepOut = null; }
+      human.root.setPosition(p.x + ox, p.y + .005, p.z + oz); human.root.setEulerAngles(0, p.heading * 180 / Math.PI, 0); human.pose(p.phase || 0, p.speed || 0, { air: p.y > ground + .08, punch: p.punch, dt }); },
+    setVisible(v) { human.root.enabled = v; boarding = null; stepOut = null; human.play(null); },
+    play: name => human.play(name),
+    get rising() { return human.acting === 'rise'; }
   };
+  let boarding = null, stepOut = null;
+  /* Getting in (v110.63): you drive at once; for a third of a second your body ducks towards the door. It is only drawn
+   * (not in the cockpit view, not on a bike, and it stops as soon as the car moves off). */
+  function board() {
+    const P = getPlayer();
+    if (P.bike || state.view === 'cockpit' || !human.root.enabled) { rig.setVisible(false); return; }
+    const at = human.root.getPosition(), dx = state.x - at.x, dz = state.z - at.z, d = Math.hypot(dx, dz) || 1, go = Math.min(.45, Math.max(0, d - (P.width || .95) * .6));
+    rig.setVisible(true);
+    boarding = { t: 0, x: at.x, y: at.y, z: at.z, dx: dx / d * go, dz: dz / d * go, yaw: Math.atan2(dx, dz) * 180 / Math.PI };
+    human.play('enter');
+  }
+  function updateBoarding(dt) {
+    if (!boarding) return;
+    boarding.t += dt; const u = Math.min(1, boarding.t / .34), k = u * u * (3 - 2 * u);
+    if (u >= 1 || state.mode !== 'driving' || state.place !== 'roam' || state.view === 'cockpit' || Math.abs(state.speed) > 1.5) { rig.setVisible(false); return; }
+    human.root.setPosition(boarding.x + boarding.dx * k, boarding.y, boarding.z + boarding.dz * k); human.root.setEulerAngles(0, boarding.yaw, 0);
+    human.pose(0, .6 * (1 - u), { dt });
+  }
   rig.setVisible(false);
   const police = makePolice();
   let lastCar = null;            // { obj, x, z, heading } the car you got out of (it stays, solid)
@@ -251,12 +274,14 @@ export function installPhase2(ctx) {
     if (!P.bike) P.openDoor?.(doorSide, fast ? 2 : 1.1);   // the door swings open as you get out (shuts behind you)
     if (fast) audioSfx?.('thump', .5);
     rig.setVisible(true); setPrompt('');
+    if (!fast && !P.bike) { const dx = state.x - spot[0], dz = state.z - spot[1], d = Math.hypot(dx, dz) || 1; stepOut = { t: 0, x: dx / d * .45, z: dz / d * .45 }; rig.play('exit'); }
   }
   // thrown off the bike (the page's ragdoll has settled): on foot where the body lies, the bike where it fell
   function ejectTo(x, z, heading) {
     const P = getPlayer(); lastCar = { obj: P, x: state.x, z: state.z, heading: state.heading, width: P.width, length: P.length };
     Object.assign(person, { x, z, heading, y: undefined, vx: 0, vz: 0, vy: 0 }); footCam.yaw = heading;
     state.mode = 'onfoot'; P.cabin.setView(false); clearInput(); rig.setVisible(true); setPrompt('');
+    rig.play('rise');                                          // v110.63: you get up from where you fell
   }
   const upright = P => { if (P.rider) P.rider.enabled = true; state.bikeDown = false; };
   function enterOwn() {
@@ -265,7 +290,7 @@ export function installPhase2(ctx) {
     if (getPlayer() !== lastCar.obj) setPlayer(lastCar.obj);
     lastCar.obj.openDoor?.(doorNearest(lastCar), .9);
     Object.assign(state, { x: lastCar.x, z: lastCar.z, heading: lastCar.heading, speed: 0, vLat: 0, yawRate: 0 });
-    lastCar = null; state.mode = 'driving'; rig.setVisible(false); clearInput(); setPrompt(''); mouseLook.yaw = mouseLook.pitch = 0;
+    lastCar = null; state.mode = 'driving'; board(); clearInput(); setPrompt(''); mouseLook.yaw = mouseLook.pitch = 0;
     getPlayer().cabin.setView(state.view === 'cockpit');
   }
   function takeCar(c, kind) {
@@ -279,7 +304,7 @@ export function installPhase2(ctx) {
     Object.assign(state, { x: c.x, z: c.z, heading: c.heading, speed: 0, vLat: 0, yawRate: 0, damage: 0, alignment: 0, enginePower: 1, damageGrip: 1 });
     abandoned = mine && mine.obj.stolen ? null : mine;   // your garage car waits where you parked it
     if (mine && mine.obj.stolen && mine.obj !== car) mine.obj.root.enabled = false;
-    lastCar = null; state.mode = 'driving'; rig.setVisible(false); clearInput(); setPrompt(''); mouseLook.yaw = mouseLook.pitch = 0;
+    lastCar = null; state.mode = 'driving'; board(); clearInput(); setPrompt(''); mouseLook.yaw = mouseLook.pitch = 0;
     if (chopShop) setWaypoint([chopShop.x, chopShop.z]);
     activities.chopStage('Lose any pursuit and deliver the car to the Chop Shop bay');
     showBanner('Engine started', 'Follow the arrows to the Chop Shop', 3);
@@ -527,17 +552,19 @@ export function installPhase2(ctx) {
     return best;
   }
   function updateFoot(dt) {
-    const fwd = Number(isPressed('gas')) - Number(isPressed('reverse')) + stick.y, side = Number(isPressed('right') || isPressed('arrowRight')) - Number(isPressed('left') || isPressed('arrowLeft')) + stick.x;
+    const still = rig.rising;                                  // getting up: no walking, jumping or punching yet
+    if (still) { person.vx = person.vz = 0; punchQueued = false; }
+    const fwd = still ? 0 : Number(isPressed('gas')) - Number(isPressed('reverse')) + stick.y, side = still ? 0 : Number(isPressed('right') || isPressed('arrowRight')) - Number(isPressed('left') || isPressed('arrowLeft')) + stick.x;
     env.cars = inside ? [] : [...(lastCar ? [lastCar] : []), ...(abandoned ? [abandoned] : []), ...parked.filter(c => c.slot && !c.taken && Math.abs(c.x - person.x) < 20 && Math.abs(c.z - person.z) < 20),
       ...traffic.filter(c => c.entity.enabled && Math.abs(c.x - person.x) < 20 && Math.abs(c.z - person.z) < 20), ...police.units];
     env.people = inside ? [] : walkers.filter(w => !w.rag && (w.e.enabled || w.rig?.root.enabled) && Math.abs(w.x - person.x) < 3 && Math.abs(w.z - person.z) < 3);   // v110.48: you bump into people
-    stepPerson(person, { fwd, side, run: isPressed('handbrake') || Math.hypot(stick.x, stick.y) > .92, jump: isPressed('lift'), yaw: footCam.yaw + mouseLook.yaw }, dt, env);
+    stepPerson(person, { fwd, side, run: isPressed('handbrake') || Math.hypot(stick.x, stick.y) > .92, jump: !still && isPressed('lift'), yaw: footCam.yaw + mouseLook.yaw }, dt, env);
     // traffic hitting you: knocked down (a short stumble) and the driver brakes
     person.hitWait = Math.max(0, (person.hitWait || 0) - dt);
     for (const c of inside || person.hitWait ? [] : traffic) if (c.entity.enabled && (c.speed || 0) > 4 && carTouches(c, person.x, person.z, .42)) { person.hitWait = 1; const k = Math.atan2(person.x - c.x, person.z - c.z); person.vx = Math.sin(k) * 5; person.vz = Math.cos(k) * 5; person.vy = 2.5; showBanner('Watch the traffic', '', 1.2); }
     // v110.47 melee: B / V / a click (Punch on touch) throws a punch, left and right in turn; it lands on whoever is
     // within arm's reach in front of you (grove-drive punchWalker: staggered, then knocked down; assault is a crime)
-    const wantPunch = punchQueued || isPressed('boost');
+    const wantPunch = !still && (punchQueued || isPressed('boost'));
     if (!person.punch || person.punch.t < .4) punchQueued = false;   // a press late in a punch is kept for the next one
     if (person.punch) {
       const t0 = person.punch.t, slow = Math.exp(-9 * dt); person.punch.t += dt / .36; person.vx *= slow; person.vz *= slow;   // the same at any frame rate
@@ -585,6 +612,7 @@ export function installPhase2(ctx) {
 
   // ---------- police each frame (driving or on foot)
     function updatePolice(dt) {
+    updateBoarding(dt);
     const f = state.mode === 'onfoot' ? { x: person.x, z: person.z, speed: person.speed, heading: person.heading, onFoot: true } : { x: state.x, z: state.z, speed: state.speed, heading: state.heading, onFoot: false };
     if (state.place !== 'roam' || inside) { for (const u of police.units) u.rig.root.enabled = false; audioSiren?.(Infinity); return; }
     police.update(dt, f, { solid: (x, z) => raster.solid(raster.at(x, z)), spawnAt }, newUnit);

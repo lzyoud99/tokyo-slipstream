@@ -201,6 +201,28 @@ export function gait(phase, speed, { air = false } = {}) {
 }
 
 const clamp01 = v => Math.max(0, Math.min(1, v));
+/* One-off movements (v110.63). Each key: [time 0..1, how much it replaces the normal pose, then the pose]. pitch tips
+ * the whole body forward at the hips, hip is the hip height as a share of standing (null: worked out from the legs). */
+const KEYS = ['pitch', 'hip', 'thighL', 'thighR', 'shinL', 'shinR', 'upperL', 'upperR', 'foreL', 'foreR', 'lean'];
+export const ACTIONS = {
+  // lying face down, pushing up to hands and knees, one foot forward, standing
+  rise: { time: 1.05, keys: [
+    [0, 1, 82, .18, 2, 2, 6, 6, 40, 40, -125, -125, 0], [.14, 1, 80, .195, 4, 4, 10, 10, 46, 46, -120, -120, 2],
+    [.42, 1, 68, .55, 68, 68, 88, 88, 78, 78, -14, -14, 6], [.68, 1, 22, .56, 108, 22, 88, 90, 48, 20, -62, -35, 14], [1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0]] },
+  // out of a seat: from a crouch beside the door
+  exit: { time: .5, keys: [[0, 1, 0, null, 88, 62, 104, 92, 34, 12, -70, -45, 34], [1, 0, 0, null, 0, 0, 0, 0, 0, 0, 0, 0, 0]] },
+  // down towards a seat
+  enter: { time: .34, keys: [[0, 0, 0, null, 0, 0, 0, 0, 0, 0, 0, 0, 0], [1, 1, 0, null, 80, 58, 96, 86, 42, 18, -60, -40, 36]] }
+};
+/* the pose u (0..1) of the way through a movement: { w, pitch, hip, thighL, ... } */
+export function actionPose(name, u) {
+  const k = ACTIONS[name].keys; u = clamp01(u);
+  let i = 1; while (i < k.length - 1 && u > k[i][0]) i++;
+  const A = k[i - 1], B = k[i], r = clamp01((u - A[0]) / (B[0] - A[0])), t = r * r * (3 - 2 * r), fade = B[1] === 0 ? A : A[1] === 0 ? B : null;
+  const o = { w: A[1] + (B[1] - A[1]) * t };
+  KEYS.forEach((key, n) => { const a = (fade || A)[n + 2], b = (fade || B)[n + 2]; o[key] = a === null ? null : a + (b - a) * t; });   // while it fades, it keeps the pose it fades from
+  return o;
+}
 const wrapPi = a => Math.atan2(Math.sin(a), Math.cos(a));
 /* How far the sole reaches below the hip joint, for leg angles in degrees: puts the lower foot exactly on the ground. */
 function legReach(thighDeg, shinDeg, footDeg, leg, s) {
@@ -222,6 +244,9 @@ export function buildHumanRig(pc, app, kit, look, parent = app.root) {
   const st = { air: 0, land: 0, v: null, turn: 0, vy: 0, guard: 0, last: 0, y: null, yaw: null, wasAir: false };
   return {
     root, joints, look,
+    /* start a one-off movement ('rise', 'exit', 'enter'); null stops it */
+    play(name) { st.act = name ? { name, t: 0 } : null; },
+    get acting() { return st.act ? st.act.name : null; },
     /* phase: the stride (radians, advanced by the distance walked); speed m/s; opts.air: off the ground; opts.punch:
      * { t 0..1, side }; opts.dt: frame time (measured here when not given). Turning and falling are read from the root. */
     pose(phase, speed, opts = {}) {
@@ -254,17 +279,30 @@ export function buildHumanRig(pc, app, kit, look, parent = app.root) {
         const fall = clamp01(.5 - st.vy / 4);
         for (const key of Object.keys(a)) a[key] += (up[key] + (down[key] - up[key]) * fall - a[key]) * st.air;
       }
+      // a one-off movement takes over from the normal pose and fades back to it
+      let pitch = 0, hipAt = null, hipW = 0;
+      if (st.act) {
+        const act = st.act, k = actionPose(act.name, act.t / ACTIONS[act.name].time);
+        for (const key of KEYS) if (key !== 'pitch' && key !== 'hip') a[key] += (k[key] - a[key]) * k.w;
+        for (const key of ['stepL', 'stepR', 'sway', 'tilt', 'twist', 'bob']) a[key] *= 1 - k.w;
+        pitch = k.pitch * k.w; if (k.hip !== null) { hipAt = k.hip * hipY; hipW = k.w; }
+        act.t += dt; if (act.t >= ACTIONS[act.name].time && act.name !== 'enter') st.act = null;
+      }
       const armsOut = 5 + 34 * st.air * clamp01(.5 - st.vy / 4) + 10 * st.land, bank = Math.max(-11, Math.min(11, -st.turn * v * 1.1));
-      let reach = 0;
+      let reach = 0, low = 0;                                          // low: how far the lowest knee or ankle is below the hips
       for (const k of ['L', 'R']) {
         const th = a['thigh' + k], kn = Math.max(0, a['shin' + k]), foot = a['step' + k], out = k === 'L' ? 1 : -1;
         joints['thigh' + k].setLocalEulerAngles(-th, 0, -a.tilt); joints['shin' + k].setLocalEulerAngles(kn, 0, 0);
-        joints['foot' + k].setLocalEulerAngles(Math.max(-35, Math.min(45, foot - (kn - th))), 0, 0);
+        const level = Math.max(-35, Math.min(45, foot - (kn - th + pitch)));
+        joints['foot' + k].setLocalEulerAngles(level, 0, 0);
         joints['upper' + k].setLocalEulerAngles(-a['upper' + k], 0, out * armsOut); joints['fore' + k].setLocalEulerAngles(a['fore' + k], 0, 0);
-        reach = Math.max(reach, legReach(th, kn, Math.max(-35, Math.min(45, foot - (kn - th))) + kn - th, leg, size));
+        const hipA = (pitch - th) * Math.PI / 180, kneeD = leg * Math.cos(hipA);
+        low = Math.max(low, kneeD + .06 * size, kneeD + leg * Math.cos(hipA + kn * Math.PI / 180) + .055 * size);
+        reach = Math.max(reach, legReach(th - pitch, kn, level + kn - th + pitch, leg, size));
       }
-      joints.pelvis.setLocalPosition(a.sway * .02 * size, reach + (hipY - reach) * st.air + a.bob, 0);
-      joints.pelvis.setLocalEulerAngles(0, -a.twist * .5, a.tilt);
+      const stand = reach + (hipY - reach) * st.air + a.bob;
+      joints.pelvis.setLocalPosition(a.sway * .02 * size, hipAt === null ? stand : Math.max(low, stand + (hipAt - stand) * hipW), 0);
+      joints.pelvis.setLocalEulerAngles(pitch, -a.twist * .5, a.tilt);
       let lean = a.lean, twist = a.twist, headTurn = 0;
       // a punch: the fists come up, the arm is drawn back, drives straight out (full reach halfway, when it lands) and
       // recovers; hips and shoulders turn into it and the other hand stays by the chin
@@ -284,7 +322,7 @@ export function buildHumanRig(pc, app, kit, look, parent = app.root) {
       joints.torso.setLocalEulerAngles(lean, twist, -a.tilt * .8 + bank);
       // the head stays level and looks ahead (into a turn, or about while standing)
       const glance = (Math.sin(t * .37) * 16 + Math.sin(t * .91) * 7) * idle * (1 - st.guard);
-      joints.head.setLocalEulerAngles(-lean * .75 + Math.sin(t * .6) * 2 * idle, -twist * .6 + headTurn * .4 + glance + Math.max(-14, Math.min(14, st.turn * 7)), -bank * .7);
+      joints.head.setLocalEulerAngles(-lean * .75 - pitch * .55 + Math.sin(t * .6) * 2 * idle, -twist * .6 + headTurn * .4 + glance + Math.max(-14, Math.min(14, st.turn * 7)), -bank * .7);
     },
     setVisible(v) { root.enabled = v; }
   };

@@ -13,7 +13,7 @@ import { installPhase2 } from './grove-phase2.mjs';
 import { installActivities } from './grove-activities-page.mjs';   // Claude (activity slice): Bayshore Precision + Chop Shop guidance
 import { bindFullscreenButtons } from './fullscreen.mjs';
 import { bindChaseView, bindDrawDistance } from './settings109.mjs';
-import { makeLook, buildHumanRig, humanGeometry, outfitOf, personMaterial } from './grove-people.mjs';
+import { ACTIONS, makeLook, buildHumanRig, humanGeometry, outfitOf, personMaterial } from './grove-people.mjs';
 import { UPGRADES, UPGRADE_LABEL, RIMS, TRIMS, loadMods, saveMods, tunedPerf, suspOverrides, rideDrop, caliperColors, trimRecolor, modsSummary } from './garage-tune.mjs';
 import { makeCollisionOverlay } from './collision-overlay.mjs';
 import { installHud109 } from './hud109.mjs';
@@ -592,9 +592,10 @@ async function boot() {
     const { user } = thrown; thrown.t += dt;
     stepRagdoll(user.rag, Math.min(dt, 1 / 30), wallsAt); ragdolls.draw(user.slot, user.rag);
     if (state.mode === 'driving' && !thrown.car) { state.speed *= Math.exp(-3 * dt); state.vLat = 0; }   // the riderless bike slides to a stop (a car rolls on)
-    if ((user.rag.settled && user.rag.still > 1.2) || thrown.t > 6) {
+    if ((user.rag.settled && user.rag.still > .35) || thrown.t > 5.2) {   // v110.63: then about a second to get up
       const pel = user.rag.p[RAGDOLL.I.pelvis], wasCar = thrown.car; clearThrown();
-      if (!wasCar) state.speed = 0; phase2.ejectTo(pel[0], pel[2], state.heading);
+      const top = user.rag.p[RAGDOLL.I.neck], faceX = top[0] - pel[0], faceZ = top[2] - pel[2];   // get up facing the way the body lies
+      if (!wasCar) state.speed = 0; phase2.ejectTo(pel[0], pel[2], Math.hypot(faceX, faceZ) > .15 ? Math.atan2(faceX, faceZ) : state.heading);
     }
   }
   const scare = (x, z, secs = 8) => { panic.x = x; panic.z = z; panic.until = performance.now() / 1000 + secs; };
@@ -610,6 +611,7 @@ async function boot() {
           ragdolls.release(w.slot); w.rag = null; w.knocked = false;
           const p0 = walkPose(w.w, w.s), rx0 = -Math.cos(p0.heading), rz0 = Math.sin(p0.heading), lat0 = w.side + (w.dodge || 0);
           w.ox = pel[0] - (p0.x + rx0 * lat0); w.oz = pel[2] - (p0.z + rz0 * lat0); scare(pel[0], pel[2], 12); w.fleeing = true;
+          w.rising = ACTIONS.rise.time; w.rig.play('rise');             // v110.63: up off the ground first, then away
           continue;
         }
         if ((w.rag.settled && w.rag.still > 7) || w.rag.age > 20 || Math.hypot(pel[0] - state.x, pel[2] - state.z) > 260) { ragdolls.release(w.slot); w.rag = null; w.w = null; w.knocked = false; }
@@ -626,7 +628,9 @@ async function boot() {
       const scared = panic.until > t && Math.hypot(w.x - panic.x, w.z - panic.z) < 45;
       if (scared && !w.fleeing) { const a = walkPose(w.w, Math.min(w.w.L - .5, w.s + 1)), b = walkPose(w.w, Math.max(.5, w.s - 1)); w.dir = Math.hypot(a.x - panic.x, a.z - panic.z) > Math.hypot(b.x - panic.x, b.z - panic.z) ? 1 : -1; }
       w.fleeing = scared;
-      w.s += w.dir * w.speed * dt * (scared ? 3.4 : 1) * (w.stagger > 0 ? 0 : 1);
+      w.rising = Math.max(0, (w.rising || 0) - dt);
+      if (!w.rising && w.rig.acting) w.rig.play(null);              // out of view while getting up: do not play it late
+      w.s += w.dir * w.speed * dt * (scared ? 3.4 : 1) * (w.stagger > 0 || w.rising > 0 ? 0 : 1);
       if (w.s > w.w.L - .5 || w.s < .5) { w.dir *= -1; w.s = Math.max(.5, Math.min(w.w.L - .5, w.s)); }
       const p = walkPose(w.w, w.s), h = p.heading + (w.dir < 0 ? Math.PI : 0), rx = -Math.cos(p.heading), rz = Math.sin(p.heading);
       // step aside from the car (pedestrians are never hit)
@@ -636,13 +640,13 @@ async function boot() {
       else w.dodge *= Math.exp(-dt * .8);
       const lat = w.side + w.dodge;
       // an offset off the path (a stagger from a punch, getting up where they fell) that eases back onto it
-      const ease = Math.exp(-dt * (w.stagger > 0 ? 0 : .9)); w.stagger = Math.max(0, (w.stagger || 0) - dt);
+      const ease = Math.exp(-dt * (w.stagger > 0 || w.rising > 0 ? 0 : .9)); w.stagger = Math.max(0, (w.stagger || 0) - dt);
       w.ox = (w.ox || 0) * ease; w.oz = (w.oz || 0) * ease;
       w.x = p.x + rx * lat + w.ox; w.z = p.z + rz * lat + w.oz;
       if (raster.solid(raster.at(w.x, w.z))) { w.x = p.x; w.z = p.z; w.ox = w.oz = 0; }
       w.e.enabled = true;
       // on the ground (hills and raised sidewalks), facing the way they walk; close by, the articulated walk cycle
-      const wy = gy(w.x, w.z) + (world.relief ? world.relief.heightAt(w.x, w.z) : 0), pace = w.speed * (w.fleeing ? 3.4 : 1);
+      const wy = gy(w.x, w.z) + (world.relief ? world.relief.heightAt(w.x, w.z) : 0), pace = w.rising > 0 ? 0 : w.speed * (w.fleeing ? 3.4 : 1);
       w.phase += pace * dt * (pace > 3 ? 2.3 : 4.4);
       const cam = camera.getPosition(), near = Math.hypot(cam.x - w.x, cam.z - w.z) < 55;
       w.e.setPosition(w.x, wy, w.z); w.e.setEulerAngles(0, h * degrees, 0); w.e.render.enabled = !near;

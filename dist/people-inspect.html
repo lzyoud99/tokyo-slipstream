@@ -11,7 +11,7 @@
 /* Dev page: people and their animations. ?set=crowd|walk|run|moves|face &view=front|side|q3 &seed=0 &live=1 (animate) */
 import * as pc from './vendor/playcanvas-2.24.1.min.mjs';
 import { Geometry, attach, material } from './playcanvas-world.mjs';
-import { buildHumanRig, makeLook, PLAYER_LOOK } from './grove-people.mjs';
+import { ACTIONS, buildHumanRig, makeLook, PLAYER_LOOK } from './grove-people.mjs';
 const q = new URLSearchParams(location.search), set = q.get('set') || 'crowd', view = q.get('view') || 'q3', seed = +(q.get('seed') || 0);
 const app = new pc.Application(document.getElementById('c'), { graphicsDeviceOptions: { antialias: true } });
 app.setCanvasFillMode(pc.FILLMODE_FILL_WINDOW); app.setCanvasResolution(pc.RESOLUTION_AUTO);
@@ -26,7 +26,9 @@ const poses = {
   walk: Array.from({ length: 8 }, (_, i) => ({ look: PLAYER_LOOK, phase: at(i / 8), speed: 1.5 })),
   run: Array.from({ length: 8 }, (_, i) => ({ look: PLAYER_LOOK, phase: at(i / 8), speed: 7 })),
   moves: [{ phase: 0, speed: 0 }, { phase: 1, speed: 2, rise: 2.5 }, { phase: 1, speed: 2, rise: -3 }, { phase: 1, speed: 0, land: true },
-    { phase: 0, speed: 0, punch: .14 }, { phase: 0, speed: 0, punch: .5 }, { phase: 0, speed: 0, punch: .85 }, { phase: 2, speed: 6, turn: 2 }].map(p => ({ look: PLAYER_LOOK, ...p }))
+    { phase: 0, speed: 0, punch: .14 }, { phase: 0, speed: 0, punch: .5 }, { phase: 0, speed: 0, punch: .85 }, { phase: 2, speed: 6, turn: 2 }].map(p => ({ look: PLAYER_LOOK, ...p })),
+  rise: [0, .14, .28, .42, .55, .68, .84, 1].map(u => ({ look: PLAYER_LOOK, phase: 0, speed: 0, act: 'rise', u })),
+  car: [['exit', 0], ['exit', .35], ['exit', .7], ['exit', 1], ['enter', 0], ['enter', .35], ['enter', .7], ['enter', 1]].map(([act, u]) => ({ look: PLAYER_LOOK, phase: 0, speed: 0, act, u }))
 }[set];
 const gap = set === 'face' ? .7 : 1.15, facing = { front: 0, side: 90, q3: 35 }[view] ?? 35;
 const rigs = poses.map((p, i) => { const rig = buildHumanRig(pc, app, { Geometry, attach, material }, p.look); rig.root.setPosition(((poses.length - 1) / 2 - i) * gap, 0, 0); rig.root.setEulerAngles(0, facing, 0); return rig; });
@@ -39,8 +41,11 @@ const settle = () => poses.forEach((p, i) => {
     rig.root.setPosition(x, y, 0); rig.root.setEulerAngles(0, facing - (p.turn || 0) * left * dt * 180 / Math.PI, 0);
     rig.pose(p.phase, p.speed, { dt, air, punch: p.punch !== undefined ? { t: p.punch, side: 'R' } : null });
   }
+  // a one-off movement, stopped part of the way through
+  if (p.act) { rig.play(p.act); const T = ACTIONS[p.act].time * Math.min(p.u, .999); for (let k = 0; k < 20; k++) rig.pose(0, 0, { dt: Math.max(.001, T / 20) }); rig.pose(0, 0, { dt: .001 }); }
 });
 settle();
+globalThis.__people = { rigs, poses };
 const cam = new pc.Entity(); cam.addComponent('camera', { clearColor: new pc.Color(.79, .81, .83), fov: 28, nearClip: .05, farClip: 60 }); app.root.addChild(cam);
 if (set === 'face') { cam.setPosition(0, 1.68, 3.1); cam.lookAt(0, 1.55, 0); } else { cam.setPosition(0, 1.25, 10.5); cam.lookAt(0, .95, 0); }
 app.start();
