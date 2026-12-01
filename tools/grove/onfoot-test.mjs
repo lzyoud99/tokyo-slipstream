@@ -126,4 +126,20 @@ const spawnAt = (near, minD, maxD) => { for (let k = 0; k < 200; k++) { const e 
   out(street === 0, 'buildings: street level stays clear', street ? street + ' points in the way' : 'nothing more than .36 m out from a wall');
   out(off === 0 && inBlock === 0 && items > 1000, 'buildings: roof items stay on their roof', `${items} items, ${off} points outside, ${inBlock} inside a block on the roof`);
 }
+{ // v110.69: street and dock details: flat where people and cars go, dock parts at the edges, far trees like the near ones
+  const { Geometry, shadeTree, shadeTreeFar } = await import('../../dist/playcanvas-world.mjs'), T = await import('../../dist/grove-street-details.mjs'), { buildRelief, RELIEF } = await import('../../dist/grove-relief.mjs');
+  const design = buildDesign(data), R3 = buildRaster(data, design), relief = buildRelief(data, design, R3), seg = (p, a, b) => { const dx = b[0] - a[0], dz = b[1] - a[1], k = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dz) / (dx * dx + dz * dz || 1))); return Math.hypot(p[0] - a[0] - dx * k, p[1] - a[1] - dz * k); };
+  let wrong = [], counted = 0, drawn = 0; const each = (g, fn) => { for (let i = 0; i < g.positions.length; i += 3) { const q = g.positions.slice(i, i + 3); if (!q.every(Number.isFinite) || !fn(...q)) wrong.push(q.map(v => +v.toFixed(2)).join(' ')); } drawn += g.indices.length / 3; };
+  for (const run of relief.runs) { const g = new Geometry(); counted += T.walkDetails(g, run, { top: .164, walk: RELIEF.walk, gutter: .06 }); each(g, (x, y) => y < .175); }
+  for (const [k, r] of data.roads.entries()) { if (!/^(trunk|primary|secondary|tertiary)/.test(r.c) || r.w < 6) continue; const g = new Geometry(); counted += T.roadDetails(() => g, r.p, r.w, .03, k); each(g, (x, y, z) => y < .04 && Math.min(...r.p.slice(1).map((b, i) => seg([x, z], r.p[i], b))) < r.w / 2 + .1); }
+  const strips = [...data.docks.filter(d => !d.closed).map(d => d.p), ...R3.gangways], rings3 = data.docks.filter(d => d.closed).map(d => d.p.slice(0, -1)), covered = T.dockCover(rings3, strips, 2.6);
+  let onDeck = 0; const clear = (g, self, y0) => { for (let i = 0; i < g.positions.length; i += 3) { const [x, y, z] = g.positions.slice(i, i + 3); if (y > y0 + .02 && covered(x, z, self)) onDeck++; } };
+  for (const pts of strips) { const g = new Geometry(); counted += T.dockStrip(() => g, pts, 2.6, .06, covered); clear(g, pts, .06); each(g, (x, y, z) => y < .172 && (y < .0701 || Math.min(...pts.slice(1).map((b, i) => seg([x, z], pts[i], b))) > 1.2)); }
+  for (const ring of rings3) { const g = new Geometry(); counted += T.dockPlate(() => g, ring, .06, covered); clear(g, ring, .06); each(g, (x, y) => y < .172); }
+  out(!wrong.length && counted === drawn, 'streets and docks: details are flat and counted', wrong.length ? `${wrong.length} points, such as ${wrong[0]}` : `${Math.round(drawn / 1000)}k triangles, none higher than 12 cm above its surface`);
+  out(onDeck === 0, 'docks: no pile stands on another deck', onDeck ? onDeck + ' points' : 'all outside the decks');
+  const box = g => [0, 1, 2].flatMap(k => { const v = g.positions.filter((_, i) => i % 3 === k); return [Math.min(...v), Math.max(...v)]; }); let apart = 0;
+  for (const seed of [11, 18, 25]) { const near = new Geometry(), far = new Geometry(); shadeTree(near, 0, 0, seed); shadeTreeFar(far, seed); const a = box(near), b = box(far); a.forEach((v, i) => { apart = Math.max(apart, Math.abs(v - b[i])); }); if (far.indices.length * 6 > near.indices.length) apart = 99; }
+  out(apart < .6, 'shade trees: the far tree matches the near one', `outlines at most ${apart.toFixed(2)} m apart, under a sixth of the triangles`);
+}
 console.log(fail ? `${fail} FAILED` : 'all passed'); process.exit(fail ? 1 : 0);

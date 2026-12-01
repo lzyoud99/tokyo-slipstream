@@ -354,6 +354,23 @@ export function shadeTree(mesh, x, z, seed) {
   }
 }
 
+/* v110.69: the same tree from far away: its trunk and the same leaf masses in the same places, in a few faces each. It
+ * draws its random numbers in shadeTree's order, so both versions of a seed match. */
+export function shadeTreeFar(mesh, seed) {
+  const rng = random(seed * 97 + 5), hU = (400 + (seed % 5) * 45) / 120, RU = Math.min(4.2, (470 + (seed % 4) * 60) / 120);
+  const R = RU * .9, H = hU + RU * .3, spin = rng() * 6.28, masses = 12, stacks = 6, slices = 10;
+  for (let i = 0; i < 5; i++) { rng(); rng(); }                         // the limbs' numbers
+  mesh.beam([0, -.05, 0], [0, H, 0], .16, '#6b5f4e', 4);
+  for (let i = 0; i < masses; i++) {
+    const d = i ? Math.sqrt((i + .3) / masses) : 0, th = spin + i * 2.4, size = R * (.47 - d * .1 + rng() * .07);
+    const c = [Math.cos(th) * d * R * .9, H + R * (.34 - d * d * .42) + (rng() - .5) * .25, Math.sin(th) * d * R * .9];
+    rng(); rng(); rng();                                                // lobes and brightness
+    for (let k = 0; k < 18; k++) for (let q = 0; q < 4; q++) rng();     // its loose leaves
+    mesh.ellipsoid(c[0], c[1], c[2], size, size * .72, size, i % 3 ? '#4f8a38' : '#5f9a40', 6, 3);
+  }
+  void stacks; void slices;
+}
+
 /* v109 Bayshore condo (legacy drawBuilding, bay condo): a long slab along the road, 14-26 storeys of 3.3 m,
  * floor-to-ceiling blue-grey glass reflecting the sky (lighter up high) with mullions every ~1.7 m, a white
  * balcony slab on every floor projecting 1.6 m toward the road and wrapping the ends, translucent cyan glass

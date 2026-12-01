@@ -195,9 +195,11 @@ export function buildAtmosphere(app, attach, Geometry) {
     '  float toward=max(dot(d,sun),0.0);',
     '  sky+=uSunGlow*(pow(toward,8.0)*.22+pow(toward,64.0)*.35);',
 
-    '  if(uStars>0.0){ vec2 sp=d.xz/(h+.08)*90.0; float st=step(.9965,hash(floor(sp))); sky+=vec3(st)*uStars*smoothstep(.06,.35,h)*.8; }',
+    '  if(uStars>0.0){ vec2 sp=d.xz/(h+.08)*90.0; float st=step(.9965,hash(floor(sp)))*(.35+.65*hash(floor(sp)+7.0)); sky+=vec3(st)*uStars*smoothstep(.06,.35,h)*.8; }',
     '  // project onto the cloud deck; flatter angles see the deck stretched toward the horizon',
     '  vec2 p=d.xz/(h+.065)*.85+vec2(phase*.004,phase*.0016);',
+    '  float high=smoothstep(.52,.86,fbm(vec2(p.x*.55+p.y*.2,p.y*2.6-p.x*.5)+11.0))*smoothstep(.1,.4,h);',   // v110.69: thin streaks above the main clouds
+    '  sky=mix(sky,uCloudLit,high*.28);',
     '  float c=max(cloud(p),cloud(p*2.3+vec2(9.0,4.0))*.9);',   // big decks plus a second layer of small puffs
     '  float lit=cloud(p+sun.xz*.11);',
     '  float core=smoothstep(.35,1.0,fbm(p*1.7+3.0))*c;',
@@ -264,6 +266,7 @@ export function waterMaterial() {
       '  g+=vec2(1.72,-.36)*cos(p.x*1.72-p.y*.36-t*1.3)*.16;',
       '  g+=vec2(-.71,.17)*cos(-p.x*.71+p.y*.17+t*.55)*.45;',
       '  g+=(vec2(noise(p*.9+t*.3),noise(p*.9+7.0-t*.3))-.5)*.9;',
+      '  g+=vec2(2.9,2.1)*cos(p.x*2.9+p.y*2.1+t*1.9)*.07*(1.0-smoothstep(8.0,70.0,dist));',   // v110.69: fine ripples close by
       '  float near=1.0-smoothstep(25.0,320.0,dist);',
       '  vec3 n=normalize(vec3(-g.x*.22*near,1.0,-g.y*.22*near));',
       '  float fres=.04+.96*pow(1.0-max(dot(n,v),0.0),5.0);',
@@ -275,6 +278,7 @@ export function waterMaterial() {
       '  float spec=pow(max(dot(reflect(-v,n),sun),0.0),180.0);',
       '  color+=uGlitter*spec*2.4;',
       '  color+=vec3(.05)*smoothstep(.55,.9,noise(p*1.6+t*.6))*near;',
+      '  color*=1.0-.07*smoothstep(.45,.8,noise(vec2(p.x*.012+p.y*.004,p.y*.05)+t*.01));',   // v110.69: darker bands where the wind ruffles the bay
       '  color+=vec3(.12)*smoothstep(.93,1.0,shore)*(.5+.5*sin(p.x*3.0+p.y*.7+t*2.0));   // lapping foam at the wall',
       '  gl_FragColor=vec4(mix(color,uFog,smoothstep(uFogRange.x,uFogRange.y,dist)*.9),1.0);',
       '}'

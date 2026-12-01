@@ -1,7 +1,8 @@
 import { buildRelief, RELIEF } from './grove-relief.mjs';
+import { dockCover, dockStrip, dockPlate, walkDetails, roadDetails } from './grove-street-details.mjs';
 import { makePropColliders, addTrackColliders } from './grove-colliders.mjs';
 import * as pc from './vendor/playcanvas-2.24.1.min.mjs';
-import { Geometry, attach, material, palm, palmFar, shadeTree, taperedTube } from './playcanvas-world.mjs';
+import { Geometry, attach, material, palm, palmFar, shadeTree, shadeTreeFar, taperedTube } from './playcanvas-world.mjs';
 import { asphaltMaterial, waterMaterial, onWeather } from './playcanvas-atmosphere.mjs';
 import { findChopShop } from './grove-chop-shop.mjs';
 import { S } from './grove-raster.mjs';
@@ -150,7 +151,10 @@ export function buildGroveWorld(app, data, design, raster, terrain = null) {
     // land (mainland and islands), the relocated airport site
     g.fillStyle = '#5d8a49'; path([data.land, ...data.islands]); g.fill('evenodd');
     // parks and gardens
-    for (const gr of data.greens) { g.fillStyle = /park|garden|recreation|pitch|golf/.test(gr.t) ? '#66994f' : '#61924c'; path([gr.p]); g.fill(); }
+    for (const gr of data.greens) { const park = /park|garden|recreation|pitch|golf/.test(gr.t); g.fillStyle = park ? '#66994f' : '#61924c'; path([gr.p]); g.fill();
+      if (!park) continue;   // v110.69: faint mown bands
+      const xs = gr.p.map(p => p[0]), zs = gr.p.map(p => p[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), z0 = Math.min(...zs), z1 = Math.max(...zs), tall = z1 - z0;
+      g.save(); g.clip(); g.fillStyle = 'rgba(190,220,130,.1)'; for (let x = x0 - tall * .4; x < x1; x += 14) { g.beginPath(); g.moveTo(x, z0); g.lineTo(x + 7, z0); g.lineTo(x + 7 + tall * .4, z1); g.lineTo(x + tall * .4, z1); g.closePath(); g.fill(); } g.restore(); }
     // car parks
     for (const pk of data.parking) { g.fillStyle = '#6c6f71'; path([pk.p]); g.fill(); g.strokeStyle = '#c9c5bb'; g.lineWidth = 1.2; g.stroke(); }
     // footpaths
@@ -225,9 +229,12 @@ export function buildGroveWorld(app, data, design, raster, terrain = null) {
     return false; };
   const openTo95 = p => design.i95.connections.some(c => Math.hypot(c.at[0] - p[0], c.at[1] - p[1]) < 25)
     || data.layout.junctions.some(j => j.road.some(q => Math.hypot(q[0] - p[0], q[1] - p[1]) < 18));
+  const litAt = (x, z) => chunkOf(x, z).lit, pointY = new Map(), pointKey = p => p[0].toFixed(1) + ',' + p[1].toFixed(1);   // the drawn height of the road at each of its points
   majors.forEach((r, rank) => {
     const y = .03 + (roadIndex++ % 24) * .0012, mask = maskFor(r.w, rank);
     ribbon(r.p, r.w, y, '#ffffff', { kind: 'road' });
+    for (const p of r.p) pointY.set(pointKey(p), Math.max(y, pointY.get(pointKey(p)) || 0));
+    if (r.w >= 6) triangles += roadDetails(litAt, r.p, r.w, y, rank, p => !!mask(p));   // v110.69: covers and repaired patches
     if (r.w >= 9 && !r.o) { dashes(r.p, .12, y + .004, '#e7c24a', 1e9, 0, .14, mask); dashes(r.p, .12, y + .004, '#e7c24a', 1e9, 0, -.14, mask); }
     else if (r.o && r.w >= 6.5) dashes(r.p, .12, y + .004, '#f2f2ee', 3, 6, 0, mask);
     else if (!r.o) dashes(r.p, .11, y + .004, '#e7c24a', 3, 5, 0, mask);
@@ -283,6 +290,7 @@ export function buildGroveWorld(app, data, design, raster, terrain = null) {
       // the kerb face (bevelled) toward the road, and the outer face toward the verge
       quad([P(run, a0, i0, Y0), P(run, a0, i1, top), P(run, a1, i1, top), P(run, a1, i0, Y0)], toRoad, '#aaa497');
       quad([P(run, a0, o, top), P(run, a0, o, Y0), P(run, a1, o, Y0), P(run, a1, o, top)], out, '#9f998c');
+      triangles += walkDetails(g, run, { top, walk: RELIEF.walk, gutter: (pointY.get(pointKey(run.a)) ?? .0576) + .004 });   // v110.69: joints and drains
     }
   }
 
@@ -505,18 +513,17 @@ export function buildGroveWorld(app, data, design, raster, terrain = null) {
   }
 
   // ---------- docks and piers
+  const dockRings = new Map(data.docks.filter(d => d.closed).map(d => [d, d.p.slice(0, -1)]));
+  const covered = dockCover([...dockRings.values()].filter(r => r.length >= 3), [...data.docks.filter(d => !d.closed).map(d => d.p), ...raster.gangways], 2.6);
   for (const d of data.docks) {
     const c2 = chunkOf(...d.p[0]);
-    if (d.closed) { const ring = d.p.slice(0, -1); if (ring.length >= 3) polyFill(c2.lit, ring, .06, '#b89a72'); }
-    else ribbon(d.p, 2.6, .06, '#b89a72', { kind: 'lit' });
-    for (let i = 0; i < d.p.length; i += 2) { const p = d.p[i]; chunkOf(...p).lit.box(p[0], -1.2, p[1], .28, 1.3, .28, '#6f5a43'); triangles += 10; }
+    if (d.closed) { const ring = dockRings.get(d); if (ring.length >= 3) { polyFill(c2.lit, ring, .06, '#b89a72'); triangles += dockPlate(litAt, ring, .06, covered); } }
+    else { ribbon(d.p, 2.6, .06, '#b89a72', { kind: 'lit' }); triangles += dockStrip(litAt, d.p, 2.6, .06, covered); }
   }
   // gangways to the shore: the same segments the raster paints, drawn as plank ribbons with posts (they used to be
   // drawn cell by cell from the raster, which left saw-tooth edges along the piers)
   for (const gw of raster.gangways) {
-    ribbon(gw, 2.6, .058, '#a98d68', { kind: 'lit' });
-    const L = Math.hypot(gw[1][0] - gw[0][0], gw[1][1] - gw[0][1]);
-    for (let s = 0; s <= L; s += 3) { const p = [gw[0][0] + (gw[1][0] - gw[0][0]) * s / L, gw[0][1] + (gw[1][1] - gw[0][1]) * s / L]; chunkOf(...p).lit.box(p[0], -1.2, p[1], .24, 1.25, .24, '#6f5a43'); triangles += 10; }
+    ribbon(gw, 2.6, .058, '#a98d68', { kind: 'lit' }); triangles += dockStrip(litAt, gw, 2.6, .058, covered);
   }
 
   // ---------- trees: the v109 palm and shade tree (playcanvas-world.mjs), drawn instanced (one mesh per variant,
@@ -526,11 +533,11 @@ export function buildGroveWorld(app, data, design, raster, terrain = null) {
     const variants = [];
     const treeMat = material(.08);
     for (let k = 0; k < 5; k++) { const g = new Geometry(); palm(g, 0, 0, 8, 37 + k * 211); variants.push({ kind: 'palm', palmSeed: 37 + k * 211, mesh: g.mesh(device), tris: g.indices.length / 3 }); }
-    for (let k = 0; k < 3; k++) { const g = new Geometry(); shadeTree(g, 0, 0, 11 + k * 7); variants.push({ kind: 'tree', mesh: g.mesh(device), tris: g.indices.length / 3 }); }
+    for (let k = 0; k < 3; k++) { const g = new Geometry(); shadeTree(g, 0, 0, 11 + k * 7); variants.push({ kind: 'tree', treeSeed: 11 + k * 7, mesh: g.mesh(device), tris: g.indices.length / 3 }); }
     // far versions (beyond ~280 m): the same silhouettes in a few dozen triangles
-    const farOf = v => { const g = new Geometry(), r = rnd(v.seed || 3);
+    const farOf = v => { const g = new Geometry();
       if (v.kind === 'palm') palmFar(g, v.palmSeed);
-      else { g.beam([0, -.05, 0], [0, 3.2, 0], .2, '#6b6152', 5); for (let i = 0; i < 3; i++) g.ellipsoid((r() - .5) * 2.4, 4.6 + r() * .8, (r() - .5) * 2.4, 2.6, 1.9, 2.6, i ? '#4a8634' : '#3d7330', 8, 4); }
+      else shadeTreeFar(g, v.treeSeed);
       return g.mesh(device); };
     variants.forEach((v, i) => { v.seed = i + 1; v.far = farOf(v); });
     const REG = 220, groups = new Map();

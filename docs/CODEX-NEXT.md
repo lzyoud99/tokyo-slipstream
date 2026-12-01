@@ -1,3 +1,17 @@
+# For Codex: v110.69 (branch `grove-slice-activities`)
+
+v110.69 adds detail to The Grove's streets, docks, far trees, lawns, sky and water. It has not been deployed. Confirm **V110.69 BETA** / **v110.69**.
+
+- **New `grove-street-details.mjs`:** plank seams, edge boards, capped piles and cleats on docks and gangways; joints and drains on raised sidewalks; covers and repaired patches on main roads. It is drawn only. On roads, sidewalks and decks nothing is more than about 1 cm thick. Piles stand outside the deck edges, and `dockCover` keeps them off other decks where docks overlap. The old posts under the middle of the docks are gone.
+- **Drains** use the drawn height of their own road (`pointY`). Nothing is drawn where a road's markings stop for a junction.
+- **Far shade trees** (`shadeTreeFar`) use the same trunk position and leaf masses as the near tree with the same seed. If `shadeTree` changes the order of its random numbers, change both.
+- **Ground, sky and water:** faint mown bands in parks; thin high clouds and stars of different brightness; fine ripples close by and darker wind bands on the water. The sky and water shaders are shared with Bayshore, so Bayshore changes too. The sky does one more cloud calculation per pixel.
+- **Test:** `onfoot-test.mjs` checks the flat details, triangle counts, dock piles and the far trees.
+
+Frame rate has not been measured. Other times of day and weather, the far trees in the game, other browsers and small screens were not checked.
+
+---
+
 # For Codex: v110.68 (branch `grove-slice-activities`)
 
 v110.68 remodels The Grove's buildings. It has not been deployed. Confirm **V110.68 BETA** / **v110.68**.
