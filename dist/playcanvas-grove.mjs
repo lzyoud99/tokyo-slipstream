@@ -1,8 +1,9 @@
-import { buildRelief, RELIEF, runSpan } from './grove-relief.mjs';
+import { buildRelief, circleRing, RELIEF, runSpan } from './grove-relief.mjs';
+import { BAY } from './grove-traffic.mjs';
 import { continuations, isMain } from './grove-streets.mjs';
 import { cone, roadLamp, roadPalm, truss, tyre } from './grove-roadside.mjs';
 import { TOWER, airliner, controlTower, garageTrim, signFrame } from './grove-fixtures.mjs';
-import { dockCover, dockStrip, dockPlate, walkDetails, roadDetails } from './grove-street-details.mjs';
+import { along, dockCover, dockStrip, dockPlate, walkDetails, roadDetails } from './grove-street-details.mjs';
 import { makePropColliders, addTrackColliders } from './grove-colliders.mjs';
 import * as pc from './vendor/playcanvas-2.24.1.min.mjs';
 import { Geometry, attach, material, palm, palmFar, shadeTree, shadeTreeFar, taperedTube } from './playcanvas-world.mjs';
@@ -286,9 +287,9 @@ export function buildGroveWorld(app, data, design, raster, terrain = null, light
     const keep = p => { if (on95(p)) return false; if (main) return true; const c = raster.at(p[0], p[1]); return c !== S.OUT && c !== S.WATER; };
     const drawn = pieces(r.p, keep); if (drawn.length) roadStats.streets++;
     for (const part of drawn) ribbon(part, r.w, y, '#ffffff', { kind: 'road' });
-    if (main) for (const p of r.p) pointY.set(pointKey(p), Math.max(y, pointY.get(pointKey(p)) || 0));
+    for (const p of r.p) pointY.set(pointKey(p), Math.max(y, pointY.get(pointKey(p)) || 0));
     for (const part of drawn) {
-      if (main && r.w >= 6) triangles += roadDetails(litAt, part, r.w, y, rank, p => !!mask(p));   // v110.69: covers and repaired patches
+      if (r.w >= 3.4) triangles += roadDetails(litAt, part, r.w, y, rank, p => !!mask(p));   // v110.69: covers and repaired patches
       if (main) {
         if (r.w >= 9 && !r.o) { solid(part, .12, YELLOW, .14, mask); solid(part, .12, YELLOW, -.14, mask); }
         else if (r.o && r.w >= 6.5) dashes(part, .12, MARK, WHITE, 3, 6, 0, mask);
@@ -296,9 +297,16 @@ export function buildGroveWorld(app, data, design, raster, terrain = null, light
         if (!r.o && r.w >= 12.8) for (const sd of [-1, 1]) dashes(part, .12, MARK, WHITE, 3, 6, sd * r.w / 4, mask);   // two lanes each way (grove-traffic lanesOf)
         if (r.w >= 9) for (const sd of [1, -1]) solid(part, .14, WHITE, sd * (r.w / 2 - .35), edges);
       } else {
-        if (order(r) === 1 && !r.o && r.w >= 5.5) dashes(part, .11, MARK, YELLOW, 3, 6, 0, p => mask(p) || raster.culdesacs.some(c => Math.hypot(c.x - p[0], c.z - p[1]) < c.r + 1));
-        // a flush concrete edge (raised curbs stay on the main streets: cars park half on these verges)
-        for (const sd of [1, -1]) solid(part, order(r) === 1 ? .3 : .18, EDGING, sd * (r.w / 2 - .12), edges);
+        // v110.83: the small roads have the same markings as the main ones: a centre line, edge lines and, on one-way
+        // streets, arrows. The concrete gutter strip runs along the foot of the curb.
+        const circle = p => raster.culdesacs.some(c => Math.hypot(c.x - p[0], c.z - p[1]) < c.r + 1), off = r.w / 2 - .52;
+        if (!r.o && r.w >= 4.2) dashes(part, .1, MARK, YELLOW, 3, 6, 0, p => mask(p) || circle(p));
+        for (const sd of [1, -1]) { solid(part, .28, EDGING, sd * (r.w / 2 - .16), edges); solid(part, .1, WHITE, sd * off, edges); }
+        if (r.o) along(part, 38, 12, (x, z, fx, fz) => {
+          const P = (u, v) => [x + fx * u - fz * v, MARK, z + fz * u + fx * v];
+          if ([-1.6, 0, 1.6].some(u => mask([x + fx * u, z + fz * u]))) return;
+          const up = [0, 1, 0], g = litAt(x, z); g.polygon([P(-1.5, -.08), P(-1.5, .08), P(.4, .08), P(.4, -.08)], WHITE, [up, up, up, up]); g.polygon([P(.4, -.42), P(.4, .42), P(1.6, 0)], WHITE, [up, up, up]); triangles += 3;
+        });
       }
     }
     // each end that meets a street ranking above it: walk in from the end to the first open metre
@@ -313,11 +321,12 @@ export function buildGroveWorld(app, data, design, raster, terrain = null, light
       if (found && keep(found.q)) { roadStats.approaches++; approach([found.q[0] - found.d[0] * .5, found.q[1] - found.d[1] * .5], found.d, r.w, r.o, main ? 'give' : 'stop'); }
     }
   });
-  // turning circles: the road surface, with the same flush edge
+  // turning circles: the road surface, its gutter and its edge line
   for (const c of raster.culdesacs) {
-    const ring = Array.from({ length: 28 }, (_, k) => [c.x + Math.sin(k / 28 * 6.2832) * c.r, c.z + Math.cos(k / 28 * 6.2832) * c.r]), g = chunkOf(c.x, c.z);
-    polyFill(g.road, ring, .0125, '#ffffff', .25);
-    solid([...ring, ring[0]], .3, EDGING, 0, p => { for (const s2 of nearSegs(p)) if (segDist(p, s2) < s2.w / 2 + .1) return true; return false; });
+    const ring = circleRing(c), g = chunkOf(c.x, c.z), joins = p => { for (const s2 of nearSegs(p)) if (segDist(p, s2) < s2.w / 2 + .1) return true; return false; };
+    polyFill(g.road, ring.slice(0, -1), .0125, '#ffffff', .25);
+    const inset = k => ring.map(p => [c.x + (p[0] - c.x) * (1 - k / c.r), c.z + (p[1] - c.z) * (1 - k / c.r)]);
+    solid(inset(.16), .28, EDGING, 0, joins); solid(inset(.52), .1, WHITE, 0, joins);
   }
   // v110.82: the I-95 entrances. Paved corners, a give-way line for drivers joining, and barricades on the streets that stop at the wall
   for (const m of design.i95.mouths) {
@@ -340,13 +349,19 @@ export function buildGroveWorld(app, data, design, raster, terrain = null, light
   // Sidewalk top 0.13 m over the road, a lighter kerb-top strip with a bevelled face to the road, an outer face to
   // the verge, and each end ramps down over 0.6 m (a curb cut at every junction, driveway and access lane).
   const relief = buildRelief(data, design, raster);
+  // v110.83: the parking bays: flush paving with white lines round three sides, open to the road
+  for (const q of relief.bays) {
+    const f = [q.b[0] - q.a[0], q.b[1] - q.a[1]], l = Math.hypot(...f), u = [f[0] / l, f[1] / l], P = (t, v) => [q.a[0] + u[0] * t + q.out[0] * v, q.a[1] + u[1] * t + q.out[1] * v];
+    polyFill(chunkOf(q.x, q.z).road, [P(0, -.05), P(l, -.05), P(l, BAY.depth), P(0, BAY.depth)], .0115, '#d6d6d2', .25);
+    ribbon([P(.08, .1), P(.08, BAY.depth - .08), P(l - .08, BAY.depth - .08), P(l - .08, .1)], .1, MARK, WHITE, { kind: 'lit' });
+  }
   const props = makePropColliders();   // posts, legs and bollards the raster cannot hold (grove-colliders.mjs)
   {
     const Y0 = .034, top = Y0 + RELIEF.kerb, inner = RELIEF.bevel, cut = .6;
     const P = (run, s, lat, y) => [run.a[0] + run.fx * s + run.rx * lat * run.side, y, run.a[1] + run.fz * s + run.rz * lat * run.side];
     for (const run of relief.runs) {
       const g = chunkOf(run.a[0] + run.fx * (run.s0 + run.s1) / 2, run.a[1] + run.fz * (run.s0 + run.s1) / 2).lit;
-      const i0 = run.w / 2, i1 = i0 + inner, k1 = i0 + .28, o = i0 + RELIEF.walk;
+      const i0 = run.w / 2, i1 = i0 + inner, k1 = i0 + Math.min(.28, run.walk * .7), o = i0 + run.walk;
       const up = [0, 1, 0], toRoad = [-run.rx * run.side, 0, -run.rz * run.side], out = [run.rx * run.side, 0, run.rz * run.side];
       const quad = (pts, n, col) => { g.polygon(pts, col, [n, n, n, n]); triangles += 2; };
       // the ends at each distance from the road (v110.82: mitred at a bend), and where the full height starts and stops
@@ -360,7 +375,7 @@ export function buildGroveWorld(app, data, design, raster, terrain = null, light
       // the kerb face (bevelled) toward the road, and the outer face toward the verge
       quad([P(run, a0(i0), i0, Y0), P(run, a0(i1), i1, top), P(run, a1(i1), i1, top), P(run, a1(i0), i0, Y0)], toRoad, '#aaa497');
       quad([P(run, a0(o), o, top), P(run, a0(o), o, Y0), P(run, a1(o), o, Y0), P(run, a1(o), o, top)], out, '#9f998c');
-      triangles += walkDetails(g, run, { top, walk: RELIEF.walk, gutter: (pointY.get(pointKey(run.a)) ?? .0576) + .004 });   // v110.69: joints and drains
+      triangles += walkDetails(g, run, { top, walk: run.walk, gutter: run.w >= 9 ? (pointY.get(pointKey(run.a)) ?? .0576) + .004 : MARK + .002 });   // v110.69: joints and drains
     }
   }
 
@@ -769,17 +784,25 @@ export function buildGroveWorld(app, data, design, raster, terrain = null, light
   // and sits on the hills; the lamps and their pools of light come on at night, half on at dusk and in bad weather.
   const furniture = { lights: 0, shelters: 0 };
   {
+    // a light never stands in a parking bay, a driveway, another road, a turning circle or an I-95
+    // entrance (seven on the main streets did before v110.83); on small streets it also keeps a little further off, and off trees
+    const clearOfTraffic = (x, z, more) => { const p = [x, z], line = (pts, d) => pts.some((q, i) => i && segDist(p, { a: pts[i - 1], b: q }) < d);
+      return !relief.bays.some(q => Math.hypot(q.x - x, q.z - z) < 4) && !raster.driveways.some(d => line(d, 1.8 + more)) && !raster.accessLanes.some(d => line(d, 2 + more)) && !raster.culdesacs.some(c => Math.hypot(c.x - x, c.z - z) < c.r + .6)
+        && ![...nearSegs(p)].some(q => segDist(p, q) < q.w / 2 + .2 + more) && !design.i95.mouths.some(m => m.polys.some(q => paved(q, p) || line([...q, q[0]], .6))) && !(more && raster.trees.some(t => Math.hypot(t.x - x, t.z - z) < 1.4)); };
     const lens = new Geometry(), pool = new Geometry(), placed = [], free = (x, z, d) => !placed.some(q => (q[0] - x) ** 2 + (q[1] - z) ** 2 < d * d);
     const sidewalk = (x, z) => { const c = raster.at(x, z); return c === S.PAVE || c === S.GRASS || c === S.KERB || c === S.TREE; };
     const walk = (pts, every, start, fn) => { let acc = start; for (let i = 1; i < pts.length; i++) { const a = pts[i - 1], b = pts[i], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (!l) continue;
       while (acc <= l) { fn([a[0] + (b[0] - a[0]) * acc / l, a[1] + (b[1] - a[1]) * acc / l], headingOf(a, b)); acc += every; } acc -= l; } };
-    for (const r of data.roads) {
-      if (!isMain(r) || r.p.length < 2 || /link/.test(r.c)) continue;
-      let k = 0;
-      walk(r.p, 17, 8, (p, h) => {
+    // v110.83: small streets and service roads are lit too (main streets first, so their lights stay where they were)
+    const lit83 = [...data.roads.filter(isMain), ...data.roads.filter(r => !isMain(r) && order(r) === 1), ...data.roads.filter(r => r.c === 'service')];
+    for (const r of lit83) {
+      if (r.p.length < 2 || /link/.test(r.c)) continue;
+      let k = 0; const main = isMain(r), every = main ? 17 : order(r) === 1 ? 19 : 30, gap = main ? 14 : order(r) === 1 ? 24 : 34;
+      walk(r.p, every, main ? 8 : 10, (p, h) => {
         const side = k++ % 2 ? 1 : -1, rx = -Math.cos(h) * side, rz = Math.sin(h) * side, off = r.w / 2 + 1.1;   // right of travel x side
         const x = p[0] + rx * off, z = p[1] + rz * off;
-        if (!sidewalk(x, z) || !sidewalk(x + rx * .6, z + rz * .6) || !free(x, z, 14)) return;
+        if (!sidewalk(x, z) || !sidewalk(x + rx * .6, z + rz * .6) || !free(x, z, gap)) return;
+        if (!clearOfTraffic(x, z, main ? 0 : .3)) return;
         placed.push([x, z]);
         const g = chunkOf(x, z).lit, top = 7.6, ax = x - rx * 1.9, az = z - rz * 1.9;
         // remodel: stepped plinth (same 0.34 m footprint), tapered pole, arm swept out to the same lamp position, slim head
@@ -793,7 +816,8 @@ export function buildGroveWorld(app, data, design, raster, terrain = null, light
         { const R = 6, o = pool.positions.length / 3; pool.positions.push(ax, .09, az); pool.normals.push(0, 1, 0); pool.colors.push(1, 1, 1, 1);
           for (let i = 0; i < 16; i++) { const a = i / 16 * Math.PI * 2; pool.positions.push(ax + Math.cos(a) * R, .09, az + Math.sin(a) * R); pool.normals.push(0, 1, 0); pool.colors.push(0, 0, 0, 1); }
           for (let i = 0; i < 16; i++) pool.indices.push(o, o + 1 + (i + 1) % 16, o + 1 + i); }
-        props.add(x, z, .17, top, 'streetlight');   // its base plinth (0.34 m square) is the widest part a bumper meets furniture.lights++; triangles += 60;
+        props.add(x, z, .17, top, 'streetlight');   // its base plinth (0.34 m square) is the widest part a bumper meets
+        furniture.lights++; triangles += 60;
       });
     }
     // bus shelters on the two main bayfront roads, one every ~220 m along the whole road (OSM splits it into many short

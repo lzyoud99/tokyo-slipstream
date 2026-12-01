@@ -395,27 +395,38 @@ export function makeTraffic(graph, rnd = Math.random) {
 
 /* Parking slots: along residential/unclassified streets (both kerbs, every ~6.5 m, only where the kerb side is
  * pavement or lawn and not a driveway into a building) and in the mapped lots (rows of 2.6 m bays). */
-export function parkingSlots(data, raster, rnd = Math.random) {
-  const slots = [];
-  const free = (x, z, r = 2.6) => { for (const [dx, dz] of [[0, 0], [r, 0], [-r, 0], [0, r], [0, -r]]) { const c = raster.at(x + dx, z + dz); if (c === S.BUILDING || c === S.WATER || c === S.OUT || c === S.DIRT) return false; } return true; };
+/* v110.83: marked bays beside the small streets. The same bays every time, as the curb stops for each one and its lines
+ * are drawn (grove-relief.mjs, playcanvas-grove.mjs) and cars park in it. A bay keeps clear of driveways, other streets,
+ * turning circles, I-95's entrances and other bays. */
+export const BAY = { length: 6, depth: 2.15, at: 1.1 };   // at: from the road's edge to the middle of the parked car
+export function parkingBays(data, raster, design = null) {
+  let seed = 8311; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647, bays = [];
+  const near = (p, pts) => { let m = 1e9; for (let i = 1; i < pts.length; i++) { const a = pts[i - 1], b = pts[i], dx = b[0] - a[0], dz = b[1] - a[1], k = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dz) / (dx * dx + dz * dz || 1))); m = Math.min(m, Math.hypot(a[0] + dx * k - p[0], a[1] + dz * k - p[1])); } return m; };
+  const boxed = pts => [Math.min(...pts.map(p => p[0])), Math.max(...pts.map(p => p[0])), Math.min(...pts.map(p => p[1])), Math.max(...pts.map(p => p[1]))];
+  const lines = [...(raster.driveways || []).map(p => ({ p, d: 2 })), ...(raster.accessLanes || []).map(p => ({ p, d: 2.2 })), ...data.roads.map(r => ({ p: r.p, d: r.w / 2 + .3, r })),
+    ...(design?.i95?.mouths || []).flatMap(m => m.polys.map(q => ({ p: [...q, q[0]], d: 1 })))].map(l => ({ ...l, b: boxed(l.p) }));
   for (const r of data.roads) {
     if (r.c !== 'residential' && r.c !== 'unclassified') continue;
-    let acc = 0;
     for (let i = 1; i < r.p.length; i++) {
-      const a = r.p[i - 1], b = r.p[i], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l < 8) { acc += l; continue; }
-      const h = hd(a, b);
-      for (let t = 6; t < l - 6; t += 6.5) {
-        if (rnd() > .42) continue;
-        for (const side of [-1, 1]) {
-          if (rnd() > .5) continue;
-          const off = r.w / 2 + 1.1, x = a[0] + (b[0] - a[0]) * t / l - Math.cos(h) * off * side, z = a[1] + (b[1] - a[1]) * t / l + Math.sin(h) * off * side;
-          const c = raster.at(x, z);
-          if ((c === S.PAVE || c === S.GRASS) && free(x, z, 1.4)) slots.push({ x, z, heading: h + (side < 0 ? Math.PI : 0), kerb: true });
-        }
+      const a = r.p[i - 1], b = r.p[i], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l < 14) continue;
+      const h = hd(a, b), fx = Math.sin(h), fz = Math.cos(h);
+      for (let t = 7; t < l - 7; t += 6.5) for (const side of [-1, 1]) {
+        if (rnd() > .24) continue;
+        const rx = -fz * side, rz = fx * side, P = (u, v) => [a[0] + fx * (t + u) + rx * (r.w / 2 + v), a[1] + fz * (t + u) + rz * (r.w / 2 + v)];
+        const pts = []; for (const u of [-3.2, -1.6, 0, 1.6, 3.2]) for (const v of [.9, 1.5, BAY.depth]) pts.push(P(u, v));
+        if (!pts.every(p => { const c = raster.at(p[0], p[1]); return c === S.PAVE || c === S.GRASS; })) continue;
+        if (pts.some(p => lines.some(q => q.r !== r && p[0] > q.b[0] - 9 && p[0] < q.b[1] + 9 && p[1] > q.b[2] - 9 && p[1] < q.b[3] + 9 && near(p, q.p) < q.d))) continue;
+        const [x, z] = P(0, BAY.at);
+        if ((raster.culdesacs || []).some(c => Math.hypot(c.x - x, c.z - z) < c.r + 7) || bays.some(q => Math.hypot(q.x - x, q.z - z) < 6.6)) continue;
+        bays.push({ x, z, heading: side > 0 ? h : h + Math.PI, kerb: true, a: P(-BAY.length / 2, 0), b: P(BAY.length / 2, 0), out: [rx, rz], road: r });
       }
-      acc += l;
     }
   }
+  return bays;
+}
+export function parkingSlots(data, raster, rnd = Math.random, bays = parkingBays(data, raster)) {
+  const slots = bays.map(({ x, z, heading }) => ({ x, z, heading, kerb: true }));
+  const free = (x, z, r = 2.6) => { for (const [dx, dz] of [[0, 0], [r, 0], [-r, 0], [0, r], [0, -r]]) { const c = raster.at(x + dx, z + dz); if (c === S.BUILDING || c === S.WATER || c === S.OUT || c === S.DIRT) return false; } return true; };
   for (const p of data.parking) {
     const xs = p.p.map(q => q[0]), zs = p.p.map(q => q[1]);
     const x0 = Math.min(...xs), x1 = Math.max(...xs), z0 = Math.min(...zs), z1 = Math.max(...zs);

@@ -3816,8 +3816,7 @@ window.addEventListener('keydown',e=>{
 document.addEventListener('keydown',e=>{if(e.key!=='Tab')return;const modal=[...document.querySelectorAll('.modal-shade')].find(x=>!x.hidden&&x.id!=='pauseModal');if(!modal)return;const items=[...modal.querySelectorAll('button:not(:disabled)')];if(e.shiftKey&&document.activeElement===items[0]){e.preventDefault();items.at(-1).focus();}else if(!e.shiftKey&&document.activeElement===items.at(-1)){e.preventDefault();items[0].focus();}});
 function updateClock(){try{$('tokyoTime').textContent=new Intl.DateTimeFormat('en-GB',{timeZone:routeSettings().timeZone,hour:'2-digit',minute:'2-digit'}).format(new Date());}catch{}}
 new ResizeObserver(resize).observe(canvas);document.addEventListener('fullscreenchange',()=>requestAnimationFrame(resize));applyGraphics();window.__slipWarp=(d,x,v)=>{world=d;if(x!=null){playerX=x;cameraX=x;carHeading=0;}if(v!=null)speed=v;};window.__slipSpawn=(z,x,v,type)=>{const t=makeTraffic(z,1);t.x=t.targetX=x;t.speed=t.cruiseSpeed=v;t.changeIn=99;if(type){const e=EXOTIC_TRAFFIC.find(e=>e.type===type);t.type=type;t.exotic=true;t.color=e.colors[0];t.length=Math.round((CARS[EXOTIC_MODEL[type]]?.length||e.length)*EXOTIC_SCALE);}traffic.push(t);return traffic.length;};window.__slipTrafficN=()=>traffic.length;window.__slipTraffic=()=>traffic.map(t=>({z:t.z,x:t.x,len:t.length||440,w:trafficBodyWidth(t),police:!!t.police,knocked:!!t.knocked,roll:t.roll||0}));window.__slipCrash=()=>crash(null,1,8);window.__slipExit=()=>({ev:exitEvents.map(e=>({world:e.world,side:e.side,dest:e.destination,idx:e.index,loop:!!e.loop,turn:!!e.turn,lead:exitLead(e),span:exitSpan(e)})),et:exitTransition?(()=>{const e=exitTransition,sp=exitSpan(e),t=clamp((world+playerFront()-(e.world-exitLead(e)))/sp,0,1),tc=clamp(t-VEHICLE.playerLength*.5/sp,0,1),lw=exitLaneWidths(e,tc);return {side:e.side,loop:!!e.loop,turn:!!e.turn,t,tgt:exitRampLateral(e,tc)+e.side*(lw.outer-lw.inner)*.5};})():null,playerX,world,route:activeRoute,intent:exitSteeringIntent});window.__slipDebug=()=>({mbTurn,autoLane,autoGas,autoBrake,roadsterRoll,rocketStrafe,crashBodies:crashScene?crashScene.bodies.map(b=>[+b.roll.toFixed(2),+b.pitch.toFixed(2),+(b.rest||0).toFixed(2),+b.y.toFixed(2)]):null,wheelie:wheelieAngle,work:frameWorkMs,slope:roadAt(world+playerFront()).slope,bikePitch,lean:bikeLeanAngle,roll:viewRollS,steering,boost,boosting,carHeading,yawRate,steerAngle,tunnelLayer,attachment,rocketAltitude,world,gfxQ,DPR,playerX,speed,steeringSensitivity,mode,lod:window.VehicleModels&&VehicleModels.lodScale});resetRoad();syncTuning();seedTraffic(true);updateClock();setInterval(updateClock,60000);
-// Short rolling windows keep the diagnostics cheap enough to leave on while driving.
-const betaStatsReadout=$('betaStatsReadout');
+// v110.83: the on-screen monitor is gone (fps-counter.mjs shows the frame rate). These short totals are only reset now.
 const frameIntervals=[];
 let statsSince=performance.now(),gameWork=0,canvasMeshTris=0,cachedTrafficDraws=0;
 let pendingDriveInput=null,latestDriveInput=null;
@@ -3838,29 +3837,6 @@ function fpsTick(now,fdt){
  gameWork+=frameWorkMs;
  const period=now-statsSince,count=frameIntervals.length;
  if(period<500||!count)return;
- frameIntervals.sort((a,b)=>a-b);
- const p95=frameIntervals[Math.ceil(count*.95)-1];
- const mean=frameIntervals.reduce((sum,ms)=>sum+ms,0)/count;
- const fixed=ms=>ms.toFixed(1);
- const gl=VehicleModels.frameStats;
- const gpuTime=gl.gpuMs!==null&&now-gl.gpuAt<1500?fixed(gl.gpuMs)+' ms · meshes':gl.timerSupported?'—':'N/A';
- const input=mode==='playing'&&latestDriveInput&&now-latestDriveInput.at<3500?fixed(latestDriveInput.ms)+' ms':'—';
- const triangleCount=canvasMeshTris+gl.canvasTris+gl.gpuTris;
- const stages=keys=>keys.map(k=>k+' '+fixed(perfAcc[k]/count)).join(' · ');
- betaStatsReadout.textContent=[
-  Math.round(1000/mean)+' FPS · '+fixed(mean)+' ms avg',
-  'p95 '+fixed(p95)+' · worst '+fixed(frameIntervals[count-1])+' ms',
-  'Input → sim '+input+' · RTT offline',
-  'Game JS '+fixed(gameWork/count)+' ms · '+Math.round(100*gameWork/period)+'% busy',
-  'System CPU / GPU % N/A',
-  'WebGL GPU '+gpuTime,
-  'Mesh tris '+triangleCount.toLocaleString('en-US')+' · GL '+gl.gpuTris.toLocaleString('en-US'),
-  'Traffic '+traffic.length+' · cached draws '+cachedTrafficDraws,
-  canvas.width+' × '+canvas.height+' · DPR '+DPR.toFixed(2)+' · '+['LOW','MED','HIGH'][gfxQ],
-  mode+' / '+activeView()+' / '+sceneNow()+' · '+(world/UNITS_PER_METRE).toFixed(0)+' m',
-  stages(['sim','road','scenery','cars']),
-  stages(['sky','build','blur','hud','warm'])
- ].join('\n');
  frameIntervals.length=0;gameWork=0;statsSince=now;
  for(const k in perfAcc)perfAcc[k]=0;
 }

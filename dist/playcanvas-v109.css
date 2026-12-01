@@ -5,7 +5,7 @@
 .game { background: #0c1020; }
 .game canvas.weather-fx, .game .weather-flash { z-index: 1; }
 .game .vignette, .game .grain { z-index: 1; }
-.game-top, .hero, .bottom-hud, .beta-stats, .pause-btn, .touch, #minimap, #banner, #runHud, #flightHud, #nearMiss { z-index: 3; }
+.game-top, .hero, .bottom-hud, .fps-counter, .pause-btn, .touch, #minimap, #banner, #runHud, #flightHud, #nearMiss { z-index: 3; }
 #fade { z-index: 6; }
 /* the hero (lobby) carries the game's start controls */
 .hero .edition { text-transform: uppercase; }
@@ -28,10 +28,6 @@
 .menu-panel .keys-help { font-size: 9px; color: #7d85ba; letter-spacing: .6px; line-height: 1.7; margin: 0; flex-basis: 100%; }
 .freecam-keys { font-size: 9px; color: #f1ccd9; margin: 0; }
 .menu-hints .keys-inline { color: #6f78b6; }
-/* beta stats: v109's diagnostics card */
-.beta-stats a { color: var(--lime); }
-/* v110.72: never over the start or drive-out button */
-.game:has(#startPanel:not([hidden])) .beta-stats { display: none; }
 /* touch: stick bottom-left, pedals bottom-right, inside the game frame */
 .touch { display: none; position: absolute; left: 14px; right: 14px; bottom: 96px; justify-content: space-between; align-items: flex-end; pointer-events: none; }
 .touch-pedals { display: flex; gap: 8px; align-items: flex-end; }
@@ -74,9 +70,8 @@ body.in-garage #minimap, body.in-bay .touch { display: none; }
 .topbar nav .nav-link:hover { color: var(--white); }
 .game:not(.playing) .pause-btn { display: none; }
 .game:not(.playing) .boost-hud { visibility: hidden; }
-/* phones: no diagnostics card over the view; touch controls above the speed readout; landscape gives the game the
+/* phones: touch controls above the speed readout; landscape gives the game the
    whole screen height (the top bar scrolls away) and the pause button moves to the top centre, clear of the pedals */
-@media (max-width: 700px), (max-height: 500px) { .beta-stats { display: none; } }
 @media (max-width: 700px) and (pointer: coarse) { .touch { bottom: 132px; } }
 @media (max-height: 500px) {
   .game { height: 100svh; min-height: 0; margin: 0 0 10px; border-radius: 0; }

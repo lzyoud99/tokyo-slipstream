@@ -205,6 +205,7 @@ export function buildRaster(data, design, cell = 1) {
       let edge = false; for (let a = 0; a < 8 && !edge; a++) for (const d of [10, 20, 28]) { const c = at(p[0] + Math.cos(a * Math.PI / 4) * d, p[1] + Math.sin(a * Math.PI / 4) * d); if (c === S.OUT || c === S.WATER) edge = true; }
       if (edge) continue;
       const rad = Math.max(6.5, r.w / 2 + 3.5);
+      if (near(design.i95.dense, p, design.i95.width / 2 + rad)) continue;   // v110.83: never on I-95 (that street ends at the wall)
       culdesacs.push({ x: p[0], z: p[1], r: rad });
       disc(p, rad, S.ROAD, c => c === S.GRASS || c === S.PAVE);
     }

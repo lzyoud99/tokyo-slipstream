@@ -9,12 +9,12 @@ globalThis.localStorage ??= { getItem: () => null, setItem() {} };
 const data = JSON.parse(fs.readFileSync(new URL('../../dist/grove-world.json', import.meta.url)));
 const design = buildDesign(data), R = buildRaster(data, design), rel = buildRelief(data, design, R);
 let fail = 0; const out = (ok, n, info) => { if (!ok) fail++; console.log((ok ? 'OK  ' : 'FAIL') + ' ' + n.padEnd(54) + ' ' + info); };
-// 1. the runs: main streets only, a sensible total, every run's middle reads the kerb height, the road beside it 0
+// 1. the runs: every street, a sensible total, every run's middle reads the kerb height, the road beside it 0
 { let good = 0, total = 0, km = 0;
-  for (const r of rel.runs) { km += r.s1 - r.s0; const s = (r.s0 + r.s1) / 2, mid = r.w / 2 + RELIEF.walk / 2;
+  for (const r of rel.runs) { km += r.s1 - r.s0; const s = (r.s0 + r.s1) / 2, mid = r.w / 2 + r.walk / 2;
     const p = [r.a[0] + r.fx * s + r.rx * mid * r.side, r.a[1] + r.fz * s + r.rz * mid * r.side], q = [r.a[0] + r.fx * s - r.rx * .5 * r.side, r.a[1] + r.fz * s - r.rz * .5 * r.side];
     total++; if (Math.abs(rel.heightAt(...p) - RELIEF.kerb) < 1e-6 && rel.heightAt(...q) === 0) good++; }
-  out(good === total && km > 8000, 'every raised run reads 0.13 m, the road beside it 0', `${good}/${total} runs · ${(km / 1000).toFixed(1)} km of sidewalk`); }
+  out(good === total && km > 40000, 'every raised run reads 0.13 m, the road beside it 0', `${good}/${total} runs · ${(km / 1000).toFixed(1)} km of sidewalk`); }
 // 2. junction mouths stay flush: the centre of every street end that meets another street is road (0)
 { const ends = []; for (const r of data.roads) for (const p of [r.p[0], r.p.at(-1)]) ends.push(p); const raised = ends.filter(p => rel.heightAt(p[0], p[1]) > 0);
   out(raised.length === 0, 'street ends and junction centres are flush', `${raised.length} of ${ends.length} raised`); }

@@ -47,7 +47,7 @@ html:has(.viewport-game), body.viewport-game { overflow: hidden; }
 .viewport-game.game-active > :is(.topbar, footer),
 .viewport-game.game-active #garageSettings { display: none; }
 .viewport-game:not(.game-active) .game-top { top: calc(var(--viewport-header) + 16px); }
-.viewport-game:not(.game-active) #gameShell .beta-stats { top: calc(var(--viewport-header) + 126px); left: 24px; right: auto; transform: none; }
+.viewport-game:not(.game-active) #gameShell .fps-counter { top: calc(var(--viewport-header) + 10px); }
 .viewport-game:not(.game-active) #playHud { top: calc(var(--viewport-header) + 53px); }
 .viewport-game.game-paused #scene { cursor: default; }
 .viewport-game.game-paused :is(.touch, .bottom-hud) { visibility: hidden; }

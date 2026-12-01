@@ -100,15 +100,18 @@ export function walkDetails(g, run, { top, walk, gutter }) {
 
 /* along a main road: round covers in the lanes and repaired patches. skip(p) is true where nothing may be drawn */
 export function roadDetails(at, pts, width, y, seed, skip = () => false) {
+  // v110.83: everything stays on this road, also where a small road bends sharply
+  const off = (x, z) => { let m = 1e9; for (let i = 1; i < pts.length; i++) { const a = pts[i - 1], b = pts[i], dx = b[0] - a[0], dz = b[1] - a[1], k = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1))); m = Math.min(m, Math.hypot(a[0] + dx * k - x, a[1] + dz * k - z)); } return m; };
+  const inRoad = (x, z, fx, fz, long, wide) => [1, -1].every(a => [1, -1].every(b => off(x + fx * a * long + fz * b * wide, z + fz * a * long - fx * b * wide) < width / 2 - .02));
   let tris = 0; const lane = width / 4, fits = (x, z, fx, fz, s, r) => ![[0, 0], [r, 0], [-r, 0], [0, r], [0, -r]].some(([a, b]) => skip([x + fz * s + fx * a + fz * b, z - fx * s + fz * a - fx * b]));
   along(pts, 46, 14 + seed % 17, (x, z, fx, fz, k) => {
-    const s = (k + seed) % 2 ? lane : -lane, X = x + fz * s, Z = z - fx * s; if (!fits(x, z, fx, fz, s, 1)) return;
+    const s = (k + seed) % 2 ? lane : -lane, X = x + fz * s, Z = z - fx * s; if (!fits(x, z, fx, fz, s, 1) || !inRoad(X, Z, fx, fz, .46, .46)) return;
     tris += disc(at(X, Z), X, y + .003, Z, .46, '#2f3437') + disc(at(X, Z), X, y + .006, Z, .37, '#5a6064');
     for (const q of [-.16, 0, .16]) tris += plate(at(X, Z), X + fx * q, y + .009, Z + fz * q, fx, fz, .022, .24, '#43494d');
   });
   along(pts, 71, 30 + seed % 29, (x, z, fx, fz, k) => {
     const s = (k + seed) % 2 ? -lane : lane, long = 1.1 + (seed + k * 7) % 5 * .45, wide = Math.min(lane - .35, .55 + (seed + k * 3) % 3 * .2); if (wide < .3 || !fits(x, z, fx, fz, s, long)) return;
-    const X = x + fz * s, Z = z - fx * s; tris += plate(at(X, Z), X, y + .002, Z, fx, fz, long, wide, (k + seed) % 3 ? '#34393d' : '#4d5256');
+    const X = x + fz * s, Z = z - fx * s; if (!inRoad(X, Z, fx, fz, long, wide)) return; tris += plate(at(X, Z), X, y + .002, Z, fx, fz, long, wide, (k + seed) % 3 ? '#34393d' : '#4d5256');
   });
   return tris;
 }

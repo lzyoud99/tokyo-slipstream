@@ -484,7 +484,7 @@ async function boot() {
   };   // v110.47: exact building / wall edges
   // district street life
   const streets = makeTraffic(roadGraph);
-  const slots = parkingSlots(data, raster), walks = walkways(data, raster);
+  const slots = parkingSlots(data, raster, Math.random, world.relief.bays), walks = walkways(data, raster);
   const signals = buildSignals(app, roadGraph.lights, world.props, terrain);
   const overlay = makeCollisionOverlay(app, { raster, props: world.props, relief: world.relief, solidCode: c => !!SURFACE[c]?.solid, groundAt: (x, z) => gy(x, z) });
   const walkers = buildWalkers(app, 24);
@@ -1748,12 +1748,6 @@ async function boot() {
     if (state.place === 'roam' && now - lastMini > 100) { lastMini = now; drawMinimap(); }
     if (now - lastHud > 250) {
       lastHud = now;
-      const sorted = [...frameTimes].sort((a, b) => a - b), avg = sorted.reduce((s, x) => s + x, 0) / (sorted.length || 1);
-      const p95 = sorted[Math.max(0, Math.ceil(sorted.length * .95) - 1)];
-      byId('stats').textContent = [(avg ? Math.round(1000 / avg) + ' FPS' : 'Sampling FPS') + ' · p95 ' + (p95 ? p95.toFixed(1) : '—') + ' ms',
-        'Draws ' + app.stats.drawCallCount + ' · CPU ' + (app.stats.cpuUpdateTime + app.stats.cpuRenderTime).toFixed(1) + ' ms',
-        'Map ' + world.triangles.toLocaleString('en-US') + ' tris · built ' + Math.round(loadMs) + ' ms',
-        'Place ' + state.place + ' · ' + (state.surface || '—'), 'Raster ' + canvas.width + ' × ' + canvas.height].join('\n');
       byId('speed').value = (state.speed < -.15 ? 'R ' : '') + Math.round(Math.abs(state.speed) * 3.6);
       byId('surface').textContent = state.place === 'garage' ? '' : ' · ' + (state.surface || '');
       const hud = byId('runHud');
@@ -1821,7 +1815,6 @@ async function boot() {
 
 boot().catch(error => {
   console.error(error);
-  byId('stats').textContent = 'Renderer unavailable';
   byId('start').hidden = true;
   byId('failure').hidden = false;
   byId('failure').textContent = 'The open world needs WebGL 2: ' + (error?.message || error);

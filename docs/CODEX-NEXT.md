@@ -1,3 +1,18 @@
+# For Codex: v110.83 (branch `v110-beta`)
+
+v110.83 gives The Grove's small roads the main roads' detail, and replaces the resource monitor with an optional FPS counter. It has not been deployed by Claude. Confirm **V110.83 BETA** / **v110.83** in the page footers and Legacy's labels (the two labels in the monitor went with it, so there are five).
+
+- **Small roads:** residential and unclassified streets have raised sidewalks, gutters, drains, covers, repair patches, centre lines (two-way) or arrows (one-way), and edge lines. Service roads have the same surface and lines, and a narrow raised curb (`run.walk` 0.4 m) beside grass only, so car parks stay open. All 16 turning circles have a raised sidewalk. `run.walk` replaces `RELIEF.walk` wherever a run's width is needed.
+- **Parking bays:** `parkingBays` in `grove-traffic.mjs` makes one fixed list of 260 marked, flush bays. The curb stops for each one, its lines are drawn from it, and cars beside small streets park only there.
+- **Curb heights:** the lookup could miss a grid square that a curb only just touched, so a wheel would drop. It now covers every square.
+- **Turning circle on I-95:** SW 25th Terrace had one on the motorway. It is gone.
+- **Streetlights:** small streets and service roads are lit. Seven main-street lights stood in a driveway or on a road; none do now. The light counter now counts.
+- **FPS counter:** `fps-counter.mjs`, with a switch under AUDIO / VIDEO on all three pages. Off by default; the choice is saved in `slipstream-show-fps`. The resource monitor and its styles are gone from all three pages. Legacy's game rules are unchanged.
+- **Tests:** `roads-test.mjs` checks small-road curbs, circles, bays and the FPS setting. `relief-test.mjs` and `onfoot-test.mjs` use each run's own width.
+- **Not done:** the game's real frame rate was not measured. The map has about 7% more triangles than v110.82, and working out the curbs takes about 2.4 s at load in Node (about 0.75 s before).
+
+---
+
 # For Codex: v110.82 (branch `v110-beta`)
 
 v110.82 fixes The Grove's roads, I-95 entrances and exits, curbs and road lines. The user asked for updates to go to `v110-beta` unless they say otherwise. It has not been deployed by Claude. Confirm **V110.82 BETA** / **v110.82**.

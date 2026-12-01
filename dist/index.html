@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#0b1015">
-  <meta name="description" content="Slipstream v110.82 developer beta on South Bayshore Drive.">
-  <title>Slipstream — v110.82 Developer Beta</title>
+  <meta name="description" content="Slipstream v110.83 developer beta on South Bayshore Drive.">
+  <title>Slipstream — v110.83 Developer Beta</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%230c1218'/%3E%3Cpath d='M18 48 27 16h10l9 32M23 34h18' stroke='%23d5fb59' stroke-width='5' fill='none'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="viewport.css">
@@ -19,7 +19,7 @@
  <section class="game" id="gameShell" aria-label="Slipstream racing game">
    <span id="fullscreenStatus" class="fullscreen-status" role="status" hidden></span>
    <canvas id="road" aria-label="South Bayshore Drive with your car and traffic"></canvas>
-  <aside id="fpsBox" class="beta-stats" aria-label="Developer diagnostics"><strong>v110 BETA · BAYSHORE</strong><pre id="betaStatsReadout">Sampling frame data…</pre><a class="beta-engine-link" href="./playcanvas.html">Drive the PlayCanvas prototype ↗</a> <a class="beta-engine-link" href="./grove.html">The Grove open world ↗</a></aside>
+  <output id="fpsCounter" class="fps-counter" aria-label="Frame rate" hidden></output>
   <div class="vignette"></div><div class="grain"></div>
   <div class="game-top"><div class="route"><span class="route-badge"><span id="routeBadgeName">BAYSHORE</span><br><b id="routeBadgeCode">BAY</b></span><div><div class="eyebrow" id="routeRegion">FLORIDA / THE GROVE TO BRICKELL</div><div class="route-title"><strong id="routeTitle">SOUTH BAYSHORE DRIVE</strong> <span>↗</span></div></div></div><div class="weather"><span id="weatherIcon">☾</span><div id="weatherLabel">CLEAR NIGHT</div><small id="weatherTemp">23°C</small></div></div>
   <div class="hero" id="lobby"><div class="edition"><i></i> THE STREETS ARE YOURS</div><h1>CHASE THE<br><em>HORIZON.</em></h1><p id="routeBlurb">A shaded boulevard along Biscayne Bay.</p><button class="start-btn" id="startBtn">LET’S DRIVE <span>↗</span></button><div class="start-hint"><kbd>↵</kbd> to start &nbsp; <span>HEADPHONES RECOMMENDED</span></div><div id="garageRevHud" class="garage-rev" data-active="false"><button id="garageRevBtn" data-key="KeyW" aria-label="Hold to rev engine">REV ENGINE <kbd>W / ↑</kbd></button><span id="garageRpm">IDLE</span></div></div>
@@ -79,6 +79,7 @@
   <div id="graphicsSetting" class="drive-side-setting"><span class="setting-label">QUALITY</span><div class="segmented" role="group" aria-label="Graphics quality"><button data-gfx="auto" class="selected" aria-pressed="true">AUTO</button><button data-gfx="0" aria-pressed="false">LOW</button><button data-gfx="1" aria-pressed="false">MED</button><button data-gfx="2" aria-pressed="false">HIGH</button></div></div>
   <label class="range-setting"><span class="range-heading"><span>RENDER DISTANCE</span><output id="renderDistValue" for="renderDistSlider">100% · STOCK</output></span><input id="renderDistSlider" type="range" min="0.4" max="1.5" step="0.05" value="1" aria-label="Render distance: how far ahead the road and scenery are drawn"><span class="range-scale"><span>NEAR</span><span>STOCK</span><span>FAR</span></span></label>
   <div class="drive-side-setting"><span class="setting-label">MOTION BLUR</span><div class="segmented" role="group" aria-label="Motion blur"><button data-blur="0" aria-pressed="false">OFF</button><button data-blur="1" aria-pressed="true" class="selected">ON</button></div></div>
+  <label class="drive-side-setting fps-setting"><span class="setting-label">FPS COUNTER</span><input id="showFps" type="checkbox"></label>
   <div class="row-break" aria-hidden="true"></div>
   <div class="drive-side-setting music-style-setting"><span class="setting-label">MUSIC</span><div class="segmented" role="group" aria-label="Music style"><button data-music-style="calm" class="selected" aria-pressed="true">CALM</button><button data-music-style="heavy" aria-pressed="false">HEAVY</button></div></div>
   <label class="range-setting volume-setting"><span class="range-heading"><span>ENGINE VOLUME</span><output id="volEngineValue" for="volEngine">100%</output></span><input id="volEngine" type="range" min="0" max="100" step="1" value="100" aria-label="Engine volume"><span class="range-scale"><span>OFF</span><span></span><span>MAX</span></span></label>
@@ -88,10 +89,11 @@
  <div class="menu-hints"><span class="manual-hint">HOLD W / ↑ TO ACCELERATE</span><span class="view-shortcut"><kbd>C</kbd> SWITCH VIEW</span></div>
  </section>
 </main>
-<footer><span class="version-label">v110.82 beta</span></footer>
+<footer><span class="version-label">v110.83 beta</span></footer>
 <script src="vehicle-models.js"></script>
 <script src="crash-scene.js"></script>
 <script src="ninja-poses.js"></script>
 <script src="supercar-art.js"></script>
 <script src="game.js"></script>
+<script type="module" src="./fps-counter.mjs"></script>
 </body></html>

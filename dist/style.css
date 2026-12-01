@@ -234,17 +234,10 @@ input[type=range]::-moz-range-thumb{width:8px;height:8px;background:var(--lime);
 .start-btn.loading::after{content:'';position:absolute;left:0;bottom:0;height:4px;width:var(--load,0%);background:#fff9;transition:width .15s linear}
 .start-btn.loading span{display:none}
 
-/* Developer instrumentation stays inside the fullscreen game element. */
-.beta-stats{
- position:absolute;z-index:32;top:10px;left:50%;transform:translateX(-50%);
- width:max-content;max-width:calc(100% - 20px);padding:7px 10px;pointer-events:none;
- background:#0a1117ed;color:#cfebdc;border:1px solid #5a9071;border-radius:4px;
- font:10px/1.35 ui-monospace,Consolas,monospace;font-variant-numeric:tabular-nums;
+/* v110.83: the optional frame rate (AUDIO / VIDEO > FPS COUNTER). It never takes a click or a touch. */
+.fps-counter{
+ position:absolute;z-index:32;top:10px;left:50%;transform:translateX(-50%);padding:4px 8px;pointer-events:none;
+ background:#0a1117d9;color:#cfebdc;border-radius:4px;font:700 12px/1.2 ui-monospace,Consolas,monospace;font-variant-numeric:tabular-nums;
 }
-.beta-stats strong{display:block;color:#b9f9ab;margin-bottom:3px;font-size:11px}
-.beta-stats pre{margin:0;font:inherit;white-space:pre-wrap;overflow-wrap:anywhere}
-.beta-engine-link{display:inline-block;color:#b9f9ab;margin-top:.5em;pointer-events:auto;text-underline-offset:.2em}
-@media(max-width:700px){
- .beta-stats{left:auto;right:8px;top:66px;transform:none;padding:5px 6px;font-size:8px}
- .beta-stats strong{font-size:9px}
-}
+.fps-counter[hidden]{display:none}
+.fps-setting{cursor:pointer}.fps-setting input{width:18px;height:18px}

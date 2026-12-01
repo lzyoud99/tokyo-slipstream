@@ -9,6 +9,7 @@ import fs from 'fs';
 import { buildDesign } from '../../dist/grove-design.mjs';
 import { buildRaster, S, SURFACE } from '../../dist/grove-raster.mjs';
 import { buildRelief, RELIEF, runSpan } from '../../dist/grove-relief.mjs';
+import { parkingBays, parkingSlots } from '../../dist/grove-traffic.mjs';
 import { lineDistance } from '../../dist/grove-mouths.mjs';
 import { continuations } from '../../dist/grove-streets.mjs';
 import { HIGHWAY, exitEdge, highwayCode, exitCuts, DIVIDER, END_WALL, CLOSED_EXIT } from '../../dist/highway-exit.mjs';
@@ -58,19 +59,39 @@ const grove = car((x, z) => SURFACE[R.codeAt(x, z)]);
 { const rel = buildRelief(data, design, R), runs = rel.runs, G = 20, key = (x, z) => Math.floor(x / G) + ',' + Math.floor(z / G), grid = new Map(), roads = new Map();
   const at = (r, s, l) => [r.a[0] + r.fx * s + r.rx * l * r.side, r.a[1] + r.fz * s + r.rz * l * r.side];
   const points = (r, step, lats, fn) => { for (const o of lats) { const l = r.w / 2 + o, [a, b] = runSpan(r, l); for (let s = a + .06; s < b - .06; s += step) fn(at(r, s, l), s, l); } };
-  for (const r of runs) { const ks = new Set(); points(r, 2, [0, .95, 1.9], p => { for (const dx of [-2, 0, 2]) for (const dz of [-2, 0, 2]) ks.add(key(p[0] + dx, p[1] + dz)); }); for (const k of ks) { if (!grid.has(k)) grid.set(k, []); grid.get(k).push(r); } }
+  for (const r of runs) { const ks = new Set(); points(r, 2, [0, r.walk / 2, r.walk], p => { for (const dx of [-2, 0, 2]) for (const dz of [-2, 0, 2]) ks.add(key(p[0] + dx, p[1] + dz)); }); for (const k of ks) { if (!grid.has(k)) grid.set(k, []); grid.get(k).push(r); } }
   for (const r of data.roads) for (let i = 1; i < r.p.length; i++) { const a = r.p[i - 1], b = r.p[i], n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 5) + 1, ks = new Set();
     for (let k = 0; k <= n; k++) for (const dx of [-12, 0, 12]) for (const dz of [-12, 0, 12]) ks.add(key(a[0] + (b[0] - a[0]) * k / n + dx, a[1] + (b[1] - a[1]) * k / n + dz)); for (const k of ks) { if (!roads.has(k)) roads.set(k, []); roads.get(k).push([a, b, r.w / 2]); } }
-  const inside = (r, p) => { const dx = p[0] - r.a[0], dz = p[1] - r.a[1], l = (dx * r.rx + dz * r.rz) * r.side, s = dx * r.fx + dz * r.fz; if (l < r.w / 2 + .05 || l > r.w / 2 + RELIEF.walk - .05) return false; const [a, b] = runSpan(r, l); return s > a + .05 && s < b - .05; };
+  const inside = (r, p) => { const dx = p[0] - r.a[0], dz = p[1] - r.a[1], l = (dx * r.rx + dz * r.rz) * r.side, s = dx * r.fx + dz * r.fz; if (l < r.w / 2 + .05 || l > r.w / 2 + r.walk - .05) return false; const [a, b] = runSpan(r, l); return s > a + .05 && s < b - .05; };
   let over = 0, road = 0, n = 0, first = '';
-  for (const r of runs) points(r, .25, [.05, .3, .6, 1, 1.4, 1.85], p => { n++; const k = key(...p);
+  for (const r of runs) points(r, .25, r.walk < 1 ? [.05, .2, r.walk - .05] : [.05, .3, .6, 1, 1.4, 1.85], p => { n++; const k = key(...p);
     if ((grid.get(k) || []).some(q => q !== r && inside(q, p))) { over++; first ||= fmt(p); }
     if ((roads.get(k) || []).some(([a, b, h]) => lineDistance(p, [a, b]) < h - .06)) { road++; first ||= fmt(p); } });
   out(!over && !road, 'raised curbs: none overlap and none stand on a road', over || road ? `${over} + ${road} points, first ${first}` : `${runs.length} pieces, ${n} points`);
   let joints = 0, step = 0;
-  for (const r of runs) for (const e of [0, 1]) { if (!(e ? r.j1 : r.j0)) continue; joints++; for (const o of [.3, 1, 1.7]) { const l = r.w / 2 + o, s = runSpan(r, l)[e] + (e ? -.02 : .02); if (Math.abs(rel.heightAt(...at(r, s, l)) - RELIEF.kerb) > 1e-6) step++; } }
+  for (const r of runs) for (const e of [0, 1]) { if (!(e ? r.j1 : r.j0)) continue; joints++; for (const o of r.walk < 1 ? [.2] : [.3, 1, 1.7]) { const l = r.w / 2 + o, s = runSpan(r, l)[e] + (e ? -.02 : .02); if (Math.abs(rel.heightAt(...at(r, s, l)) - RELIEF.kerb) > 1e-6) step++; } }
   out(joints > 300 && !step && joints % 2 === 0, 'raised curbs: joined pieces keep their full height round a bend', `${joints} joined ends, ${step} steps`);
 }
+// 3b. v110.83: the small roads have the same parts as the main ones, and parking bays are flush and clear
+{ const bays = parkingBays(data, R, design), rel = buildRelief(data, design, R, bays), again = parkingBays(data, R, design);
+  const on = (r, roads) => roads.some(q => q.p.some((p, i) => i && Math.abs(q.p[i - 1][0] - r.a[0]) + Math.abs(q.p[i - 1][1] - r.a[1]) + Math.abs(p[0] - r.b[0]) + Math.abs(p[1] - r.b[1]) < .01));
+  const km = (roads, walk) => rel.runs.filter(r => r.walk === walk && r.w > 0 && on(r, roads)).reduce((n, r) => n + r.s1 - r.s0, 0) / 1000;
+  const small = data.roads.filter(r => r.c === 'residential' || r.c === 'unclassified'), service = data.roads.filter(r => r.c === 'service');
+  const a = km(small, RELIEF.walk), b = km(service, RELIEF.service), rings = rel.runs.filter(r => r.w === 0).length, round = R.culdesacs.filter(c => rel.runs.some(r => r.w === 0 && Math.abs(Math.hypot(r.a[0] - c.x, r.a[1] - c.z) - c.r) < .05)).length;
+  out(a > 12 && b > 12 && round === R.culdesacs.length && !R.culdesacs.some(c => lineDistance([c.x, c.z], I.dense) < I.width / 2 + c.r), 'small streets, service roads and turning circles have raised curbs', `${a.toFixed(1)} km of sidewalk · ${b.toFixed(1)} km of service-road curb · ${round}/${R.culdesacs.length} circles (${rings} pieces)`);
+  let raised = 0, road = 0, solid = 0;
+  for (const q of bays) { const f = [Math.sin(q.heading), Math.cos(q.heading)]; for (let u = -2.9; u <= 2.9; u += .29) for (let v = -1; v <= 1; v += .25) { const p = [q.x + f[0] * u + q.out[0] * v, q.z + f[1] * u + q.out[1] * v];
+    if (rel.heightAt(...p) > .001) raised++; if (R.solidAt(...p)) solid++; if (data.roads.some(r => r !== q.road && r.p.some((e, i) => i && Math.abs(r.p[i - 1][0] - p[0]) < 300 && lineDistance(p, [r.p[i - 1], e]) < r.w / 2))) road++; } }
+  out(bays.length > 150 && !raised && !solid && !road, 'parking bays are flush, clear and off every other road', `${bays.length} bays · ${raised} raised, ${solid} solid, ${road} on another road`);
+  const slots = parkingSlots(data, R, () => .5, bays).filter(s => s.kerb);
+  out(JSON.stringify(bays.map(q => [q.x, q.z])) === JSON.stringify(again.map(q => [q.x, q.z])) && slots.length === bays.length && slots.every((s, i) => s.x === bays[i].x && s.z === bays[i].z), 'cars beside the road park only in the marked bays', `${slots.length} places, the same every time`);
+}
+// 3c. v110.83: no resource monitor on any page; a frame-rate counter that starts hidden, with its switch under AUDIO / VIDEO
+{ const read = f => fs.readFileSync(new URL('../../dist/' + f, import.meta.url), 'utf8'), bad = [];
+  for (const f of ['grove.html', 'playcanvas.html', 'index.html']) { const s = read(f), panel = s.slice(s.indexOf('id="graphicsPanel"'));
+    if (/beta-stats|diagnostics|id="stats"/.test(s)) bad.push(f + ': monitor'); if (!/id="fpsCounter"[^>]* hidden/.test(s)) bad.push(f + ': counter'); if (!/id="showFps" type="checkbox"/.test(panel)) bad.push(f + ': switch'); if (!s.includes('./fps-counter.mjs')) bad.push(f + ': script'); }
+  for (const f of ['game.js', 'playcanvas-drive.mjs', 'playcanvas-grove-drive.mjs', 'style.css', 'viewport.css', 'playcanvas-v109.css']) if (/beta-stats|betaStats|byId\('stats'\)/.test(read(f))) bad.push(f);
+  out(!bad.length, 'no resource monitor; FPS counter under AUDIO / VIDEO on every page', bad.join(', ') || 'The Grove, Bayshore and Legacy'); }
 // 4. pieces of one street know each other both ways, so lines and curbs run through the joins
 { const c = continuations(data.roads); let pairs = 0, oneWay = 0; c.forEach((s, i) => { for (const j of s) { pairs++; if (!c[j].has(i)) oneWay++; } }); out(pairs > 100 && !oneWay, 'pieces of the same street are joined', `${pairs / 2} joins`); }
 // 5. the endless I-95's exits

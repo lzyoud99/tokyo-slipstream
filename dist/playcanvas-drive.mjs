@@ -479,25 +479,6 @@ function boot() {
   function updateHud(now) {
     if (now - lastHud < 250) return;
     lastHud = now;
-    const sorted = [...frameTimes].sort((a, b) => a - b);
-    const avg = sorted.reduce((sum, item) => sum + item, 0) / (sorted.length || 1);
-    const p95 = sorted[Math.max(0, Math.ceil(sorted.length * .95) - 1)];
-    const ms = n => Number.isFinite(n) ? n.toFixed(1) + ' ms' : 'N/A';
-    let sceneTriangles = world.triangles + (state.view === 'chase' ? player.triangles : player.cabin.triangles) + 14;
-    for (let i = 0; i < trafficCount; i++) sceneTriangles += traffic[i].rig.triangles + 14;
-    const stats = app.stats;
-    const cpuAvg = cpuTimes.reduce((sum, item) => sum + item, 0) / (cpuTimes.length || 1);
-    byId('stats').textContent = [
-      (avg ? Math.round(1000 / avg) + ' FPS' : 'Sampling FPS') + ' · p95 ' + ms(p95),
-      'Frame worst ' + ms(sorted.at(-1)) + ' · CPU work ' + (avg ? Math.round(cpuAvg / avg * 100) + '%' : '—'),
-      'CPU update ' + ms(stats.cpuUpdateTime) + ' / render ' + ms(stats.cpuRenderTime),
-      'GPU frame  ' + ms(stats.gpuFrameTime),
-      'Input → sim ' + (inputDelay === null ? '—' : ms(inputDelay)) + ' · RTT offline',
-      'Scene tris ' + sceneTriangles.toLocaleString('en-US') + ' · draws ' + stats.drawCallCount,
-      'Raster ' + canvas.width + ' × ' + canvas.height,
-      'Traffic ' + trafficCount + ' · contacts ' + state.contacts,
-      'System CPU / GPU % N/A'
-    ].join('\n');
     byId('speed').value = (state.speed < -.15 ? 'R ' : '') + String(Math.round(Math.abs(state.speed) * 3.6));
   }
 
@@ -796,7 +777,6 @@ try {
   boot();
 } catch (error) {
   console.error(error);
-  byId('stats').textContent = 'Renderer unavailable';
   byId('start').hidden = true;
   byId('failure').hidden = false;
   byId('failure').textContent = 'The 3D test requires WebGL 2. You can still open the legacy renderer.';
