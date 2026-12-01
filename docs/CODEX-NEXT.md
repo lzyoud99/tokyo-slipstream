@@ -1,3 +1,18 @@
+# For Codex: v110.81 (branch `grove-slice-activities`)
+
+v110.81 adds the first five new vehicles from the user's list, and pink paint. It has not been deployed. Confirm **V110.81 BETA** / **v110.81**.
+
+- **New cars:** the cammed Corvette C6 Z06 (`c6z06`), Infiniti G35 Coupe, DeLorean DMC-12, Volkswagen Beetle and a Chevrolet Camaro with Bumblebee stripes. The garage has 26 vehicles, all free.
+- **Source:** `dev/vehicle-src/roster81.js`. The same block is in `dist/vehicle-models.js`, before the GT40. Never run `splice.py`; it drops newer edits.
+- **Designs:** drawn for this game with the same body builder as the Supra and R34. No badges, film markings or characters. The Camaro's stripes go over any paint.
+- **Estimates:** sizes are from memory and have not been checked against a source or photo. Power, weight, grip, brakes and top speed are gameplay estimates. Engine sounds are borrowed from other cars.
+- **Default colours:** a garage entry can set `paint`, used until the player chooses one. The Beetle's flat-four engine is a new layout in `vehicle-internals.mjs`.
+- **Test:** `onfoot-test.mjs` checks every garage car's model, paint and engine, and each new car's size, wheels, body details and hidden structure.
+- **Rights:** real car names and designs are not cleared for a public or paid release.
+- **Not done yet:** the F1 car, and all the utility, small and fantasy vehicles, F1 tracks, stunt modes, boats and aircraft.
+
+---
+
 # For Codex: v110.80 (branch `grove-slice-activities`)
 
 v110.80 makes The Grove free roam with every car, following the user's new direction. It has not been deployed. Confirm **V110.80 BETA** / **v110.80**.

@@ -71,3 +71,7 @@ Car names, shapes and badges belong to their makers, and no permission has been 
 - **Rights:** nobody has permission to use Ford's name, trademarks or the car's design, and there has been no legal review.
   Before any public or paid release, get permission or replace it with an unbranded original design. The same applies to the
   other real cars in the game.
+
+## v110.81 road cars (not checked)
+
+The Corvette C6 Z06, Infiniti G35 Coupe, DeLorean DMC-12, Volkswagen Beetle and Chevrolet Camaro use sizes from memory. Their sizes and shapes have not been compared with a source or a photo. They have no badges or film markings. Their names and designs are not cleared for a public or paid release.

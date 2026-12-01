@@ -14,10 +14,11 @@ export const ENGINE_SPEC = {
   rsq8: { type: 'v8', boost: 'twin', cover: '#8d2027' }, raptor: { type: 'v8', boost: 'super', cover: '#2b4f86' }, batmobile: { type: 'v8', cover: '#1c1d20' },
   jesko: { type: 'v8', boost: 'twin', cover: '#3a3327' }, revuelto: { type: 'v12', cover: '#c8651f' }, zonda: { type: 'v12', cover: '#a9adb2' },
   chiron: { type: 'w16', boost: 'twin', cover: '#24303f' }, gtr: { type: 'v6', boost: 'twin', cover: '#a3262c' }, supra: { type: 'i6', boost: 'single', cover: '#26282c' },
-  civic: { type: 'i4', boost: 'single', cover: '#a3262c' }, miata: { type: 'i4', cover: '#8f949a' }, roadster: { type: 'ev', cover: '#d9dcdf' }, gt40: { type: 'v8', cover: '#2a4f86' }
+  civic: { type: 'i4', boost: 'single', cover: '#a3262c' }, miata: { type: 'i4', cover: '#8f949a' }, roadster: { type: 'ev', cover: '#d9dcdf' }, gt40: { type: 'v8', cover: '#2a4f86' },
+  c6z06: { type: 'v8', cover: '#b5222b' }, g35: { type: 'v6', cover: '#3a4047' }, delorean: { type: 'v6', cover: '#6f777d' }, beetle: { type: 'flat4', cover: '#2b3035' }, camaro: { type: 'v8', cover: '#2b3035' }
 };
 /* per bank: cylinders drawn, bank angle from vertical (degrees), bank count, spacing (m) */
-const LAYOUT = { i4: [4, 0, 1, .1], i6: [6, 0, 1, .1], v6: [3, 30, 2, .11], v8: [4, 45, 2, .112], v12: [6, 30, 2, .1], w16: [4, 45, 2, .14], flat6: [3, 84, 2, .118] };
+const LAYOUT = { i4: [4, 0, 1, .1], i6: [6, 0, 1, .1], v6: [3, 30, 2, .11], v8: [4, 45, 2, .112], v12: [6, 30, 2, .1], w16: [4, 45, 2, .14], flat6: [3, 84, 2, .118], flat4: [2, 84, 2, .118] };
 
 const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255);
 const BLACK = '#17181a', DARK = '#26282b', ECOAT = '#34373a', ALU = '#8a8f94', CAST = '#5f646a', STEEL = '#6f757b', RUST = '#6b5547', HOSE = '#1b1c1e', HV = '#e0731d';
@@ -82,7 +83,7 @@ function engine(g, spec, room, nose) {
   }
   // exhaust: one pipe per cylinder from the outer side of each head, down into a collector
   for (const { s, at } of heads) {
-    const out = s || 1, flat = spec.type === 'flat6', port = flat ? [out * .118, .27] : [out * .118, .265], cx = out * Math.min(room.half * .66, (Math.abs(at(...port)[0]) + .07 * k)), y = room.y0 + .035;
+    const out = s || 1, flat = spec.type.startsWith('flat'), port = flat ? [out * .118, .27] : [out * .118, .265], cx = out * Math.min(room.half * .66, (Math.abs(at(...port)[0]) + .07 * k)), y = room.y0 + .035;
     for (let i = 0; i < per; i++) { const p = at(...port), z = cylZ(i), ey = Math.max(y, Math.min(p[1], y + .02));
       pipe([[...p, z], [p[0] + out * .035 * k, (p[1] + ey) / 2 + .02 * k, z - nose * .008], [cx, ey + .015, z - nose * .03]], .017 * k, RUST, 6, 3); }
     pipe([[cx, y + .02, cylZ(0)], [cx, y + .02, cylZ(per - 1)]], .027 * k, RUST, 8, 1);
@@ -95,7 +96,7 @@ function engine(g, spec, room, nose) {
     }
   }
   // intake: a supercharger in the valley, or a plenum with a runner to every cylinder; fuel rails beside it
-  const topY = Math.min(room.top - .035, cy + (banks === 1 ? .33 : spec.type === 'flat6' ? .26 : .36) * k);
+  const topY = Math.min(room.top - .035, cy + (banks === 1 ? .33 : spec.type.startsWith('flat') ? .26 : .36) * k);
   if (spec.boost === 'super') {
     const w = .115 * k, y0 = cy + .16 * k, h = Math.max(.08, topY - y0);
     extrude([[-w, y0], [w, y0], [w * 1.05, y0 + h * .55], [w * .62, y0 + h], [-w * .62, y0 + h], [-w * 1.05, y0 + h * .55]], z0 + L * .06, z1 - L * .1, '#a4a9ae', '#8b9095');

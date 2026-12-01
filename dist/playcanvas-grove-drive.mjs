@@ -874,7 +874,7 @@ async function boot() {
     Object.assign(state, { damage: 0, alignment: 0, enginePower: 1, damageGrip: 1 }); player.susp = null;
   }
   // a different car: its own saved paint, wheels, trim and upgrades
-  function pickCar(id, remember = true) { if (!GARAGE[id]) return; mods = storedMods(id); if (!mods.paint) mods.paint = player.choice.paint; swapCar(visualOf(id, mods, false), remember); }
+  function pickCar(id, remember = true) { if (!GARAGE[id]) return; mods = storedMods(id); if (!mods.paint) mods.paint = GARAGE[id].paint || player.choice.paint; swapCar(visualOf(id, mods, false), remember); }
   // v110.47: a car is built when the choice settles (arrowing through the list fired a full rebuild per step)
   let pickT = 0; const pickSoon = id => { clearTimeout(pickT); pickT = setTimeout(() => { if (state.place === 'garage' && state.mode === 'garage' && id !== player.choice.id) pickCar(id); }, 220); };
 

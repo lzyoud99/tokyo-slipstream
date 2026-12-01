@@ -216,4 +216,29 @@ const walk = (p, inp, secs, e = env) => { for (let i = 0; i < secs * 60; i++) st
   { const g = new Geometry(), n = C.ventRect(g, .64, .7, .4, .12, .08, '#b9bec3'), big = pts(g).filter(p => Math.abs(p[0] - .64) > .0661 || p[1] < .6939 || p[1] > .7861).length; out(sound(n, g) && !big, 'air vent: only its frame goes past its opening', `${n} triangles`); }
   { const g = new Geometry(), n = C.nozzle(g, .12, .085), low = pts(g).filter(p => p[1] < -1e-6 || Math.hypot(p[0], p[2]) > .121).length; out(sound(n, g) && !low, 'thruster nozzle: nothing below its mouth', `${n} triangles, ${low} outside`); }
 }
+{ // v110.81: the garage roster. Every car has a model, a size, an engine the game can draw and a place for its wheels
+  const { createRequire } = await import('module'), V = createRequire(import.meta.url)('../../dist/vehicle-models.js'); globalThis.VehicleModels = V;
+  const { GARAGE, PAINTS, measureWheels, cockpitFit } = await import('../../dist/playcanvas-vehicles.mjs'), { REAL, realScale, scaleModel, bodyDims } = await import('../../dist/vehicle-real.mjs');
+  const { ENGINE_SPEC, underStructure } = await import('../../dist/vehicle-internals.mjs'), { ENGINE, PANELS, panelFrame } = await import('../../dist/vehicle-panels.mjs'), { engineFor } = await import('../../dist/playcanvas-audio.mjs');
+  const { dressBody } = await import('../../dist/vehicle-bodywork.mjs'), HEX = /^#[0-9a-f]{6}$/i, wrong = [];
+  for (const [id, e] of Object.entries(GARAGE)) {
+    if (!V.get(e.model || id, '#c8d3d2', false, 0)?.parts.length) wrong.push(id + ': no model');
+    if (e.secret) wrong.push(id + ': hidden'); if (e.paint && !PAINTS[e.paint] && !HEX.test(e.paint)) wrong.push(id + ': paint');
+    if (!e.bike && id !== 'ninja' && !ENGINE_SPEC[id]) wrong.push(id + ': engine');
+  }
+  out(!wrong.length && Object.values(PAINTS).every(p => HEX.test(p)) && !!PAINTS.pink, 'garage: every car opens, with a model, paint and engine', wrong.join() || `${Object.keys(GARAGE).length} vehicles, ${Object.keys(PAINTS).length} paints`);
+  for (const id of ['c6z06', 'g35', 'delorean', 'beetle', 'camaro']) {
+    const issues = [], R = REAL[id];
+    for (const d of [0, 1, 2]) { const m = V.get(id, '#c8d3d2', false, d); if (m.parts.some(p => p.v.some(v => !v.every(Number.isFinite)) || p.faces.some(f => f.i.some(i => !p.v[i])))) issues.push('broken at detail ' + d); }
+    const raw = V.get(id, '#c8d3d2', false, 2), m = scaleModel(raw, realScale(id, raw)), w = measureWheels(m), fit = cockpitFit(m), F = panelFrame(m, w, fit), B = bodyDims(m);
+    const wb = Math.max(...w.map(q => q.center[2])) - Math.min(...w.map(q => q.center[2]));
+    if (w.length !== 4 || Math.abs(wb - R.WB) > .03) issues.push(`wheelbase ${wb.toFixed(3)}`);
+    if (Math.abs(B.L - R.L) > .16 || Math.abs(B.W - R.W) > .04 || Math.abs(B.H - R.H) > .04) issues.push(`size ${[B.L, B.W, B.H].map(x => x.toFixed(2))}`);
+    if (!dressBody(m, { id, wheels: w, F }).parts.every(p => p.v.every(v => v.every(Number.isFinite)))) issues.push('body details');
+    // what each lost panel uncovers can be drawn for this car's engine layout (an unknown engine type fails here)
+    for (const region of ['hood', 'lidR', 'bumperF', 'bumperR', 'cabin']) { const g = underStructure(region, F, id, ENGINE[id] || 'front'); if (!g.indices.length || !g.positions.every(Number.isFinite)) issues.push('under ' + region); }
+    if (!engineFor(id, false).model || engineFor(id, false).model === id) issues.push('no borrowed sound');
+    out(!issues.length, `${id}: sound at every detail, right size, wheels, structure and engine`, issues.join() || `${[B.L, B.W, B.H].map(x => x.toFixed(2)).join(' x ')} m`);
+  }
+}
 console.log(fail ? `${fail} FAILED` : 'all passed'); process.exit(fail ? 1 : 0);

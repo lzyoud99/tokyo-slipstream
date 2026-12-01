@@ -237,7 +237,7 @@ const RIM_STYLES = {
   six: { n: 6, arms: [[[0, 0, .022], [.35, 0, .034], [.8, 0, .042], [1, 0, .05]]] }
 };
 const WHEEL_STYLE = { porsche: 'twin', mustang: 'multi', corvette: 'y', amg: 'twin', revuelto: 'y', gtr: 'mesh', supra: 'twin', civic: 'multi', rsq8: 'blade', g63: 'offroad',
-  raptor: 'offroad', chiron: 'blade', jesko: 'y', zonda: 'mesh', miata: 'blade', hellcat: 'multi', roadster: 'six', gt40: 'multi', batmobile: 'offroad' };
+  raptor: 'offroad', chiron: 'blade', jesko: 'y', zonda: 'mesh', miata: 'blade', hellcat: 'multi', roadster: 'six', gt40: 'multi', batmobile: 'offroad', c6z06: 'six', g35: 'blade', delorean: 'multi', beetle: 'mesh', camaro: 'y' };
 const TRAFFIC_WHEEL = { sedan: 'multi', hatch: 'blade', suv: 'twin', van: 'blade', kei: 'twin', pickup: 'offroad', sport: 'y' };
 
 /* one tapered, bevelled bar along a path; xAt(t) is the face's depth, so the rim can be dished toward the hub */
@@ -569,6 +569,12 @@ export const GARAGE = {
   roadster: { name: 'Tesla Roadster', mass: 1850, power: 1100000, traction: 17.5, brake: 13, top: 430 },
   // v110.74: gameplay estimates. The power often quoted (485 hp) was not confirmed for this car; the rest is tuned for play.
   gt40: { name: 'Ford GT40 Mk II', mass: 1210, power: 362000, traction: 9.1, brake: 10.9, top: 330, noEdition: true },
+  // v110.81: power, weight, grip, brakes and top speed are gameplay estimates. `paint` is the colour until one is chosen
+  c6z06: { name: 'Corvette C6 Z06 (cammed)', mass: 1440, power: 425000, traction: 9.4, brake: 11.9, top: 318, noEdition: true, paint: 'red' },
+  g35: { name: 'Infiniti G35 Coupe', mass: 1570, power: 209000, traction: 8.4, brake: 11.2, top: 250, noEdition: true, paint: 'silver' },
+  delorean: { name: 'DeLorean DMC-12', mass: 1290, power: 97000, traction: 7.9, brake: 10.2, top: 209, noEdition: true, paint: 'silver' },
+  beetle: { name: 'Volkswagen Beetle', mass: 840, power: 40000, traction: 7.2, brake: 9.0, top: 135, noEdition: true, paint: 'blue' },
+  camaro: { name: 'Chevrolet Camaro (Bumblebee stripes)', mass: 1750, power: 318000, traction: 8.7, brake: 11.4, top: 285, noEdition: true, paint: '#f2b21a' },
   // Bike: wheels found by geometry, a rider, and lean (playcanvas-physics leans it into turns).
   ninja: { name: 'Kawasaki Ninja H2', mass: 318, power: 179000, traction: 10.8, brake: 11.5, top: 330, bike: true, noEdition: true },
   // Secret (v109): unlocked by typing "bat" three times in a row; the classic edition has no wheel parts.
@@ -576,7 +582,7 @@ export const GARAGE = {
 };
 GARAGE.rennsport = { ...GARAGE.porsche, ...GARAGE.rennsport };
 export const PAINTS = { silver: '#c8d3d2', red: '#c8261d', blue: '#75a7c6', yellow: '#ffe476', lime: '#c4ef6a', purple: '#c09aef',
-  black: '#0d0e10', navy: '#2c4a7a' };
+  black: '#0d0e10', navy: '#2c4a7a', pink: '#f06aa8' };
 
 /* Wheel assemblies measured from the model's own wheel parts (one cluster per corner, ground-touching
  * parts only, so a spare wheel is ignored). Returned in rig space (X mirrored). */

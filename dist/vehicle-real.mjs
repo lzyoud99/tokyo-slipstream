@@ -26,6 +26,11 @@ export const REAL = {
   hellcat:  { name: 'Dodge Challenger SRT Hellcat',          L: 5.027, W: 1.923, H: 1.450, WB: 2.946, wheels: '20 in' },
   roadster: { name: 'Tesla Roadster (shown October 2026; size not confirmed)', L: 4.400, W: 1.995, H: 1.195, WB: 2.825, wheels: 'estimated' },
   gt40:     { name: 'Ford GT40 Mk II (published size; the model is 4.146 x 1.775 x 1.025 m)', L: 4.140, W: 1.778, H: 1.029, WB: 2.413, wheels: '15 in', keep: true },   // built to size: not scaled
+  c6z06:    { name: 'Chevrolet Corvette C6 Z06 (size not checked)', L: 4.460, W: 1.928, H: 1.244, WB: 2.685, wheels: '18 in front, 19 in rear' },
+  g35:      { name: 'Infiniti G35 Coupe (size not checked)', L: 4.628, W: 1.816, H: 1.392, WB: 2.850, wheels: '18 in' },
+  delorean: { name: 'DeLorean DMC-12 (size not checked)',    L: 4.267, W: 1.857, H: 1.140, WB: 2.413, wheels: '14 in front, 15 in rear' },
+  beetle:   { name: 'Volkswagen Beetle (size not checked)',  L: 4.070, W: 1.540, H: 1.500, WB: 2.400, wheels: '15 in' },
+  camaro:   { name: 'Chevrolet Camaro, fifth generation (size not checked)', L: 4.836, W: 1.918, H: 1.377, WB: 2.852, wheels: '20 in' },
   ninja:    { name: 'Kawasaki Ninja H2',                     L: 2.085, W: 0.770, H: 1.125, WB: 1.455, wheels: '17 in', keep: true }   // the rider is fitted to it: not scaled
 };
 /* how far (m) the flat nose panels (grilles, lamps) move forward so the body's creases do not show through them */
