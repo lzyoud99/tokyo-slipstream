@@ -30,6 +30,8 @@
 .menu-hints .keys-inline { color: #6f78b6; }
 /* beta stats: v109's diagnostics card */
 .beta-stats a { color: var(--lime); }
+/* v110.72: never over the start or drive-out button */
+.game:has(#startPanel:not([hidden])) .beta-stats { display: none; }
 /* touch: stick bottom-left, pedals bottom-right, inside the game frame */
 .touch { display: none; position: absolute; left: 14px; right: 14px; bottom: 96px; justify-content: space-between; align-items: flex-end; pointer-events: none; }
 .touch-pedals { display: flex; gap: 8px; align-items: flex-end; }
@@ -111,6 +113,8 @@ body.in-garage #minimap, body.in-bay .touch { display: none; }
 .bay-repair { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 0; border-top: 1px solid #1d2242; color: #9de7a7; }
 .bay-repair.bad { color: #ffb020; }
 .bay-repair button { padding: 7px 14px; border-radius: 3px; background: var(--lime); color: #151a3b; font: 800 9px var(--font); letter-spacing: 1.2px; text-transform: uppercase; }
+.bay-goals { display: grid; gap: 4px; padding: 8px 0; color: #ffd9a0; font-size: 9px; line-height: 1.5; }
+.bay-effect { margin: -2px 0 6px 78px; color: #9aa2d6; font-size: 8px; line-height: 1.5; }
 .bay-note { margin: 6px 0 0; color: #7d85ba; font-size: 8px; line-height: 1.6; }
 body.in-bay .hero h1, body.in-bay .hero > p:not(.start-hint):not(#failure) { display: none; }
 @media (max-width: 900px) { .bay-panel { left: 12px; right: 12px; width: auto; top: auto; bottom: 12px; max-height: 44%; } body.in-bay .hero h1, body.in-bay .hero > p:not(.start-hint) { display: none; } body.in-bay .hero .start-hint#startHint { display: none; } }

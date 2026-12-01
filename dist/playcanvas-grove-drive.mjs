@@ -1,6 +1,6 @@
 import { installLookSensitivity } from './camera-look.mjs';
 import { compassHeading } from './grove-chop-shop.mjs';
-import { carPrice, dollars, loadCareer, STARTER_CAR } from './grove-career.mjs';
+import { carPrice, dollars, loadCareer, nextGoal, STARTER_CAR } from './grove-career.mjs';
 import { createGroveActivities, ATTEMPT_LIMIT } from './grove-activity-records.mjs';
 import { bikeCockpit } from './playcanvas-bikecockpit.mjs';
 import { buildHeightMap } from './grove-flight.mjs';
@@ -14,7 +14,7 @@ import { installActivities } from './grove-activities-page.mjs';   // Claude (ac
 import { bindFullscreenButtons } from './fullscreen.mjs';
 import { bindChaseView, bindDrawDistance } from './settings109.mjs';
 import { ACTIONS, PLAYER_LOOK, makeLook, buildHumanRig, humanGeometry, outfitOf, personMaterial } from './grove-people.mjs';
-import { UPGRADES, UPGRADE_LABEL, RIMS, TRIMS, loadMods, saveMods, tunedPerf, suspOverrides, rideDrop, caliperColors, trimRecolor, modsSummary } from './garage-tune.mjs';
+import { UPGRADES, UPGRADE_LABEL, RIMS, TRIMS, loadMods, saveMods, tunedPerf, suspOverrides, rideDrop, caliperColors, trimRecolor, modsSummary, upgradeCost, upgradeEffect, upgradesLeft } from './garage-tune.mjs';
 import { makeCollisionOverlay } from './collision-overlay.mjs';
 import { installHud109 } from './hud109.mjs';
 import { buildThrusters } from './roadster-thrusters.mjs';
@@ -857,9 +857,9 @@ async function boot() {
   let savedAt = 0;
   function commitMods(patch, rebuild = true) {
     if (state.place !== 'garage' || !career.owns(player.choice.id)) return;
-    const price = Object.entries(patch.tune || {}).reduce((sum, [part, stage]) => sum + Math.max(0, stage - mods.tune[part]) * 250, 0);
+    const price = Object.entries(patch.tune || {}).reduce((sum, [part, stage]) => sum + upgradeCost(mods, part, stage), 0);   // v110.72: each stage is paid for once
     if (price && !career.charge(price)) { showBanner('Upgrade costs ' + dollars(price), '', 2.5); return; }
-    mods = { ...mods, ...patch, tune: { ...mods.tune, ...(patch.tune || {}) } };
+    const tune = { ...mods.tune, ...(patch.tune || {}) }; mods = { ...mods, ...patch, tune, owned: Object.fromEntries(Object.keys(tune).map(k => [k, Math.max(tune[k], mods.owned?.[k] || 0)])) };
     saveMods(storage, player.choice.id, mods); savedAt = performance.now();
     const next = visualOf(player.choice.id, mods, player.choice.special);
     if (rebuild && JSON.stringify(next) !== JSON.stringify(player.choice)) swapCar(next); else { applyTune(); syncGarageUI(); }
@@ -875,8 +875,8 @@ async function boot() {
     byId('garageSummary').textContent = GARAGE[c.id].name.split(' ').slice(0, 2).join(' ');
     bay.sync();
   }
-  function swapCar(choice) {
-    try { localStorage.setItem(CAR_KEY, JSON.stringify({ id: choice.id, paint: choice.paint, special: choice.special })); } catch {}
+  function swapCar(choice, remember = true) {
+    if (remember) try { localStorage.setItem(CAR_KEY, JSON.stringify({ id: choice.id, paint: choice.paint, special: choice.special })); } catch {}
     const cockpit = state.view === 'cockpit';
     // Cars are kept (hidden) rather than destroyed: the vehicle builder shares wheel meshes between builds, so a
     // destroyed car would take meshes the next one still uses. Re-picking a car shows the kept one instantly.
@@ -933,7 +933,7 @@ async function boot() {
     return r;
   }
   // a different car: its own saved paint, wheels, trim and upgrades
-  function pickCar(id) { if (!career.owns(id) || !GARAGE[id]) return; mods = storedMods(id); if (!mods.paint) mods.paint = player.choice.paint; swapCar(visualOf(id, mods, false)); }
+  function pickCar(id, remember = true) { if (!career.owns(id) || !GARAGE[id]) return; mods = storedMods(id); if (!mods.paint) mods.paint = player.choice.paint; swapCar(visualOf(id, mods, false), remember); }
   // v110.47: a car is built when the choice settles (arrowing through the list fired a full rebuild per step)
   let pickT = 0; const pickSoon = id => { clearTimeout(pickT); pickT = setTimeout(() => { if (state.place === 'garage' && state.mode === 'garage' && id !== player.choice.id) pickCar(id); }, 220); };
   carSel.addEventListener('change', () => pickSoon(carSel.value));
@@ -952,16 +952,20 @@ async function boot() {
       const damaged = bad > 0 || eng < 100 || (D?.susp || []).some(v => v < 1);
       const paintable = c.id !== 'rennsport' && !c.special, looks = !e.bike;
       const forSale = Object.entries(GARAGE).filter(([id, item]) => !career.owns(id) && (!item.secret || batUnlocked()));
+      const left = upgradesLeft(mods, k => e.bike && k === 'susp'), goal = (kind, g) => g ? `<span>${kind}: ${esc(g.name)} · ${dollars(g.price)} · ${g.need ? dollars(g.need) + ' to go' : 'you can buy this now'}</span>` : '';
+      const goals = goal('Next upgrade', nextGoal(career.cash, left)) + goal('Next car', nextGoal(career.cash, forSale.map(([id, item]) => ({ name: item.name, price: carPrice(id, item) }))));
+      const stages = k => UPGRADES[k].map((u, i) => { const cost = upgradeCost(mods, k, i); return [i, u.name + (cost ? ' · ' + dollars(cost) : i && i !== mods.tune[k] ? ' · owned' : '')]; });
       const inventory = forSale.map(([id, item]) => `<option value="${id}">${esc(item.name)} · ${dollars(carPrice(id, item))}</option>`).join('');
-      el.innerHTML = `<header><small>YOUR CAR</small><b>${esc(e.name)}</b><span class="bay-saved" ${performance.now() - savedAt < 2500 ? '' : 'hidden'}>Saved ✓</span></header>
+      el.innerHTML = `<header><small>YOUR CAR · BALANCE ${dollars(career.cash)}</small><b>${esc(e.name)}</b><span class="bay-saved" ${performance.now() - savedAt < 2500 ? '' : 'hidden'}>Saved ✓</span></header>
+        ${goals ? `<div class="bay-goals">${goals}</div>` : ''}
         <label class="bay-row"><span>Car</span><select data-car aria-label="Car">${carSel.innerHTML}</select></label>
         ${paintable ? `<div class="bay-row"><span>Paint</span><div class="bay-chips swatches">${chips('paint', Object.entries(PAINTS).map(([k, v]) => [k, k[0].toUpperCase() + k.slice(1), v]), c.paint)}<label class="bay-custom" style="--sw:${paintHex(c.paint)}"><i></i>Custom<input type="color" data-custom value="${/^#/.test(paintHex(c.paint)) ? paintHex(c.paint) : '#c8d3d2'}" aria-label="Custom paint"></label></div></div>` : `<p class="bay-note">${c.id === 'rennsport' ? 'Rennsport: its race livery stays on.' : 'Special edition: its own finish.'}</p>`}
         <div class="bay-row"><span>Wheels</span><div class="bay-chips swatches">${chips('rims', Object.entries(RIMS).map(([k, r]) => [k, r.name, r.colors ? r.colors.spokeFace : '#454b52']), c.rims)}</div></div>
         ${looks ? `<div class="bay-row"><span>Trim</span><div class="bay-chips">${chips('trim', Object.entries(TRIMS).map(([k, t]) => [k, t.name]), c.trim)}</div></div>` : ''}
-        ${Object.keys(UPGRADES).filter(k => !(e.bike && k === 'susp')).map(k => `<div class="bay-row"><span>${UPGRADE_LABEL[k]}</span><div class="bay-chips seg">${chips('up-' + k, UPGRADES[k].map((u, i) => [i, u.name]), mods.tune[k])}</div></div>`).join('')}
-        ${inventory ? `<label class="bay-row"><span>For sale</span><select data-inventory aria-label="Car for sale">${inventory}</select></label><div class="bay-repair"><span>Engine, brakes, tyres and suspension upgrades cost $250 per stage.</span><button type="button" data-buy>Buy car</button></div>` : ''}
+        ${Object.keys(UPGRADES).filter(k => !(e.bike && k === 'susp')).map(k => `<div class="bay-row"><span>${UPGRADE_LABEL[k]}</span><div class="bay-chips seg">${chips('up-' + k, stages(k), mods.tune[k])}</div></div><p class="bay-effect">${esc(UPGRADE_LABEL[k])}: ${esc(UPGRADES[k].map((u, i) => i ? u.name + ' ' + upgradeEffect(k, i) : '').filter(Boolean).join(' · '))}</p>`).join('')}
+        ${inventory ? `<label class="bay-row"><span>For sale</span><select data-inventory aria-label="Car for sale">${inventory}</select></label><div class="bay-repair"><span>Each upgrade stage is paid for once. Refitting a part you own is free.</span><button type="button" data-buy>Buy car</button></div>` : ''}
         <div class="bay-stats">${bar('Power', kw, 1300, kw + ' kW')}${bar('Top speed', top, 560, Math.round(top) + ' km/h')}${bar('Grip', PF ? PF.grip : 1, 1.6, '×' + (PF ? PF.grip : 1).toFixed(2))}${bar('Braking', PF ? PF.brake : 1, 1.5, '×' + (PF ? PF.brake : 1).toFixed(2))}</div>
-        <div class="bay-repair ${damaged ? 'bad' : ''}"><span>${damaged ? `Damage: ${bad} panel${bad === 1 ? '' : 's'} · engine ${eng}%` : 'No damage'}</span><button type="button" data-repair ${damaged ? '' : 'disabled'}>Repair</button></div>
+        <div class="bay-repair ${damaged ? 'bad' : ''}"><span>${damaged ? `Damage: ${bad} panel${bad === 1 ? '' : 's'} · engine ${eng}%` : 'No damage'}</span><button type="button" data-repair ${damaged ? '' : 'disabled'}>Repair · free</button></div>
         <p class="bay-note">${esc(modsSummary(mods))} · saved for this car</p>`;
       el.querySelector('[data-car]').value = c.id;
     }
@@ -1036,7 +1040,7 @@ async function boot() {
     if (!career.garage || !career.owns(STARTER_CAR)) return;
     clearThrown();
     phase2?.onGarage();
-    if (!career.owns(player.choice.id)) pickCar(STARTER_CAR);
+    if (!career.owns(player.choice.id)) pickCar(STARTER_CAR, false);   // not the player's own choice: Bayshore shares the saved car
     if (player.rider) { player.rider.away = false; player.rider.enabled = true; state.bikeDown = false; }   // v110.64
     player.root.enabled = true;
     playerShadow.enabled = true;                                   // your own car back, police called off
@@ -2010,8 +2014,11 @@ async function boot() {
     getPlayer: () => player, airborne, showroom, GX, GZ });
   precisionButton.hidden = !activities?.course;
   resize();
-  if (career.garage && career.owns(STARTER_CAR)) enterGarage();
-  else {
+  if (career.garage && career.owns(STARTER_CAR)) {
+    enterGarage();
+    if (career.given === 'new') showBanner('Your Civic Type R is ready', dollars(career.cash) + ' to spend: fit one upgrade, or drive straight out', 7);
+    else if (career.given) showBanner('Garage ready', 'Your save now includes a garage and a Civic Type R. Your money is unchanged.', 7);
+  } else {
     phase2.spawnFoot();
     byId('startPanel').hidden = true;
     showBanner('The Grove', 'Start with a ride. Sell a stolen car or visit Bayline Bank.', 5);

@@ -2,10 +2,12 @@
  * Pure: no PlayCanvas. The page rebuilds the car for the looks (paint, rims, trim, race calipers) and applies the
  * mechanical upgrades to the car's performance and suspension in place (no rebuild).
  *
- *   mods = { paint, rims, trim, tune: { engine 0-3, brakes 0-2, tyres 0-2, susp 0-2 } }
+ *   mods = { paint, rims, trim, tune: { engine 0-3, brakes 0-2, tyres 0-2, susp 0-2 }, owned: the same parts, the highest
+ *          stage paid for (v110.72: a stage is paid for once and can be refitted free) }
  *   perf = playcanvas-vehicles performance(): { power, top (m/s), resist, grip, brake, mass, electric } or null (the
  *          Rennsport's own tune: power 1, top 80 / 1.03 m/s, resist 1, grip 1, brake 1)                       */
 export const MODS_KEY = 'slipstream-grove-mods';
+export const STAGE_PRICE = 250;
 
 export const UPGRADES = {
   engine: [{ name: 'Stock' }, { name: 'Stage 1', power: 1.1, top: 1.03 }, { name: 'Stage 2', power: 1.2, top: 1.06 }, { name: 'Stage 3', power: 1.32, top: 1.09 }],
@@ -34,13 +36,27 @@ export const STOCK_TUNE = { engine: 0, brakes: 0, tyres: 0, susp: 0 };
 
 /* sanitize whatever came out of storage */
 export function cleanMods(m = {}, paints = {}) {
-  const t = m.tune || {};
+  const t = m.tune || {}, own = m.owned || {}, stage = (k, v) => clamp(Math.round(Number(v) || 0), 0, UPGRADES[k].length - 1);
   return {
     paint: paints[m.paint] || HEX.test(m.paint || '') ? m.paint : null,
     rims: RIMS[m.rims] ? m.rims : 'stock',
     trim: TRIMS[m.trim] ? m.trim : 'stock',
-    tune: Object.fromEntries(Object.keys(UPGRADES).map(k => [k, clamp(Math.round(Number(t[k]) || 0), 0, UPGRADES[k].length - 1)]))
+    tune: Object.fromEntries(Object.keys(UPGRADES).map(k => [k, stage(k, t[k])])),
+    owned: Object.fromEntries(Object.keys(UPGRADES).map(k => [k, Math.max(stage(k, t[k]), stage(k, own[k]))]))   // what is fitted is owned
   };
+}
+/* what fitting `stage` of `part` costs: only the stages above the highest one already paid for */
+export const upgradeCost = (mods, part, stage) => Math.max(0, stage - Math.max(mods.owned?.[part] || 0, mods.tune?.[part] || 0)) * STAGE_PRICE;
+/* the stages worth buying next: the first unpaid stage of each part */
+export function upgradesLeft(mods, skip = () => false) {
+  return Object.keys(UPGRADES).filter(k => !skip(k)).map(k => ({ k, stage: Math.max(mods.owned?.[k] || 0, mods.tune?.[k] || 0) + 1 }))
+    .filter(q => q.stage < UPGRADES[q.k].length).map(q => ({ ...q, name: UPGRADES[q.k][q.stage].name + ' ' + UPGRADE_LABEL[q.k].toLowerCase(), price: upgradeCost(mods, q.k, q.stage) }));
+}
+/* what a stage does, against the stock part, in a few words */
+export function upgradeEffect(part, stage) {
+  const u = UPGRADES[part][stage], pc = v => '+' + Math.round((v - 1) * 100) + '%', list = [];
+  if (u.power) list.push(pc(u.power) + ' power'); if (u.top) list.push(pc(u.top) + ' top speed'); if (u.brake) list.push(pc(u.brake) + ' braking'); if (u.grip) list.push(pc(u.grip) + ' grip'); if (u.hz) list.push('less body roll');
+  return list.join(', ') || 'Standard part';
 }
 export function loadAllMods(storage) { try { return JSON.parse(storage?.getItem(MODS_KEY) || '{}') || {}; } catch { return {}; } }
 export function loadMods(storage, id, paints) { return cleanMods(loadAllMods(storage)[id], paints); }

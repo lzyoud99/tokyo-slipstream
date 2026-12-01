@@ -1,3 +1,19 @@
+# For Codex: v110.72 (branch `grove-slice-activities`)
+
+v110.72 gives new players a car, a garage and some money, and stops charging twice for the same upgrade. It has not been deployed. Confirm **V110.72 BETA** / **v110.72**.
+
+- **New save:** the garage, the Civic Type R and $300 (`STARTER_CASH`), enough for one $250 upgrade stage. The game opens in the garage, ready to drive out.
+- **Existing saves:** money and cars are kept. A save without the garage or the Civic is given what it lacks, once, and no cash. Nothing is refunded to players who already bought them. `career.given` says what this visit was given.
+- **Unreadable save:** it is copied to `slipstream-grove-career-v1-unreadable` before a new one starts.
+- **Bayshore's car:** both modes share the saved car. When The Grove falls back to the Civic because the saved car is not owned, it no longer saves that over the player's choice (`swapCar(choice, remember)`).
+- **Upgrades:** each stage is paid for once and can be refitted free (`mods.owned`). Before, going back to stock and refitting cost the full price again. Parts already fitted in old saves count as owned; stages removed before this version were never recorded, so they cannot be restored.
+- **Garage panel:** shows the balance, the next upgrade and next car with the price and how much is still needed, the price and effect of each stage, and that repairs are free.
+- **Start buttons:** in both modes, the performance panel is hidden while the start panel is open, because it covered **Start drive** and **Drive out**. The version label in the page footer stays.
+- **Not changed:** activity pay, car prices and the $250 stage price. They have not been balanced against real playtime.
+- **Tests:** `career-test.mjs` covers new, existing, part-complete, unreadable and blocked saves, reloading, upgrade costs and next goals. Its old check for a $0 start without a garage is gone, because that start no longer exists. `activity-test.mjs` now adds the starting cash to its payout check.
+
+---
+
 # For Codex: v110.71 (branch `grove-slice-activities`)
 
 v110.71 makes the Ninja's fork and bars turn with its front wheel, and the rider moves with them. It has not been deployed. Confirm **V110.71 BETA** / **v110.71**.

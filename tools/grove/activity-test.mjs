@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { createGroveActivities, precisionPayout, PILOT_SECONDS, ATTEMPT_LIMIT } from '../../dist/grove-activity-records.mjs';
 import { courseFromJson, makePrecisionRun, checkEntry, pointAt, TIERS } from '../../dist/grove-activities.mjs';
-import { chopPayout, loadCareer } from '../../dist/grove-career.mjs';
+import { STARTER_CASH, chopPayout, loadCareer } from '../../dist/grove-career.mjs';
 
 const course = courseFromJson(JSON.parse(fs.readFileSync(new URL('../../dist/grove-activities.json', import.meta.url))));
 course.medals ??= JSON.parse(fs.readFileSync(new URL('../../dist/grove-activities.json', import.meta.url))).precision.medals;
@@ -41,7 +41,7 @@ assert.equal(paid.status, 'complete');
 assert.equal(paid.payout, paid.base + paid.time + paid.clean + paid.flow);
 assert(career.earn(paid.payout));
 assert.equal(records.finishPrecision(clean.run.result, par('rookie'), reference), null, 'a run cannot pay twice');
-assert.equal(loadCareer(storage).cash, paid.payout);
+assert.equal(loadCareer(storage).cash, STARTER_CASH + paid.payout);   // v110.72: a new save starts with STARTER_CASH
 assert.equal(createGroveActivities(storage).history.length, 1);
 assert.equal(createGroveActivities(storage).result, null, 'an old result is not shown as new after a reload');
 
