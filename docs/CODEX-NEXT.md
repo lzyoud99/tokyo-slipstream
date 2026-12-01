@@ -1,3 +1,16 @@
+# For Codex: v110.67 (branch `grove-slice-activities`)
+
+v110.67 remodels the four walk-in rooms and the garage. It has not been deployed. Confirm **V110.67 BETA** / **v110.67**.
+
+- **Rooms** (`grove-interiors.mjs`, `furnish`): new finishes and furniture for CocoWalk, Monty's Raw Bar, Bayline Bank and Miami City Hall. Every old solid area and counter is in the same place. New plants, rope posts and the bank's writing desk are solid too; the ropes between posts are not. `grove-phase2.mjs` still makes the rooms, lights and exits.
+- **Light:** the sun reaches the rooms because their walls cast no shadow. Their surfaces now reflect less, so pale rooms no longer wash out.
+- **Garage** (`furnishGarage`): a workshop along the back wall, pipes, ducts, a cable tray, chargers, wheel stops and drains. The workshop is solid (`GARAGE_BENCH`). Nothing else is at car height where cars drive.
+- **Test:** `onfoot-test.mjs` checks the solid areas, walking routes and garage clearance.
+
+Checked at sunset by stepping the game: walked in and out of all four rooms and took the bank's cash (prompt, $4,800, 3 stars). The final brightness was only checked in the city hall. Other times of day, parking by hand, the shop and bar from other angles, small screens and frame rate were not checked.
+
+---
+
 # For Codex: v110.66 (branch `grove-slice-activities`)
 
 v110.66 improves the driving view. It has not been deployed. Confirm **V110.66 BETA** / **v110.66**.

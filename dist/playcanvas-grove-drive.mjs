@@ -29,6 +29,7 @@ import { buildAudio, engineFor } from './playcanvas-audio.mjs';
 import { GARAGE, PAINTS, buildCar, modelTrafficStyle, poseRig, trafficRig, performance as perfOf } from './playcanvas-vehicles.mjs';
 import { TRAFFIC_COLORS } from './playcanvas-traffic.mjs';
 import { buildBoxTruck } from './playcanvas-truck.mjs';
+import { furnishGarage, GARAGE_BENCH } from './grove-interiors.mjs';
 import { buildDesign, headingOf } from './grove-design.mjs';
 import { S, SURFACE, buildRaster, reachable, snapMarkers, ROAD_ONLY } from './grove-raster.mjs';
 import { buildGroveWorld } from './playcanvas-grove.mjs';
@@ -279,6 +280,7 @@ function buildShowroom(app, textCanvas) {
   for (let i = 0; i < N; i++) { const a0 = i / N * Math.PI * 2, a1 = (i + 1) / N * Math.PI * 2;
     tt.polygon([[GX, .03, GZ], [GX + Math.cos(a1) * 3.6, .03, GZ + Math.sin(a1) * 3.6], [GX + Math.cos(a0) * 3.6, .03, GZ + Math.sin(a0) * 3.6]], '#4a4f55', [[0, 1, 0], [0, 1, 0], [0, 1, 0]]);
     glow.polygon([[GX + Math.cos(a0) * 3.6, .035, GZ + Math.sin(a0) * 3.6], [GX + Math.cos(a1) * 3.6, .035, GZ + Math.sin(a1) * 3.6], [GX + Math.cos(a1) * 3.7, .035, GZ + Math.sin(a1) * 3.7], [GX + Math.cos(a0) * 3.7, .035, GZ + Math.sin(a0) * 3.7]], '#ffd374'); }
+  furnishGarage({ g, glow, paint, GX, GZ, R, H });                      // v110.67 (grove-interiors.mjs)
   attach(app, 'Garage', [[floor.mesh(device), material(.55)], [g.mesh(device), material(.15)], [paint.mesh(device), material(.3)], [glow.mesh(device), material(0, false)]], root);
   const table = attach(app, 'Turntable', [[tt.mesh(device), material(.5)]], root);
   const t = new pc.Texture(device, { format: pc.PIXELFORMAT_RGBA8, mipmaps: true, minFilter: pc.FILTER_LINEAR_MIPMAP_LINEAR, magFilter: pc.FILTER_LINEAR });
@@ -295,6 +297,7 @@ function buildShowroom(app, textCanvas) {
     const lx = x - GX, lz = z - GZ;
     if (lz > R - .15) return !(Math.abs(lx) < 3.35 && lz < R + 9);            // the tunnel (its daylight end is the exit trigger)
     if (Math.abs(lx) > R - .15 || lz < -R + .15) return true;
+    if (lz < -R + GARAGE_BENCH.depth && Math.abs(lx) < GARAGE_BENCH.half) return true;   // the workshop
     for (const [cx, cz] of cols) if ((x - cx) ** 2 + (z - cz) ** 2 < .4 * .4) return true;
     for (const b of bays) if (Math.abs(x - b.x) < 2.35 && Math.abs(z - b.z) < 1.02) return true;
     return false;

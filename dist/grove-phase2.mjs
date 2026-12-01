@@ -13,6 +13,7 @@
  * ctx (from playcanvas-grove-drive.mjs): see installPhase2's destructuring. */
 import { stepPerson, personBlocked, routeOn, PERSON } from './grove-onfoot.mjs';
 import { buildHumanRig, PLAYER_LOOK } from './grove-people.mjs';
+import { furnish } from './grove-interiors.mjs';
 import { makePolice } from './grove-police.mjs';
 import { BANK_TAKE, GARAGE_COST, STARTER_CAR, chopPayout, dollars } from './grove-career.mjs';
 import { buyZoneContains } from './grove-chop-shop.mjs';
@@ -125,41 +126,26 @@ export function installPhase2(ctx) {
   const rooms = {};
   for (const [name, T] of Object.entries(THEMES)) {
     const root = new pc.Entity('Interior ' + name); interior.addChild(root); root.enabled = false;
-    const g = new Geometry(), glow = new Geometry(), rects = [], circles = [];
+    const g = new Geometry(), glow = new Geometry(), glass = new Geometry(), rects = [], circles = [];
     const Q = (pts, c, n) => g.polygon(pts, c, Array(pts.length).fill(n));
     Q([[IX - IW, 0, IZ - ID], [IX - IW, 0, IZ + ID], [IX + IW, 0, IZ + ID], [IX + IW, 0, IZ - ID]], T.floor, [0, 1, 0]);
     Q([[IX - IW, IH, IZ - ID], [IX + IW, IH, IZ - ID], [IX + IW, IH, IZ + ID], [IX - IW, IH, IZ + ID]], T.ceil, [0, -1, 0]);
     const wall = (a2, b2, col) => { const n = [b2[1] - a2[1], 0, a2[0] - b2[0]], l = Math.hypot(n[0], n[2]); g.polygon([[a2[0], 0, a2[1]], [b2[0], 0, b2[1]], [b2[0], IH, b2[1]], [a2[0], IH, a2[1]]], col, Array(4).fill([-n[0] / l, 0, -n[2] / l])); };
     wall([IX - IW, IZ - ID], [IX + IW, IZ - ID], T.wall); wall([IX + IW, IZ - ID], [IX + IW, IZ + ID], T.wall2); wall([IX + IW, IZ + ID], [IX - IW, IZ + ID], T.wall); wall([IX - IW, IZ + ID], [IX - IW, IZ - ID], T.wall2);
-    const solidBox = (x, z, w, d, h, col, top) => { g.box(IX + x, 0, IZ + z, w, h, d, col, top || col); rects.push([x, z, w / 2, d / 2]); };
-    if (name === 'CocoWalk') {
-      for (const sx of [-1, 1]) for (let k = -2; k <= 2; k++) { solidBox(sx * (IW - .5), k * 2.4, .8, 2, 2.2, '#c9c2b4', '#bdb5a6');
-        for (let y = .45; y < 2.2; y += .5) g.box(IX + sx * (IW - .9), y, IZ + k * 2.4, .12, .14, 1.8, ['#e85d75', '#3fa7a0', '#f0b84c', '#7a5cc4'][(k + 2 + Math.round(y * 2)) % 4]); }
-      for (const [x, z] of [[-3, 0], [3, 0], [0, 2.5]]) { g.beam([IX + x - .8, 1.5, IZ + z], [IX + x + .8, 1.5, IZ + z], .025, '#9aa0a5', 6); for (const e of [-.8, .8]) g.beam([IX + x + e, 0, IZ + z], [IX + x + e, 1.5, IZ + z], .025, '#9aa0a5', 6);
-        for (let i = 0; i < 6; i++) g.box(IX + x - .7 + i * .28, .75, IZ + z, .22, .72, .05, ['#2f6fd0', '#f2f2ee', '#e85d75'][i % 3]); rects.push([x, z, 1, .3]); }
-      solidBox(0, -ID + 1.3, 3.2, .9, 1.05, '#2b2f36', '#e9e4da'); glow.box(IX, 2.6, IZ - ID + .05, 4, .6, .06, '#ffd374');
-    } else if (name === "Monty's Raw Bar") {
-      solidBox(0, -ID + 1.2, 12, .9, 1.1, '#5a3b26', '#c9a96e');
-      for (let i = -5; i <= 5; i++) { g.beam([IX + i * 1.05, 0, IZ - ID + 2.1], [IX + i * 1.05, .75, IZ - ID + 2.1], .04, '#2b2b2b', 6); g.ellipsoid(IX + i * 1.05, .78, IZ - ID + 2.1, .2, .05, .2, '#b8323c', 8, 3); circles.push([i * 1.05, -ID + 2.1, .22]); }
-      for (const sx of [-1, 1]) for (const z of [-1, 2.5]) { solidBox(sx * (IW - .9), z, 1.4, 2.2, .75, '#3b2a1e', '#e9e1cf'); g.box(IX + sx * (IW - .35), 0, IZ + z, .3, 1.1, 2.2, '#b8323c'); }
-      glow.box(IX - 3, 2.4, IZ - ID + .05, 2.2, .5, .06, '#5ff0d2'); glow.box(IX + 3, 2.4, IZ - ID + .05, 2.6, .5, .06, '#ff8a5c');   // neon fish and "RAW BAR"
-      for (let i = 0; i < 9; i++) g.beam([IX - 8 + i * 2, IH - .05, IZ - ID + .3], [IX - 7 + i * 2, IH - .5, IZ - ID + .3], .01, '#d9c9a0', 4);    // nets
-    } else if (name === 'Bayline Bank') {
-      solidBox(0, -ID + 2, 9.2, .9, 1.18, '#345455', '#bfe3d9');
-      for (const x of [-3, 0, 3]) solidBox(x, -ID + .7, .85, .6, .8, '#4c5b5e');
-      solidBox(-IW + 1, 3, .7, 2.8, .5, '#496260');
-      glow.box(IX, 2.55, IZ - ID + .08, 3.2, .36, .08, '#8dffe0');
-    } else {
-      for (const [x, z] of [[-5, -3], [5, -3], [-5, 3], [5, 3]]) { g.beam([IX + x, 0, IZ + z], [IX + x, IH, IZ + z], .35, '#f4f1ea', 14); g.box(IX + x, 0, IZ + z, .95, .3, .95, '#d8d2c6'); circles.push([x, z, .5]); }
-      solidBox(0, -ID + 2, 4.5, 1.1, 1.05, '#7c5a3c', '#3b2a1e');
-      for (const [x, col] of [[-1.6, '#2c4a7a'], [1.6, '#f2c230']]) { g.beam([IX + x, 0, IZ - ID + .6], [IX + x, 2.6, IZ - ID + .6], .03, '#c9a96e', 6); g.box(IX + x + .45, 1.8, IZ - ID + .6, .9, .6, .02, col); circles.push([x, -ID + .6, .2]); }
-      for (const sx of [-1, 1]) solidBox(sx * (IW - .6), 0, .55, 3, .45, '#5a3b26', '#7c5a3c');
-      glow.box(IX, 2.9, IZ - ID + .05, 5, .35, .06, '#ffd374');
-    }
+    // the finishes and furniture (grove-interiors.mjs); what is solid is kept here, in the room's own coordinates
+    furnish(name, { g, glow, glass, T, IW, ID, IH, at: (x, z) => [IX + x, IZ + z],
+      solid: (x, z, w, d) => rects.push([x, z, w / 2, d / 2]), round: (x, z, r) => circles.push([x, z, r]) });
     for (const x of [-6, -2, 2, 6]) glow.box(IX + x, IH - .08, IZ, .5, .06, .5, '#fff3d6');
     glow.polygon([[IX - .8, .02, IZ + ID - .03], [IX + .8, .02, IZ + ID - .03], [IX + .8, 2.25, IZ + ID - .03], [IX - .8, 2.25, IZ + ID - .03]], '#cfe9ff', Array(4).fill([0, 0, -1]));   // the way out
-    attach(app, 'Room ' + name, [[g.mesh(app.graphicsDevice), material(.25)], [glow.mesh(app.graphicsDevice), material(0, false)]], root);
-    for (const x of [-4, 4]) { const l = new pc.Entity('Interior light'); l.addComponent('light', { type: 'omni', color: new pc.Color(...T.light), intensity: 1.1, range: 12, castShadows: false }); l.setPosition(IX + x, IH - .4, IZ); root.addChild(l); }
+    // the sun also reaches these surfaces (the walls cast no shadow), so they reflect less, or pale rooms wash out
+    const surface = new pc.StandardMaterial(); surface.diffuseVertexColor = true; surface.diffuse.set(.72, .72, .74); surface.useSkybox = false; surface.gloss = .3; surface.specular.set(.06, .06, .06); surface.update();
+    const parts = [[g.mesh(app.graphicsDevice), surface], [glow.mesh(app.graphicsDevice), material(0, false)]];
+    if (glass.positions.length) {
+      const pane = new pc.StandardMaterial(); pane.diffuseVertexColor = true; pane.opacity = .28; pane.blendType = pc.BLEND_NORMAL; pane.depthWrite = false; pane.gloss = .9; pane.specular.set(.4, .4, .4); pane.useSkybox = false; pane.update();
+      parts.push([glass.mesh(app.graphicsDevice), pane]);
+    }
+    attach(app, 'Room ' + name, parts, root);
+    for (const x of [-4, 4]) { const l = new pc.Entity('Interior light'); l.addComponent('light', { type: 'omni', color: new pc.Color(...T.light), intensity: .85, range: 12, castShadows: false }); l.setPosition(IX + x, IH - .4, IZ); root.addChild(l); }
     rooms[name] = { root, rects, circles };
   }
   const interiorSolid = (x, z) => {

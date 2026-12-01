@@ -67,4 +67,37 @@ const spawnAt = (near, minD, maxD) => { for (let k = 0; k < 200; k++) { const e 
   for (let t = 0; t < 3; t += 1 / 60) { stepPerson(q, { fwd: 1, run: true, yaw: 0 }, 1 / 60, up); stepPerson(f, { fwd: 1, run: true, yaw: 0 }, 1 / 60, { ...flat, groundAt: () => 0 }); }
   const r = { x: 0, z: 0, heading: 0 }; let closest = 9; for (let t = 0; t < 3; t += 1 / 60) { stepPerson(r, { fwd: 1, run: true, yaw: 0 }, 1 / 60, { ...flat, groundAt: () => 0, people: [{ x: 0, z: 3 }] }); closest = Math.min(closest, Math.hypot(r.x, r.z - 3)); }
   out(airFrames === 0 && q.z < f.z * .92 && closest > .55, 'walking: grounded downhill and off kerbs, slower uphill, bump into people', `${airFrames} airborne frames walking down · uphill ${q.z.toFixed(1)} m vs flat ${f.z.toFixed(1)} m in 3 s · nearest to the person ${closest.toFixed(2)} m`); }
+{ // the walk-in rooms and the garage (grove-interiors.mjs): the solid areas are where they were, every room can be
+  // walked from its door to the back, and nothing in the garage stands where cars drive
+  globalThis.window ??= globalThis; globalThis.document ??= { createElement: () => ({ getContext: () => null, style: {} }), addEventListener() {} };
+  const { Geometry } = await import('../../dist/playcanvas-world.mjs'), I = await import('../../dist/grove-interiors.mjs');
+  const IW = 9, ID = 7, IH = 3.4, T = { floor: '#cccccc', wall: '#dddddd', wall2: '#cccccc', ceil: '#eeeeee' }, sides = [-1, 1];
+  const was = {
+    'CocoWalk': [[...sides.flatMap(q => [-2, -1, 0, 1, 2].map(k => [q * 8.5, k * 2.4, .4, 1])), [-3, 0, 1, .3], [3, 0, 1, .3], [0, 2.5, 1, .3], [0, -5.7, 1.6, .45]], []],
+    "Monty's Raw Bar": [[[0, -5.8, 6, .45], ...sides.flatMap(q => [-1, 2.5].map(z => [q * 8.1, z, .7, 1.1]))], [-5, -4, -3, -2, -1, 0, 1, 2, 3, 4, 5].map(i => [i * 1.05, -4.9, .22])],
+    'Bayline Bank': [[[0, -5, 4.6, .45], ...[-3, 0, 3].map(x => [x, -6.3, .425, .3]), [-8, 3, .35, 1.4]], []],
+    'Miami City Hall': [[[0, -5, 2.25, .55], [-8.4, 0, .275, 1.5], [8.4, 0, .275, 1.5]], [[-5, -3, .5], [5, -3, .5], [-5, 3, .5], [5, 3, .5], [-1.6, -6.4, .2], [1.6, -6.4, .2]]]
+  };
+  const bad = [], notes = [];
+  for (const [name, [oldRects, oldCircles]] of Object.entries(was)) {
+    const g = new Geometry(), glow = new Geometry(), glass = new Geometry(), rects = [], circles = [];
+    I.furnish(name, { g, glow, glass, T, IW, ID, IH, at: (x, z) => [x, z], solid: (x, z, w, d) => rects.push([x, z, w / 2, d / 2]), round: (x, z, r) => circles.push([x, z, r]) });
+    const kept = (list, now) => list.every(a => now.some(q => a.every((v, i) => Math.abs(v - q[i]) < 1e-6)));
+    if (!kept(oldRects, rects) || !kept(oldCircles, circles)) bad.push(name + ': a solid area moved');
+    const tall = (x, z) => Math.abs(x) > IW - .5 || Math.abs(z) > ID - .5 || rects.some(([a, c, w, d]) => Math.abs(x - a) < w + .35 && Math.abs(z - c) < d + .35) || circles.some(([a, c, r]) => Math.hypot(x - a, z - c) < r + .3);
+    const seen = new Set(['0,54']), todo = [[0, 54]]; let back = 99;                  // from where you come in, in 10 cm steps
+    if (tall(0, 5.4)) bad.push(name + ': the way in is blocked');
+    while (todo.length) { const [i, k] = todo.pop(); if (Math.abs(i) < 40) back = Math.min(back, k / 10); for (const [a, c] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const key = (i + a) + ',' + (k + c); if (!seen.has(key) && !tall((i + a) / 10, (k + c) / 10)) { seen.add(key); todo.push([i + a, k + c]); } } }
+    if (back > -3.5) bad.push(name + ': cannot reach the counter (' + back + ')');
+    for (const q of [g, glow, glass]) { if (q.positions.some((v, i) => !Number.isFinite(v) || Math.abs(v) > [IW, IH, ID][i % 3] + .05)) bad.push(name + ': geometry outside the room'); if (q.positions.length / 3 > 65000) bad.push(name + ': too many vertices for one mesh'); }
+    notes.push(Math.round((g.indices.length + glow.indices.length + glass.indices.length) / 3000) + 'k');
+  }
+  out(bad.length === 0, 'rooms: solid areas kept, counters in reach', bad.length ? bad.slice(0, 3).join('; ') : notes.join(' / ') + ' triangles');
+  const g = new Geometry(), glow = new Geometry(), paint = new Geometry(), R = 16, H = 3.6; let wrong = 0;
+  I.furnishGarage({ g, glow, paint, GX: 0, GZ: 0, R, H });
+  for (const q of [g, glow]) for (let i = 0; i < q.positions.length; i += 3) { const [x, y, z] = q.positions.slice(i, i + 3);
+    const clear = z < -R + I.GARAGE_BENCH.depth && Math.abs(x) < I.GARAGE_BENCH.half || Math.abs(x) > R - .75 || [-8, 8].some(a => [-8, 0, 8].some(c => Math.hypot(x - a, z - c) < .56));
+    if (![x, y, z].every(Number.isFinite) || Math.abs(x) > R + .02 || Math.abs(z) > R + .02 || y > H + .01 || y > .03 && y < 2.4 && !clear) wrong++; }
+  out(wrong === 0, 'garage: nothing stands where cars drive', wrong ? wrong + ' points' : Math.round(g.indices.length / 3000) + 'k triangles');
+}
 console.log(fail ? `${fail} FAILED` : 'all passed'); process.exit(fail ? 1 : 0);
