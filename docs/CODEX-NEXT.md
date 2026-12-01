@@ -1,3 +1,18 @@
+# For Codex: v110.68 (branch `grove-slice-activities`)
+
+v110.68 remodels The Grove's buildings. It has not been deployed. Confirm **V110.68 BETA** / **v110.68**.
+
+- **New `grove-building-details.mjs`:** parapets, roof equipment, entrances, fins, pylons, blade signs, drainpipes and chimneys. It is drawn only: none of it is solid, so a flying car can pass through roof items. At street level nothing but low steps stands more than .36 m out from a wall.
+- **`grove-buildings.mjs`:** the facade texture is twice as sharp, with curtains, blinds, frames and shop displays. Each kind of building uses the new parts. Sizes and collision are unchanged.
+- **`grove-landmarks.mjs`:** roof items on Grand Bay, Mayfair House, City Hall, Sushi Maki, the sailing centre and the CocoWalk offices; planters and benches on the CocoWalk and Ritz-Carlton terraces. `rooftop` takes `avoid` outlines (a tower on the same roof) and `garden`.
+- **Houses:** walls now reach the roof. In v110.57, 472 of the 684 mapped houses had a gap of up to 1.4 m under the roof (the game leaves out some of those houses). `onfoot-test.mjs` checks this.
+- **Map:** about 2.16 million triangles, up from 1.80 million. Frame rate has not been measured.
+- **Test:** `onfoot-test.mjs` builds every building the game keeps after `buildRaster`, and every landmark. It chooses building types more simply than the game. Street clearance and roof positions are checked on ordinary buildings; landmarks are checked for sound geometry only.
+
+Checked by eye at sunset: several roofs and landmarks, and a few buildings from the street (a shop, houses, a glass-fronted entrance and a deco pylon). Not checked: the Sushi Maki and sailing centre roofs, house doors and blade signs close up, other times of day, small screens and other browsers. Bayshore's buildings are unchanged.
+
+---
+
 # For Codex: v110.67 (branch `grove-slice-activities`)
 
 v110.67 remodels the four walk-in rooms and the garage. It has not been deployed. Confirm **V110.67 BETA** / **v110.67**.

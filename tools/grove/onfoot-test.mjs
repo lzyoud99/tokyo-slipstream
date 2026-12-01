@@ -100,4 +100,30 @@ const spawnAt = (near, minD, maxD) => { for (let k = 0; k < 200; k++) { const e 
     if (![x, y, z].every(Number.isFinite) || Math.abs(x) > R + .02 || Math.abs(z) > R + .02 || y > H + .01 || y > .03 && y < 2.4 && !clear) wrong++; }
   out(wrong === 0, 'garage: nothing stands where cars drive', wrong ? wrong + ' points' : Math.round(g.indices.length / 3000) + 'k triangles');
 }
+{ // v110.68: every building and landmark: sound geometry, nothing new in the way at street level, roof items on the roof
+  const { Geometry } = await import('../../dist/playcanvas-world.mjs'), B = await import('../../dist/grove-buildings.mjs'), D = await import('../../dist/grove-building-details.mjs'), { LANDMARKS, LANDMARK_SKIP } = await import('../../dist/grove-landmarks.mjs');
+  const tri = ids => ids.slice(2).map((q, i) => [ids[0], ids[i + 1], q]), hash = v => { let h = 7; for (const c of String(v)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h; };
+  const open = b => b.p[0][0] === b.p.at(-1)[0] && b.p[0][1] === b.p.at(-1)[1] ? b.p.slice(0, -1) : b.p, rings = new Map(data.buildings.map(b => [b.id, open(b)])), R2 = buildRaster(data, buildDesign(data));
+  const kit = () => { const t = { wall: new Geometry(), trim: new Geometry(), rail: new Geometry(), tri }; t.wall.uvs = []; return t; }, sound = t => [t.wall, t.trim, t.rail].every(g => g.positions.every(Number.isFinite) && g.indices.every(i => i < g.positions.length / 3));
+  const gap = (r, x, z) => Math.min(...r.map((p, i) => { const q = r[(i + 1) % r.length], dx = q[0] - p[0], dz = q[1] - p[1], k = Math.max(0, Math.min(1, ((x - p[0]) * dx + (z - p[1]) * dz) / (dx * dx + dz * dz || 1))); return Math.hypot(x - p[0] - dx * k, z - p[1] - dz * k); }));
+  let count = 0, marks = 0, broken = [], street = 0, off = 0, items = 0, inBlock = 0, gapped = 0;
+  for (const b of data.buildings) {
+    const ring = rings.get(b.id); if (ring.length < 3 || b.skip || LANDMARK_SKIP.has(b.id)) continue; const seed = hash(b.id || b.n), t = kit();
+    try {
+      if (LANDMARKS[b.id]) { LANDMARKS[b.id](t, ring, { raster: R2, S, faces: () => true, seed, ringOf: id => rings.get(id), centre: b.centre }, b); marks++; if (!sound(t)) broken.push(b.id); continue; }
+      const xs = ring.reduce((s, p, i) => { const q = ring[(i + 1) % ring.length]; return s + p[0] * q[1] - q[0] * p[1]; }, 0), area = Math.abs(xs / 2);
+      const kind = b.h > 12.5 ? (seed % 2 ? 'condo' : 'office') : (b.r || area < 330) && !b.u ? 'villa' : b.u || seed % 2 ? 'shop' : 'deco';
+      B.addBuilding(t, ring, { h: b.h, kind, seed, faces: () => true }); count++;
+      if (kind === 'villa') { const top = t.wall.positions.reduce((m, v, i) => i % 3 === 1 ? Math.max(m, v) : m, 0); if (Math.abs(top - Math.max(3, Math.min(b.h, 7))) > .02) gapped++; } if (!sound(t)) broken.push(b.id);
+      for (let i = 0; i < t.trim.positions.length; i += 3) { const [x, y, z] = t.trim.positions.slice(i, i + 3); if (y > .3 && y < 2 && !D.inside(ring, x, z) && gap(ring, x, z) > .36) street++; }
+      if (kind !== 'villa') { const g = new Geometry(); items += D.rooftop({ trim: g }, ring, 9, { kind, seed, floors: Math.round(b.h / 3.4) }); for (let i = 0; i < g.positions.length; i += 3) if (!D.inside(ring, g.positions[i], g.positions[i + 2])) off++; }
+    } catch (e) { broken.push(b.id + ' ' + e.message); }
+  }
+  const roof = [[0, 0], [60, 0], [60, 40], [0, 40]], block = [[20, 10], [40, 10], [40, 30], [20, 30]];
+  for (const garden of [false, true]) for (let seed = 1; seed < 30; seed++) { const g = new Geometry(); D.rooftop({ trim: g }, roof, 0, { kind: 'office', seed, avoid: [block], garden }); for (let i = 0; i < g.positions.length; i += 3) if (D.inside(block, g.positions[i], g.positions[i + 2])) inBlock++; }
+  out(!broken.length && count > 800 && count + marks === data.buildings.filter(b => !b.skip && !LANDMARK_SKIP.has(b.id)).length && marks === Object.keys(LANDMARKS).length, 'buildings: all build with sound geometry', broken.length ? broken.slice(0, 4).join(', ') : `${count} buildings, ${marks} landmarks`);
+  out(gapped === 0, 'houses: walls reach the roof', gapped ? gapped + ' with a gap' : 'no gaps');
+  out(street === 0, 'buildings: street level stays clear', street ? street + ' points in the way' : 'nothing more than .36 m out from a wall');
+  out(off === 0 && inBlock === 0 && items > 1000, 'buildings: roof items stay on their roof', `${items} items, ${off} points outside, ${inBlock} inside a block on the roof`);
+}
 console.log(fail ? `${fail} FAILED` : 'all passed'); process.exit(fail ? 1 : 0);

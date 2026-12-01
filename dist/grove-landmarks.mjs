@@ -1,4 +1,5 @@
 import { ROW, offsetRing, addBuilding, PALETTE } from './grove-buildings.mjs';
+import { parapet, rooftop } from './grove-building-details.mjs';
 
 /* Coconut Grove landmarks, modelled one by one on their OSM footprints (ids from building-index.csv / START-HERE.md).
  * Built from the same pieces as grove-buildings.mjs (facade atlas rows for walls, lit trim geometry for depth,
@@ -65,6 +66,12 @@ function kit(t) {
     for (let s = 0; s < floors; s++) for (const e of E) k.band(e, y0 + s * fh, y0 + (s + 1) * fh, rowOf(s, e), colorOf(s, e));
     k.flat(r, y1 + .02, roofColor);
     return E;
+  };
+  // v110.68: what stands on a flat roof, with an optional parapet round it (drawn only)
+  k.roof = (r, y, seed, o = {}) => {
+    if (!r) return; const before = t.trim.indices.length;
+    if (o.wall) parapet(t, r, offsetRing(r, -.28), y, o.high || .6, o.wall);
+    rooftop(t, r, y, { kind: 'office', seed, ...o }); k.tris += (t.trim.indices.length - before) / 3;
   };
   k.glassRail = (a, b, n, y0, y1) => {
     const nn = [n[0], 0, n[1]], q = [[a[0], y0, a[1]], [b[0], y0, b[1]], [b[0], y1, b[1]], [a[0], y1, a[1]]];
@@ -142,7 +149,7 @@ function grandBay(t, ring, ctx, plateId, dir) {
   }
   // rooftop: pool deck pavilion and plant
   const top = floors * FH + .42, core = offsetRing(ringAt(floors), -7);
-  if (core) { k.prism(core, top, top + 3.2, 3.2, () => ROW.lobby, () => '#ffffff', '#dcdfdf'); }
+  if (core) { k.prism(core, top, top + 3.2, 3.2, () => ROW.lobby, () => '#ffffff', '#dcdfdf'); k.roof(core, top + 3.22, 5 + dir, { kind: 'condo', floors, wall: '#f1f2ef', high: .5 }); } else k.roof(ringAt(floors), top + .02, 5 + dir, { kind: 'condo', floors, wall: '#f1f2ef', high: .7 });
   // landscaped base: stepped planters around the lobby
   const base = offsetRing(ringAt(0), 2.2);
   if (base) for (const e of edgesOf(base)) if (e.l > 3) { k.slab(e, 0, .9, .7, '#d8d2c4', 0, null); t.props?.addSegment([e.a[0] + e.n[0] * .45, e.a[1] + e.n[1] * .45], [e.b[0] + e.n[0] * .45, e.b[1] + e.n[1] * .45], .47, .7, 'planter'); k.quad(t.trim, [k.P(e.a, e.n, .05, .72), k.P(e.b, e.n, .05, .72), k.P(e.b, e.n, .85, .72), k.P(e.a, e.n, .85, .72)], '#4f8a45', up); }
@@ -178,6 +185,7 @@ function ritz(t, ring, ctx, H) {
   const L = longest(E0), rect = (u0, u1, inset, depth) => { const a = k.at(L, u0), b = k.at(L, u1), m = (p, d) => [p[0] - L.n[0] * d, p[1] - L.n[1] * d]; return [m(a, inset), m(b, inset), m(b, inset + depth), m(a, inset + depth)]; };
   const span = Math.min(.3, 32 / L.l);
   for (const [u0, u1] of [[.5 - span - .03, .47], [.53, .5 + span + .03]]) { const w = rect(u0, u1, 7, 19); tier(w, podium, yB - 3 * FH); tier(offsetRing(w, -1.5) || w, yB - 3 * FH, yB, false); k.hipRoof(offsetRing(w, -1.5) || w, yB, 3.6, '#b5643f', .9); }
+  k.roof(pool || ring, podium + (pool ? .06 : .02), 11, { garden: true, avoid: [rect(.5 - span - .03, .5 + span + .03, 5, 23)] });
   const core = rect(.45, .55, 11, 13); tier(core, podium, yB - 2 * FH, false); k.hipRoof(core, yB - 2 * FH, 2.6, '#b5643f', .6);
   // porte-cochere on the street side
   const e = longest(E0, e => looksAt(ctx, e, [ctx.S.ROAD], 24)) || longest(E0);
@@ -205,6 +213,7 @@ function mayfair(t, ring, ctx, H) {
     if (s % 3 === 2) for (const e of E) k.slab(e, y + FH - .25, .35, .3, copper, .35, shade(copper, .75));
   }
   k.flat(r, floors * FH + .02, '#a8988a');
+  k.roof(offsetRing(r, -2), floors * FH + .02, 7, { kind: 'deco' });
   // rooftop pergola
   const top = offsetRing(r, -1.5);
   if (top) for (const e of edgesOf(top)) { const n = Math.max(1, Math.floor(e.l / 3)); k.columns(Array.from({ length: n }, (_, i) => k.at(e, i / n)), floors * FH, floors * FH + 2.6, .14, '#7a5c45'); k.slab(e, floors * FH + 2.6, .2, .2, '#7a5c45'); }
@@ -231,7 +240,7 @@ function cityHall(t, ring, ctx) {
       for (const sg of [-1, 1]) { t.trim.polygon([q(sg * .4, H + .55), q(sg * 1.45, H + .78), q(sg * 1.35, H + .9), q(sg * .4, H + .78)], '#f3f1ea', [nn, nn, nn, nn]); k.tris += 2; }
     }
   }
-  k.flat(ring, H + 1.77, '#d8d4ca');
+  k.flat(ring, H + 1.77, '#d8d4ca'); k.roof(ring, H + 1.77, 4, { kind: 'deco', wall: '#ffffff', high: .45 });
   // stepped entrance pavilion facing Pan American Drive
   const e = longest(E, e => looksAt(ctx, e, [ctx.S.ROAD, ctx.S.PAVE], 30)) || longest(E);
   if (e) {
@@ -284,7 +293,7 @@ function sushiMaki(t, ring, ctx) {
     if (street) { k.panel(e, 3.75, 4.6, '#c8202f', .06, .1, .9); k.slab(e, 3.1, 1.4, .18, '#1d1d1f', 0, '#2c2c2e'); }
   }
   for (const e of E) k.slab(e, H - .25, .3, .35, '#26272a', .3);
-  k.flat(r, H + .1, '#9a9a96');
+  k.flat(r, H + .1, '#9a9a96'); k.roof(r, H + .1, 2, { kind: 'shop', wall: '#26272a', high: .45 });
   return k.tris;
 }
 
@@ -327,7 +336,7 @@ function usSailing(t, ring, ctx, seed) {
   // roll-up doors on the water side
   if (w) { const n = Math.max(1, Math.floor(w.l / 7)); for (let i = 0; i < n; i++) { const u = (i + .5) / n, hw = 2.4 / w.l;
     k.panel(w, .05, 3.6, '#7d858c', .08, u - hw, u + hw); for (let j = 1; j < 9; j++) k.panel(w, j * .4, j * .4 + .05, '#5b6268', .1, u - hw, u + hw); } }
-  k.flat(r, H + .42, '#aeb4b8');
+  k.flat(r, H + .42, '#aeb4b8'); k.roof(r, H + .42, 3, { kind: 'shop' });
   // boat hoists and the staging yard
   if (w) {
     for (const u of [.25, .75]) { const p = k.at(w, u), b = [p[0] + w.n[0] * 9, p[1] + w.n[1] * 9];
@@ -374,8 +383,9 @@ function cocowalk(t, ring, ctx, H) {
   if (tower && H > retail + 4) {
     const TE = edgesOf(tower), floors = Math.max(2, Math.round((H - retail) / 3.9)), fh = (H - retail) / floors;
     for (let s = 0; s < floors; s++) for (const e of TE) { k.band(e, retail + s * fh, retail + (s + 1) * fh, e.l > 3 ? ROW.condo : ROW.blank, '#f4f6f6'); k.slab(e, retail + (s + 1) * fh - .3, .9, .3, '#fbfbf8', .9); }
-    k.flat(tower, H + .02, '#d9dad6');
+    k.flat(tower, H + .02, '#d9dad6'); k.roof(tower, H + .02, 8, { floors: 4, wall: '#fbfbf8', high: .7 });
   }
+  k.roof(garden || r, retail + (garden ? .08 : .02), 9, { garden: true, avoid: tower ? [offsetRing(tower, 1) || tower] : [] });
   return k.tris;
 }
 
