@@ -12,7 +12,8 @@
 /* Dev page: garage cars side by side. ?ids=mustang,gtr (default: all) &from=0&n=6 &view=q3|q3r|side|front|rear|top &paint=red
  * &off=hood,doorL (panels hidden, to see what is under them) */
 import * as pc from './vendor/playcanvas-2.24.1.min.mjs';
-import { buildCar, GARAGE } from './playcanvas-vehicles.mjs';
+import { buildCar, GARAGE, modelTrafficStyle, trafficRig } from './playcanvas-vehicles.mjs';
+import { buildBoxTruck } from './playcanvas-truck.mjs';
 const q = new URLSearchParams(location.search), all = q.get('ids') ? q.get('ids').split(',') : Object.keys(GARAGE);
 const from = +(q.get('from') || 0), ids = all.slice(from, from + +(q.get('n') || 6)), view = q.get('view') || 'q3';
 const app = new pc.Application(document.getElementById('c'), { graphicsDeviceOptions: { antialias: true } });
@@ -24,7 +25,9 @@ const gm = new pc.StandardMaterial(); gm.diffuse.set(.6, .62, .64); gm.update();
 const cols = Math.min(3, ids.length), gapX = 7, gapZ = 6.5, rows = Math.ceil(ids.length / cols), yaw = { q3: 40, q3r: 140, side: 90, front: 0, rear: 180, top: 90 }[view] ?? 40, rigs = {}, report = [];
 ids.forEach((id, i) => {
   try {
-    const rig = rigs[id] = buildCar(app, { id, paint: q.get('paint') || 'silver', special: q.has('special'), detail: 2 });
+    // ?traffic=1&ids=sedan,bus,pickup,truck...: traffic vehicles instead of garage cars
+    const traffic = () => { const c = q.get('color') || '#e6e4dc'; return trafficRig(app, id === 'truck' ? modelTrafficStyle(app, id, c, 'box_truck', { near: buildBoxTruck(c, 1), far: buildBoxTruck(c, 0) }) : modelTrafficStyle(app, id, c)); };
+    const rig = rigs[id] = q.has('traffic') ? traffic() : buildCar(app, { id, paint: q.get('paint') || 'silver', special: q.has('special'), detail: 2 });
     rig.root.setPosition(((i % cols) - (cols - 1) / 2) * gapX, 0, (Math.floor(i / cols) - (rows - 1) / 2) * gapZ); rig.root.setEulerAngles(0, yaw, 0);
     const off = (q.get('off') || '').split(',').filter(Boolean), t0 = performance.now();
     for (const k of off) rig.showUnder?.(k.startsWith('door') ? 'cabin' : k);

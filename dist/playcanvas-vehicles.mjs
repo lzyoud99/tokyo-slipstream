@@ -4,6 +4,7 @@ import { Geometry, attach } from './playcanvas-world.mjs';
 import { buildV109Traffic } from './playcanvas-traffic.mjs';
 import { PANELS, ENGINE, panelFrame, panelOf } from './vehicle-panels.mjs';
 import { dressBody } from './vehicle-bodywork.mjs';
+import { HEAVY } from './vehicle-heavy.mjs';
 import { onWeather } from './playcanvas-atmosphere.mjs';
 import { installPanels } from './vehicle-damage-rig.mjs';
 
@@ -821,8 +822,9 @@ export const TRAFFIC_MODELS = { sedan: 'ev_sedan', hatch: 'ev_hatch', suv: 'ev_s
   pickup: 'ev_pickup', bus: 'ev_bus' };
 export function modelTrafficStyle(app, type, color, modelId = TRAFFIC_MODELS[type], models = null) {
   const source = globalThis.VehicleModels, device = app.graphicsDevice;
-  const near0 = models ? models.near : source.get(modelId, color, false, 1), sN = models ? null : realScale(modelId, near0);   // garage-model traffic: real size too
-  const near = scaleModel(near0, sN), far = models ? models.far : scaleModel(source.get(modelId, color, false, 0), sN);
+  const make = d => { const base = source.get(modelId, color, false, d); return HEAVY[modelId] ? HEAVY[modelId](base, color, d) : base; };
+  const near0 = models ? models.near : make(1), sN = models ? null : realScale(modelId, near0);   // garage-model traffic: real size too
+  const near = scaleModel(near0, sN), far = models ? models.far : scaleModel(make(0), sN);
   const skip = part => part.component === 'wheel';
   const body = geometryMeshes(device, partsToGeometry(source, dressBody(near, { wheels: measureWheels(near), light: true }), skip));
   const bodyFar = geometryMeshes(device, partsToGeometry(source, far, skip));

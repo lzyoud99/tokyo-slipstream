@@ -39,4 +39,14 @@ for (const id of Object.keys(R.REAL)) { if (R.REAL[id].keep) continue; const e =
     for (const f of VM.faces(r.m)) { if (!f.points) continue; const c = [0, 1, 2].map(k => f.points.reduce((s, q) => s + q[k], 0) / f.points.length * (k === 0 ? -1 : 1)), nn = f.normal || [0, 0, 0], p = P.panelOf(c, [-nn[0], nn[1], nn[2]], F); if (p) found.add(p); }
     if (found.size !== 10) bad.push(r.id + ':' + found.size); }
   out(bad.length === 0, 'scaled cars still split into all ten panels', bad.length ? bad.join(', ') : `${rows.length} cars`); }
+{ // the traffic bus and pickup (vehicle-heavy.mjs): the source model's wheels and size limits, with every wheel in view
+  const { HEAVY } = await import('../../dist/vehicle-heavy.mjs'), bad = [];
+  for (const id of Object.keys(HEAVY)) for (const d of [0, 1]) {
+    const base = VM.get(id, '#4e8ea8', false, d), m = HEAVY[id](base, '#4e8ea8', d), W = V.measureWheels(m), key = w => JSON.stringify(w.map(q => [q.center, q.R, q.width]));
+    if (W.length !== 4 || key(W) !== key(V.measureWheels(base))) bad.push(`${id} ${d}: wheels moved`);
+    for (const p of m.parts) for (const v of p.v) if (v.some((x, k) => !Number.isFinite(x) || x < base.bounds.min[k] - .02 || x > base.bounds.max[k] + .02)) { bad.push(`${id} ${d}: ${p.component || 'part'} outside its bounds at ${v.map(x => x.toFixed(2))}`); break; }
+    for (const w of W) for (const p of m.parts) if (p.component !== 'wheel') for (const f of p.faces) { const c = [0, 1, 2].map(k => f.i.reduce((t, i) => t + p.v[i][k], 0) / f.i.length);
+      if (Math.hypot(c[1] - w.R, c[2] - w.center[2]) < w.R * .95 && c[0] * w.center[0] < 0 && Math.abs(c[0]) > Math.abs(w.center[0])) bad.push(`${id} ${d}: a wheel is covered`); }
+  }
+  out(bad.length === 0, 'bus and pickup: same wheels, inside their bounds, wheels in view', bad.length ? [...new Set(bad)].slice(0, 4).join('; ') : 'near and far'); }
 console.log(fail ? `${fail} FAILED` : 'all passed'); process.exit(fail ? 1 : 0);

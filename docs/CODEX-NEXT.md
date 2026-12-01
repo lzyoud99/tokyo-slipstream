@@ -1,3 +1,16 @@
+# For Codex: v110.61 (branch `grove-slice-activities`)
+
+v110.61 rebuilds the traffic bus and pickup and improves the box truck. It has not been deployed. Confirm **V110.61 BETA** / **v110.61**.
+
+- **Bus and pickup** (`vehicle-heavy.mjs`): new unbranded bodies with real wheel openings. The old flat arch panels covered the tops of their wheels. `modelTrafficStyle` uses them for near and far views. They keep the source model's wheels and `bounds`; bumpers and mouldings make the bodies a few centimetres longer and wider inside those bounds. The bus doors are now on the right, the kerb side. The pickup has an open bed.
+- **Box truck** (`playcanvas-truck.mjs`): wipers, sun visor, front mudguards, side guards and a cooling unit. Its badge strip no longer floats in front of the windscreen. Its shape helpers are now exported.
+- **Test:** `real-test.mjs` checks the bus and pickup wheels, bounds and wheel openings.
+- **Dev page:** `fleet-inspect.html?traffic=1&ids=bus,pickup,truck` shows traffic vehicles.
+
+Please test traffic collisions and dents on all three, the change to the far view at 60 m, and frame rate. The everyday traffic cars and the Ninja have no new shape work in this version.
+
+---
+
 # For Codex: v110.60 (branch `grove-slice-activities`)
 
 v110.60 fixes special-edition heights that v110.59 got wrong. It has not been deployed. Confirm **V110.60 BETA** / **v110.60**.

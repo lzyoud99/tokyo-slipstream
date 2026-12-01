@@ -21,21 +21,21 @@ function solid(m, v, faces, material, color, component) {
   }) });
 }
 // eight corners: bottom (y0) and top (y1), each with its own z range and half widths
-function hexa(m, [x0, x1], [y0, y1], [zb0, zb1], [zt0, zt1], material, color, component) {
+export function hexa(m, [x0, x1], [y0, y1], [zb0, zb1], [zt0, zt1], material, color, component) {
   const v = [];
   for (const [y, z0, z1] of [[y0, zb0, zb1], [y1, zt0, zt1]]) for (const z of [z0, z1]) for (const x of [x0, x1]) v.push([x, y, z]);
   solid(m, v, [[0, 2, 3, 1], [4, 5, 7, 6], [0, 1, 5, 4], [2, 6, 7, 3], [0, 4, 6, 2], [1, 3, 7, 5]], material, color, component);
 }
-const box = (m, x0, x1, y0, y1, z0, z1, material, color, component) => hexa(m, [x0, x1], [y0, y1], [z0, z1], [z0, z1], material, color, component);
+export const box = (m, x0, x1, y0, y1, z0, z1, material, color, component) => hexa(m, [x0, x1], [y0, y1], [z0, z1], [z0, z1], material, color, component);
 // a flat patch facing `out` (lamps, glass, grille, decals)
-function patch(m, pts, out, material, color, component) {
+export function patch(m, pts, out, material, color, component) {
   let n = norm(cross(sub(pts[1], pts[0]), sub(pts[2], pts[0])));
   if (dot(n, out) < 0) { pts = pts.slice().reverse(); n = n.map(x => -x); }
   m.parts.push({ v: pts, closed: false, material, component, faces: [{ i: pts.map((_, i) => i), normal: n, material, color }] });
 }
-const rectX = (m, x, y0, y1, z0, z1, side, material, color, component) =>     // on a side face (x = const)
+export const rectX = (m, x, y0, y1, z0, z1, side, material, color, component) =>     // on a side face (x = const)
   patch(m, [[x, y0, z0], [x, y0, z1], [x, y1, z1], [x, y1, z0]], [side, 0, 0], material, color, component);
-const rectZ = (m, z, x0, x1, y0, y1, dir, material, color, component) =>      // on a front/back face (z = const)
+export const rectZ = (m, z, x0, x1, y0, y1, dir, material, color, component) =>      // on a front/back face (z = const)
   patch(m, [[x0, y0, z], [x1, y0, z], [x1, y1, z], [x0, y1, z]], [0, 0, dir], material, color, component);
 function wheel(m, xc, zc, R, w) {                                               // tyre + rim as one cylinder part
   const n = 16, v = [];
@@ -89,7 +89,16 @@ export function buildBoxTruck(paint = '#b6c5bf', detail = 1, stripe = '#2f7f8f')
   }
   box(m, -HW - .02, HW + .02, .45, .78, zF, zF + .18, 'metal', '#9aa2a8');                       // bumper
   rectZ(m, zF + .181, -.26, .26, .52, .68, 1, 'plate', '#e0e1d8');
-  rectZ(m, zF + .003, -.5, .5, 1.72, 1.8, 1, 'accent', stripe);
+  rectZ(m, zF + .003, -.5, .5, .9, .98, 1, 'accent', stripe);
+  // wipers, a sun visor, front mudguards, side guards and a cooling unit on the box
+  if (detail) for (const s of [-1, 1]) box(m, s * .12, s * .85, 1.6, 1.625, slope(1.61) + .008, slope(1.61) + .03, 'trim', '#0b0d0f');
+  hexa(m, [-HW + .06, HW - .06], [2.54, 2.62], [zF - .44, zF - .12], [zF - .44, zF - .2], 'trim', DARK);
+  for (const s of [-1, 1]) {
+    hexa(m, [s * (HW - .3), s * (HW + .03)], [1.04, 1.1], [zCab + .12, zF - .56], [zCab + .2, zF - .64], 'trim', DARK);
+    if (detail) for (const y of [.56, .8]) box(m, s * 1.2, s * 1.24, y, y + .09, -1.9, .4, 'metal', '#9aa2a8');
+    if (detail) for (const z of [-1.8, -.75, .3]) box(m, s * 1.17, s * 1.2, .54, 1.0, z - .03, z + .03, 'trim', DARK);
+  }
+  hexa(m, [-.75, .75], [3.0, 3.36], [zBoxF, zBoxF + .34], [zBoxF, zBoxF + .28], 'trim', '#d5dadd');
   // ---- cargo box: walls, floor sill, roof, corner posts and side ribs, stripe, rear door, lamps
   box(m, -1.25, 1.25, 1.04, 3.38, zR, zBoxF, 'paint', BOX);
   box(m, -1.27, 1.27, .98, 1.1, zR - .02, zBoxF, 'trim', '#9aa2a8');                             // bottom rail
