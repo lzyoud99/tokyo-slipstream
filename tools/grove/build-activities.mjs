@@ -19,7 +19,7 @@ globalThis.localStorage ??= { getItem: () => null, setItem() {} };
 const root = new URL('../../', import.meta.url);
 const data = JSON.parse(fs.readFileSync(new URL('dist/grove-world.json', root)));
 const design = buildDesign(data), R = buildRaster(data, design);
-// the Chop Shop as the page places it (findChopShop with the world's props; verified in the browser, v110.56)
+// the Chop Shop as the page places it (placeWorkshop with the world's props; verified in the browser, v110.56)
 export const CHOP_SHOP_LIVE = { x: -245, z: -123, heading: 3 * Math.PI / 2, approach: [-255, -123], counter: { x: -249.15, z: -118.45 } };
 const drivable = (ax, az, bx, bz) => { const L = Math.hypot(bx - ax, bz - az); for (let d = 0; d <= L; d += .4) { const x = ax + (bx - ax) * d / L, z = az + (bz - az) * d / L; if (SURFACE[R.codeAt(x, z)].solid) return false; } return true; };
 const A = buildActivities(data, { chopShop: CHOP_SHOP_LIVE, drivable, codeAt: R.codeAt, road: [S.ROAD, S.KERB], bad: [S.WATER, S.BUILDING, S.BARRIER, S.TREE, S.OUT] });

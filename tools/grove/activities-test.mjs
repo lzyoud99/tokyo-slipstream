@@ -3,13 +3,12 @@
  *  - the course and every escape route run on open road (no wall, building or barrier under them)
  *  - gates are in order, pylons stand off the carriageway, hot-spot slots sit on pavement / grass, not on the road
  *  - a clean autopilot lap finishes with a result and a medal; the rules: false start, trap, missed gate, contact
- *    (doubled in the Clean Line), voids (police, flight, bike, leaving the course), Master's own-car rule, best times
- *  - the Chop Shop objective tracker: every step of the loop, and each failure reason. */
+ *    (doubled in the Clean Line), voids (flight, leaving the car, leaving the course), no bikes, best times. */
 import fs from 'fs';
 import { buildDesign } from '../../dist/grove-design.mjs';
 import { buildRaster, S, SURFACE } from '../../dist/grove-raster.mjs';
 import { initialVehicle } from '../../dist/playcanvas-physics.mjs';
-import { buildActivities, courseFromJson, makePrecisionRun, inStartBox, checkEntry, loadBest, chopObjective, makeChopTracker, TIERS, nearestOnPath, pointAt } from '../../dist/grove-activities.mjs';
+import { buildActivities, courseFromJson, makePrecisionRun, inStartBox, checkEntry, loadBest, TIERS, nearestOnPath, pointAt } from '../../dist/grove-activities.mjs';
 import { drive } from './autopilot.mjs';
 globalThis.localStorage ??= { getItem: () => null, setItem() {} };
 let fail = 0; const out = (ok, n, info = '') => { if (!ok) fail++; console.log((ok ? 'OK  ' : 'FAIL') + ' ' + n.padEnd(64) + ' ' + info); };
@@ -70,8 +69,8 @@ const G = id => course.gates.find(g => g.id === id), sStart = course.path.S[near
   for (let k = 0; k < 60; k++) ev.push(...run.update(sampleOf(p), 1 / 60)); ev.push(...run.update(sampleOf({ ...p, speed: 3 }), 1 / 60));
   out(ev.some(e => e.kind === 'armed') && ev.some(e => e.kind === 'falsestart') && run.stage === 'idle', 'moving during the countdown is a false start', ev.map(e => e.kind).join(' ')); }
 out(!inStartBox(course, { ...course.start, heading: course.start.heading + Math.PI }) && inStartBox(course, course.start), 'the start box needs the car facing up the course');
-out(checkEntry({ place: 'roam', mode: 'driving', bike: true }, TIERS.rookie) && checkEntry({ place: 'roam', mode: 'driving', wanted: 2 }, TIERS.rookie) && checkEntry({ place: 'roam', mode: 'driving', ownCar: false }, TIERS.master) && !checkEntry({ place: 'roam', mode: 'driving', ownCar: false }, TIERS.pro),
-  'entry: no bikes, not while wanted, Master in your own car only');
+out(checkEntry({ place: 'roam', mode: 'driving', bike: true }, TIERS.rookie) && checkEntry({ place: 'roam', mode: 'driving', airborne: true }, TIERS.rookie) && Object.values(TIERS).every(t => !checkEntry({ place: 'roam', mode: 'driving' }, t)),
+  'entry: no bikes or flying; any car can run every tier');
 { const run = startRun('pro'); roll(run, sStart, G('trap').s + 3, 22);
   out(run.pen.trap > 0 && Math.abs(run.pen.trap - Math.round((22 * 3.6 - 55) * TIERS.pro.trapCost * 10) / 10) < .05, 'speed trap: over the limit costs per km/h', `${Math.round(22 * 3.6)} km/h through a 55 trap → +${run.pen.trap} s`); }
 { const run = startRun('pro'); roll(run, sStart, G('trap').s + 3, 13);
@@ -85,7 +84,7 @@ out(checkEntry({ place: 'roam', mode: 'driving', bike: true }, TIERS.rookie) && 
 { const run = startRun('rookie'); roll(run, sStart, sStart + 40, 15); let c = 0; roll(run, sStart + 40, sStart + 70, 15, () => ({ contacts: ++c > 5 ? 1 : 0 }));
   const early = run.pen.contact, r2 = startRun('rookie'); roll(r2, sStart, G('c4').s + 20, 15); let c2 = 0; roll(r2, G('c4').s + 20, G('c4').s + 50, 15, () => ({ contacts: ++c2 > 5 ? 1 : 0 }));
   out(early === TIERS.rookie.contact && r2.pen.contact === TIERS.rookie.contact * 2, 'a contact costs its tier price, double in the Clean Line', `${early} s / ${r2.pen.contact} s`); }
-for (const [what, extra, re] of [['a wanted star', { wanted: 1 }, /Police/], ['flying', { airborne: true }, /Flying/], ['getting out', { mode: 'onfoot' }, /left the car/]]) {
+for (const [what, extra, re] of [['flying', { airborne: true }, /Flying/], ['getting out', { mode: 'onfoot' }, /left the car/]]) {
   const run = startRun('rookie'); roll(run, sStart, sStart + 30, 15); roll(run, sStart + 30, sStart + 32, 15, extra);
   out(run.stage === 'void' && re.test(run.voidWhy), `void: ${what}`, run.voidWhy || run.stage); }
 { const run = startRun('rookie'); roll(run, sStart, sStart + 30, 15); roll(run, sStart + 30, sStart + 31, 15, s => ({ x: at(s).x + 40, z: at(s).z }));
@@ -93,23 +92,5 @@ for (const [what, extra, re] of [['a wanted star', { wanted: 1 }, /Police/], ['f
 { const mem = {}, st = { getItem: k => mem[k] ?? null, setItem: (k, v) => { mem[k] = v; } }, b = loadBest(st);
   const a1 = b.offer('pro', { score: 60, time: 58, penalties: 2 }), a2 = b.offer('pro', { score: 65 }), a3 = loadBest(st).offer('pro', { score: 55, time: 55, penalties: 0 });
   out(a1 && !a2 && a3 && loadBest(st).get('pro').score === 55 && !('slipstream-grove-career-v1' in mem), 'best per tier kept (own key; career untouched)'); }
-
-// 4. the Chop Shop tracker
-const base = { place: 'roam', mode: 'onfoot', inStolen: false, theft: null, wanted: 0, stolenParked: null, inBay: false, speed: 0, nearCounter: false, shopDist: 300, hotspotName: 'Lot 72', hotspotDist: 120, damage: 0, payout: 850, fullPayout: 850 };
-const steps = [
-  [base, 'find'], [{ ...base, theft: { stage: 'fight', hits: 1 } }, 'fight'], [{ ...base, theft: { stage: 'ready' } }, 'hotwire'], [{ ...base, theft: { stage: 'ignite', steps: 2 } }, 'ignite'],
-  [{ ...base, mode: 'driving', inStolen: true, wanted: 2 }, 'escape'], [{ ...base, mode: 'driving', inStolen: true, route: 'Darwin Back Streets' }, 'deliver'],
-  [{ ...base, mode: 'driving', inStolen: true, shopDist: 15 }, 'park'], [{ ...base, mode: 'driving', inStolen: true, inBay: true, speed: 3, shopDist: 2 }, 'stop'],
-  [{ ...base, mode: 'driving', inStolen: true, inBay: true, shopDist: 2 }, 'exit'], [{ ...base, stolenParked: { dist: 4, inBay: false } }, 'rebay'], [{ ...base, stolenParked: { dist: 3, inBay: true } }, 'counter']];
-const got = steps.map(([s]) => chopObjective(s)?.step);
-out(got.every((g, i) => g === steps[i][1]), 'objective tracker: each step of the loop says what to do next', got.join(' > '));
-for (const [why, mk] of [['Busted', { busted: true }], ['Delivery abandoned', { place: 'garage' }], ['Car wrecked', { destroyed: true }], ['Car lost', { inStolen: false }]]) {
-  const T = makeChopTracker(), car = {}; T.update({ ...base, mode: 'driving', inStolen: true, carRef: car }, .1); T.update({ ...base, mode: 'driving', inStolen: true, carRef: car }, 5);
-  const ev = T.update({ ...base, mode: 'driving', inStolen: true, carRef: car, ...mk }, .1), f = ev.find(e => e.kind === 'fail');
-  out(f?.why === why && f.detail.length > 20, `delivery failure reported: ${why}`, f ? f.detail.slice(0, 70) + '…' : JSON.stringify(ev)); }
-{ const T = makeChopTracker(), car = {}; T.update({ ...base, mode: 'driving', inStolen: true, carRef: car }, .1); T.update({ ...base, stolenParked: { dist: 3, inBay: true }, carRef: car }, 30);
-  const ev = T.update({ ...base, sold: 850 }, .1); out(ev.some(e => e.kind === 'delivered' && e.payout === 850 && e.t > 29), 'a sale is reported with its time and payout'); }
-{ const o = chopObjective({ ...base, mode: 'driving', inStolen: true, payout: 520, fullPayout: 850 });
-  out(/\$520/.test(o.detail) && /\$850/.test(o.detail), 'damage shown as a lower payout while delivering', o.detail); }
 
 console.log(fail ? `${fail} FAILED` : 'all passed'); process.exit(fail ? 1 : 0);

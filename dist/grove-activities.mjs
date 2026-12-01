@@ -50,11 +50,11 @@ export const PRECISION = {
 /* tiers: the trap limit, what each fault costs, what voids a run, the stop bonus, and the cars allowed */
 export const TIERS = {
   rookie: { id: 'rookie', name: 'Rookie', trap: kmh(70), trapCost: .1, contact: 1, offroad: .5, miss: 5, wide: 2, voidMiss: false, maxContacts: Infinity,
-    stopTol: 3, stopBonus: 2, ownCarOnly: false, medalK: [1.18, 1.38, 1.7] },
+    stopTol: 3, stopBonus: 2, medalK: [1.18, 1.38, 1.7] },
   pro: { id: 'pro', name: 'Pro', trap: kmh(55), trapCost: .25, contact: 2, offroad: 1, miss: 10, wide: 4, voidMiss: false, maxContacts: 6,
-    stopTol: 2, stopBonus: 3, ownCarOnly: false, medalK: [1.08, 1.22, 1.45] },
+    stopTol: 2, stopBonus: 3, medalK: [1.08, 1.22, 1.45] },
   master: { id: 'master', name: 'Master', trap: kmh(45), trapCost: .5, contact: 3, offroad: 2, miss: 0, wide: 6, voidMiss: true, maxContacts: 3,
-    stopTol: 1, stopBonus: 4, ownCarOnly: true, medalK: [1.03, 1.12, 1.3] }
+    stopTol: 1, stopBonus: 4, medalK: [1.03, 1.12, 1.3] }
 };
 export const TIER_IDS = ['rookie', 'pro', 'master'];
 
@@ -62,14 +62,7 @@ export const TIER_IDS = ['rookie', 'pro', 'master'];
 export const RESTRICTIONS = {
   precision: [
     'Cars only: bikes (Ninja H2) cannot start.',
-    'No flight: the Roadster may run, but lifting off on its jets voids the run.',
-    'No police: you cannot start while wanted, and a wanted star during the run voids it.',
-    'Master: your own garage car only (no stolen cars), so times compare like for like.'
-  ],
-  chop: [
-    'Stolen cars only: parked cars and stopped traffic, taken with the driver fight and the hotwire timing.',
-    'Not your own car, and not the Ninja or the Roadster (they are garage cars).',
-    'The police must be lost before the counter will deal; every scratch lowers the payout (up to 65%).'
+    'No flight: the Roadster may run, but lifting off on its jets voids the run.'
   ]
 };
 
@@ -244,13 +237,11 @@ export function courseFromJson(J) {
 /* ------------------------------------------------------------------------------------------- the precision run
  * makePrecisionRun(course, tierId) -> run; run.update(sample, dt) once a frame, returns events:
  *   { kind: 'armed' | 'count' | 'go' | 'falsestart' | 'gate' | 'trap' | 'miss' | 'wide' | 'section' | 'void' | 'finish' | 'result', ... }
- * sample = { x, z, speed (m/s), heading, contacts (cumulative counter), onRoad, airborne, wanted, bike, ownCar, place, mode } */
+ * sample = { x, z, speed (m/s), heading, contacts (cumulative counter), onRoad, airborne, bike, place, mode } */
 export function checkEntry(sample, tier) {
   if (sample.place !== 'roam' || sample.mode !== 'driving') return 'Drive to the start box on South Bayshore Drive.';
   if (sample.bike) return 'Cars only: bikes cannot run Bayshore Precision.';
-  if (sample.wanted) return 'Lose the police first.';
   if (sample.airborne) return 'Land first: flying voids the run.';
-  if (tier.ownCarOnly && !sample.ownCar) return 'Master needs your own garage car.';
   return null;
 }
 const angleDiff = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
@@ -291,7 +282,6 @@ export function makePrecisionRun(course, tierId = 'rookie') {
       const voidWith = why => { R.stage = 'void'; R.voidWhy = why; ev.push({ kind: 'void', why }); return ev; };
       if (s.bike) return voidWith('Bikes are not allowed.');
       if (s.airborne) return voidWith('Flying voids the run: stay on the ground.');
-      if (s.wanted) return voidWith('Police chase: a wanted star voids the run.');
       if (s.place !== 'roam' || s.mode !== 'driving') return voidWith('You left the car.');
       if (n.d > 28) return voidWith('Left the course: follow the pylons and arrows.');
       // contacts and off-road (doubled in the Clean Line section)
@@ -359,64 +349,4 @@ export function loadBest(storage) {
     get: id => best[id] || null, all: () => best,
     offer(id, result) { const cur = best[id]; if (cur && cur.score <= result.score) return false; best[id] = { score: result.score, time: result.time, penalties: result.penalties, medal: result.medal, clean: result.clean, at: Date.now() }; try { storage.setItem(BEST_KEY, JSON.stringify(best)); } catch {} return true; }
   };
-}
-
-/* ------------------------------------------------------------------------------------- Chop Shop objective
- * chopObjective(snap) -> { step, title, detail } for the tracker; snap is built by the page from phase2 each frame:
- *   { place, mode, inStolen, theft: { stage, hits, steps, alarm } | null, wanted, stolenParked: { dist, inBay } | null,
- *     inBay, speed, nearCounter, shopDist, hotspotDist, hotspotName, damage, payout, fullPayout, route }
- * makeChopTracker() watches the snapshots and reports a failed delivery with its reason (and a successful one). */
-export function chopObjective(s) {
-  if (s.place !== 'roam') return null;
-  if (s.theft) {
-    const t = s.theft;
-    if (t.stage === 'fight') return { step: 'fight', title: 'Fight off the driver', detail: `Face them and punch (V or click). Back away when they wind up: ${3 - (t.hits || 0)} hit${3 - (t.hits || 0) === 1 ? '' : 's'} and they win.` };
-    if (t.stage === 'ready') return { step: 'hotwire', title: 'Hotwire the car', detail: 'Go back to the driver\'s door and press E.' };
-    return { step: 'ignite', title: `Hotwire · ${t.steps || 0} / 3`, detail: 'Press E (or Tap) while the needle is inside the green mark. A miss sets off the alarm and calls the police.' };
-  }
-  if (s.inStolen) {
-    if (s.wanted) return { step: 'escape', title: 'Lose the police', detail: `The shop won't deal while you're wanted. Break line of sight: side streets, trees and buildings. ${s.route ? 'Try ' + s.route + '.' : ''}`, tone: 'warn' };
-    if (s.inBay && Math.abs(s.speed) > .4) return { step: 'stop', title: 'Stop in the bay', detail: 'Come to a stop between the yellow lines.' };
-    if (s.inBay) return { step: 'exit', title: 'Get out', detail: 'Press E to step out, then walk to the counter under the green COUNTER sign.' };
-    if (s.shopDist < 25) return { step: 'park', title: 'Pull into the drop-off bay', detail: 'Drive through the open door and stop between the yellow lines.' };
-    return { step: 'deliver', title: `Deliver to the Chop Shop · ${Math.round(s.shopDist)} m`, detail: `${s.route ? 'Suggested: ' + s.route + '. ' : ''}Follow the arrows. ${s.payout == null ? '' : s.payout < s.fullPayout ? `Damage has cut the payout to $${s.payout.toLocaleString('en-US')} (undamaged $${s.fullPayout.toLocaleString('en-US')}).` : `Worth $${s.payout.toLocaleString('en-US')} undamaged: every hit lowers it.`}` };
-  }
-  if (s.stolenParked) {
-    const p = s.stolenParked;
-    if (s.wanted) return { step: 'escape', title: 'Lose the police', detail: 'You cannot sell while wanted. Get back in the car and break line of sight.', tone: 'warn' };
-    if (!p.inBay) return { step: 'rebay', title: 'The car is not in the bay', detail: `It's parked ${p.dist < 30 ? 'outside the yellow lines' : Math.round(p.dist) + ' m away'}. Get back in (E) and stop inside the bay.`, tone: 'warn' };
-    return { step: 'counter', title: 'Walk to the counter', detail: s.nearCounter ? 'Press E to sell the car.' : 'Follow the green arrows on the floor to the COUNTER sign inside.' };
-  }
-  return { step: 'find', title: 'Steal a car for the Chop Shop', detail: s.hotspotName ? `Nearest hot spot: ${s.hotspotName}, ${Math.round(s.hotspotDist)} m (orange on the map). Walk up to a parked car and press E.` : 'Walk up to a parked car and press E.' };
-}
-export function makeChopTracker() {
-  const T = { had: false, carRef: null, t: 0, hotspot: null, lastBust: 0, lastPlace: 'roam' };
-  T.update = (s, dt) => {
-    const ev = [];
-    const holding = s.inStolen || !!s.stolenParked;
-    if (holding && !T.had) { T.had = true; T.carRef = s.carRef; T.t = 0; T.hotspot = s.hotspotNear || null; ev.push({ kind: 'started' }); }
-    if (T.had) T.t += dt;
-    if (T.had) {
-      const fail = (why, detail) => { T.had = false; T.carRef = null; ev.push({ kind: 'fail', why, detail }); };
-      if (s.sold) { T.had = false; ev.push({ kind: 'delivered', payout: s.sold, t: T.t }); }
-      else if (s.busted) fail('Busted', 'A police unit stayed within 7 m of you, stopped or on foot, for 3 seconds. Keep moving and break line of sight until the stars go.');
-      else if (s.place === 'garage' && T.lastPlace !== 'garage') fail('Delivery abandoned', 'You went to the garage: the stolen car was left behind.');
-      else if (s.destroyed) fail('Car wrecked', 'The stolen car is destroyed. The shop only buys cars that still drive in: find another.');
-      else if (holding && s.carRef && T.carRef && s.carRef !== T.carRef) { T.carRef = s.carRef; ev.push({ kind: 'warn', why: 'Swapped cars', detail: 'The last stolen car was left behind; this one counts now.' }); }
-      else if (!holding) fail('Car lost', 'The stolen car is gone (you left it or took another).');
-      else if (s.stolenParked && s.stolenParked.dist > 90 && !T.farWarned) { T.farWarned = true; ev.push({ kind: 'warn', why: 'Car left behind', detail: 'You walked away from the stolen car: it is still where you left it.' }); }
-      if (s.stolenParked && s.stolenParked.dist < 40) T.farWarned = false;
-    }
-    if (s.counterRefusal) ev.push({ kind: 'refused', why: s.counterRefusal });
-    T.lastPlace = s.place;
-    return ev;
-  };
-  return T;
-}
-// why the counter would refuse right now (so the tracker can say it before the player asks)
-export function counterRefusal(s) {
-  if (!s.stolenParked) return 'No stolen car in the bay: drive one in first.';
-  if (s.wanted) return 'Lose the police first: the shop won\'t deal while you\'re wanted.';
-  if (!s.stolenParked.inBay) return 'Park the car between the yellow lines first.';
-  return null;
 }

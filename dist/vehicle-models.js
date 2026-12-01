@@ -3222,6 +3222,7 @@ function buildClassicBatmobile(ed,detail){
 }
 function perfNote(name,t0){const ms=performance.now()-t0;if(ms>4){const L=globalThis.__slipPerf||(globalThis.__slipPerf=[]);L.push([Math.round(performance.now()),name,Math.round(ms)]);if(L.length>200)L.shift();}}
 function get(id,paint,special=false,detail=2){const key=[id,special?'edition':paint,special,detail].join(':');if(!cache.has(key)){const pt0=performance.now();if(cache.size>400)cache.clear();const m=build(id,paint,special,detail);if(m){m.__lod={id,paint,special,detail};addExhausts(m,detail);addRearGlass(m);if(detail<2)prune(m,detail);}cache.set(key,m);perfNote('build '+key,pt0);}return cache.get(key);}
+function forget(m){for(const [k,v] of cache)if(v===m)cache.delete(k);}
 // Low-detail builds drop the details nobody can see at that size: shut lines, and small
 // decals/solids below an area threshold. Lights and openings above it stay.
 function prune(m,detail){const lim=detail===0?.012:.003;
@@ -3545,7 +3546,7 @@ function draw(ctx,m,project,depth,options={}){
   ctx.fillStyle=col;ctx.beginPath();ctx.moveTo(pts[0][0],pts[0][1]);for(let a=1;a<pts.length;a++)ctx.lineTo(pts[a][0],pts[a][1]);ctx.closePath();ctx.fill();if(big){ctx.strokeStyle=col;ctx.stroke();}}
  drawGlow(ctx,m,project,options);
 }
-Object.assign(V,{warm,warmProxy,trackVariant,gpuStats,frameStats,beginFrameStats,endFrameStats,lodFor,configs:C,editions,get,cargo,faces,draw,material,shade,build,triangulate,rendererStatus:()=>gpu?.gl?'WebGL depth rendering':'Canvas fallback',vector:{dot,cross,norm,sub}});
+Object.assign(V,{warm,warmProxy,trackVariant,gpuStats,frameStats,beginFrameStats,endFrameStats,lodFor,configs:C,editions,get,forget,cargo,faces,draw,material,shade,build,triangulate,rendererStatus:()=>gpu?.gl?'WebGL depth rendering':'Canvas fallback',vector:{dot,cross,norm,sub}});
 V.riderPose=name=>RIDER_POSES[name]||RIDER_POSES.sport;/* v110.62: vehicle-rider.mjs uses the same pose points */
 root.VehicleModels=V;if(typeof module!=='undefined')module.exports=V;
 })(typeof window==='undefined'?globalThis:window);

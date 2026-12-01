@@ -6,7 +6,7 @@ import { makePropColliders, addTrackColliders } from './grove-colliders.mjs';
 import * as pc from './vendor/playcanvas-2.24.1.min.mjs';
 import { Geometry, attach, material, palm, palmFar, shadeTree, shadeTreeFar, taperedTube } from './playcanvas-world.mjs';
 import { asphaltMaterial, waterMaterial, onWeather } from './playcanvas-atmosphere.mjs';
-import { findChopShop } from './grove-chop-shop.mjs';
+import { placeWorkshop } from './grove-workshop.mjs';
 import { S } from './grove-raster.mjs';
 import { headingOf, spline } from './grove-design.mjs';
 import { addBuilding, facadeMaterial } from './grove-buildings.mjs';
@@ -777,36 +777,33 @@ export function buildGroveWorld(app, data, design, raster, terrain = null) {
   // roadMat tints: road ribbons use vertex colour as a brightness multiplier
   roadMat.diffuseVertexColor = true; roadMat.update();
 
-  const chopShop = findChopShop(raster, TH, props, S);
-  if (chopShop) {
-    const { at, heading } = chopShop;
+  const workshop = placeWorkshop(raster, TH, props, S);
+  if (workshop) {
+    const { at, heading } = workshop;
     const g = new Geometry(), trim = new Geometry();
     const box = (mesh, u, v, y, w, h, d, color) => { const p = at(u, v); mesh.box(p[0], y, p[1], w, h, d, color, color, heading); };
     const solid = (u, v, w, d, top, kind, bottom = 0) => {
       const p = at(u, v); props.addBox(p[0], p[1], heading, w, d, top, kind, bottom);
     };
     box(g, 0, .9, .02, 12.1, .035, 14.1, '#3b4249');
-    const apron = [at(-3.4, 6), at(3.4, 6), at(3.4, Math.hypot(chopShop.approach[0] - chopShop.x, chopShop.approach[1] - chopShop.z)), at(-3.4, Math.hypot(chopShop.approach[0] - chopShop.x, chopShop.approach[1] - chopShop.z))];
+    const apron = [at(-3.4, 6), at(3.4, 6), at(3.4, Math.hypot(workshop.approach[0] - workshop.x, workshop.approach[1] - workshop.z)), at(-3.4, Math.hypot(workshop.approach[0] - workshop.x, workshop.approach[1] - workshop.z))];
     polyFill(g, apron, .04, '#42494f');
     for (const u of [-5.85, 5.85]) {
-      box(g, u, 0, .03, .3, 3.65, 12, '#555c62'); solid(u, 0, .3, 12, 3.68, 'Chop Shop wall');
+      box(g, u, 0, .03, .3, 3.65, 12, '#555c62'); solid(u, 0, .3, 12, 3.68, 'Workshop wall');
       box(trim, u * .56, -.3, .075, .11, .02, 7.5, '#ffd374');
     }
-    box(g, 0, -5.8, .03, 12, 3.65, .35, '#64717b'); solid(0, -5.8, 12, .35, 3.68, 'Chop Shop wall');
-    box(g, 0, 0, 3.66, 12.45, .29, 12.45, '#343c46'); solid(0, 0, 12.45, 12.45, 3.95, 'Chop Shop roof', 3.66);
-    box(g, 0, 5.96, 3.15, 12, .56, .25, '#222a32'); solid(0, 5.96, 12, .25, 3.72, 'Chop Shop header', 3.15);
+    box(g, 0, -5.8, .03, 12, 3.65, .35, '#64717b'); solid(0, -5.8, 12, .35, 3.68, 'Workshop wall');
+    box(g, 0, 0, 3.66, 12.45, .29, 12.45, '#343c46'); solid(0, 0, 12.45, 12.45, 3.95, 'Workshop roof', 3.66);
+    box(g, 0, 5.96, 3.15, 12, .56, .25, '#222a32'); solid(0, 5.96, 12, .25, 3.72, 'Workshop header', 3.15);
     for (const u of [-4.3, 4.3]) {
       box(trim, u, 0, 3.56, .22, .09, 8, '#fff0b6');
-      box(g, u, -4.4, .06, 1.1, 1.2, 1.1, '#af563c'); solid(u, -4.4, 1.1, 1.1, 1.3, 'Chop Shop equipment');
+      box(g, u, -4.4, .06, 1.1, 1.2, 1.1, '#af563c'); solid(u, -4.4, 1.1, 1.1, 1.3, 'Workshop equipment');
     }
-    box(g, 4.55, 2.8, .06, 1.5, .95, 1, '#39464e'); solid(4.55, 2.8, 1.5, 1, 1.03, 'Chop Shop counter');
-    box(trim, 4.55, 4.15, .075, 1.5, .025, .65, '#7bfaba');
+    box(g, 4.55, 2.8, .06, 1.5, .95, 1, '#39464e'); solid(4.55, 2.8, 1.5, 1, 1.03, 'Workshop bench');
     const [sx, sz] = at(0, 6.13);
-    sign(sx, sz, 3.43, heading, 8.3, .52, canvasTexture(device, textCanvas('CHOP SHOP  /  DROP-OFF', { w: 768, h: 94, bg: '#232b32', fg: '#ffd374', border: '#ffd374', font: 'bold 46px system-ui' }), 'Chop Shop sign'));
+    sign(sx, sz, 3.43, heading, 8.3, .52, canvasTexture(device, textCanvas('WORKSHOP  /  OPEN BAY', { w: 768, h: 94, bg: '#232b32', fg: '#ffd374', border: '#ffd374', font: 'bold 46px system-ui' }), 'Workshop sign'));
     lift(g, 3); lift(trim, 3);
-    attach(app, 'Chop Shop garage and drop-off', [[g.mesh(device), litMat], [trim.mesh(device), glowMat]], root);
-    chopShop.counter = { x: at(4.55, 4.15)[0], z: at(4.55, 4.15)[1] };
-    chopShop.name = 'Chop Shop';
+    attach(app, 'Workshop', [[g.mesh(device), litMat], [trim.mesh(device), glowMat]], root);
   }
 
   // ---------- minimap (north up, 2 m per pixel), drawn once
@@ -829,7 +826,7 @@ export function buildGroveWorld(app, data, design, raster, terrain = null) {
 
   let frame = 0;
   return {
-    root, triangles, buildingKinds: kinds, relief, props, chopShop, chunkEntities, beacons, garageDoor, minimap, water, textCanvas, ground: TH, terrain, furniture,
+    root, triangles, buildingKinds: kinds, relief, props, workshop, chunkEntities, beacons, garageDoor, minimap, water, textCanvas, ground: TH, terrain, furniture,
     update(camera, phase) {
       frame++;
       const p = camera.getPosition();

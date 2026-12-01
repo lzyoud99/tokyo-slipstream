@@ -121,15 +121,13 @@ body.in-garage #minimap, body.in-bay .touch { display: none; }
 .bay-note { margin: 6px 0 0; color: #7d85ba; font-size: 8px; line-height: 1.6; }
 body.in-bay .hero h1, body.in-bay .hero > p:not(.start-hint):not(#failure) { display: none; }
 @media (max-width: 900px) { body.in-bay .hero .start-hint#startHint { display: none; } }
-/* v110.44 phase 2: the context prompt, the wanted stars, the full map */
+/* v110.44 phase 2: the context prompt and the full map */
 #prompt { position: absolute; left: 50%; bottom: 150px; transform: translateX(-50%); z-index: 4; padding: 8px 16px; border-radius: 3px; background: #0b0f27e6; border: 1px solid #ffd374; color: #ffd374; font: 700 11px var(--font); letter-spacing: 1.2px; text-transform: uppercase; pointer-events: none; white-space: nowrap; }
-#wanted { position: absolute; right: 24px; top: 150px; z-index: 4; font: 900 26px var(--display); letter-spacing: 4px; color: #ffd374; text-shadow: 0 2px 8px #000a; pointer-events: none; }
-#wanted { text-align: right; } #wanted small { display: block; font: 700 10px/1.5 var(--font); letter-spacing: .5px; color: #ebddca; }
 #bigMap { position: absolute; inset: 70px 40px 70px 40px; width: calc(100% - 80px); height: calc(100% - 140px); z-index: 6; border-radius: 6px; border: 1px solid #323967; box-shadow: 0 10px 40px #000c; cursor: crosshair; background: #0b1220; }
 #closeMap { top: 78px; right: 48px; z-index: 7; width: 44px; height: 44px; border: 1px solid #65719b; border-radius: 6px; background: #121a2e; color: #eef3ff; cursor: pointer; }
 @media (max-width: 700px) { #closeMap { top: 68px; right: 18px; } }
 .touch-pedals [data-drive="use"] { background: #2a2f5e; }
-@media (max-width: 700px) { #prompt { bottom: 220px; font-size: 9px; } #wanted { top: 200px; right: 16px; font-size: 20px; } #bigMap { inset: 60px 10px; width: calc(100% - 20px); height: calc(100% - 120px); } }
+@media (max-width: 700px) { #prompt { bottom: 220px; font-size: 9px; } #bigMap { inset: 60px 10px; width: calc(100% - 20px); height: calc(100% - 120px); } }
 /* v110.45: on foot the touch stick and buttons stay (the HUD's driving state is off); the pedals read as walk / run / jump */
 @media (pointer: coarse) { body.on-foot .touch { display: flex; } body.on-foot .desktop-controls { display: none; } }
 body.on-foot .touch-pedals [data-drive="reverse"] { display: none; }
@@ -172,7 +170,7 @@ select option:checked { background: #2a3170; color: #ffffff; }
   #prompt { top: 100px; bottom: auto; }   /* above the pedals (it sat on them on foot) */
 }
 
-#careerHud {
+#playHud {
   position: absolute;
   top: 84px;
   left: 24px;
@@ -182,14 +180,9 @@ select option:checked { background: #2a3170; color: #ffffff; }
   max-width: calc(100% - 48px);
   font: 700 11px var(--font);
 }
-#careerWallet { color: #affbca; font-size: 21px; text-shadow: 0 2px 8px #000; }
-#careerLoot { color: #ffd374; text-shadow: 0 2px 7px #000; }
-#activityHud { display: grid; gap: 4px; justify-items: start; width: fit-content; max-width: min(330px, 100%); padding: 8px 10px; background: #0b0f27e6; border-left: 2px solid var(--lime); color: var(--white); }
-#activityHud strong { font-size: 13px; }
-#activityHud button { color: var(--lime); text-decoration: underline; text-underline-offset: 3px; padding: 3px 0; }
-#careerGuide { display: flex; flex-wrap: wrap; gap: 4px; }
-#careerGuide[hidden] { display: none; }
-#careerGuide button {
+#playMenu { display: flex; flex-wrap: wrap; gap: 4px; }
+#playMenu[hidden] { display: none; }
+:is(#playMenu button, #leaveActivity) {
   padding: 5px 8px;
   border: 1px solid #667194;
   border-radius: 3px;
@@ -198,12 +191,13 @@ select option:checked { background: #2a3170; color: #ffffff; }
   font: inherit;
   cursor: pointer;
 }
-#careerGuide button:hover, #careerGuide button:focus-visible { border-color: var(--lime); }
+:is(#playMenu button, #leaveActivity):is(:hover, :focus-visible) { border-color: var(--lime); }
+#leaveActivity { justify-self: start; }
+.legacy-link { display: block; margin-top: 8px; padding: 14px 8px; color: #c8cdf0; font: 600 12px var(--font); }
 body.career-game #prompt { max-width: calc(100% - 32px); white-space: normal; text-align: center; }
 @media (max-width: 700px), (max-height: 500px) {
-  #careerHud { top: 55px; left: 12px; max-width: calc(100% - 24px); font-size: 9px; }
-  #careerWallet { font-size: 16px; }
-  #careerGuide button { padding: 4px 5px; }
+  #playHud { top: 55px; left: 12px; max-width: calc(100% - 24px); font-size: 9px; }
+  :is(#playMenu button, #leaveActivity) { padding: 4px 5px; }
 }
 
 body.career-game #minimap { width: clamp(170px, 17vw, 222px); height: clamp(170px, 17vw, 222px); }
@@ -214,18 +208,6 @@ body.career-game #minimap { width: clamp(170px, 17vw, 222px); height: clamp(170p
   body.career-game #minimap { width: 95px; height: 95px; inset: 62px 14px auto auto; }
 }
 .look-invert input { accent-color: var(--lime); }
-#hotwire { position: absolute; z-index: 5; left: 50%; bottom: 135px; width: min(310px, 76%); transform: translateX(-50%);
-  padding: 12px; color: #fff5df; background: #11182bee; border: 1px solid #ffd374; border-radius: 4px; font: 700 12px var(--font); }
-#hotwire[hidden] { display: none; }
-#hotwireStatus { float: right; }
-.hotwire-track { position: relative; height: 13px; margin: 10px 0; background: #45425a; border-radius: 3px; }
-#hotwireZone { position: absolute; top: 0; bottom: 0; width: 23%; background: #ffd374; border-radius: 2px; }
-#hotwireMarker { position: absolute; top: -2px; bottom: -2px; width: 3px; background: #fff; }
-#hotwireTap { width: 100%; padding: 8px; background: #252a42; border: 1px solid #636b8c; border-radius: 3px; color: inherit; cursor: pointer; }
-@media (pointer: coarse) {
-  #hotwire { bottom: auto; top: 34%; }
-}
-
 @media (pointer: coarse) and (orientation: portrait) and (max-width: 700px) {
   body.career-game #banner { top: 108px; }
   body.career-game #prompt { top: 154px; left: 12px; transform: none; max-width: calc(100% - 152px); text-align: left; }

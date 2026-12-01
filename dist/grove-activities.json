@@ -4156,7 +4156,6 @@
    "maxContacts": null,
    "stopTol": 3,
    "stopBonus": 2,
-   "ownCarOnly": false,
    "medalK": [
     1.18,
     1.38,
@@ -4176,7 +4175,6 @@
    "maxContacts": 6,
    "stopTol": 2,
    "stopBonus": 3,
-   "ownCarOnly": false,
    "medalK": [
     1.08,
     1.22,
@@ -4196,7 +4194,6 @@
    "maxContacts": 3,
    "stopTol": 1,
    "stopBonus": 4,
-   "ownCarOnly": true,
    "medalK": [
     1.03,
     1.12,
@@ -4207,14 +4204,7 @@
  "restrictions": {
   "precision": [
    "Cars only: bikes (Ninja H2) cannot start.",
-   "No flight: the Roadster may run, but lifting off on its jets voids the run.",
-   "No police: you cannot start while wanted, and a wanted star during the run voids it.",
-   "Master: your own garage car only (no stolen cars), so times compare like for like."
-  ],
-  "chop": [
-   "Stolen cars only: parked cars and stopped traffic, taken with the driver fight and the hotwire timing.",
-   "Not your own car, and not the Ninja or the Roadster (they are garage cars).",
-   "The police must be lost before the counter will deal; every scratch lowers the payout (up to 65%)."
+   "No flight: the Roadster may run, but lifting off on its jets voids the run."
   ]
  },
  "generated": "tools/grove/build-activities.mjs",

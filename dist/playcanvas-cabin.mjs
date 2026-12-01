@@ -689,7 +689,7 @@ export function buildCabin(app, body, skyLayer, options = {}) {
     panelEntity.setLocalPosition(...panelPos);
     panelEntity.setLocalEulerAngles(0, 180 + panelYaw, 0);  // faces the driver (-Z)
     panelEntity.render.layers = [layer.id];
-    feeds.push({ camera, panelEntity });
+    feeds.push({ camera, panelEntity, target, texture });
     return camera;
   }
   // Door mirrors: the live feed fills the real elliptical glass of each exterior housing (the model's
@@ -733,6 +733,12 @@ export function buildCabin(app, body, skyLayer, options = {}) {
   const eye = new pc.Vec3(...toBody([.36 - ey[2], 1.075 + ey[0], -.30 + ey[1]]));
   return {
     root, layer, eye,
+    /* v110.80: what removing the car's entities does not free (its shapes go with them) */
+    destroy() {
+      for (const f of feeds) { f.camera.camera.enabled = false; f.camera.camera.renderTarget = null; f.target.destroy(); f.texture.destroy(); }
+      for (const tex of [disp?.tex, info?.tex, ...(kitTex || [])]) tex?.destroy();
+      if (app.scene.layers.layerList.includes(layer)) app.scene.layers.remove(layer);
+    },
     triangles: g.indices.length / 3 + 600,
     setView(cockpit) {
       root.enabled = cockpit; fixed.enabled = cockpit;

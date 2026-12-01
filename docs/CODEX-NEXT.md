@@ -1,3 +1,20 @@
+# For Codex: v110.80 (branch `grove-slice-activities`)
+
+v110.80 makes The Grove free roam with every car, following the user's new direction. It has not been deployed. Confirm **V110.80 BETA** / **v110.80**.
+
+- **Start:** players start driving in free roam. G or the Garage button opens the garage from anywhere. Every car (including the Batmobile, with no code), its edition if it has one, and every part is free from the first launch. The `secret` flag, prices, purchases and goals are gone.
+- **Removed:** NPC car theft, hotwiring, the Chop Shop, the bank job, wanted levels, police, fighting, money, the borrowed Civic and paid runs. Deleted: `grove-police.mjs`, `grove-takeover.mjs`, `grove-career.mjs` and `grove-activity-records.mjs`, with the career and paid-activity tests. Your developer options for cars, police and money are gone because nothing uses them now. The other developer options stay.
+- **Saves:** paint, wheels, trim and parts are still saved for each car under the same key, and old setups load. The old money save is never read or changed.
+- **Free play:** Bayshore Precision (cars only), the dirt loop and Endless I-95 start straight from on-screen buttons in the player's own car. Leave returns to free roam. Best times are kept.
+- **Traffic damage:** its rules moved to `grove-contact.mjs`.
+- **Buildings:** the old Chop Shop building is now an open workshop (`grove-workshop.mjs`) with the same solid walls. Bayline Bank can still be visited.
+- **Legacy:** the original game (`index.html`) is linked from the menus of The Grove and Bayshore, and from The Grove's pause screen.
+- **Memory and switching:** the garage kept every car, edition and paint it built (2.6 GB after about ten cars). It now keeps the newest four and the Ninja, and frees the rest (`trimCars`, `cabin.destroy`, `VehicleModels.forget`; shared wheels hold their own reference). After all 21 cars and 15 editions, it peaked at 1.84 GB. Each face's glass and panel are now worked out once (`perFace`). Seven builds had identical shapes before and after. The first build of a detailed car still takes several seconds (Mustang 10.5 s, down from about 30 s), so switching to a new car is not yet immediate. Recent cars come back in about 2 ms.
+- **Not removed yet:** `grove-activities.mjs` and its JSON still hold the old Chop Shop routes. The game does not use them.
+- **Known:** the random traffic overlap in `test-grove.mjs` (see v110.74) is not fixed. The new vehicles, F1 tracks, boats and aircraft have not been started.
+
+---
+
 # For Codex: v110.79 (branch `grove-slice-activities`)
 
 v110.79 remodels cabin seats, vents and dash parts, the Rennsport's gauges, the Ninja rider's view, the Roadster's thrusters and the weather. It builds on your v110.78 and has not been deployed. Confirm **V110.79 BETA** / **v110.79**.

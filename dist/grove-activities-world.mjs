@@ -3,9 +3,7 @@
  *  Bayshore Precision: the start box and grid line, roadside course signs on posts (start, each section, the braking
  *    boards, the speed trap), orange-and-white pylon pairs at every gate (solid, at their drawn 0.14 m radius), the
  *    red-and-white braking box, the trap line, the chequered finish and the stop box.
- *  Chop Shop: the drop-off bay painted exactly where the sale counts (buyZoneContains, 7.8 x 7.5 m), DROP-OFF on the
- *    floor, chevrons up the apron, a floodlit doorway, a lit COUNTER sign and floor arrow, and a two-sided street sign
- *    on posts at the apron so the entrance reads from both directions of 27th Avenue.
+ *  Workshop: an open drive-in bay with its outline, chevrons up the apron, lamps and a two-sided street sign.
  *  Garage: a street sign at the drive off 27th Avenue, chevrons and GARAGE paint down the drive to the door, lit
  *    bollards at the door, a RAMP sign; inside, a service bay (two-post lift, tool wall, tyre rack, hazard paint, SERVICE
  *    sign) in the showroom's empty left-hand bays.
@@ -117,13 +115,12 @@ export function buildActivityWorld(ctx, course, chop) {
     { const g = gate('finish'); roadside(g.x, g.z, g.heading, g.half, canvas(['FINISH', 'then stop in the box'], { w: 512, h: 180, bg: '#16181a', border: '#f2f2ee', fg: '#f2f2ee' }), 2.8, .95, 1.2, 'Course finish sign'); }
   }
 
-  /* ---------------------------------------------------------------- Chop Shop */
-  const shop = world.chopShop;
+  /* ---------------------------------------------------------------- the workshop */
+  const shop = world.workshop;
   if (shop) {
     const h = shop.heading, [fx, fz] = fwd(h), [rx, rz] = right(h), at = (u, v) => shop.at ? shop.at(u, v) : [shop.x - rx * u + fx * v, shop.z - rz * u + fz * v];
-    // the bay: exactly the sale zone (buyZoneContains(shop, x, z, 7.8, 7.5)), its outline in yellow, DROP-OFF painted
+    // the bay's outline
     outline(paint, shop.x, shop.z, h, 7.8, 7.5, .16, '#ffd374', .085);
-    groundText(tex(canvas('DROP-OFF', { w: 768, h: 160, clear: true, border: null, fg: '#ffd374', font: 'bold 120px system-ui, sans-serif' }), 'Chop DROP-OFF'), shop.x + fx * 2.2, shop.z + fz * 2.2, h + Math.PI, 5, 1.05, .09);
     // chevrons up the apron toward the door (pointing in)
     const ap = shop.approach, len = Math.hypot(ap[0] - shop.x, ap[1] - shop.z);
     for (let v = 7.5; v < len - 1; v += 2.2) { const c = [shop.x + fx * v, shop.z + fz * v];
@@ -131,19 +128,9 @@ export function buildActivityWorld(ctx, course, chop) {
     // floodlit doorway: two lamp heads under the header and pools of light on the bay floor
     for (const s of [-1, 1]) { const p = [shop.x + fx * 5.7 + rx * s * 3.6, shop.z + fz * 5.7 + rz * s * 3.6], y = Y(...p);
       glow.box(p[0], y + 3.0, p[1], .5, .12, .3, '#fff2c4', '#fff2c4', h); }
-    // the counter: COUNTER sign on a stand beside it and an arrow on the floor from the bay
-    if (shop.counter) {
-      const c = shop.counter, toC = Math.atan2(c.x - shop.x, c.z - shop.z), [cfx, cfz] = fwd(toC);
-      for (let k = 0; k < 2; k++) { const p = [shop.x + cfx * (2.6 + k * .9), shop.z + cfz * (2.6 + k * .9)], [qx, qz] = right(toC);
-        for (const s of [-1, 1]) stripe(paint, [p[0] + qx * s * .5 - cfx * .4, p[1] + qz * s * .5 - cfz * .4], p, .14, '#7bfaba', .09); }
-      const sx = c.x - rx * .1 + fx * .2, sz = c.z - rz * .1 + fz * .2;
-      const e = attach(app, 'Chop counter sign', [[signQuad(1.3, .42), unlit(tex(canvas(['COUNTER', 'E · sell'], { w: 512, h: 170, bg: '#0d2a1f', fg: '#7bfaba', border: '#7bfaba', font: 'bold 64px system-ui, sans-serif', sub: 'bold 40px system-ui, sans-serif' }), 'Chop counter'))]], root);
-      e.setPosition(sx, Y(sx, sz) + 1.75, sz); e.setEulerAngles(0, (h) * DEG, 0);
-      posts.beam([sx, Y(sx, sz) + 1.03, sz], [sx, Y(sx, sz) + 1.54, sz], .03, '#4a4e52', 6);
-    }
     // the street sign on posts at the apron's edge (two-sided: reads from both directions of the street)
     const sgp = [ap[0] + fx * 1.2 + rx * 5.4, ap[1] + fz * 1.2 + rz * 5.4];
-    sign(sgp[0], sgp[1], h + Math.PI / 2, 3.6, 1.15, canvas(['CHOP SHOP', 'DROP-OFF · CASH FOR CARS'], { w: 768, h: 240, bg: '#232b32', border: '#ffd374', fg: '#ffd374', font: 'bold 92px system-ui, sans-serif', sub: 'bold 40px system-ui, sans-serif' }), 1.4, 'Chop Shop street sign');
+    sign(sgp[0], sgp[1], h + Math.PI / 2, 3.6, 1.15, canvas(['WORKSHOP', 'OPEN BAY · DRIVE IN'], { w: 768, h: 240, bg: '#232b32', border: '#ffd374', fg: '#ffd374', font: 'bold 92px system-ui, sans-serif', sub: 'bold 40px system-ui, sans-serif' }), 1.4, 'Workshop street sign');
     void at;
   }
 

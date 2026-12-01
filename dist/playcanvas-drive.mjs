@@ -27,33 +27,19 @@ const byId = id => document.getElementById(id);
 
 /* Claude: the garage. The chosen car (any v109 car, its paint and special edition) is kept in localStorage;
  * changing it reloads the page so the car, cockpit and physics are rebuilt cleanly. */
-const CAR_KEY = 'slipstream-playcanvas-car', BAT_KEY = 'slipstream-bat';
-// The Batmobile stays hidden until "bat" is typed three times in a row (as in v109); the unlock lasts for
-// this browser session (sessionStorage) so the reload that switches cars keeps it.
-const batUnlocked = () => { try { return sessionStorage.getItem(BAT_KEY) === '1'; } catch { return false; } };
+const CAR_KEY = 'slipstream-playcanvas-car';
 function chosenCar() {
   let c = {};
   try { c = JSON.parse(localStorage.getItem(CAR_KEY) || '{}') || {}; } catch {}
-  if (GARAGE[c.id]?.secret && !batUnlocked()) c.id = 'rennsport';
   return { id: GARAGE[c.id] ? c.id : 'rennsport', paint: PAINTS[c.paint] ? c.paint : 'silver', special: !!c.special };
 }
 function garageUI(choice) {
   const car = byId('carSelect'), paint = byId('paintSelect'), special = byId('editionToggle');
   if (!car) return;
-  const fill = () => { car.innerHTML = Object.entries(GARAGE).filter(([, e]) => !e.secret || batUnlocked())
+  const fill = () => { car.innerHTML = Object.entries(GARAGE)
     .map(([id, e]) => `<option value="${id}">${e.name}</option>`).join(''); car.value = choice.id; };
   fill();
-  // developer menu (type devdevdevdevdev): unlocking all cars lists the secret one too
-  installDevMenu({ onUnlockCars: () => { try { sessionStorage.setItem(BAT_KEY, '1'); } catch {} fill(); } });
-  let typed = '';
-  addEventListener('keydown', event => {
-    if (event.key.length !== 1) return;
-    typed = (typed + event.key.toLowerCase()).slice(-9);
-    if (typed === 'batbatbat' && !batUnlocked()) {
-      try { sessionStorage.setItem(BAT_KEY, '1'); } catch {}
-      fill(); byId('stateTitle').textContent = 'Batmobile unlocked';
-    }
-  });
+  installDevMenu();   // type devdevdevdevdev
   paint.innerHTML = Object.keys(PAINTS).map(k => `<option value="${k}">${k[0].toUpperCase() + k.slice(1)}</option>`).join('');
   car.value = choice.id; paint.value = choice.paint; special.checked = choice.special;
   const edition = globalThis.VehicleModels?.editions?.[choice.id];

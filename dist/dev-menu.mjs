@@ -6,7 +6,6 @@ import { devFlags } from './playcanvas-physics.mjs';
  *   Infinite boost   the Roadster's jet tank never runs down
  *   Invincible       no damage: no dents, no power loss, no bent steering
  *   No-clip          drive through traffic, walls and buildings (the edge of the map stays closed)
- *   No Police        disables wanted stars and pursuits in The Grove
  *   Hitboxes         the collision overlay (collision-overlay.mjs): every collider around the car
  *   Power            x1 / x2 / x4 engine power (top speed raised with it)
  *   Unlock all cars  every car in the garage, the secret one included
@@ -14,7 +13,7 @@ import { devFlags } from './playcanvas-physics.mjs';
 const DEV_HASH = '531d0717cf3012e092c4c6258004f677cae3fa5b80483dd849f33bf94d581d49';
 const KEY = 'tokyo-slipstream-dev', UNLOCK = 'tokyo-slipstream-dev-unlocked';
 const load = () => { try { return JSON.parse(sessionStorage.getItem(KEY) || '{}') || {}; } catch { return {}; } };
-export const dev = Object.assign({ infiniteBoost: false, invincible: false, noclip: false, power: 1, allCars: false, hitboxes: false, noPolice: false }, load());
+export const dev = Object.assign({ infiniteBoost: false, invincible: false, noclip: false, power: 1, hitboxes: false }, load());
 const save = () => { try { sessionStorage.setItem(KEY, JSON.stringify(dev)); } catch {} };
 const sync = () => { devFlags.noclip = dev.noclip; devFlags.power = dev.power; };
 sync();
@@ -26,11 +25,10 @@ async function sha256(text) {
 const unlocked = () => { try { return sessionStorage.getItem(UNLOCK) === '1'; } catch { return false; } };
 
 let installed = null;
-export function installDevMenu({ onUnlockCars = () => {}, onChange = () => {}, onOpen = () => {}, addMoney = null, hasPolice = false } = {}) {
-  const callbacks = { onUnlockCars, onChange, onOpen, addMoney, hasPolice };
+export function installDevMenu({ onChange = () => {}, onOpen = () => {} } = {}) {
+  const callbacks = { onChange, onOpen };
   if (installed) {
     installed.cb = callbacks;
-    if (dev.allCars) onUnlockCars();
     return installed;
   }
 
@@ -76,9 +74,6 @@ export function installDevMenu({ onUnlockCars = () => {}, onChange = () => {}, o
       <label><input type="checkbox" data-k="noclip"> No-clip</label>
       <label><input type="checkbox" data-k="hitboxes"> Hitboxes (collision overlay)</label>
       <label>Power <select data-k="power"><option value="1">×1</option><option value="2">×2</option><option value="4">×4</option></select></label>
-      <label><input type="checkbox" data-k="allCars"> ${api.cb.hasPolice ? 'Unlock Everything' : 'Unlock all cars'}</label>
-      ${api.cb.hasPolice ? '<label><input type="checkbox" data-k="noPolice"> No Police</label>' : ''}
-      ${api.cb.addMoney ? `<form><label for="devAmount">Amount to add ($)</label><div class="row"><input id="devAmount" type="number" min="1" step="1" value="10000" required><button type="submit">Add Money</button></div><output role="status"></output></form>` : ''}
       <div class="row"><button type="button" data-a="reset">Reset</button><button type="button" data-a="close">Close · Esc</button></div>`);
     for (const el of p.querySelectorAll('[data-k]')) {
       const k = el.dataset.k;
@@ -86,22 +81,11 @@ export function installDevMenu({ onUnlockCars = () => {}, onChange = () => {}, o
       el.addEventListener('change', () => {
         dev[k] = el.type === 'checkbox' ? el.checked : Number(el.value);
         save(); sync();
-        if (k === 'allCars' && dev.allCars) api.cb.onUnlockCars();
         api.cb.onChange(dev);
       });
     }
-    const form = p.querySelector('form');
-    if (form) form.addEventListener('submit', event => {
-      event.preventDefault();
-      const amount = form.querySelector('input').valueAsNumber;
-      const balance = api.cb.addMoney(amount);
-      form.querySelector('output').textContent = Number.isSafeInteger(balance)
-        ? 'Added $' + amount.toLocaleString('en-US') + ' · Balance $' + balance.toLocaleString('en-US')
-        : 'Enter a whole dollar amount that fits in your balance.';
-    });
-    p.querySelector('[data-a=close]').onclick = () => p.remove();
     p.querySelector('[data-a=reset]').onclick = () => {
-      Object.assign(dev, { infiniteBoost: false, invincible: false, noclip: false, power: 1, allCars: false, hitboxes: false, noPolice: false });
+      Object.assign(dev, { infiniteBoost: false, invincible: false, noclip: false, power: 1, hitboxes: false });
       save(); sync(); api.cb.onChange(dev); panel();
     };
   }
@@ -129,6 +113,5 @@ export function installDevMenu({ onUnlockCars = () => {}, onChange = () => {}, o
     buf = (buf + e.key.toLowerCase()).slice(-15);
     if (buf === 'devdevdevdevdev') { buf = ''; api.open(); }
   });
-  if (dev.allCars) onUnlockCars();
   return api;
 }

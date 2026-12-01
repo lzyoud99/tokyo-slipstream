@@ -383,6 +383,8 @@ function wheelMeshes(device, spec) {
   if (wheelCache.has(key)) return wheelCache.get(key);
   const { spin, fixed } = wheelGeometry(spec);
   const result = { spin: geometryMeshes(device, Object.entries(spin), true), fixed: geometryMeshes(device, Object.entries(fixed), true) };
+  // v110.80: cars share these, so the cache holds a reference of its own: removing one car never frees another's wheels
+  for (const set of [result.spin, result.fixed]) for (const [mesh] of set.meshes) mesh.incRefCount();
   wheelCache.set(key, result);
   return result;
 }
@@ -472,6 +474,10 @@ export const RENNSPORT = {
   limits: { steer: .42, roll: .045, rollPerG: .035, pitch: .025, pitchPerG: .022, travel: .045 }
 };
 
+/* v110.80: one answer per face. The body is drawn in a dozen passes over the same face objects, and each pass used to
+ * work out every face's glass and panel again (up to half a minute for the most detailed cars). */
+const perFace = test => { const seen = new Map(); return face => { let r = seen.get(face); if (r === undefined) { r = test(face); seen.set(face, r); } return r; }; };
+
 /* Faces of the body that lie under a window's glass (the model layers glass over a closed shell). Used to
  * open the windows for the cockpit view's inner-shell pass. */
 function underGlass(source, model, whole = false) {   // whole: only faces entirely under a pane
@@ -492,11 +498,13 @@ function underGlass(source, model, whole = false) {   // whole: only faces entir
       panes.push({ n, p0, P2, poly, mn, mx });
     }
   }
+  // the box round every pane: a face whose middle is outside it is under none of them
+  const lo = [0, 1, 2].map(i => panes.reduce((m, g) => Math.min(m, g.mn[i]), Infinity)), hi = [0, 1, 2].map(i => panes.reduce((m, g) => Math.max(m, g.mx[i]), -Infinity));
   const inside = (poly, [x, y]) => { let c = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const [xi, yi] = poly[i], [xj, yj] = poly[j]; if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) c = !c; } return c; };
   return face => {
     if (face.material === 'glass') return true;
     const c = face.points.reduce((m, p) => [m[0] + p[0] / face.points.length, m[1] + p[1] / face.points.length, m[2] + p[2] / face.points.length], [0, 0, 0]);
-    if (c[1] < floor) return false;
+    if (c[1] < floor || c[0] < lo[0] || c[0] > hi[0] || c[1] < lo[1] || c[1] > hi[1] || c[2] < lo[2] || c[2] > hi[2]) return false;
     const under = (g, q) => q[0] >= g.mn[0] && q[0] <= g.mx[0] && q[1] >= g.mn[1] && q[1] <= g.mx[1] && q[2] >= g.mn[2] && q[2] <= g.mx[2]
       && Math.abs((q[0] - g.p0[0]) * g.n[0] + (q[1] - g.p0[1]) * g.n[1] + (q[2] - g.p0[2]) * g.n[2]) < .045 && inside(g.poly, g.P2(q));
     for (const g of panes) {
@@ -564,7 +572,7 @@ export const GARAGE = {
   // Bike: wheels found by geometry, a rider, and lean (playcanvas-physics leans it into turns).
   ninja: { name: 'Kawasaki Ninja H2', mass: 318, power: 179000, traction: 10.8, brake: 11.5, top: 330, bike: true, noEdition: true },
   // Secret (v109): unlocked by typing "bat" three times in a row; the classic edition has no wheel parts.
-  batmobile: { name: 'Batmobile · The Batman (2022)', mass: 2000, power: 567000, traction: 8.6, brake: 11.4, top: 320, noEdition: true, secret: true }
+  batmobile: { name: 'Batmobile · The Batman (2022)', mass: 2000, power: 567000, traction: 8.6, brake: 11.4, top: 320, noEdition: true }
 };
 GARAGE.rennsport = { ...GARAGE.porsche, ...GARAGE.rennsport };
 export const PAINTS = { silver: '#c8d3d2', red: '#c8261d', blue: '#75a7c6', yellow: '#ffe476', lime: '#c4ef6a', purple: '#c09aef',
@@ -764,7 +772,7 @@ export function buildCar(app, { id = 'rennsport', paint = 'silver', special = fa
   // v110.59 bodywork (vehicle-bodywork.mjs): the plain model is what everything is measured from; the dressed one is drawn
   const model = plain, fit59 = cockpitFit(plain), wheels59 = rennsport ? RENNSPORT.wheels : measureWheels(plain);
   const shown = dressBody(plain, { id, wheels: wheels59, F: panelFrame(plain, wheels59, fit59) });
-  const onGlass = underGlass(source, model, true);
+  const onGlass = perFace(underGlass(source, model, true));
   // Tracked vehicles (RaptorTrax): the rollers stay in the body; the tread belts are animated separately.
   const tracked = !!(model.treads && model.treads.length);
   // v110.47 (QA): a tracked vehicle's track units (rollers and belts) are not part of the sprung body either: each one
@@ -773,9 +781,9 @@ export function buildCar(app, { id = 'rennsport', paint = 'silver', special = fa
   // v110.41: the painted shell is cut into body panels (vehicle-panels.mjs): each face goes to the panel it sits on,
   // measured from this car's axles, wheels, beltline and glass; the shell keeps the rest (roof, pillars, sills, glass)
   const fitP = cockpitFit(model), wheelsP = rennsport ? RENNSPORT.wheels : measureWheels(model), PFR = panelFrame(model, wheelsP, fitP);
-  const panelKey = face => { const pts = face.points || [], n = face.normal || [0, 0, 0]; if (!pts.length) return null;
+  const panelKey = perFace(face => { const pts = face.points || [], n = face.normal || [0, 0, 0]; if (!pts.length) return null;
     // faces are in the model's own frame (+x = the car's right); the rig mirrors x (+x = left), and so do the panels
-    const c = [0, 0, 0]; for (const q of pts) { c[0] -= q[0] / pts.length; c[1] += q[1] / pts.length; c[2] += q[2] / pts.length; } return panelOf(c, [-n[0], n[1], n[2]], PFR); };
+    const c = [0, 0, 0]; for (const q of pts) { c[0] -= q[0] / pts.length; c[1] += q[1] / pts.length; c[2] += q[2] / pts.length; } return panelOf(c, [-n[0], n[1], n[2]], PFR); });
   const baseSkip = face => face.material !== 'glass' && onGlass(face);   // nothing at all under the windows: no depth fight in sunlight
   const groups = partsToGeometry(source, shown, skipPart, [0, 0, 0], face => baseSkip(face) || panelKey(face) !== null, false, recolor);
   const panelGroups = PANELS.map(p => [p, partsToGeometry(source, shown, skipPart, [0, 0, 0], face => baseSkip(face) || panelKey(face) !== p, false, recolor)]);
@@ -862,8 +870,9 @@ export function buildCar(app, { id = 'rennsport', paint = 'silver', special = fa
   cockpitOuter.setLocalPosition(-cg[0], -cg[1], -cg[2]);
   cockpitOuter.enabled = false;
   const b = model.bounds;
+  if (!entry.bike) source.forget?.(raw);   // v110.80: the drawn meshes are made; a full garage kept every source model
   return {
-    ...rig, model, bounds: b, cockpitShell, cockpitOuter, mirrorGlass: model.mirrorGlass, carId: id, entry, special: !rennsport && edition === true,
+    ...rig, bounds: b, cockpitShell, cockpitOuter, mirrorGlass: model.mirrorGlass, carId: id, entry, special: !rennsport && edition === true,
     fit: cockpitFit(model), openTop, plow: modelId === 'raptor' && edition === true,   // RaptorTrax plows through traffic (v109)
     mass: rennsport ? undefined : entry.mass, perf: rennsport ? null : performance(entry),
     width: b.max[0], length: b.max[2] - b.min[2], drive: DRIVETRAIN[id] || 'rwd', lockMax: id === 'raptor' || id === 'g63' ? .52 : id === 'batmobile' ? .5 : .6,

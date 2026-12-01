@@ -1,5 +1,5 @@
 
-export function findChopShop(raster, terrainAt, props, surfaces) {
+export function placeWorkshop(raster, terrainAt, props, surfaces) {
   const { ROAD, PAVE, GRASS, KERB } = surfaces;
   const pad = [PAVE, GRASS, KERB];
   const w = 12, depth = 12, aim = [-225, -123];
@@ -35,8 +35,3 @@ export function compassHeading(project, x, z, heading) {
   return Math.atan2(qy - py, qx - px);
 }
 
-export function buyZoneContains(shop, x, z, w, d) {
-  const dx = x - shop.x, dz = z - shop.z;
-  const f = Math.sin(shop.heading), r = Math.cos(shop.heading);
-  return Math.abs(dx * r - dz * f) < w / 2 && Math.abs(dx * f + dz * r) < d / 2;
-}
