@@ -237,7 +237,7 @@ const RIM_STYLES = {
   six: { n: 6, arms: [[[0, 0, .022], [.35, 0, .034], [.8, 0, .042], [1, 0, .05]]] }
 };
 const WHEEL_STYLE = { porsche: 'twin', mustang: 'multi', corvette: 'y', amg: 'twin', revuelto: 'y', gtr: 'mesh', supra: 'twin', civic: 'multi', rsq8: 'blade', g63: 'offroad',
-  raptor: 'offroad', chiron: 'blade', jesko: 'y', zonda: 'mesh', miata: 'blade', hellcat: 'multi', roadster: 'six', batmobile: 'offroad' };
+  raptor: 'offroad', chiron: 'blade', jesko: 'y', zonda: 'mesh', miata: 'blade', hellcat: 'multi', roadster: 'six', gt40: 'multi', batmobile: 'offroad' };
 const TRAFFIC_WHEEL = { sedan: 'multi', hatch: 'blade', suv: 'twin', van: 'blade', kei: 'twin', pickup: 'offroad', sport: 'y' };
 
 /* one tapered, bevelled bar along a path; xAt(t) is the face's depth, so the rim can be dished toward the hub */
@@ -475,14 +475,14 @@ export const RENNSPORT = {
 /* Faces of the body that lie under a window's glass (the model layers glass over a closed shell). Used to
  * open the windows for the cockpit view's inner-shell pass. */
 function underGlass(source, model, whole = false) {   // whole: only faces entirely under a pane
-  const panes = [];
+  const panes = [], floor = model.glassFloor ?? .8;   // v110.74: a very low car can say where its glass starts
   let k = 0;
   const all = source.faces(model);
   for (const part of model.parts) {
     for (let j = 0; j < part.faces.length; j++, k++) {
       if (part.material !== 'glass' || part.component === 'lamp') continue;
       const f = all[k], pts = f.points;
-      if (pts.length < 3 || pts.every(p => p[1] < .8)) continue;
+      if (pts.length < 3 || pts.every(p => p[1] < floor)) continue;
       const n = f.normal, p0 = pts[0];
       let u = [pts[1][0] - p0[0], pts[1][1] - p0[1], pts[1][2] - p0[2]];
       const ul = Math.hypot(...u); if (!ul) continue; u = u.map(x => x / ul);
@@ -496,7 +496,7 @@ function underGlass(source, model, whole = false) {   // whole: only faces entir
   return face => {
     if (face.material === 'glass') return true;
     const c = face.points.reduce((m, p) => [m[0] + p[0] / face.points.length, m[1] + p[1] / face.points.length, m[2] + p[2] / face.points.length], [0, 0, 0]);
-    if (c[1] < .8) return false;
+    if (c[1] < floor) return false;
     const under = (g, q) => q[0] >= g.mn[0] && q[0] <= g.mx[0] && q[1] >= g.mn[1] && q[1] <= g.mx[1] && q[2] >= g.mn[2] && q[2] <= g.mx[2]
       && Math.abs((q[0] - g.p0[0]) * g.n[0] + (q[1] - g.p0[1]) * g.n[1] + (q[2] - g.p0[2]) * g.n[2]) < .045 && inside(g.poly, g.P2(q));
     for (const g of panes) {
@@ -559,6 +559,8 @@ export const GARAGE = {
   miata: { name: 'Mazda MX-5 Miata', mass: 1140, power: 135000, traction: 8.3, brake: 11, top: 220 },
   hellcat: { name: 'Dodge Challenger SRT Hellcat', mass: 2010, power: 527000, traction: 8.6, brake: 11.4, top: 320 },
   roadster: { name: 'Tesla Roadster', mass: 1850, power: 1100000, traction: 17.5, brake: 13, top: 430 },
+  // v110.74: gameplay estimates. The power often quoted (485 hp) was not confirmed for this car; the rest is tuned for play.
+  gt40: { name: 'Ford GT40 Mk II', mass: 1210, power: 362000, traction: 9.1, brake: 10.9, top: 330, noEdition: true },
   // Bike: wheels found by geometry, a rider, and lean (playcanvas-physics leans it into turns).
   ninja: { name: 'Kawasaki Ninja H2', mass: 318, power: 179000, traction: 10.8, brake: 11.5, top: 330, bike: true, noEdition: true },
   // Secret (v109): unlocked by typing "bat" three times in a row; the classic edition has no wheel parts.

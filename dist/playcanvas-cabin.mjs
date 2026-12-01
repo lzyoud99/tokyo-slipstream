@@ -732,7 +732,7 @@ export function buildCabin(app, body, skyLayer, options = {}) {
   // per-cockpit eye tweaks [down/up, forward] (cabin units): low-roofed cars (Revuelto, the Batmobile's slot canopy)
   // sit the driver's eye a little lower and closer to the windscreen so more road shows under the roof at 76 degrees
   // [down/up, forward, inboard]; the Batmobile's driver also sits 9 cm inboard, clear of its thick driver-side pillar
-  const EYE = { revuelto: [-.05, .14, 0], batmobile: [-.07, .08, .09] }, ey = EYE[who] || [0, 0, 0];
+  const EYE = { revuelto: [-.05, .14, 0], batmobile: [-.07, .08, .09], gt40: [-.06, .10, 0] }, ey = EYE[who] || [0, 0, 0];
   const eye = new pc.Vec3(...toBody([.36 - ey[2], 1.075 + ey[0], -.30 + ey[1]]));
   return {
     root, layer, eye,

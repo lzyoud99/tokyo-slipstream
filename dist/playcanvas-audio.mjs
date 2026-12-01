@@ -10,6 +10,7 @@ import { volume109 } from './settings109.mjs';
 /* Claude: the engine is the v109 engine, verbatim (playcanvas-engine109.mjs). This module keeps the tyre,
  * wind and impact layers. `car` = { model, special } in v109 terms (the Rennsport is porsche + special). */
 export function engineFor(id, special) {
+  if (id === 'gt40') return { model: 'corvette', special: false };   // v110.74: a naturally aspirated V8, not recorded from this car
   return id === 'rennsport' ? { model: 'porsche', special: true } : { model: id, special: !!special };
 }
 

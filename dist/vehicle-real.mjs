@@ -25,6 +25,7 @@ export const REAL = {
   miata:    { name: 'Mazda MX-5 (NA)',                       L: 3.970, W: 1.675, H: 1.235, WB: 2.265, wheels: '14 in' },
   hellcat:  { name: 'Dodge Challenger SRT Hellcat',          L: 5.027, W: 1.923, H: 1.450, WB: 2.946, wheels: '20 in' },
   roadster: { name: 'Tesla Roadster (shown October 2026; size not confirmed)', L: 4.400, W: 1.995, H: 1.195, WB: 2.825, wheels: 'estimated' },
+  gt40:     { name: 'Ford GT40 Mk II (published size; the model is 4.146 x 1.775 x 1.025 m)', L: 4.140, W: 1.778, H: 1.029, WB: 2.413, wheels: '15 in', keep: true },   // built to size: not scaled
   ninja:    { name: 'Kawasaki Ninja H2',                     L: 2.085, W: 0.770, H: 1.125, WB: 1.455, wheels: '17 in', keep: true }   // the rider is fitted to it: not scaled
 };
 /* how far (m) the flat nose panels (grilles, lamps) move forward so the body's creases do not show through them */

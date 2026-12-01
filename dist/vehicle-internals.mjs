@@ -14,7 +14,7 @@ export const ENGINE_SPEC = {
   rsq8: { type: 'v8', boost: 'twin', cover: '#8d2027' }, raptor: { type: 'v8', boost: 'super', cover: '#2b4f86' }, batmobile: { type: 'v8', cover: '#1c1d20' },
   jesko: { type: 'v8', boost: 'twin', cover: '#3a3327' }, revuelto: { type: 'v12', cover: '#c8651f' }, zonda: { type: 'v12', cover: '#a9adb2' },
   chiron: { type: 'w16', boost: 'twin', cover: '#24303f' }, gtr: { type: 'v6', boost: 'twin', cover: '#a3262c' }, supra: { type: 'i6', boost: 'single', cover: '#26282c' },
-  civic: { type: 'i4', boost: 'single', cover: '#a3262c' }, miata: { type: 'i4', cover: '#8f949a' }, roadster: { type: 'ev', cover: '#d9dcdf' }
+  civic: { type: 'i4', boost: 'single', cover: '#a3262c' }, miata: { type: 'i4', cover: '#8f949a' }, roadster: { type: 'ev', cover: '#d9dcdf' }, gt40: { type: 'v8', cover: '#2a4f86' }
 };
 /* per bank: cylinders drawn, bank angle from vertical (degrees), bank count, spacing (m) */
 const LAYOUT = { i4: [4, 0, 1, .1], i6: [6, 0, 1, .1], v6: [3, 30, 2, .11], v8: [4, 45, 2, .112], v12: [6, 30, 2, .1], w16: [4, 45, 2, .14], flat6: [3, 84, 2, .118] };

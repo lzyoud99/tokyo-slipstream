@@ -60,4 +60,19 @@ for (const id of Object.keys(R.REAL)) { if (R.REAL[id].keep) continue; const e =
     for (const h of [L, Q]) off = Math.max(off, Math.abs(Math.hypot(h.at[0], h.at[1]) - .175)); if (last) jump = Math.max(jump, Math.hypot(...L.wrist.map((v, i) => v - last[i]))); last = L.wrist; }
   const l = H.handPose(1, 0, rim), q = H.handPose(-1, 0, rim);
   out(off < 1e-9 && jump < .006 && most < 1.2 && Math.abs(l.wrist[0] + q.wrist[0]) < 1e-9 && Math.abs(l.wrist[1] - q.wrist[1]) < 1e-9 && H.handTurn(.1) > .099, 'hands stay on the steering wheel and let it slide', `at most ${(most * 57.3).toFixed(0)} degrees`); }
+{ // v110.74: the GT40: built to size, whole, with every panel, and each detail level lighter than the last
+  const P = await import('../../dist/vehicle-panels.mjs'), B = await import('../../dist/vehicle-bodywork.mjs'), count = m => m.parts.reduce((t, p) => t + p.faces.reduce((a, f) => a + f.i.length - 2, 0), 0);
+  const cars = [0, 1, 2].map(d => VM.get('gt40', '#1b2a5c', false, d)), m = cars[2], body = m.parts.find(p => p.component === 'body'), [lo, hi] = [0, 1, 2].map(k => Math.min(...body.v.map(v => v[k]))).map((v, k) => [v, Math.max(...body.v.map(q => q[k]))]).reduce((a, [x, y]) => [[...a[0], x], [...a[1], y]], [[], []]);
+  const size = hi.map((v, k) => v - lo[k]), wheels = V.measureWheels(m), F = P.panelFrame(m, wheels, V.cockpitFit(m)), front = wheels.find(w => w.front), rear = wheels.find(w => !w.front);
+  out(R.realScale('gt40', m) === null && Math.abs(size[2] - 4.146) < .01 && Math.abs(size[0] - 1.775) < .01 && Math.abs(hi[1] - 1.025) < .01, 'GT40: built to its own size, not scaled', [size[2], size[0], hi[1]].map(v => v.toFixed(3)).join(' x '));
+  out(wheels.length === 4 && Math.abs(front.center[2] - rear.center[2] - 2.413) < .005 && Math.abs(front.R - .315) < .005 && Math.abs(rear.R - .335) < .005, 'GT40: four wheels, 2.413 m wheelbase', wheels.map(w => w.id + ' ' + w.R.toFixed(3)).join(', '));
+  const has = new Set(body.faces.filter(f => f.material === 'paint').map(f => { const c = f.i.reduce((t, i) => t.map((v, k) => v + body.v[i][k] / f.i.length), [0, 0, 0]); return P.panelOf([-c[0], c[1], c[2]], [-f.normal[0], f.normal[1], f.normal[2]], F); }));
+  out(P.PANELS.every(p => has.has(p)) && P.ENGINE.gt40 === 'mid', 'GT40: every damage panel has paint on it, engine in the middle', P.PANELS.filter(p => !has.has(p)).join() || 'all ' + P.PANELS.length);
+  let bad = 0, uneven = 0; for (const c of cars) for (const p of c.parts) for (const f of p.faces) if (f.i.some(i => !p.v[i]?.every(Number.isFinite)) || !f.normal?.every(Number.isFinite)) bad++;
+  const at = new Set(body.v.map(v => v.map(x => Math.round(x * 1e4)).join())); for (const v of body.v) if (!at.has([-v[0], v[1], v[2]].map(x => Math.round(x * 1e4) + 0).join())) uneven++;
+  const seam = new Map(); for (const f of body.faces) f.i.forEach((a, k) => { const b = f.i[(k + 1) % f.i.length], q = Math.min(a, b) + '_' + Math.max(a, b); seam.set(q, (seam.get(q) || 0) + 1); });
+  const middle = [...seam].filter(([q, n]) => n === 1 && q.split('_').every(i => Math.abs(body.v[i][0]) < 1e-6 && body.v[i][1] > .5)).length;
+  out(!bad && !uneven && !middle && cars.every((c, k) => !k || count(c) > count(cars[k - 1])) && count(m) < 45000, 'GT40: sound, the same both sides, no gap down the middle', cars.map(count).join(' < ') + ' triangles');
+  const dressed = B.dressBody(m, { id: 'gt40', wheels, F }); out(dressed !== m && dressed.parts.every(p => p.v.every(v => v.every(Number.isFinite))), 'GT40: the shared body details fit it', dressed.parts.length - m.parts.length + ' parts added');
+}
 console.log(fail ? `${fail} FAILED` : 'all passed'); process.exit(fail ? 1 : 0);

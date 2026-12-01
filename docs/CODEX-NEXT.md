@@ -1,3 +1,25 @@
+# For Codex: v110.74 (branch `grove-slice-activities`)
+
+v110.74 adds the Ford GT40 Mk II. It has not been deployed. Confirm **V110.74 BETA** / **v110.74**.
+
+- **RIGHTS, before any public or paid release:** nobody has permission to use Ford's name, trademarks or the car's design, and there has been no legal review. Get permission or use an unbranded original design. The car has no race numbers, roundels, Ford lettering or 1966 race livery. No photo is shipped or used as a texture. See `docs/VEHICLE-SHAPE-CHECK.md`.
+- **Body** (`FLEET.gt40` in `vehicle-models.js`, the same text in `dev/vehicle-src/gt40.js`): made from a copy of the user's film project; the film files are unchanged. The left half is stored as packed whole numbers and mirrored. There is a normal body and a lighter one for detail 0 and 1. Adds about 180 kB to `vehicle-models.js`.
+- **Do not run `splice.py`.** It does not know about this block and would drop newer live edits.
+- **Set up as a garage car:** mid engine, rear drive, `track` suspension, V8 parts under the panels, multi-spoke wheels, all ten damage panels. It is built to size, so `keep: true` in `vehicle-real.mjs` stops it being scaled.
+- **Gameplay estimates:** 1,210 kg, 362 kW, grip, brakes and 330 km/h. The often-quoted 485 hp was not confirmed. The price comes from the normal formula.
+- **Shared, not its own:** the cabin (a modern dash and screen, with the wheel on the left) and the Corvette's V8 sound.
+- **Cockpit windows:** the game opens windows only above 0.8 m, but this windscreen starts at 0.68 m. A model can now set `glassFloor` (only the GT40 does), and its paint is cut along the window outlines. Before, a jagged edge hid the road. The GT40's driver's eye is also 6 cm lower and 10 cm further forward.
+- **Looked at:** the outside from several angles and the cockpit, by eye. In Bayshore at sunset it was driven for 5 s with key presses and no steering: 132 km/h after 4 s, then it left the road and hit something. Crash damage and repair were checked with simulated hits. In The Grove it was bought with test money ($6,000) using the real buttons, and drove out of the garage with key presses. Not checked: its handling in corners, its sound, other times of day, small screens and other browsers.
+- `fixed: true` sheets (lamps, openings) are marked closed so that the game does not lift their faces one by one, which opened cracks between them.
+- **Test:** `real-test.mjs` checks its size, wheels, panels, symmetry, centre seam, detail levels and shared body details.
+- **23 of 24 test files passed, in both full runs.** `test-grove.mjs` failed its "district traffic" check: moving traffic cars overlapped. The GT40 did not cause it, and it is not fixed.
+  - Every file that test loads is the same as in v110.73. It passed 12 times out of 12 on its own on each of v110.57, v110.73 and v110.74.
+  - Its traffic uses `Math.random`, and the test's own seeded numbers are never used. With 200 fixed sequences, v110.57, v110.73 and v110.74 all fail the same 5 (7, 65, 84, 130 and 188), with the same numbers: about 2.5%.
+  - The sequence for seed `s` starts at `x = s * 48271 % 2147483647`. Each number is `x = x * 16807 % 2147483647`, divided by 2147483647. Pass it to `makeTraffic(graph, rnd)`.
+  - In sequence 7, a car turning at about (231, -213) swings its front corner into one waiting at a red light. It has priority, so it ignores the other car and creeps forward while they overlap for about 2 s. Simply stopping it could block both cars. The other four were not traced.
+
+---
+
 # For Codex: v110.73 (branch `grove-slice-activities`)
 
 v110.73 lets players drive off in a running car without a fight, and stops light contact from adding wanted stars. It has not been deployed. Confirm **V110.73 BETA** / **v110.73**.

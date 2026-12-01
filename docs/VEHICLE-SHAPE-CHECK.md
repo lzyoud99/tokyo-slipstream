@@ -50,3 +50,24 @@ No full official size was found on 2026-12-01.
 ## Rights
 
 Car names, shapes and badges belong to their makers, and no permission has been obtained. Ask about permission, or use unbranded original designs, before any public or paid release.
+
+## Ford GT40 Mk II (added in v110.74)
+
+- **Source:** the user's own film project. `body.py` there measured its control points from one near-side-on photo of a
+  Mk II by Iain A Wanless (CC BY 2.0, Wikimedia Commons). The photo was used to judge shape only. It is not in the game and
+  is not used as a texture. The film files were not changed; the game's body was made from a copy of them.
+- **Game version:** the film's full surface was calculated first, then every 8th row and 4th column was kept. Against the
+  full surface, the kept skin is 0.32 mm off on average and 2.08 mm at worst (checked at points across one side, away from
+  the wheel arches and the tail cut). The low-detail version is 2.07 mm and 12.95 mm.
+- **Size:** 4.146 x 1.775 x 1.025 m with a 2.413 m wheelbase. The published figures used for the film are 4.14 x 1.778 x
+  1.029 m and 95.0 in (2.413 m); one source gives a lower roof, 39 in. The car is not scaled.
+- **Estimates:** tyre sizes, track, wheel design, snorkels, scoop, mirrors, lamp positions and tail details follow the
+  film model, which lists several of them as approximate. The spokes are a simple game design.
+- **Not checked:** the game car has not been overlaid on a photo. The film has its own side overlay. Front, rear and top
+  views were compared by eye only with the film project's description, not with photos. The cabin is the game's default,
+  with the steering wheel on the left; the real cars were usually right-hand drive. The sound is the game's Corvette V8.
+- **Performance:** gameplay estimates. 485 hp is often quoted but was not confirmed for this car.
+- **Left out on purpose:** race numbers, roundels, Ford lettering and the 1966 race livery.
+- **Rights:** nobody has permission to use Ford's name, trademarks or the car's design, and there has been no legal review.
+  Before any public or paid release, get permission or replace it with an unbranded original design. The same applies to the
+  other real cars in the game.
