@@ -1,4 +1,5 @@
 import { buildRelief, RELIEF } from './grove-relief.mjs';
+import { cone, roadLamp, roadPalm, truss, tyre } from './grove-roadside.mjs';
 import { TOWER, airliner, controlTower, garageTrim, signFrame } from './grove-fixtures.mjs';
 import { dockCover, dockStrip, dockPlate, walkDetails, roadDetails } from './grove-street-details.mjs';
 import { makePropColliders, addTrackColliders } from './grove-colliders.mjs';
@@ -354,7 +355,7 @@ export function buildGroveWorld(app, data, design, raster, terrain = null) {
       for (const s2 of [-w / 2 - .2, w / 2 + .2]) c2.lit.box(cx + nx * s2, 0, cz + nz * s2, .14, 5.05, .14, '#9aa0a5', '#9aa0a5', cl.h);
       // a taper of cones across the lanes before it, and a ROAD CLOSED AHEAD panel on the shoulder 160 m out
       for (let k = 0; k < 14; k++) { const t = -11 + k * 1.7, d = 14 + k * 3.2, x = cl.p[0] - u[0] * d + nx * t, z = cl.p[1] - u[1] * d + nz * t;
-        c2.lit.ellipsoid(x, .38, z, .22, .38, .22, '#ee6a1f', 6, 3); c2.lit.box(x, 0, z, .5, .04, .5, '#202020'); tris += 30; }
+        tris += cone(c2.lit, x, z); }
       const ap = [cl.p[0] - u[0] * 160 + nx * 11.5, cl.p[1] - u[1] * 160 + nz * 11.5], g2 = new Geometry(), P2 = (s2, y) => [ap[0] + nx * s2, y, ap[1] + nz * s2];
       g2.polygon([P2(2.2, 2.2), P2(-2.2, 2.2), P2(-2.2, 4.4), P2(2.2, 4.4)], '#ffffff', [nn, nn, nn, nn]);
       lift(g2, 0); attach(app, 'Closure ahead ' + cl.id, [[g2.mesh(device, [1, 1, 0, 1, 0, 0, 1, 0]), unlitTextured(canvasTexture(device, textCanvas(['ROAD CLOSED', 'AHEAD'], { w: 400, h: 200, bg: '#e8641e', border: '#202020', fg: '#202020' }), 'Closed ahead ' + cl.id))]], root);
@@ -379,8 +380,7 @@ export function buildGroveWorld(app, data, design, raster, terrain = null) {
       for (const r of runs) {
         ribbon(r, 12, .022, '#c8c3b8', { kind: 'lit' }); ribbon(r, 9, .03, '#ffffff', { kind: 'road' }); dashes(r, .12, .04, '#e7c24a', 3, 5);
         for (let i = 0; i < r.length; i += 8) { const p = r[i], q = r[Math.min(r.length - 1, i + 1)], h = headingOf(p, q), lx = p[0] + Math.cos(h) * 5.6 * sd, lz = p[1] - Math.sin(h) * 5.6 * sd, c2 = chunkOf(lx, lz);
-          c2.lit.beam([lx, 0, lz], [lx, 8, lz], .09, '#7e858b', 6); c2.lit.beam([lx, 8, lz], [lx - Math.cos(h) * 2 * sd, 8.2, lz + Math.sin(h) * 2 * sd], .06, '#7e858b', 5);
-          c2.glow.box(lx - Math.cos(h) * 2.2 * sd, 8.05, lz + Math.sin(h) * 2.2 * sd, .4, .12, .7, '#fff3d0'); tris += 40; }
+          tris += roadLamp(c2.lit, c2.glow, lx, lz, { H: 8, reach: 2, dx: -Math.cos(h) * sd, dz: Math.sin(h) * sd, radius: .09 }); }
       }
       let lastPole = null;
       for (let i = 0; i < poles.length; i += 7) {
@@ -390,9 +390,7 @@ export function buildGroveWorld(app, data, design, raster, terrain = null) {
         if (lastPole) for (const k of [-1, 0, 1]) { const ox = Math.cos(h) * k, oz = -Math.sin(h) * k; c2.lit.beam([lastPole[0] + ox, 10.35, lastPole[1] + oz], [p[0] + ox, 10.35, p[1] + oz], .015, '#262626', 3); tris += 6; }
         lastPole = p;
         // palms and shrubs between the poles and the frontage street
-        if (R() < .6) { const q = off(33 + R() * 4)[i]; if (!blocked(q)) { const H2 = 7 + R() * 4; c2.lit.beam([q[0], 0, q[1]], [q[0], H2, q[1]], .2, '#8f7a5c', 5);
-          for (let f = 0; f < 6; f++) { const a2 = f / 6 * Math.PI * 2, dx = Math.cos(a2) * 3, dz = Math.sin(a2) * 3; c2.lit.polygon([[q[0], H2, q[1]], [q[0] + dx - dz * .15, H2 - 1.2, q[1] + dz + dx * .15], [q[0] + dx + dz * .15, H2 - 1.2, q[1] + dz - dx * .15]], f % 2 ? '#2f7a36' : '#3f8c3c'); }
-          tris += 20; } }
+        if (R() < .6) { const q = off(33 + R() * 4)[i]; if (!blocked(q)) { const H2 = 7 + R() * 4; tris += roadPalm(c2.lit, q[0], q[1], H2, i); } }
         if (R() < .5) { const q = off(22 + R() * 3)[i]; if (!blocked(q)) { c2.lit.ellipsoid(q[0], .7, q[1], 1.6, .9, 1.6, '#4f8a45', 6, 3); tris += 30; } }
       }
       // two rows of buildings (shops and houses in front, offices and condos behind) and a cross street every ~230 m
@@ -565,9 +563,8 @@ export function buildGroveWorld(app, data, design, raster, terrain = null) {
       if (Math.abs(turn) < 2) continue;
       const h = headingOf(a, b), s = Math.sign(turn), off = T.width / 2 + 3.2, x = p[0] - Math.cos(h) * s * off, z = p[1] + Math.sin(h) * s * off;
       const g = chunkOf(x, z).lit;
-      for (let k = 0; k < 3; k++) g.beam([x, k * .3, z], [x, k * .3 + .28, z], .38, k % 2 ? '#1c1c1e' : '#2a2a2c', 8);
+      for (let k = 0; k < 3; k++) triangles += tyre(g, x, k * .3, z, .38, .29, ['#1f2123', '#2a2c2f', '#b9322b'][(i + k) % 9 === 0 ? 2 : k % 2]);   // v110.76
       props.add(x, z, .4, .9, 'tyre stack');
-      triangles += 50;
     }
     // timber post-and-rail fences round the run-off: solid as exact rails (v110.47 QA: the 0.5 m raster stroke on the
     // 1 m grid missed cells, so the car drove through 43% of the fence line); posts 0.14 m, rails to 1.08 m
@@ -584,6 +581,8 @@ export function buildGroveWorld(app, data, design, raster, terrain = null) {
     // start / finish gantry with the track name
     const s0 = T.center[0], h = T.start.heading, cx = Math.cos(h), cz = -Math.sin(h), g = chunkOf(...s0).lit, half = T.width / 2 + 1;
     for (const sd of [-1, 1]) g.beam([s0[0] + cx * sd * half, 0, s0[1] + cz * sd * half], [s0[0] + cx * sd * half, 7.4, s0[1] + cz * sd * half], .16, '#3a3d40', 6);
+    triangles += truss(g, [s0[0] - cx * half, 7.75, s0[1] - cz * half], [s0[0] + cx * half, 7.75, s0[1] + cz * half], .5, '#3a3d40');   // v110.76: above the sign, which stays 5.75 to 7.45 m up
+    for (const sd of [-1, 1]) g.beam([s0[0] + cx * sd * half, 7.3, s0[1] + cz * sd * half], [s0[0] + cx * sd * half, 8.05, s0[1] + cz * sd * half], .12, '#3a3d40', 6);
     const tex = canvasTexture(device, textCanvas(['REGATTA PARK', 'DIRT LOOP'], { bg: '#7a3b18', border: '#f2d29a' }), 'Dirt loop sign');
     sign(s0[0], s0[1], 6.6, h, T.width + 1, 1.7, tex, false, false);   // its colliders: addTrackColliders
     ribbon([[s0[0] + cx * T.width / 2, s0[1] + cz * T.width / 2], [s0[0] - cx * T.width / 2, s0[1] - cz * T.width / 2]], .6, .02, '#f2f2ee', { kind: 'lit' });

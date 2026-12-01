@@ -27,6 +27,7 @@ import { aimSun, asphaltMaterial, buildAtmosphere, contactMaterial } from './pla
 import { buildEffects } from './playcanvas-effects.mjs';
 import { trafficContact } from './grove-police.mjs';
 import { signalLamp, signalStand } from './grove-fixtures.mjs';
+import { farBlock, roadLamp, roadPalm, truss } from './grove-roadside.mjs';
 import { buildAudio, engineFor } from './playcanvas-audio.mjs';
 import { GARAGE, PAINTS, buildCar, modelTrafficStyle, poseRig, trafficRig, performance as perfOf } from './playcanvas-vehicles.mjs';
 import { TRAFFIC_COLORS } from './playcanvas-traffic.mjs';
@@ -164,22 +165,17 @@ function buildHighway(app, textCanvas) {
   lit.box(HX - SHOULDER - 1.8, 0, EXIT_AT + EXIT_LEN - 2, 4.4, .9, .5, '#bdbcb5');   // exit lane end wall
   for (let z = 20; z < L; z += 60) {
     const x = HX + SHOULDER + .35;
-    lit.beam([x, .85, z], [x, 10, z], .12, '#8a9096', 6);
-    lit.beam([x, 10, z], [x - 3, 10.3, z], .08, '#8a9096', 5);
-    glow.box(x - 3.2, 10.05, z, .5, .15, .9, '#fff3d0');
+    roadLamp(lit, glow, x, z, { y0: .85, H: 10, reach: 3 });   // v110.76 (grove-roadside.mjs)
   }
   // palms and low Miami buildings beyond the verges
   const rnd = (() => { let v = 7; return () => ((v = (Math.imul(v, 1664525) + 1013904223) >>> 0) / 4294967296); })();
   for (let z = 10; z < L; z += 34) for (const side of [-1, 1]) {
     const x = HX + side * (17 + rnd() * 12), H = 7 + rnd() * 3;
-    lit.beam([x, 0, z], [x, H, z], .2, '#8f7a5c', 5);
-    for (let f = 0; f < 6; f++) { const a = f / 6 * Math.PI * 2, dx = Math.cos(a) * 3, dz = Math.sin(a) * 3;
-      lit.polygon([[x, H, z], [x + dx - dz * .15, H - 1.2, z + dz + dx * .15], [x + dx + dz * .15, H - 1.2, z + dz - dx * .15]], f % 2 ? '#2f7a36' : '#3f8c3c');
-      lit.polygon([[x, H, z], [x + dx + dz * .15, H - 1.2, z + dz - dx * .15], [x + dx - dz * .15, H - 1.2, z + dz + dx * .15]], '#25602c'); }
+    roadPalm(lit, x, z, H, z + side);
   }
   for (let z = 0; z < L; z += 70 + rnd() * 50) for (const side of [-1, 1]) {
     const w = 16 + rnd() * 26, d = 14 + rnd() * 30, h = 6 + rnd() * (rnd() < .2 ? 40 : 14), x = HX + side * (75 + rnd() * 70);
-    lit.box(x, 0, z, w, h, d, ['#e9e4d8', '#d8dcd6', '#f0e2cc', '#cfd6dc', '#e6d4c4'][Math.floor(rnd() * 5)], '#9a9a94');
+    farBlock(lit, x, z, w, h, d, ['#e9e4d8', '#d8dcd6', '#f0e2cc', '#cfd6dc', '#e6d4c4'][Math.floor(rnd() * 5)], Math.round(z + w));
   }
   const roadMat = asphaltMaterial(device); roadMat.diffuseVertexColor = true; roadMat.update();
   const tile = new pc.Entity('I-95 tile'); root.addChild(tile);
@@ -198,7 +194,7 @@ function buildHighway(app, textCanvas) {
     // advance gantry 450 m before, exit gantry at the gore
     for (const dz of [-450, -8]) {
       for (const x of [HX + SHOULDER + .4, HX - SHOULDER - (dz > -100 ? 4 : 0) - .4]) frame.beam([x, 0, EXIT_AT + dz], [x, 7.6, EXIT_AT + dz], .2, '#6c7378', 8);
-      frame.box(HX - (dz > -100 ? 2 : 0), 7.25, EXIT_AT + dz, 2 * SHOULDER + (dz > -100 ? 4.8 : 1), .45, .45, '#6c7378');
+      { const m = HX - (dz > -100 ? 2 : 0), half = (2 * SHOULDER + (dz > -100 ? 4.8 : 1)) / 2; truss(frame, [m - half, 7.475, EXIT_AT + dz], [m + half, 7.475, EXIT_AT + dz], .45); }
     }
     if (!ex.open) for (let k = 0; k < 4; k++) frame.beam([HX - EDGE - 1 - k * .85, 0, EXIT_AT + 42], [HX - EDGE - 1 - k * .85, 1, EXIT_AT + 42], .32, k % 2 ? '#e8742a' : '#f4f4f0', 8);
     attach(app, 'Exit frame ' + ex.id, [[frame.mesh(device), material(.2)]], group);

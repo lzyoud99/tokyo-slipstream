@@ -214,4 +214,21 @@ const spawnAt = (near, minD, maxD) => { for (let k = 0; k < 200; k++) { const e 
   { const g = new Geometry(), lit = new Geometry(); F.garageTrim(g, lit, (u, y, v) => [u, y, v], { W: 6, H: 3.6, D: .7, out: [0, 0, 1] });
     const bad = points(g, lit).filter(([x, y, z]) => y < 3.6 && Math.abs(x) < 3 || y < 2.4 && z > .72).length; out(!bad && sound(g) && sound(lit), 'garage entrance: its trim leaves the opening clear', bad ? bad + ' points' : `${(g.indices.length + lit.indices.length) / 3} triangles`); }
 }
+{ // v110.76: roadside and waterfront pieces: sound, counted, inside what is solid, and light enough for the endless I-95
+  const { Geometry } = await import('../../dist/playcanvas-world.mjs'), W = await import('../../dist/grove-roadside.mjs'), F = await import('../../dist/grove-fixtures.mjs');
+  const pts = g => Array.from({ length: g.positions.length / 3 }, (_, i) => g.positions.slice(i * 3, i * 3 + 3)), made = draw => { const g = new Geometry(), n = draw(g); return { g, n, p: pts(g), ok: g.positions.concat(g.normals).every(Number.isFinite) && n === g.indices.length / 3 && n > 0 }; };
+  const wide = (m, r) => m.p.some(([x, , z]) => Math.hypot(x, z) > r + 1e-6), glow = new Geometry();
+  const pylon = made(g => W.pylon(g, 0, 0, 0, 1.6)), tyre = made(g => W.tyre(g, 0, 0, 0, .38, .29)), cone = made(g => W.cone(g, 0, 0));
+  out(pylon.ok && !wide(pylon, W.PYLON) && Math.max(...pylon.p.map(q => q[1])) < 1.661, 'course pylon: no wider or taller than its solid part', `${pylon.n} triangles`);
+  out(tyre.ok && !wide(tyre, .4) && cone.ok && !wide(cone, .3), 'tyres and cones keep to their size', `${tyre.n} and ${cone.n} triangles`);
+  const palm = made(g => W.roadPalm(g, 0, 0, 8, 3)), lamp = made(g => { const before = glow.indices.length, n = W.roadLamp(g, glow, 0, 0, { y0: .85 }); return n - (glow.indices.length - before) / 3; }), block = made(g => W.farBlock(g, 0, 0, 30, 20, 25, '#e9e4d8', 41)), beam = made(g => W.truss(g, [-12, 7.5, 0], [12, 7.5, 0], .45));
+  const low = palm.p.filter(([x, y, z]) => y < 2 && Math.hypot(x, z) > .3).length + lamp.p.filter(([x, y, z]) => y < 4 && Math.hypot(x, z) > .1201).length + beam.p.filter(([, y]) => y < 7.1).length;
+  out([palm, lamp, block, beam].every(m => m.ok) && !low, 'I-95 palms, lamps, buildings and trusses: sound, clear below', `palm ${palm.n}, lamp ${lamp.n}, building ${block.n}, truss ${beam.n} triangles`);
+  // the tile's own numbers: 1500 m, two palms every 34 m, a lamp every 60 m, two buildings every 70 to 120 m; drawn four times
+  const tile = Math.ceil(1500 / 34) * 2 * palm.n + 25 * (lamp.n + 12) + 2 * Math.ceil(1500 / 70) * block.n; out(tile * 4 < 80000, 'I-95: the repeated tile stays light', `at most ${Math.round(tile / 100) / 10}k for one tile, ${Math.round(tile * 4 / 1000)}k for four`);
+  const boat = made(g => W.dinghy(g, 0, 0, 0)), solid = boat.p.filter(([x, y, z]) => y < 1.5 && (Math.abs(x) > .8501 || Math.abs(z) > 2.6001)).length; out(boat.ok && !solid, 'dinghy: hull and trailer inside their solid box', solid ? solid + ' points outside' : `${boat.n} triangles`);
+  const roof = made(g => W.thatch(g, 0, 0, 5.8, 3.8, 7.6)), top = made(g => W.lantern(g, 0, 8, 0)), under = roof.p.filter(([, y]) => y < 3).length; out(roof.ok && top.ok && !under && Math.min(...top.p.map(q => q[1])) >= 8, 'thatch hangs no lower than 3 m; the lantern stands on its roof', `${roof.n} and ${top.n} triangles`);
+  const lift = made(g => W.liftDetails(g, 0, 0)), between = lift.p.filter(([x, y, z]) => y > .5 && y < 2.4 && Math.abs(z) < 1.2).length; out(lift.ok && !between, 'service lift: the space for a car stays clear', `${lift.n} triangles`);
+  { const at = y => { const g = new Geometry(); return F.signFrame(g, (u, v) => [u, v], y + 2.4, 4, 1.2, { ground: y }); }; out(at(0) === at(14), 'sign frames are the same on a hill', `${at(14)} triangles`); }
+}
 console.log(fail ? `${fail} FAILED` : 'all passed'); process.exit(fail ? 1 : 0);

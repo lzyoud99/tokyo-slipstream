@@ -12,6 +12,8 @@
  *  Hot spots: a blue P sign on a post at each, so the lots read in the world as well as on the map.
  * Everything sits on the ground (terrain + road relief) and nothing floats: signs stand on posts, paint is laid in short
  * pieces that follow the surface. */
+import { signFrame } from './grove-fixtures.mjs';
+import { liftDetails, pylon as drawPylon } from './grove-roadside.mjs';
 const DEG = 180 / Math.PI;
 
 export function buildActivityWorld(ctx, course, chop) {
@@ -64,12 +66,13 @@ export function buildActivityWorld(ctx, course, chop) {
     const cx = Math.cos(heading) * a, cz = -Math.sin(heading) * a;
     for (const s of [-1, 1]) { const px = x + cx * s * .92, pz = z + cz * s * .92; posts.beam([px, Y(px, pz) - .2, pz], [px, yb + y1, pz], .07, '#4a4e52', 6); world.props.add(px, pz, .07, y1 + .1, 'activity sign post'); }
     posts.box(x, yb + y0 - .06, z, w + .08, .1, .08, '#30353a', '#30353a', heading);
+    // v110.76: a frame and lamps. The panel stays as it was (only its posts are solid)
+    signFrame(posts, (u, v) => [x + Math.cos(heading) * u + Math.sin(heading) * v, z - Math.sin(heading) * u + Math.cos(heading) * v], yb + bottom + h / 2, w, h, { back: false, lamps: w > 2, ground: yb });
     signs.push(e); return e;
   }
   // an orange-and-white pylon (solid at its drawn radius)
   function pylon(x, z, h = 1.15) {
-    const y = Y(x, z); for (let k = 0; k < 5; k++) solidG.beam([x, y + k * h / 5, z], [x, y + (k + 1) * h / 5, z], .14, k % 2 ? '#f4f4f0' : '#ff6a1a', 8);
-    solidG.beam([x, y + h, z], [x, y + h + .06, z], .16, '#ff6a1a', 8); world.props.add(x, z, .14, h + .06, 'course pylon');
+    drawPylon(solidG, x, Y(x, z), z, h); world.props   /* v110.76 */.add(x, z, .14, h + .06, 'course pylon');
   }
 
   /* ---------------------------------------------------------------- Bayshore Precision */
@@ -160,7 +163,7 @@ export function buildActivityWorld(ctx, course, chop) {
     groundText(tex(canvas('GARAGE', { w: 640, h: 128, clear: true, border: null, fg: '#ffd374', font: 'bold 110px system-ui, sans-serif' }), 'Garage GARAGE'), d.x + ofx * 4.2, d.z + ofz * 4.2, d.heading, 4.6, .95);
     // lit bollards each side of the portal (solid)
     for (const s of [-1, 1]) { const p = [d.x + ofx * 1.4 + orx * s * 4.1, d.z + ofz * 1.4 + orz * s * 4.1], y = Y(...p);
-      solidG.beam([p[0], y, p[1]], [p[0], y + .9, p[1]], .13, '#2b2f33', 10); glow.beam([p[0], y + .9, p[1]], [p[0], y + 1.05, p[1]], .135, '#ffd374', 10); world.props.add(p[0], p[1], .13, 1.05, 'garage bollard'); }
+      solidG.beam([p[0], y, p[1]], [p[0], y + .9, p[1]], .13, '#2b2f33', 10); for (const b of [.3, .42]) solidG.beam([p[0], y + b, p[1]], [p[0], y + b + .05, p[1]], .134, '#ffd374', 10); solidG.beam([p[0], y + 1.05, p[1]], [p[0], y + 1.1, p[1]], .134, '#2b2f33', 10); glow.beam([p[0], y + .9, p[1]], [p[0], y + 1.05, p[1]], .135, '#ffd374', 10); world.props.add(p[0], p[1], .13, 1.05, 'garage bollard'); }
     // the street sign at the drive's mouth (two-sided, across the pavement, facing along 27th Avenue)
     const ms = [d.x + ofx * (streetAt - 3) + orx * 5.2, d.z + ofz * (streetAt - 3) + orz * 5.2];
     sign(ms[0], ms[1], out + Math.PI / 2, 3.6, 1.2, canvas(['GARAGE', 'Grove at Grand Bay · residents'], { w: 768, h: 240, bg: '#111418', border: '#ffd374', fg: '#ffd374', font: 'bold 96px system-ui, sans-serif', sub: 'bold 40px system-ui, sans-serif' }), 1.35, 'Garage street sign');
@@ -180,6 +183,7 @@ export function buildActivityWorld(ctx, course, chop) {
       sb.box(x0 + 3, 0, z, .32, 2.9, .32, '#c43c2c', '#c43c2c', 0); sb.box(x0 + 3, 0, z, .7, .04, .7, '#3a3f44', '#3a3f44', 0);
       for (const a of [-1, 1]) sb.box(x0 + 3 + a * .7, .28, z - s * .55, .12, .08, 1.1, '#9aa0a5', '#9aa0a5', 0); }
     sb.box(x0 + 3, 2.86, cz, .25, .18, 3.5, '#c43c2c', '#c43c2c', 0);
+    liftDetails(sb, x0 + 3, cz);   // v110.76
     // tool wall: red cabinets, a pegboard, a tyre rack
     for (let k = 0; k < 4; k++) sb.box(x0 + .35, 0, cz - 3.2 + k * .82, .6, 1, .78, '#b8352a', '#9a2b22', 0);
     sb.box(x0 + .06, 1.25, cz - 1.6, .04, 1.2, 3.4, '#6d6f63', '#6d6f63', 0);

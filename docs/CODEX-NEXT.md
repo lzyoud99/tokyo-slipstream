@@ -1,3 +1,19 @@
+# For Codex: v110.76 (branch `grove-slice-activities`)
+
+v110.76 remodels the activity props, the dirt loop, the endless I-95 mode, the scenery beyond I-95 and more of the waterfront. It has not been deployed. Confirm **V110.76 BETA** / **v110.76**.
+
+- **New `grove-roadside.mjs`** (pure): course pylons, cones, tyres, light palms, road lamps, trusses, distant buildings, thatch, the yacht club's lantern, the trailer dinghy and the service lift's parts.
+- **Solid parts are unchanged:** pylons (.14 m), tyre stacks (.4 m), gantry legs, sign posts, bollards and the boats' boxes. Pylons used to be drawn slightly wider than their solid part at the top; now they are not.
+- **Activity signs** gain frames, and the wider ones gain lamps. `signFrame` takes `ground`, so its height rules work on hills. Painted markings, lettering, boards and the P signs' panels are unchanged.
+- **Endless I-95:** the random numbers are used in the same order, so palms and buildings stay where they were. Its tile is drawn four times, and the test limits the new palms, lamps and buildings to 80,000 triangles in all. The road, markings, barriers and exit signs' panels are unchanged.
+- **Beyond I-95:** palms, street lamps and cones are new. Barricades, utility poles, wires and shrubs are unchanged. The city buildings there were not checked.
+- **Waterfront:** Monty's palapas have layered thatch over their old roof. The yacht club has a lantern, only where its footprint's centre is inside its walls; its walls, arches and flagpole are unchanged. The sailing centre's boats have real hulls and trailers.
+- **Still using v110.57 drawing code:** Roadster thrusters, 2D weather, the Ninja rider's view, and cockpit dashes and gauges.
+- **Test:** `onfoot-test.mjs` checks sizes, clearance, triangle counts and the I-95 limit.
+- **Known:** the random traffic overlap in `test-grove.mjs` (see v110.74) is not fixed.
+
+---
+
 # For Codex: v110.75 (branch `grove-slice-activities`)
 
 v110.75 remodels The Grove's traffic signals, airliners, control tower, sign frames and garage entrance. It has not been deployed. Confirm **V110.75 BETA** / **v110.75**.

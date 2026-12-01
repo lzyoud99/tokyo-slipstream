@@ -101,14 +101,14 @@ export function controlTower({ lit, gloss }, x, z) {
 }
 
 /* ---------- a sign's frame, the ribs behind it and lamps along its top. The panel (w x h, middle at height y) is solid and
- * .12 m thick; nothing here is thicker than that below head height. a(u, v): along the panel, then out from its front */
-export function signFrame(g, a, y, w, h, { back = true, lamps = true } = {}) {
+ * .12 m thick; nothing here is thicker than that below head height. a(u, v): along the panel, then out from its front. y counts from the same level as `ground` */
+export function signFrame(g, a, y, w, h, { back = true, lamps = true, ground = 0 } = {}) {
   return counted([g], () => {
     const W = w / 2, H = h / 2, P = (u, up, v = 0) => { const [x, z] = a(u, v); return [x, y + up, z]; };
     for (const up of [-H, H]) g.beam(P(-W, up), P(W, up), .05, '#565d62', 4);
     for (const u of [-W, W]) g.beam(P(u, -H), P(u, H), .05, '#565d62', 4);
-    if (back && y - H > 2.2) for (let k = 1, n = Math.max(2, Math.round(w / 2)); k < n; k++) g.beam(P(-W + w * k / n, -H + .05, -.09), P(-W + w * k / n, H - .05, -.09), .04, '#6d757a', 4);
-    if (lamps && y + H > 2.6) for (let k = 0, n = Math.max(1, Math.round(w / 3)); k < n; k++) { const u = -W + w * (k + .5) / n; g.beam(P(u, H), P(u, H + .22, .5), .02, '#565d62', 4); g.beam(P(u - .18, H + .2, .5), P(u + .18, H + .2, .5), .055, '#2f3539', 6); }
+    if (back && y - H - ground > 2.2) for (let k = 1, n = Math.max(2, Math.round(w / 2)); k < n; k++) g.beam(P(-W + w * k / n, -H + .05, -.09), P(-W + w * k / n, H - .05, -.09), .04, '#6d757a', 4);
+    if (lamps && y + H - ground > 2.6) for (let k = 0, n = Math.max(1, Math.round(w / 3)); k < n; k++) { const u = -W + w * (k + .5) / n; g.beam(P(u, H), P(u, H + .22, .5), .02, '#565d62', 4); g.beam(P(u - .18, H + .2, .5), P(u + .18, H + .2, .5), .055, '#2f3539', 6); }
   });
 }
 

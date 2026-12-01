@@ -1,5 +1,6 @@
 import { ROW, offsetRing, addBuilding, PALETTE } from './grove-buildings.mjs';
 import { parapet, rooftop } from './grove-building-details.mjs';
+import { dinghy, lantern, thatch } from './grove-roadside.mjs';
 
 /* Coconut Grove landmarks, modelled one by one on their OSM footprints (ids from building-index.csv / START-HERE.md).
  * Built from the same pieces as grove-buildings.mjs (facade atlas rows for walls, lit trim geometry for depth,
@@ -259,6 +260,7 @@ function cityHall(t, ring, ctx) {
 function palapa(t, k, x, z, r, h) {
   for (const a of [0, 1, 2, 3]) { const ang = a / 4 * Math.PI * 2 + .4; k.columns([[x + Math.cos(ang) * r * .62, z + Math.sin(ang) * r * .62]], 0, h * .55, .16, '#6b4a30'); }
   const N = 12, eave = h * .5, rim = [];
+  k.tris += thatch(t.trim, x, z, r, eave, h);   // v110.76: layers over the plain roof below
   for (let i = 0; i < N; i++) { const a = i / N * Math.PI * 2; rim.push([x + Math.cos(a) * r, z + Math.sin(a) * r]); }
   for (let i = 0; i < N; i++) {
     const p = rim[i], q = rim[(i + 1) % N], mx = (p[0] + q[0]) / 2 - x, mz = (p[1] + q[1]) / 2 - z, ml = Math.hypot(mx, mz);
@@ -306,6 +308,8 @@ function clubhouse(t, ring, ctx, seed) {
   for (const e of E) if (e.l > 6 && (e === w || e.l > 14)) { const n = Math.floor(e.l / 3.4); for (let i = 0; i < n; i++) k.arch(e, (i + .5) / n, 2.2, 0, 2.3, '#3b3a36', '#ffffff', .1); }
   for (const e of E) k.slab(e, FH - .2, .3, .22, '#ffffff', .3);
   k.hipRoof(r, H, Math.min(3, Math.sqrt(Math.abs(area(r))) * .14), '#b8613f', .8);
+  // v110.76: a lantern on the roof, at the footprint's middle when that is inside it
+  { const c = centroid(r), rise = Math.min(3, Math.sqrt(Math.abs(area(r))) * .14); if (inside(r, c[0], c[1])) k.tris += lantern(t.trim, c[0], H + rise - .5, c[1]); }
   // flagpole with the burgee
   if (w) { const p = k.at(w, .5), f = [p[0] + w.n[0] * 9, p[1] + w.n[1] * 9]; t.trim.beam([f[0], 0, f[1]], [f[0], 14, f[1]], .08, '#ededed', 6);
     t.trim.polygon([[f[0], 13.9, f[1]], [f[0] + w.d[0] * 1.8, 13.4, f[1] + w.d[1] * 1.8], [f[0], 12.9, f[1]]], '#1f3f86', null); t.trim.polygon([[f[0], 12.9, f[1]], [f[0] + w.d[0] * 1.8, 13.4, f[1] + w.d[1] * 1.8], [f[0], 13.9, f[1]]], '#1f3f86', null); k.tris += 14; }
@@ -318,11 +322,8 @@ function clubAnnex(t, ring, ctx, seed) {
 // ---------------------------------------------------------------- US Sailing Center Miami
 function sailboat(t, k, x, z, hd) {
   const c = Math.cos(hd), s = Math.sin(hd);
-  t.trim.box(x, 0, z, 1.6, .55, 5.2, '#4a4f55', '#4a4f55', hd); // trailer
+  k.tris += dinghy(t.trim, x, z, hd);   // v110.76
   t.props?.addBox(x, z, hd, 1.7, 5.2, 1.5, 'boat on trailer');   // v110.47 (QA): the trailer and the hull on it are solid
-  t.trim.ellipsoid(x, 1.05, z, .85, .45, 2.6, '#f7f7f4', 8, 3);
-  t.trim.beam([x + s * .3, 1.3, z + c * .3], [x + s * .3, 8.5, z + c * .3], .05, '#c9cdd0', 5);
-  k.tris += 70;
 }
 function usSailing(t, ring, ctx, seed) {
   const k = kit(t), r = clean(ring), E = edgesOf(r), FH = 4.2, H = 2 * FH, clad = '#d3d9dd';
