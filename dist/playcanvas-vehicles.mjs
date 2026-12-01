@@ -4,7 +4,7 @@ import { Geometry, attach } from './playcanvas-world.mjs';
 import { buildV109Traffic } from './playcanvas-traffic.mjs';
 import { PANELS, ENGINE, panelFrame, panelOf } from './vehicle-panels.mjs';
 import { dressBody } from './vehicle-bodywork.mjs';
-import { HEAVY } from './vehicle-heavy.mjs';
+import { HEAVY, loft } from './vehicle-heavy.mjs';
 import { buildRider } from './vehicle-rider.mjs';
 import { onWeather } from './playcanvas-atmosphere.mjs';
 import { installPanels } from './vehicle-damage-rig.mjs';
@@ -677,9 +677,15 @@ function buildBike(app, entry, id, paint, parent, rims = null) {
   brakeLights(rig);
   const riderEntity = attach(app, 'Rider', geometryMeshes(device, partsToGeometry(source, rider)).meshes, rig.bodyPivot);
   riderEntity.render.castShadows = true;
+  // the side stand (shown while the bike is parked): its foot meets the ground when the bike leans left by standLean
+  const standLean = .2, out = .32, foot = out * Math.tan(standLean), leg = { id: 'stand', parts: [], paint: '#1d2024' };
+  const ring = (x, y, z, r) => Array.from({ length: 8 }, (_, k) => { const a = k / 8 * Math.PI * 2; return [x + Math.cos(a) * r * .5, y + Math.cos(a) * r, z + Math.sin(a) * r]; });
+  loft(leg, [ring(-.12, .27, -.02, .014), ring(-out, foot + .02, -.1, .011)], () => ['trim', '#23272c']);
+  loft(leg, [0, .012].map(h => [[-out - .03, foot + h, -.14], [-out + .03, foot + h, -.14], [-out + .03, foot + h, -.06], [-out - .03, foot + h, -.06]]), () => ['trim', '#14171a']);
+  const stand = attach(app, 'Side stand', geometryMeshes(device, partsToGeometry(source, leg)).meshes, rig.bodyPivot); stand.enabled = false;
   rig.dent = () => {}; rig.repair = () => {};
   const b = model.bounds;
-  return { ...rig, model, bounds: b, carId: id, entry, special: false, bike: true, rider: riderEntity, paint: PAINTS[paint] || paint,
+  return { ...rig, model, bounds: b, carId: id, entry, special: false, bike: true, rider: riderEntity, stand, standLean, paint: PAINTS[paint] || paint,
     seat: model.seat, mass: entry.mass, perf: performance(entry), width: Math.max(.35, b.max[0]), length: b.max[2] - b.min[2] };
 }
 

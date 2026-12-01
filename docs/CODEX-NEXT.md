@@ -1,3 +1,17 @@
+# For Codex: v110.64 (branch `grove-slice-activities`)
+
+v110.64 fixes falls, getting up, and getting off the bike. It has not been deployed. Confirm **V110.64 BETA** / **v110.64**.
+
+- **Falls:** a person's own body now follows the ragdoll (`fromRagdoll` in `grove-people.mjs`), then blends into getting up (`snapshot`, `blendFrom`). The plain figures remain only for someone without a body. Pedestrians get up facing the way they lie, then turn.
+- **Recovery wait:** v110.63's shorter wait never took effect, because `settled` already means a second of lying still. The player now starts getting up after 0.35 s of lying still.
+- **Timing:** pedestrian poses now use game time. They used the real clock, so a slow frame could cut the movement short.
+- **Bike:** it tips over gradually after a crash, and leans on a side stand when parked. `rider.away` keeps the rider hidden once off the bike. Before, a camera change brought the rider back.
+- **Loaner:** starting Precision no longer leaves a copy of you standing at the Garage Office.
+
+Checked in The Grove by stepping the game at 1/60 s: getting in and out of a Civic, loaner start and return, getting off and back on the bike, one bike crash and nearby pedestrians. Falling and getting up join without a jump. Still to play by hand: slopes, walls, crowds, thefts and other browsers.
+
+---
+
 # For Codex: v110.63 (branch `grove-slice-activities`)
 
 v110.63 adds movements for getting up and for getting in and out of cars. It has not been deployed. Confirm **V110.63 BETA** / **v110.63**.

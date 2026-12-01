@@ -242,8 +242,30 @@ export function buildHumanRig(pc, app, kit, look, parent = app.root) {
   const hipY = parts[0].at[1], leg = .245 * look.height, size = look.height / 1.75;
   const beat = look.height * 37 + look.build * 91;                   // each person idles in their own time
   const st = { air: 0, land: 0, v: null, turn: 0, vy: 0, guard: 0, last: 0, y: null, yaw: null, wasAir: false };
+  // a joint turned so its limb runs from point a to point b (limbs hang down their own -y), its x axis along `side`
+  const ax = new pc.Vec3(), ay = new pc.Vec3(), az = new pc.Vec3(), m4 = new pc.Mat4(), qa = new pc.Quat(), va = new pc.Vec3();
+  const aim = (joint, a, b, side) => {
+    ay.set(a[0] - b[0], a[1] - b[1], a[2] - b[2]); if (ay.length() < 1e-4) return; ay.normalize();
+    ax.set(side[0], side[1], side[2]); ax.sub(va.copy(ay).mulScalar(ax.dot(ay)));
+    if (ax.length() < 1e-3) { ax.set(0, 0, 1); ax.sub(va.copy(ay).mulScalar(ax.dot(ay))); }
+    ax.normalize(); az.cross(ax, ay);
+    m4.set([ax.x, ax.y, ax.z, 0, ay.x, ay.y, ay.z, 0, az.x, az.y, az.z, 0, 0, 0, 0, 1]); qa.setFromMat4(m4); joint.setRotation(qa);
+  };
   return {
     root, joints, look,
+    /* v110.64 follow a ragdoll (grove-ragdoll.mjs): P its points in the world, I their numbers by name */
+    fromRagdoll(P, I) {
+      const at = n => P[I[n]], hips = at('lHi').map((v, k) => v - at('rHi')[k]), sh = at('lSh').map((v, k) => v - at('rSh')[k]);
+      joints.pelvis.setPosition((at('lHi')[0] + at('rHi')[0]) / 2, (at('lHi')[1] + at('rHi')[1]) / 2, (at('lHi')[2] + at('rHi')[2]) / 2);
+      aim(joints.pelvis, at('chest'), at('pelvis'), hips); aim(joints.torso, at('neck'), at('chest'), sh); aim(joints.head, at('head'), at('neck'), sh);
+      for (const k of ['L', 'R']) { const s = k === 'L' ? 'l' : 'r';
+        aim(joints['upper' + k], at(s + 'Sh'), at(s + 'El'), sh); aim(joints['fore' + k], at(s + 'El'), at(s + 'Ha'), sh);
+        aim(joints['thigh' + k], at(s + 'Hi'), at(s + 'Kn'), hips); aim(joints['shin' + k], at(s + 'Kn'), at(s + 'Ft'), hips);
+        joints['foot' + k].setLocalEulerAngles(22, 0, 0); }
+    },
+    /* where every joint is now, and: ease from that into the normal poses (from this rig or another of the same kind) */
+    snapshot() { return { p: joints.pelvis.getPosition().clone(), r: joints.pelvis.getRotation().clone(), local: Object.fromEntries(Object.entries(joints).map(([k, j]) => [k, j.getLocalRotation().clone()])) }; },
+    blendFrom(from, time = .5) { st.from = from; st.fromT = 0; st.fromTime = time; },
     /* start a one-off movement ('rise', 'exit', 'enter'); null stops it */
     play(name) { st.act = name ? { name, t: 0 } : null; },
     get acting() { return st.act ? st.act.name : null; },
@@ -323,6 +345,13 @@ export function buildHumanRig(pc, app, kit, look, parent = app.root) {
       // the head stays level and looks ahead (into a turn, or about while standing)
       const glance = (Math.sin(t * .37) * 16 + Math.sin(t * .91) * 7) * idle * (1 - st.guard);
       joints.head.setLocalEulerAngles(-lean * .75 - pitch * .55 + Math.sin(t * .6) * 2 * idle, -twist * .6 + headTurn * .4 + glance + Math.max(-14, Math.min(14, st.turn * 7)), -bank * .7);
+      if (st.from) {
+        const u = clamp01(st.fromT / st.fromTime), k = 1 - u * u * (3 - 2 * u); st.fromT += dt;
+        for (const key of Object.keys(joints)) if (key !== 'pelvis' && st.from.local[key]) joints[key].setLocalRotation(qa.slerp(joints[key].getLocalRotation(), st.from.local[key], k));
+        va.lerp(joints.pelvis.getPosition(), st.from.p, k); qa.slerp(joints.pelvis.getRotation(), st.from.r, k);
+        joints.pelvis.setPosition(va); joints.pelvis.setRotation(qa);
+        if (u >= 1) st.from = null;
+      }
     },
     setVisible(v) { root.enabled = v; }
   };

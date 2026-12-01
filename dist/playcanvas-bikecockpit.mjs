@@ -122,7 +122,7 @@ export function bikeCockpit(app, bike) {
     /* v110.37: the rider's view is v109's (ninja-cockpit109.mjs, a 2D overlay over the road); the 3D bike, rider and
      * the older 3D cockpit are hidden under it */
     setView(cockpit) {
-      bike.rider.enabled = !cockpit; root.enabled = false;
+      bike.rider.enabled = !cockpit && !bike.rider.away; root.enabled = false;   // away: off the bike (v110.64)
       for (const r of bike.bodyPivot.findComponents('render')) if (r.entity !== bike.rider) r.enabled = !cockpit;
       overlay.show(cockpit);
     },

@@ -32,6 +32,7 @@ export function installPhase2(ctx) {
       human.root.setPosition(p.x + ox, p.y + .005, p.z + oz); human.root.setEulerAngles(0, p.heading * 180 / Math.PI, 0); human.pose(p.phase || 0, p.speed || 0, { air: p.y > ground + .08, punch: p.punch, dt }); },
     setVisible(v) { human.root.enabled = v; boarding = null; stepOut = null; human.play(null); },
     play: name => human.play(name),
+    blendFrom: from => human.blendFrom(from),
     get rising() { return human.acting === 'rise'; }
   };
   let boarding = null, stepOut = null;
@@ -251,6 +252,8 @@ export function installPhase2(ctx) {
     solid: (x, z) => raster.solidAt(x, z),
     circle: (x, z, r) => world.props.circle(x, z, r, 0, PERSON.height)
   };
+  // v110.64 nobody on the bike: changing the camera view must not bring the rider back
+  const dismount = P => { if (P.rider) { P.rider.away = true; P.rider.enabled = false; } };
   function exitCar() {
     if (state.place !== 'roam' || state.mode !== 'driving' || (state.jet?.alt || 0) > .2) return;
     // v110.48: out at once, at any speed (no ragdoll wait): at speed you jump out with some of the car's momentum and
@@ -266,10 +269,11 @@ export function installPhase2(ctx) {
     if (!spot) { showBanner('No room to open the door', '', 1.2); return; }
     const sp = state.speed, fx = Math.sin(state.heading), fz = Math.cos(state.heading);
     if (!fast) { state.speed = 0; state.vLat = 0; state.yawRate = 0; }
-    else if (P.bike) { if (P.rider) P.rider.enabled = false; state.bikeDown = true; state.speed *= .5; }   // the riderless bike goes down and slides
+    else if (P.bike) { state.bikeDown = true; state.speed *= .5; }   // the riderless bike goes down and slides
     lastCar = { obj: P, x: state.x, z: state.z, heading: state.heading, width: P.width, length: P.length };
     const carry = fast ? Math.min(6, Math.abs(sp) * .35) * Math.sign(sp) : 0;
     Object.assign(person, { x: spot[0], z: spot[1], heading: state.heading, y: undefined, vx: fx * carry, vz: fz * carry, vy: fast ? 1.2 : 0 });
+    dismount(P);
     footCam.yaw = state.heading; mouseLook.yaw = 0; mouseLook.pitch = 0; state.mode = 'onfoot'; P.cabin.setView(false); P.setBrake?.(false); clearInput();
     if (!P.bike) P.openDoor?.(doorSide, fast ? 2 : 1.1);   // the door swings open as you get out (shuts behind you)
     if (fast) audioSfx?.('thump', .5);
@@ -277,13 +281,14 @@ export function installPhase2(ctx) {
     if (!fast && !P.bike) { const dx = state.x - spot[0], dz = state.z - spot[1], d = Math.hypot(dx, dz) || 1; stepOut = { t: 0, x: dx / d * .45, z: dz / d * .45 }; rig.play('exit'); }
   }
   // thrown off the bike (the page's ragdoll has settled): on foot where the body lies, the bike where it fell
-  function ejectTo(x, z, heading) {
+  function ejectTo(x, z, heading, from = null) {
     const P = getPlayer(); lastCar = { obj: P, x: state.x, z: state.z, heading: state.heading, width: P.width, length: P.length };
     Object.assign(person, { x, z, heading, y: undefined, vx: 0, vz: 0, vy: 0 }); footCam.yaw = heading;
+    dismount(P);
     state.mode = 'onfoot'; P.cabin.setView(false); clearInput(); rig.setVisible(true); setPrompt('');
-    rig.play('rise');                                          // v110.63: you get up from where you fell
+    rig.play('rise'); if (from) rig.blendFrom(from);           // you get up from how you fell
   }
-  const upright = P => { if (P.rider) P.rider.enabled = true; state.bikeDown = false; };
+  const upright = P => { if (P.rider) { P.rider.away = false; P.rider.enabled = true; } state.bikeDown = false; };
   function enterOwn() {
     if (!lastCar) return;
     upright(lastCar.obj);
@@ -327,6 +332,7 @@ export function installPhase2(ctx) {
     loanerParking = { lastCar, abandoned };
     if (abandoned) abandoned.obj.root.enabled = false;
     getPlayer().root.enabled = false;
+    rig.setVisible(false);                                     // v110.64: you are in the loaner, not still at the office
     lastCar = abandoned = null;
   }
   function restoreLoaner() {

@@ -13,7 +13,7 @@ import { installPhase2 } from './grove-phase2.mjs';
 import { installActivities } from './grove-activities-page.mjs';   // Claude (activity slice): Bayshore Precision + Chop Shop guidance
 import { bindFullscreenButtons } from './fullscreen.mjs';
 import { bindChaseView, bindDrawDistance } from './settings109.mjs';
-import { ACTIONS, makeLook, buildHumanRig, humanGeometry, outfitOf, personMaterial } from './grove-people.mjs';
+import { ACTIONS, PLAYER_LOOK, makeLook, buildHumanRig, humanGeometry, outfitOf, personMaterial } from './grove-people.mjs';
 import { UPGRADES, UPGRADE_LABEL, RIMS, TRIMS, loadMods, saveMods, tunedPerf, suspOverrides, rideDrop, caliperColors, trimRecolor, modsSummary } from './garage-tune.mjs';
 import { makeCollisionOverlay } from './collision-overlay.mjs';
 import { installHud109 } from './hud109.mjs';
@@ -393,6 +393,9 @@ function buildRagdollPool(app, n) {
   }
   function draw(slot, rd) {
     const P = rd.p;
+    // v110.64: the person's own body falls (the plain parts below are only for someone without one)
+    const own = slot.user?.rig;
+    if (own?.fromRagdoll) { slot.g.enabled = false; own.root.enabled = true; own.fromRagdoll(P, I); return; }
     LIMBS.forEach(([a, b, r], i) => {
       const A = P[I[a]], B = P[I[b]], e = slot.limbs[i]; dir.set(B[0] - A[0], B[1] - A[1], B[2] - A[2]); const L = dir.length() || .01; dir.mulScalar(1 / L);
       axis.cross(up, dir); const s2 = axis.length(), c2 = up.dot(dir);
@@ -408,8 +411,8 @@ function buildRagdollPool(app, n) {
     const hd = P[I.head]; slot.head.setPosition(hd[0], hd[1], hd[2]); slot.head.setRotation(q); slot.head.setLocalScale(.12, .13, .125);
   }
   return {
-    take(user, outfit) { const s2 = pool.find(p => !p.user) || pool.reduce((m, p) => (p.user.rag?.age || 0) > (m.user.rag?.age || 0) ? p : m); if (s2.user) { s2.user.rag = null; s2.user.slot = null; s2.user.w = null; } s2.user = user; dress(s2, outfit); s2.g.enabled = true; return s2; },
-    release(slot) { slot.user = null; slot.g.enabled = false; },
+    take(user, outfit) { const s2 = pool.find(p => !p.user) || pool.reduce((m, p) => (p.user.rag?.age || 0) > (m.user.rag?.age || 0) ? p : m); if (s2.user) { if (s2.user.rig) s2.user.rig.root.enabled = false; s2.user.rag = null; s2.user.slot = null; s2.user.w = null; } s2.user = user; dress(s2, outfit); s2.g.enabled = true; return s2; },
+    release(slot) { if (slot.user?.rig) slot.user.rig.root.enabled = false; slot.user = null; slot.g.enabled = false; },
     draw,
     meshes: () => [...cache.values()],
     dispose() {
@@ -563,11 +566,13 @@ async function boot() {
   // stand up where it lies (on foot, the bike beside you: Enter rides on)
   let thrown = null;
   const riderOutfit = ['#c4ef6a', '#1d1f24', '#c68c62', '#2a1d14'];
+  let fallRig = null;                                                          // your own body while you fall (built once)
+  const fallBody = () => fallRig ||= buildHumanRig(pc, app, { Geometry, attach, material }, PLAYER_LOOK);
   function throwRider(vel) {
     const h = state.heading, y0 = gy(state.x, state.z) + .55;
     const rag = makeRagdoll(state.x, state.z, h, y0); strike(rag, vel[0] * 1.05, vel[2] * 1.05, .6);
-    const user = { rag }; user.slot = ragdolls.take(user, riderOutfit);
-    thrown = { user, t: 0 }; player.rider && (player.rider.enabled = false);
+    const user = { rag, rig: fallBody() }; user.slot = ragdolls.take(user, riderOutfit);
+    thrown = { user, t: 0 }; if (player.rider) { player.rider.away = true; player.rider.enabled = false; }
     state.speed *= .25; state.vLat = 0; state.bikeDown = true; scare(state.x, state.z, 6);
     audio.sfx?.('thump', 1); showBanner('Thrown off', '', 2);
   }
@@ -578,7 +583,7 @@ async function boot() {
     const h = state.heading, side = (player.width || .95) + .35, lx = Math.cos(h) * side, lz = -Math.sin(h) * side;   // the left (driver's) side
     const x = state.x + lx, z = state.z + lz, v = state.speed * .85;
     const rag = makeRagdoll(x, z, h, gy(x, z) + .5); strike(rag, Math.sin(h) * v + Math.cos(h) * 1.5, Math.cos(h) * v - Math.sin(h) * 1.5, .9);
-    const user = { rag }; user.slot = ragdolls.take(user, riderOutfit);
+    const user = { rag, rig: fallBody() }; user.slot = ragdolls.take(user, riderOutfit);
     thrown = { user, t: 0, car: true }; player.cabin.setView(false);
     audio.sfx?.('thump', .8);
   }
@@ -592,10 +597,10 @@ async function boot() {
     const { user } = thrown; thrown.t += dt;
     stepRagdoll(user.rag, Math.min(dt, 1 / 30), wallsAt); ragdolls.draw(user.slot, user.rag);
     if (state.mode === 'driving' && !thrown.car) { state.speed *= Math.exp(-3 * dt); state.vLat = 0; }   // the riderless bike slides to a stop (a car rolls on)
-    if ((user.rag.settled && user.rag.still > .35) || thrown.t > 5.2) {   // v110.63: then about a second to get up
-      const pel = user.rag.p[RAGDOLL.I.pelvis], wasCar = thrown.car; clearThrown();
+    if (user.rag.still > .35 || thrown.t > 5.2) {                              // a moment lying still, then about a second to get up
+      const pel = user.rag.p[RAGDOLL.I.pelvis], wasCar = thrown.car, from = user.rig.snapshot(); clearThrown();
       const top = user.rag.p[RAGDOLL.I.neck], faceX = top[0] - pel[0], faceZ = top[2] - pel[2];   // get up facing the way the body lies
-      if (!wasCar) state.speed = 0; phase2.ejectTo(pel[0], pel[2], Math.hypot(faceX, faceZ) > .15 ? Math.atan2(faceX, faceZ) : state.heading);
+      if (!wasCar) state.speed = 0; phase2.ejectTo(pel[0], pel[2], Math.hypot(faceX, faceZ) > .15 ? Math.atan2(faceX, faceZ) : state.heading, from);
     }
   }
   const scare = (x, z, secs = 8) => { panic.x = x; panic.z = z; panic.until = performance.now() / 1000 + secs; };
@@ -608,10 +613,12 @@ async function boot() {
         const pel = w.rag.p[RAGDOLL.I.pelvis];
         // knocked down (a punch, a slow bump): after lying still a moment they get up where they lie and run off
         if (w.knocked && w.rag.settled && w.rag.still > 2.2 && w.w) {
+          const from = w.rig.snapshot(), neck = w.rag.p[RAGDOLL.I.neck];
+          w.riseYaw = Math.atan2(neck[0] - pel[0], neck[2] - pel[2]);                  // up facing the way they lie, then turn away
           ragdolls.release(w.slot); w.rag = null; w.knocked = false;
           const p0 = walkPose(w.w, w.s), rx0 = -Math.cos(p0.heading), rz0 = Math.sin(p0.heading), lat0 = w.side + (w.dodge || 0);
           w.ox = pel[0] - (p0.x + rx0 * lat0); w.oz = pel[2] - (p0.z + rz0 * lat0); scare(pel[0], pel[2], 12); w.fleeing = true;
-          w.rising = ACTIONS.rise.time; w.rig.play('rise');             // v110.63: up off the ground first, then away
+          w.rising = ACTIONS.rise.time; w.rig.play('rise'); w.rig.blendFrom(from);   // up off the ground first, then away
           continue;
         }
         if ((w.rag.settled && w.rag.still > 7) || w.rag.age > 20 || Math.hypot(pel[0] - state.x, pel[2] - state.z) > 260) { ragdolls.release(w.slot); w.rag = null; w.w = null; w.knocked = false; }
@@ -632,7 +639,13 @@ async function boot() {
       if (!w.rising && w.rig.acting) w.rig.play(null);              // out of view while getting up: do not play it late
       w.s += w.dir * w.speed * dt * (scared ? 3.4 : 1) * (w.stagger > 0 || w.rising > 0 ? 0 : 1);
       if (w.s > w.w.L - .5 || w.s < .5) { w.dir *= -1; w.s = Math.max(.5, Math.min(w.w.L - .5, w.s)); }
-      const p = walkPose(w.w, w.s), h = p.heading + (w.dir < 0 ? Math.PI : 0), rx = -Math.cos(p.heading), rz = Math.sin(p.heading);
+      const p = walkPose(w.w, w.s), away = p.heading + (w.dir < 0 ? Math.PI : 0);
+      let h = away;
+      if (w.riseYaw !== undefined) {
+        if (!w.rising) w.riseYaw += Math.atan2(Math.sin(away - w.riseYaw), Math.cos(away - w.riseYaw)) * (1 - Math.exp(-9 * dt));
+        h = w.riseYaw; if (!w.rising && Math.abs(Math.sin(away - h)) < .03 && Math.cos(away - h) > 0) w.riseYaw = undefined;
+      }
+      const rx = -Math.cos(p.heading), rz = Math.sin(p.heading);
       // step aside from the car (pedestrians are never hit)
       const dx = p.x + rx * w.side - state.x, dz = p.z + rz * w.side - state.z, d = Math.hypot(dx, dz);
       // step aside from an approaching car at a human sidestep (2.6 m/s): a slow car is always avoided, a fast one may not be
@@ -650,7 +663,7 @@ async function boot() {
       w.phase += pace * dt * (pace > 3 ? 2.3 : 4.4);
       const cam = camera.getPosition(), near = Math.hypot(cam.x - w.x, cam.z - w.z) < 55;
       w.e.setPosition(w.x, wy, w.z); w.e.setEulerAngles(0, h * degrees, 0); w.e.render.enabled = !near;
-      w.rig.root.enabled = near; if (near) { w.rig.root.setPosition(w.x, wy, w.z); w.rig.root.setEulerAngles(0, h * degrees, 0); w.rig.pose(w.phase, pace); }
+      w.rig.root.enabled = near; if (near) { w.rig.root.setPosition(w.x, wy, w.z); w.rig.root.setEulerAngles(0, h * degrees, 0); w.rig.pose(w.phase, pace, { dt }); }
       // hit by the player's car (its outline, 0.3 m of body radius): a ragdoll thrown with the car's velocity
       if (Math.abs(state.speed) > 2.5 && !((state.jet?.alt || 0) > 1.4)) {
         const fx = Math.sin(state.heading), fz = Math.cos(state.heading), ox = w.x - state.x, oz = w.z - state.z;
@@ -871,7 +884,7 @@ async function boot() {
     player = playerCache.get(key) || buildPlayer(app, atmosphere.layer, choice);
     playerCache.set(key, player); garagePlayer = player;
     if (!app.scene.layers.layerList.includes(player.cabin.layer)) app.scene.layers.insertOpaque(player.cabin.layer, app.scene.layers.layerList.length);
-    player.root.enabled = true; player.repair?.();
+    player.root.enabled = true; player.repair?.(); if (player.rider) player.rider.away = false;
     setCameraLayers();
     player.cabin.setView(cockpit && state.mode !== 'garage');
     playerShadow.setLocalScale(player.width * 1.3, 1, player.length * .58);
@@ -1021,6 +1034,7 @@ async function boot() {
     clearThrown();
     phase2?.onGarage();
     if (!career.owns(player.choice.id)) pickCar(STARTER_CAR);
+    if (player.rider) { player.rider.away = false; player.rider.enabled = true; state.bikeDown = false; }   // v110.64
     player.root.enabled = true;
     playerShadow.enabled = true;                                   // your own car back, police called off
     place('garage'); state.mode = 'garage';
@@ -1336,6 +1350,22 @@ async function boot() {
   const wheelieTilt = () => player.bike ? state.wheelie || 0 : 0;
   const wheelieLift = () => { const t = wheelieTilt(); if (!t) return 0; const ws = player.wheels, zr = Math.min(...ws.map(w => w.center[2])), zf = Math.max(...ws.map(w => w.center[2]));
     return t > 0 ? -zr * Math.sin(t) : zf * Math.sin(-t); };
+  /* v110.64 the bike tips over under gravity with a small bounce, and leans on its side stand when you get off */
+  const tip = { a: 0, v: 0, on: false };
+  function bikeRoll(dt) {
+    const bike = player.bike, parked = bike && !state.bikeDown && player.rider?.away && Math.abs(state.speed) < .3;
+    if (player.stand) player.stand.enabled = !!parked;
+    if (!bike) { tip.on = false; return state.roll; }
+    if (!state.bikeDown && !parked && !tip.on) { tip.a = state.roll; return state.roll; }
+    if (state.bikeDown) {
+      tip.on = true; tip.v += 9 * Math.sin(Math.max(.12, tip.a)) * dt; tip.a += tip.v * dt;
+      if (tip.a > 1.42) { tip.a = 1.42; tip.v = tip.v > .6 ? -tip.v * .25 : 0; }
+    } else {
+      tip.v = 0; const to = parked ? -player.standLean : state.roll; tip.a += (to - tip.a) * (1 - Math.exp(-9 * dt));
+      tip.on = parked || Math.abs(to - tip.a) > .004;
+    }
+    return tip.a;
+  }
   function placeScene(dt) {
     const showPlayerCar = state.place !== 'interior' && (state.mode !== 'onfoot' || phase2?.lastCar?.obj === player);
     player.root.enabled = playerShadow.enabled = showPlayerCar;
@@ -1355,7 +1385,7 @@ async function boot() {
     // v110.39: independent-wheel suspension over the ground relief (raised sidewalks and kerbs), weight transfer, landings
     const sus = rigSuspension(player, state, dt, { heightAt: state.place === 'roam' ? world.relief?.heightAt : null, base: state.jet ? state.jet.alt - (state.jet.floor || 0) : 0, flying: up });
     poseRig(player, sus ? { steer: state.wheelAngle, roll: sus.roll, pitch: sus.pitch, heave: sus.heave, travel: sus.travel,
-      spin: player.wheels.map(w => ((w.front ? state.wheelTravel : (state.rearTravel ?? state.wheelTravel)) / w.radius) % (Math.PI * 2)) } : { steer: state.wheelAngle, roll: up ? 0 : player.bike && state.bikeDown ? 1.42 : state.roll, pitch: up ? 0 : state.pitch - wheelieTilt(), heave: up ? 0 : state.suspension + wheelieLift(),
+      spin: player.wheels.map(w => ((w.front ? state.wheelTravel : (state.rearTravel ?? state.wheelTravel)) / w.radius) % (Math.PI * 2)) } : { steer: state.wheelAngle, roll: up ? 0 : bikeRoll(dt), pitch: up ? 0 : state.pitch - wheelieTilt(), heave: up ? 0 : state.suspension + wheelieLift(),
       spin: player.wheels.map(w => ((w.front ? state.wheelTravel : (state.rearTravel ?? state.wheelTravel)) / w.radius) % (Math.PI * 2)) });
     if (inBay() && !free.enabled) {
       // showroom orbit: slow auto-turn until dragged (kept inside the room)
@@ -1458,7 +1488,7 @@ async function boot() {
     if (state.mode === 'onfoot' || phase2.police.wanted) return;
     if (free.enabled) toggleFree();
     clearThrown();
-    if (player.rider) player.rider.enabled = true;
+    if (player.rider) { player.rider.away = false; player.rider.enabled = true; }
     state.bikeDown = false;
     lap.on = false;
     lap.current = null;
