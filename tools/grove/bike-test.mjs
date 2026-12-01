@@ -59,4 +59,17 @@ out(Math.sign(town.roll) === -Math.sign(town.lean) && Math.abs(Math.abs(town.rol
   for (let t = 0; t < 2; t += 1 / 120) advanceVehicle(st, { steer: 1, gas: .3 }, car, [], 1 / 120);
   out(st.lean === undefined && Math.abs(st.roll) < .08, 'cars still use the car model', `roll ${deg(st.roll)}° · yaw rate ${st.yawRate.toFixed(2)} rad/s`);
 }
+{ // the rider (vehicle-rider.mjs) reaches the bike's own controls, and its parts are closed and valid
+  const { createRequire } = await import('module');
+  globalThis.window ??= globalThis; globalThis.document ??= { createElement: () => ({ getContext: () => null, style: {} }), addEventListener() {} };
+  createRequire(import.meta.url)('../../dist/vehicle-models.js');
+  const { buildRider } = await import('../../dist/vehicle-rider.mjs'), VM = globalThis.VehicleModels;
+  const m = buildRider(VM.riderPose('sport')), b = VM.get('ninja', '#c8d3d2', false, 2), points = m.parts.flatMap(p => p.v);
+  const reach = q => Math.min(...points.map(v => Math.hypot(v[0] - q[0], v[1] - q[1], v[2] - q[2])));
+  const gaps = [1, -1].flatMap(s => [reach([s * b.bar.x, b.bar.y, b.bar.z]), reach([s * b.peg.x, b.peg.y, b.peg.z])]).concat(reach([0, b.seat.y, b.seat.z]));
+  out(gaps.every(g => g < .05), 'the rider reaches both bars, both pegs and the seat', gaps.map(g => (g * 100).toFixed(1)).join(', ') + ' cm');
+  let open = 0, bad = 0;
+  for (const p of m.parts) { const e = new Map(); for (const f of p.faces) { if (f.i.some(i => !p.v[i]?.every(Number.isFinite))) bad++; if (p.closed) f.i.forEach((a, k) => { const c = f.i[(k + 1) % f.i.length], key = Math.min(a, c) + '_' + Math.max(a, c); e.set(key, (e.get(key) || 0) + (a < c ? 1 : -1)); }); } if ([...e.values()].some(v => v)) open++; }
+  out(!open && !bad, 'the rider is built from closed, valid parts', `${m.parts.length} parts`);
+}
 process.exitCode = fail ? 1 : 0;

@@ -5,6 +5,7 @@ import { buildV109Traffic } from './playcanvas-traffic.mjs';
 import { PANELS, ENGINE, panelFrame, panelOf } from './vehicle-panels.mjs';
 import { dressBody } from './vehicle-bodywork.mjs';
 import { HEAVY } from './vehicle-heavy.mjs';
+import { buildRider } from './vehicle-rider.mjs';
 import { onWeather } from './playcanvas-atmosphere.mjs';
 import { installPanels } from './vehicle-damage-rig.mjs';
 
@@ -398,7 +399,7 @@ function makeRig(app, name, body, wheelSpecs, cg, parent = app.root) {
   bodyEntity.setLocalPosition(-cg[0], -cg[1], -cg[2]);
   let triangles = body.triangles;
   const wheels = wheelSpecs.map(spec => {
-    const mesh = wheelMeshes(device, spec.geometry);
+    const mesh = spec.mesh || wheelMeshes(device, spec.geometry);
     const mount = new pc.Entity(name + ' wheel ' + spec.id);
     root.addChild(mount);
     mount.setLocalPosition(...spec.center);
@@ -647,24 +648,27 @@ function bikeWheels(model) {
     .filter(t => t.mn[1] < .03 && t.mx[1] - t.mn[1] > .4);
   const parts = new Set(), specs = [];
   for (const t of tyres) {
+    const mine = new Set();
     for (const q of model.parts) {
       if (!q.v.length) continue;
       const b = bb(q), inside = [0, 1, 2].every(k => b.mn[k] >= t.mn[k] - .02 && b.mx[k] <= t.mx[k] + .02);
-      if (inside && Math.abs((b.mn[0] + b.mx[0]) / 2) < .12) parts.add(q);
+      if (inside && Math.abs((b.mn[0] + b.mx[0]) / 2) < .12) { parts.add(q); mine.add(q); }
     }
     const R = (t.mx[1] - t.mn[1]) / 2, zc = (t.mn[2] + t.mx[2]) / 2;
-    specs.push({ id: zc > 0 ? 'F' : 'R', front: zc > 0, side: 1, center: [0, R, zc], R, width: t.mx[0] - t.mn[0], disc: R * .62 });
+    specs.push({ id: zc > 0 ? 'F' : 'R', front: zc > 0, side: 1, center: [0, R, zc], R, width: t.mx[0] - t.mn[0], disc: R * .62, parts: mine });
   }
   return { specs, parts };
 }
 
 function buildBike(app, entry, id, paint, parent, rims = null) {
   const source = globalThis.VehicleModels, device = app.graphicsDevice;
-  const raw = source.get(id, PAINTS[paint] || paint, false, 2), model = scaleModel(raw, realScale(id, raw)), rider = source.get('rider', '#c4ef6a', false, 2);
+  const raw = source.get(id, PAINTS[paint] || paint, false, 2), model = scaleModel(raw, realScale(id, raw)), rider = buildRider(source.riderPose('sport'), '#c4ef6a');
   const { specs, parts } = bikeWheels(model);
   const body = geometryMeshes(device, partsToGeometry(source, model, p => parts.has(p)));
-  const wheels = specs.map(w => ({ ...w, geometry: { R: w.R, width: w.width, rim: w.R * .72, disc: w.disc, spokes: 3, side: 1, detail: 2,
-    caliperA: w.front ? -2.05 : -2.15, colors: { caliper: '#c4232f', caliperFace: '#de3a43', spoke: '#1c2226', spokeFace: '#2a3238', ...(rims || {}) } } }));
+  // the bike's own wheels (five twin spokes and drilled-through hubs), not the car wheels with their deep barrels
+  const rimColor = rims && rims.spokeFace ? face => face.color === '#151719' ? [rims.spokeFace, 'satin'] : null : null;
+  const wheels = specs.map(({ parts: mine, ...w }) => ({ ...w, geometry: { R: w.R, width: w.width },
+    mesh: { spin: geometryMeshes(device, partsToGeometry(source, model, p => !mine.has(p), [0, -w.R, -w.center[2]], null, false, rimColor)), fixed: { meshes: [], triangles: 0 } } }));
   // Pivot on the ground: the whole bike (wheels and rider too) leans about its contact line.
   const cg = [0, 0, 0];
   const rig = makeRig(app, model.name || entry.name, body, wheels, cg, parent);

@@ -1,3 +1,15 @@
+# For Codex: v110.62 (branch `grove-slice-activities`)
+
+v110.62 rebuilds the motorcycle rider and shows the bike's own wheels. It has not been deployed. Confirm **V110.62 BETA** / **v110.62**.
+
+- **Rider** (`vehicle-rider.mjs`): an original figure with a shaped body, full-face helmet, gloves and boots. It uses the same pose points as before (`VehicleModels.riderPose`), so the hands and feet stay on the bars and pegs. About 5,300 triangles, up from about 2,200. It is still one rigid piece that leans with the bike. The legacy page (`game.js`) keeps the old rider.
+- **Wheels:** the 3D bike used car wheels whose deep barrels looked like solid discs. It now uses the model's own five twin-spoke wheels. Wheel size, position and spin are unchanged. Garage rim colours apply to the rims and spokes. The red rear calliper that came with the car wheels is gone.
+- **Test:** `bike-test.mjs` checks the rider's reach and parts.
+
+Please test riding, leaning, steering, the rider's view, falling off and getting back on, and garage rim colours on the bike. The bike's bodywork has not changed, and the bike has only been compared with photo thumbnails.
+
+---
+
 # For Codex: v110.61 (branch `grove-slice-activities`)
 
 v110.61 rebuilds the traffic bus and pickup and improves the box truck. It has not been deployed. Confirm **V110.61 BETA** / **v110.61**.

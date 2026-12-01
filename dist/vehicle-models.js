@@ -3396,5 +3396,6 @@ function draw(ctx,m,project,depth,options={}){
  drawGlow(ctx,m,project,options);
 }
 Object.assign(V,{warm,warmProxy,trackVariant,gpuStats,frameStats,beginFrameStats,endFrameStats,lodFor,configs:C,editions,get,cargo,faces,draw,material,shade,build,triangulate,rendererStatus:()=>gpu?.gl?'WebGL depth rendering':'Canvas fallback',vector:{dot,cross,norm,sub}});
+V.riderPose=name=>RIDER_POSES[name]||RIDER_POSES.sport;/* v110.62: vehicle-rider.mjs uses the same pose points */
 root.VehicleModels=V;if(typeof module!=='undefined')module.exports=V;
 })(typeof window==='undefined'?globalThis:window);
