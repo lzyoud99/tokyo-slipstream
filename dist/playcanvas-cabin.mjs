@@ -2,6 +2,7 @@ import * as pc from './vendor/playcanvas-2.24.1.min.mjs';
 import { Geometry, attach, material } from './playcanvas-world.mjs';
 import { palette } from './playcanvas-atmosphere.mjs';
 import { makeCockpit109 } from './playcanvas-cockpit109.mjs';
+import { buildHands } from './playcanvas-hands.mjs';
 import { CARS, makeGearbox } from './playcanvas-engine109.mjs';
 
 /* Interior surfaces: lit by the sun through the glass plus a soft fill (window bounce light), so dark
@@ -12,7 +13,7 @@ function cabinMaterial(gloss) {
   if (cabinCache.has(gloss)) return cabinCache.get(gloss);
   const m = new pc.StandardMaterial();
   m.diffuseVertexColor = true; m.useSkybox = false; m.gloss = Math.max(gloss, .78); m.specular.set(.55, .56, .58);   // gloss black: sharp highlights
-  m.emissiveVertexColor = true; m.emissive.set(.07, .075, .08);   // low fill so blacks stay deep
+  m.emissiveVertexColor = true; m.emissive.set(.15, .155, .165);   // light from the windows (v110.66: a bit more)
   m.update(); cabinCache.set(gloss, m); return m;
 }
 
@@ -175,7 +176,7 @@ function carbonMaterial(device) {
   const m = new pc.StandardMaterial();
   m.diffuseMap = tex; m.diffuseVertexColor = true; m.useSkybox = false;
   m.gloss = .82; m.specular.set(.35, .35, .38); m.clearCoat = .6; m.clearCoatGloss = .9;
-  m.emissive.set(.1, .1, .11); m.emissiveVertexColor = true; m.update();
+  m.emissive.set(.17, .172, .185); m.emissiveVertexColor = true; m.update();
   return carbonMat = m;
 }
 // Alcantara: soft matte suede with a fine fibre grain.
@@ -188,7 +189,7 @@ function alcantaraMaterial(device) {
   const m = new pc.StandardMaterial();
   m.diffuseMap = tex; m.diffuseVertexColor = true; m.useSkybox = false;
   m.gloss = .8; m.specular.set(.5, .52, .55);
-  m.emissive.set(.07, .075, .08); m.emissiveVertexColor = true; m.update();
+  m.emissive.set(.15, .155, .165); m.emissiveVertexColor = true; m.update();
   return alcMat = m;
 }
 
@@ -268,7 +269,7 @@ export function buildCabin(app, body, skyLayer, options = {}) {
   const who = kit ? kit.id : null;                                    // v109 cockpit identity (edition aware: divo, r34...)
   const ws = fit ? Math.min(fit.wsY, fit.roof - .3) : .8613;
   // per-cockpit seat tweaks: the MX-5's folded top, the Batmobile's slot canopy, the Divo's short raked windscreen
-  const SEAT_FWD = { miata: .24, divo: .34 }, SEAT_UP = { batmobile: -.17, divo: .06 };
+  const SEAT_FWD = { miata: .24, divo: .34, roadster: -.27 }, SEAT_UP = { batmobile: -.17, divo: .06 };
   const dy = fit ? clamp(ws - .8613 + (SEAT_UP[who] || 0), -.2, 1.1) : 0, dz = fit ? clamp(fit.wsZ - .8699 + (SEAT_FWD[who] || 0), -1.2, 1.2) : 0;
   const dw = fit ? clamp(fit.halfW - 1.08, 0, .15) : 0;
   // keep the roof lining, visors, overhead console and mirror under the car's own roof
@@ -421,8 +422,13 @@ export function buildCabin(app, body, skyLayer, options = {}) {
   if (!openTop) alc.box(0, 1.185, (liningFront - .84) / 2, 1.18, .012, liningFront + .84, P.roof);   // roof lining, back to the header rail
   widen(m0); lower(m0);
   m0 = mark();
-  for (const s2 of [-1, 1]) alc.beam(fit ? [s2 * .66, wsBase[0] + .02, wsBase[1] - .03] : [s2 * .66, .88, .80], fit ? [s2 * .58, Math.min(1.17 - drop, wsTop[0] - .03), wsTop[1] - .03] : [s2 * .58, 1.17 - drop, .32], .035, IN ? P.pillar : ALC, 6);
-  outward(m0);
+  // v110.66: along the car's own windscreen edge (measured by cockpitFit), not at the Rennsport's fixed width
+  const edge = fit?.pillar && !openTop ? fit.pillar.map(([x, y, z]) => [x - .012, y - dy - .012, z - dz - .03]) : null;
+  if (!fit) for (const s2 of [-1, 1]) alc.beam([s2 * .66, .88, .80], [s2 * .58, 1.17 - drop, .32], .035, IN ? P.pillar : ALC, 6);
+  outward(m0); m0 = mark();
+  if (edge) for (const s2 of [-1, 1]) for (let k = 0; k + 1 < edge.length; k++) alc.beam([s2 * edge[k][0], edge[k][1], edge[k][2]], [s2 * edge[k + 1][0], edge[k + 1][1], edge[k + 1][2]], .03, shadeHex(P.pillar, 1.25), 8);
+  // a deep shelf from the dash to a windscreen that starts well ahead of it
+  if (fit && wsBase[1] > 1.0) { const z0 = .74, z1 = wsBase[1] - .03; alc.box(0, Math.min(.80, wsBase[0] - .055), (z0 + z1) / 2, 1.34, .02, z1 - z0, P.dashTop); }
   m0 = mark();
   if (!openTop && liningFront > .18) for (const s2 of [-1, 1]) alc.box(s2 * .33, 1.16, Math.min(.30, liningFront - .1), .34, .02, .16, IN ? P.pillar : ALC2);   // no visors under a far-back header (Divo)
   // Rear-view mirror on the windscreen: mount and housing (its glass shows the live rear feed).
@@ -431,6 +437,7 @@ export function buildCabin(app, body, skyLayer, options = {}) {
 
   // Steering wheel (round, alcantara rim, three spokes, crest hub, drive-mode dial, paddles).
   const wheel = new pc.Entity('GT3 RS wheel');
+  let rimAt = a => [.175 * Math.cos(a), .175 * Math.sin(a)], handMost = 1.15;
   {
     const w = new Geometry(), lit = new Geometry(), R0 = .175, r0 = .017;
     if (!kit) {
@@ -475,6 +482,7 @@ export function buildCabin(app, body, skyLayer, options = {}) {
       const flatBottom = ['flat', 'dshape', 'jesko', 'big'].includes(st), yoke = st === 'yoke', square = st === 'square';
       const rim = a => { if (!square) return [R * Math.cos(a), R * Math.sin(a)];
         const c = Math.cos(a), si = Math.sin(a), n = 2 / 3.4; return [R * Math.sign(c) * Math.abs(c) ** n, R * .95 * Math.sign(si) * Math.abs(si) ** n]; };
+      rimAt = rim; if (yoke) handMost = .55;                          // a yoke has no top to slide round
       const skip = a => { const d = Math.atan2(Math.sin(a + Math.PI / 2), Math.cos(a + Math.PI / 2));   // 0 at the bottom
         if (flatBottom && Math.abs(d) < .46) return true;
         if (yoke) { const t = Math.atan2(Math.sin(a - Math.PI / 2), Math.cos(a - Math.PI / 2)); return Math.abs(t) < .95; }
@@ -515,6 +523,7 @@ export function buildCabin(app, body, skyLayer, options = {}) {
   steeringColumn.setLocalPosition(...toBody([.36, wheelY, .29])); 
   steeringColumn.setLocalEulerAngles(-22, 0, 0);
   steeringColumn.addChild(wheel);
+  const hands = buildHands(app, steeringColumn, layer, rimAt, { most: handMost, trim: P.trim });
   // Instrument cluster (curved, behind the wheel) and central touchscreen, both live.
   let disp = null, info = null, dispEntity = null, kitTex = null;
   if (!kit) {
@@ -651,7 +660,7 @@ export function buildCabin(app, body, skyLayer, options = {}) {
 
   // ----- Shell inner surfaces: the body meshes again with front faces culled, flat dark trim.
   const inner = new pc.StandardMaterial();
-  { const c = new pc.Color().fromString('#090a0b'); inner.diffuse.set(c.r, c.g, c.b); inner.emissive.set(c.r * .7, c.g * .7, c.b * .7); } inner.gloss = .82; inner.specular.set(.5, .52, .55);   // gloss-black shell trim
+  { const c = new pc.Color().fromString(IN ? shadeHex(P.pillar, .95) : '#16181b'); inner.diffuse.set(c.r, c.g, c.b); inner.emissive.set(c.r * .22, c.g * .22, c.b * .22); } inner.gloss = .45; inner.specular.set(.12, .12, .13);   // soft pillar and roof trim (v110.66)
   inner.cull = pc.CULLFACE_FRONT; inner.useSkybox = false; inner.update();
   const innerShell = new pc.Entity('Shell interior');
   const isGlass = mi => mi.material && mi.material.gloss > .9 && mi.material.specular.r > .7;
@@ -742,7 +751,7 @@ export function buildCabin(app, body, skyLayer, options = {}) {
       feeds.forEach(f => { f.camera.camera.enabled = frame % 2 === 0; });
       // The steering wheel turns with the road wheels' actual angle at a fixed 10:1 ratio (0.42 rad = 240 deg).
       const turn = Number.isFinite(state.wheelTurn) ? state.wheelTurn : (state.steering || 0) * .2;
-      wheel.setLocalEulerAngles(0, 0, turn * 10 * 180 / Math.PI);
+      wheel.setLocalEulerAngles(0, 0, turn * 10 * 180 / Math.PI); hands.update(turn * 10);
       // Display: a plausible gear/rpm from road speed (the driving model can feed real values later).
       const v = state.speed * 3.6, ratios = [0, 18, 34, 52, 72, 95, 125, 400];
       gear = 1; while (gear < 7 && v > ratios[gear] * 1.05) gear++;

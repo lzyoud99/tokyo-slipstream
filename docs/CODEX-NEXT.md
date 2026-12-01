@@ -1,3 +1,17 @@
+# For Codex: v110.66 (branch `grove-slice-activities`)
+
+v110.66 improves the driving view. It has not been deployed. Confirm **V110.66 BETA** / **v110.66**.
+
+- **Hands** (`playcanvas-hands.mjs`): gloved hands and forearms on the steering wheel. They follow it at first (up to 66 degrees, less on a yoke), then let it slide through them. The forearms keep one length.
+- **Pillars:** `cockpitFit` now returns `pillar`, the windscreen's edge. Each car's trims follow it. They used the Rennsport's fixed width before, so they stood beside the real pillars. Open cars have none, and the Rennsport keeps its own.
+- **Light:** a little more light in the cabin, and the pillars and roof use the car's trim colour instead of near-black.
+- **Roadster:** the seat is further back, and a shelf fills the gap between the dash and the windscreen.
+- **Tests:** `real-test.mjs` checks the trims and the hands.
+
+Checked by eye at sunset, standing still: Supra (straight ahead), Roadster and Hellcat (wheel turned). Please look at the other cockpits, night and bright daylight, special editions, the Batmobile, the yoke, and the mirrors. Frame rate was not measured. The dashes, seats and consoles have no new shapes, and the bike's rider view is unchanged.
+
+---
+
 # For Codex: v110.65 (branch `grove-slice-activities`)
 
 v110.65 rebuilds the Roadster. It has not been deployed. Confirm **V110.65 BETA** / **v110.65**.

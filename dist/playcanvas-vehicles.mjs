@@ -622,7 +622,32 @@ export function cockpitFit(model) {
     if (!Number.isFinite(wsY)) { wsY = roof * .68; wsZ = 0; }
   }
   if (!Number.isFinite(wsTopY)) { wsTopY = roof; wsTopZ = wsZ - .5; }
-  return { roof, wsY, wsZ, wsTopY, wsTopZ, halfW };
+  return { roof, wsY, wsZ, wsTopY, wsTopZ, halfW, pillar: windscreenEdge(model, roof) };
+}
+/* v110.66: the windscreen's left or right edge from its base to its top: up to six [x, y, z] points (x positive), for the
+ * cockpit's pillar trims. null when there is no closed windscreen to follow. */
+function windscreenEdge(model, roof) {
+  let best = null;
+  for (const p of model.parts) {
+    if (p.material !== 'glass' || p.component === 'lamp' || p.component === 'mirror' || Math.max(...p.v.map(v => v[1])) < roof - .25) continue;
+    const segs = []; let lo = Infinity, hi = -Infinity;
+    for (const f of p.faces) { const n = f.normal || [0, 0, 0]; if (n[2] < .2 || n[1] < .1) continue;
+      f.i.forEach((i, k) => { const a = p.v[i], c = p.v[f.i[(k + 1) % f.i.length]]; segs.push([a, c]); lo = Math.min(lo, a[1]); hi = Math.max(hi, a[1]); }); }
+    if (hi - lo < .15 || best && hi - lo < best.hi - best.lo) continue;
+    best = { segs, lo, hi };
+  }
+  if (!best) return null;
+  const out = [];
+  for (let k = 0; k <= 5; k++) {
+    const y = best.lo + (best.hi - best.lo) * (.02 + .95 * k / 5); let hit = null;
+    for (const [a, c] of best.segs) { if ((a[1] - y) * (c[1] - y) > 0 || a[1] === c[1]) continue; const t = (y - a[1]) / (c[1] - a[1]), x = Math.abs(a[0] + (c[0] - a[0]) * t); if (!hit || x > hit[0]) hit = [x, y, a[2] + (c[2] - a[2]) * t]; }
+    if (hit) out.push(hit);
+  }
+  // leave out the rounded top corner, and any point narrower than the one above it (a pillar only gets wider downwards)
+  const all = out.length; while (out.length > 2 && out.at(-2)[0] - out.at(-1)[0] > .11) out.pop();
+  if (out.length < all) { const [a, c] = out.slice(-2), k = Math.min(1, Math.max(0, (roof - .025 - c[1]) / Math.max(.01, c[1] - a[1]))); out.push(c.map((v, i) => v + (v - a[i]) * k)); }   // carry on to the roof
+  const edge = []; for (const q of out.slice().reverse()) if (!edge.length || q[0] >= edge[0][0] - .02) edge.unshift(q);
+  return edge.length > 1 ? edge : null;
 }
 
 /* Per-car performance from the v109 stats, relative to the Rennsport tune (which keeps its own values):

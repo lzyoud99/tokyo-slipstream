@@ -49,4 +49,15 @@ for (const id of Object.keys(R.REAL)) { if (R.REAL[id].keep) continue; const e =
       if (Math.hypot(c[1] - w.R, c[2] - w.center[2]) < w.R * .95 && c[0] * w.center[0] < 0 && Math.abs(c[0]) > Math.abs(w.center[0])) bad.push(`${id} ${d}: a wheel is covered`); }
   }
   out(bad.length === 0, 'bus and pickup: same wheels, inside their bounds, wheels in view', bad.length ? [...new Set(bad)].slice(0, 4).join('; ') : 'near and far'); }
+{ // the cockpit's pillar trims follow each car's own windscreen: wider towards the base, inside the body, up to the roof
+  const bad = [];
+  for (const r of rows) { const f = V.cockpitFit(r.m), e = f.pillar; if (!e) { bad.push(r.id + ': none'); continue; }
+    if (e.length < 3 || e.some((q, i) => i && (q[1] <= e[i - 1][1] || q[0] > e[i - 1][0] + .021 || q[2] > e[i - 1][2] + .02)) || e[0][0] > f.halfW || e.at(-1)[1] > f.roof + .01 || e.at(-1)[1] < f.roof - .2) bad.push(r.id + ': ' + e.map(q => q.map(x => x.toFixed(2)).join('/')).join(' ')); }
+  out(bad.length === 0, 'cockpit pillar trims follow the windscreen', bad.length ? bad.slice(0, 3).join('; ') : `${rows.length} cars`); }
+{ // the driver's hands: they stay on the rim, follow the wheel smoothly, and never turn too far
+  const H = await import('../../dist/playcanvas-hands.mjs'), rim = a => [.175 * Math.cos(a), .175 * Math.sin(a)]; let off = 0, jump = 0, last = null, most = 0;
+  for (let t = -4.4; t <= 4.4; t += .02) { const a = H.handTurn(t), L = H.handPose(1, a, rim), Q = H.handPose(-1, a, rim); most = Math.max(most, Math.abs(a));
+    for (const h of [L, Q]) off = Math.max(off, Math.abs(Math.hypot(h.at[0], h.at[1]) - .175)); if (last) jump = Math.max(jump, Math.hypot(...L.wrist.map((v, i) => v - last[i]))); last = L.wrist; }
+  const l = H.handPose(1, 0, rim), q = H.handPose(-1, 0, rim);
+  out(off < 1e-9 && jump < .006 && most < 1.2 && Math.abs(l.wrist[0] + q.wrist[0]) < 1e-9 && Math.abs(l.wrist[1] - q.wrist[1]) < 1e-9 && H.handTurn(.1) > .099, 'hands stay on the steering wheel and let it slide', `at most ${(most * 57.3).toFixed(0)} degrees`); }
 console.log(fail ? `${fail} FAILED` : 'all passed'); process.exit(fail ? 1 : 0);
