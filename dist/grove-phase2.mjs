@@ -702,7 +702,13 @@ export function installPhase2(ctx) {
   }
 
   return {
-    person, police, doors, get lastCar() { return lastCar; }, get abandoned() { return abandoned; }, get inside() { return inside; },
+    person, police, doors, setNoPolice(disabled) {
+      police.setDisabled(disabled);
+      if (!disabled) return;
+      for (const u of policePool) { u.inUse = false; u.rig.root.enabled = false; }
+      audioSiren?.(Infinity);
+      if (wanted) { wanted.hidden = true; delete wanted.dataset.shown; wanted.replaceChildren(); }
+    }, get lastCar() { return lastCar; }, get abandoned() { return abandoned; }, get inside() { return inside; },
     punch() { if (state.mode === 'onfoot') punchQueued = true; },
     services, get theft() { return theft; }, chopWaypoint, spawnFoot, prepareLoaner, restoreLoaner, updateDrivePrompt, interact, exitCar, ejectTo, updateFoot, placeCamera, updatePolice, updateRoute, toggleMap, drawBig, setWaypoint, get waypoint() { return waypoint; }, get route() { return route; },
     untrackChop() { cancelTheft(); setWaypoint(null); activities.fail('Chop Shop objective stopped'); },

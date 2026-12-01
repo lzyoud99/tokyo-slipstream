@@ -42,8 +42,10 @@ export function policeStatus(P) {
 export function makePolice() {
   const P = { wanted: 0, heat: 0, lostT: 0, bustT: 0, seenT: 0, dispatchT: 0, busted: false, seen: false, last: null, units: [], events: [], clock: 0, why: '' };
   let incidents = [];
+  let disabled = false;
   /* who: the person, car or place it was done to. The same thing to the same target counts once (INCIDENT). */
   P.crime = (kind, who = null) => {
+    if (disabled) return false;
     if (who) {
       const known = incidents.find(q => q.kind === kind && q.who === who);
       if (known && P.clock - known.t < (INCIDENT[kind] || INCIDENT_TIME)) { if (kind !== 'steal') known.t = P.clock; return false; }
@@ -58,9 +60,19 @@ export function makePolice() {
   /* the target is now something else (a traffic car used again): what was done to it before no longer matters */
   P.forget = who => { incidents = incidents.filter(q => q.who !== who); };
   P.clear = () => { incidents = []; P.why = ''; P.wanted = 0; P.lostT = 0; P.bustT = 0; P.seenT = 0; P.last = null; for (const u of P.units) u.leaving = true; };
+  P.setDisabled = value => {
+    if (disabled === value) return;
+    disabled = value;
+    if (!disabled) return;
+    P.clear();
+    Object.assign(P, { spotted: false, seen: false, reportT: 0, dispatchT: 0, busted: false });
+    P.units.length = 0;
+    P.events.length = 0;
+  };
   /* one frame. target = { x, z, speed, heading, onFoot }; env = { solid(x, z), spawnAt(near, minD, maxD) -> {x, z, heading} | null }
    * units are plain objects the page renders ({ x, z, heading, speed, width, length, ... }); newUnit() makes one */
   P.update = (dt, target, env, newUnit) => {
+    if (disabled) return P;
     P.clock += dt;
     const W = P.wanted, want = POLICE.units[W];
     // line of sight: within range and nothing solid between (sampled every 4 m)

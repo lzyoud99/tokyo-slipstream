@@ -6,6 +6,7 @@ import { devFlags } from './playcanvas-physics.mjs';
  *   Infinite boost   the Roadster's jet tank never runs down
  *   Invincible       no damage: no dents, no power loss, no bent steering
  *   No-clip          drive through traffic, walls and buildings (the edge of the map stays closed)
+ *   No Police        disables wanted stars and pursuits in The Grove
  *   Hitboxes         the collision overlay (collision-overlay.mjs): every collider around the car
  *   Power            x1 / x2 / x4 engine power (top speed raised with it)
  *   Unlock all cars  every car in the garage, the secret one included
@@ -13,7 +14,7 @@ import { devFlags } from './playcanvas-physics.mjs';
 const DEV_HASH = '531d0717cf3012e092c4c6258004f677cae3fa5b80483dd849f33bf94d581d49';
 const KEY = 'tokyo-slipstream-dev', UNLOCK = 'tokyo-slipstream-dev-unlocked';
 const load = () => { try { return JSON.parse(sessionStorage.getItem(KEY) || '{}') || {}; } catch { return {}; } };
-export const dev = Object.assign({ infiniteBoost: false, invincible: false, noclip: false, power: 1, allCars: false, hitboxes: false }, load());
+export const dev = Object.assign({ infiniteBoost: false, invincible: false, noclip: false, power: 1, allCars: false, hitboxes: false, noPolice: false }, load());
 const save = () => { try { sessionStorage.setItem(KEY, JSON.stringify(dev)); } catch {} };
 const sync = () => { devFlags.noclip = dev.noclip; devFlags.power = dev.power; };
 sync();
@@ -25,9 +26,9 @@ async function sha256(text) {
 const unlocked = () => { try { return sessionStorage.getItem(UNLOCK) === '1'; } catch { return false; } };
 
 let installed = null;
-export function installDevMenu({ onUnlockCars = () => {}, onChange = () => {} } = {}) {
-  if (installed) { installed.cb = { onUnlockCars, onChange }; if (dev.allCars) onUnlockCars(); return installed; }   // once per page
-  const api = installed = { cb: { onUnlockCars, onChange } };
+export function installDevMenu({ onUnlockCars = () => {}, onChange = () => {}, hasPolice = false } = {}) {
+  if (installed) { installed.cb = { onUnlockCars, onChange, hasPolice }; if (dev.allCars) onUnlockCars(); return installed; }   // once per page
+  const api = installed = { cb: { onUnlockCars, onChange, hasPolice } };
   let buf = '';
   const style = document.createElement('style');
   style.textContent = `#devMenu{position:fixed;right:1rem;top:5.5rem;z-index:10000;width:15.5rem;padding:.7rem .85rem;border-radius:.6rem;background:rgba(10,14,22,.94);color:#ebe6dc;font:600 .85rem system-ui,sans-serif;box-shadow:0 8px 30px #0008}
@@ -45,7 +46,8 @@ export function installDevMenu({ onUnlockCars = () => {}, onChange = () => {} } 
       <label><input type="checkbox" data-k="noclip"> No-clip</label>
       <label><input type="checkbox" data-k="hitboxes"> Hitboxes (collision overlay)</label>
       <label>Power <select data-k="power"><option value="1">×1</option><option value="2">×2</option><option value="4">×4</option></select></label>
-      <label><input type="checkbox" data-k="allCars"> Unlock all cars</label>
+      <label><input type="checkbox" data-k="allCars"> ${api.cb.hasPolice ? 'Unlock Everything' : 'Unlock all cars'}</label>
+      ${api.cb.hasPolice ? '<label><input type="checkbox" data-k="noPolice"> No Police</label>' : ''}
       <div class="row"><button type="button" data-a="reset">Reset</button><button type="button" data-a="close">Close · Esc</button></div>`;
     for (const el of p.querySelectorAll('[data-k]')) {
       const k = el.dataset.k;
@@ -53,7 +55,7 @@ export function installDevMenu({ onUnlockCars = () => {}, onChange = () => {} } 
       el.addEventListener('change', () => { dev[k] = el.type === 'checkbox' ? el.checked : Number(el.value); save(); sync(); if (k === 'allCars' && dev.allCars) api.cb.onUnlockCars(); api.cb.onChange(dev); el.blur(); });
     }
     p.querySelector('[data-a=close]').onclick = () => p.remove();
-    p.querySelector('[data-a=reset]').onclick = () => { Object.assign(dev, { infiniteBoost: false, invincible: false, noclip: false, power: 1, allCars: dev.allCars, hitboxes: false }); save(); sync(); api.cb.onChange(dev); panel(); };
+    p.querySelector('[data-a=reset]').onclick = () => { Object.assign(dev, { infiniteBoost: false, invincible: false, noclip: false, power: 1, allCars: false, hitboxes: false, noPolice: false }); save(); sync(); api.cb.onChange(dev); panel(); };
     document.body.appendChild(p);
   }
   function gate() {
