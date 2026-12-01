@@ -496,8 +496,8 @@ async function boot() {
   shadowMaterial.blendType = pc.BLEND_NORMAL; shadowMaterial.depthWrite = false;
   const shadow = (name, w, l) => { const e = attach(app, name, [[contactMesh, shadowMaterial]]); e.setLocalScale(w * 1.3, 1, l * .58); return e; };
   const playerShadow = shadow('Player contact shadow', player.width, player.length);
-  const effects = buildEffects(app);
-  const dust = buildEffects(app, { name: 'Dirt', mark: [.17, .11, .055], markOpacity: .5, smoke: [.66, .53, .38], glow: [.3, .22, .13] });
+  const effects = buildEffects(app, { camera });
+  const dust = buildEffects(app, { camera, name: 'Dirt', mark: [.17, .11, .055], markOpacity: .5, smoke: [.66, .53, .38], glow: [.3, .22, .13] });
   effects.setGround((x, z) => gy(x, z)); dust.setGround((x, z) => gy(x, z));
   let audio = buildAudio(engineFor(player.carId, player.special));
 

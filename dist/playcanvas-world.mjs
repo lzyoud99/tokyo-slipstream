@@ -1,6 +1,7 @@
 import * as pc from './vendor/playcanvas-2.24.1.min.mjs';
 import { asphaltMaterial, timeOfDay, waterMaterial } from './playcanvas-atmosphere.mjs';
 import { chunkSize, laneWidth, roadEdge, roadPose, modulo } from './playcanvas-route.mjs';
+import { entrance, parapet, rooftop } from './grove-building-details.mjs';
 
 const rgbCache = new Map();
 function rgba(hex) {
@@ -19,15 +20,19 @@ export class Geometry {
 
   polygon(points, color, normals, triangles, uv) {
     const offset = this.positions.length / 3;
-    if (this.uvs) for (let i = 0; i < points.length; i++) this.uvs.push(...(uv ? uv[i] : [0, 0]));
-    const tint = rgba(color);
-    const a = new pc.Vec3(...points[0]);
-    const normal = new pc.Vec3().cross(new pc.Vec3(...points[1]).sub(a), new pc.Vec3(...points[2]).sub(a)).normalize();
-    const desired = normals && new pc.Vec3(...normals[0]);
-    for (const [i, point] of points.entries()) {
-      this.positions.push(...point);
-      this.normals.push(...(normals?.[i] ?? [normal.x, normal.y, normal.z]));
-      this.colors.push(...tint);
+    // v110.70: plain numbers instead of temporary vectors (the same sums in the same order, so the same results)
+    if (this.uvs) for (let i = 0; i < points.length; i++) { if (uv) this.uvs.push(uv[i][0], uv[i][1]); else this.uvs.push(0, 0); }
+    const tint = rgba(color), P = this.positions, N = this.normals, C = this.colors;
+    const a = points[0], b = points[1], c = points[2];
+    const ax = b[0] - a[0], ay = b[1] - a[1], az = b[2] - a[2], bx = c[0] - a[0], by = c[1] - a[1], bz = c[2] - a[2];
+    let nx = ay * bz - by * az, ny = az * bx - bz * ax, nz = ax * by - bx * ay;
+    const size = nx * nx + ny * ny + nz * nz;
+    if (size > 0) { const k = 1 / Math.sqrt(size); nx *= k; ny *= k; nz *= k; }
+    for (let i = 0; i < points.length; i++) {
+      const point = points[i], own = normals?.[i];
+      P.push(point[0], point[1], point[2]);
+      if (own) N.push(own[0], own[1], own[2]); else N.push(nx, ny, nz);
+      C.push(tint[0], tint[1], tint[2], tint[3]);
     }
     if (triangles) {
       // Orient each imported triangle to the source normals.
@@ -41,7 +46,7 @@ export class Geometry {
       }
     } else {
       for (let i = 1; i < points.length - 1; i++) {
-        const reversed = desired && normal.dot(desired) < 0;
+        const reversed = normals && nx * normals[0][0] + ny * normals[0][1] + nz * normals[0][2] < 0;
         this.indices.push(offset, offset + i + (reversed ? 1 : 0), offset + i + (reversed ? 0 : 1));
       }
     }
@@ -290,7 +295,19 @@ export function palmFar(mesh, seed) {
     leaf3(mesh, pts, [0, 1, 0], pts.map(() => c), pts.map(() => dark));
   }
 }
-function royalPalm(mesh, x, z, height, seed) { palm(mesh, x, z, height, seed); }
+/* v110.70: a tree is thousands of faces, and building each one afresh took most of the time a new Bayshore section needs
+ * (one frame, so it could stutter). Each shape is now built once and copied to where it stands. */
+const stamps = new Map(), PALMS = 12, TREES = 8;
+export function stampTree(mesh, kind, x, z, seed) {
+  const k = modulo(Math.round(seed), kind === 'palm' ? PALMS : TREES), key = kind + k;
+  let s = stamps.get(key);
+  if (!s) { s = new Geometry(); if (kind === 'palm') palm(s, 0, 0, 8, 37 + k * 211); else shadeTree(s, 0, 0, 11 + k * 7); stamps.set(key, s); }
+  const o = mesh.positions.length / 3, P = s.positions, N = s.normals, C = s.colors, I = s.indices;
+  for (let i = 0; i < P.length; i += 3) mesh.positions.push(P[i] + x, P[i + 1], P[i + 2] + z);
+  for (let i = 0; i < N.length; i++) mesh.normals.push(N[i]);
+  for (let i = 0; i < C.length; i++) mesh.colors.push(C[i]);
+  for (let i = 0; i < I.length; i++) mesh.indices.push(o + I[i]);
+}
 
 /* Tapered round tube through a list of [point, radius, rgb], smooth-shaded round its axis (no end caps). */
 export function taperedTube(g, stations, sides = 8) {
@@ -409,6 +426,13 @@ function glassTower(mesh, windows, x, z, length, depth, floors, seed, heading = 
     }
   }
   box(mesh, 0, height, D * .1, L * .5, 2.2, D * .5, '#dcdfdf');      // roof plant
+  // v110.70: a parapet, what stands on the roof round that plant, and the lobby door (drawn only)
+  const flat = (u0, u1, v0, v1) => [[u0, v0], [u1, v0], [u1, v1], [u0, v1]].map(([u, v]) => { const p = P(u, 0, v); return [p[0], p[2]]; });
+  const v0 = D * .1 - D * .4, v1 = D * .1 + D * .4;
+  parapet({ trim: mesh }, flat(-L / 2, L / 2, v0, v1), flat(-L / 2 + .25, L / 2 - .25, v0 + .25, v1 - .25), height, .7, wall);
+  rooftop({ trim: mesh }, flat(-L / 2, L / 2, v0, v1), height, { kind: 'condo', seed: seed % 9973, floors, avoid: [flat(-L * .25, L * .25, D * -.15, D * .35)] });
+  const a = P(-L / 2, 0, -D / 2), b = P(L / 2, 0, -D / 2);
+  entrance({ trim: mesh }, { a: [a[0], a[2]], b: [b[0], b[2]], l: L, d: [c, -s], n: [-s, -c] }, { frame: '#dfe3e4', canopy: '#3f4b54' });
 }
 
 function building(mesh, windows, x, z, width, depth, floors, kind, seed, heading = 0) {
@@ -449,7 +473,13 @@ function building(mesh, windows, x, z, width, depth, floors, kind, seed, heading
       }
       buildingBox(mesh, 0, 2.38, side * (depth / 2 + 1.25), width + .02, .2, .05, awn);
       buildingBox(mesh, 0, 3.1, side * (depth / 2 + .06), width * .7, .55, .08, ['#2c4a5a', '#f2efe7', '#7a2f3a'][modulo(seed + 1, 3)]);
-      for (const du of [-.32, .32]) buildingBox(mesh, du * width, .0, side * (depth / 2 + .1), 1.1, 2.3, .06, '#2b3a44');
+      // v110.70: framed glass doors beside the end windows (the old ones were behind the shopfront panel)
+      for (const du of [-.437, .437]) {
+        const u = du * width, at = side * (depth / 2 + .17);
+        buildingBox(mesh, u, .0, at, 1.12, 2.32, .1, '#e7e1d5'); buildingBox(mesh, u, .1, at + side * .04, .92, 2.1, .06, '#4d6b7d');
+        buildingBox(mesh, u, .1, at + side * .065, .92, .24, .03, '#2b3a44'); buildingBox(mesh, u + .34, .95, at + side * .09, .04, .5, .04, '#d8dde0');
+        buildingBox(mesh, u, -.02, at + side * .3, 1.3, .1, .5, '#b5aea3');
+      }
       for (let column = 0; column < 5; column++) {
         const u = width * (.16 * column - .32);
         const color = column % 2 ? '#cdb898' : '#a8977c';
@@ -465,7 +495,11 @@ function building(mesh, windows, x, z, width, depth, floors, kind, seed, heading
     const u = (col / columns - .5) * width;
     buildingBox(mesh, u, kind === 'grove' ? 3.3 : 0, side * (depth / 2 + .08), .28, height - (kind === 'grove' ? 3.4 : .1), .12, wall === '#cfe2f3' ? '#eef4f8' : '#fbf7ef');
   }
-  for (let k = 0; k < 2 + Math.floor(rng() * 3); k++) buildingBox(mesh, (rng() - .5) * width * .7, height + .1, (rng() - .5) * depth * .6, 1.4, .9, 1.1, '#b9bcbd', '#d6d8d8');
+  { // v110.70: a parapet and roof items round the raised middle of the roof (drawn only)
+    const flat = (w, d) => [[-w, -d], [w, -d], [w, d], [-w, d]].map(([u, v]) => [x + c * u + s * v, z + c * v - s * u]);
+    parapet({ trim: mesh }, flat(width / 2 + .2, depth / 2 + .18), flat(width / 2 - .05, depth / 2 - .07), height + .08, .5, '#f2ece2');
+    rooftop({ trim: mesh }, flat(width / 2, depth / 2), height + .08, { kind: 'shop', seed: modulo(seed, 9973), floors, avoid: [flat(width * .215, depth * .275)] });
+  }
   for (let floor = kind === 'grove' ? 1 : 0; floor < floors; floor++) {
     const y = floor * level + .78;
     const glass = rng() < .3 ? '#7aa6cf' : '#6795c2';   // v109 bluish windows
@@ -503,6 +537,15 @@ function sailboat(mesh, x, z, length, heading, seed) {
   const mast = length * .91;
   mesh.beam(point(0, .43, .08), point(0, mast + .4, .08), .035, '#cfd4d7', 5);
   mesh.beam(point(0, 1.02, .08), point(.14, 1.02, -length * .42), .027, '#b8bdc1', 5);
+  // v110.70: rigging, a spreader, cabin windows and a tiller
+  for (const side of [-1, 1]) {
+    mesh.beam(point(side * length * .12, .5, -.1), point(side * length * .055, mast * .62, .08), .012, '#9aa2a7', 3);
+    mesh.beam(point(side * length * .055, mast * .62, .08), point(0, mast + .3, .08), .012, '#9aa2a7', 3);
+    mesh.beam(point(side * length * .072, .58, -length * .14), point(side * length * .062, .58, length * .08), .05, '#26323c', 4);
+  }
+  mesh.beam(point(-length * .055, mast * .62, .08), point(length * .055, mast * .62, .08), .02, '#cfd4d7', 4);
+  mesh.beam(point(0, mast + .38, .08), point(0, .5, -length * .48), .012, '#9aa2a7', 3);
+  mesh.beam(point(0, .62, -length * .46), point(.1, .8, -length * .34), .025, '#8a6b4e', 4);
   const mainsail = [point(0, mast + .36, .07), point(.14, 1.08, -length * .42), point(0, 1.08, .06)];
   const jib = [point(0, mast * .75, .13), point(0, .72, .15), point(-.16, .7, length * .46)];
   for (const face of [mainsail, jib]) {
@@ -524,14 +567,26 @@ function motorYacht(mesh, x, z, length, heading, seed) {
   mesh.loft([-L * .26, 0], [[B * .3, B * .26, 1.55, 2.05], [B * .28, B * .22, 1.55, 1.95]], '#f6f6f3', '#ffffff', point);
   mesh.beam(point(0, 2.05, -L * .1), point(0, 2.9, -L * .12), .03, '#d6dadd', 4);
   mesh.beam(point(-B * .4, .95, L * .3), point(B * .4, .95, L * .3), .015, '#c9ced2', 4);
+  // v110.70: bow rails on posts, portholes, a radar arch and a swim step
+  for (const side of [-1, 1]) {
+    const rail = [[.46, .12], [.43, .25], [.28, .38], [.06, .48]].map(([w, l], k) => point(side * B * w, 1.22 + k * .05, L * l));
+    for (let k = 1; k < rail.length; k++) mesh.beam(rail[k - 1], rail[k], .018, '#d6dadd', 4);
+    for (const p of rail) mesh.beam([p[0], p[1] - .5, p[2]], p, .014, '#d6dadd', 3);
+    for (const l of [-.1, 0, .1]) { const q = point(side * B * .505, .42, L * l), r = point(side * B * .515, .42, L * l); mesh.beam(q, r, .09, '#26323c', 8); }
+    mesh.beam(point(side * B * .24, 1.95, -L * .2), point(side * B * .18, 2.55, -L * .16), .05, '#e9ecec', 4);
+  }
+  mesh.beam(point(-B * .18, 2.55, -L * .16), point(B * .18, 2.55, -L * .16), .05, '#e9ecec', 4);
+  mesh.loft([-L * .56, -L * .49], [[B * .36, B * .36, .1, .2], [B * .4, B * .4, .1, .2]], '#b08a60', '#c39c70', point);
 }
 
 function lamp(mesh, glow, pose, side) {
   const c = Math.cos(pose.heading), s = Math.sin(pose.heading);
   const p = (x, y, z) => [pose.x + c * x + s * z, y, pose.z - s * x + c * z];
   const points = [p(0, .013, 0), p(0, 5.7, 0), p(side * .22, 6.15, 0), p(side * 1.08, 6.2, 0)];
-  mesh.box(pose.x, .005, pose.z, .35, .18, .35, '#8f8d88');
-  for (let i = 1; i < points.length; i++) mesh.beam(points[i - 1], points[i], .045, '#4b5156', 5);
+  // v110.70: a stepped base and a tapered pole; the base and lamp keep their size and place
+  mesh.box(pose.x, .005, pose.z, .35, .18, .35, '#8f8d88'); mesh.box(pose.x, .185, pose.z, .24, .22, .24, '#5f6469', '#777d82', pose.heading);
+  const steel = [.3, .32, .34]; taperedTube(mesh, [[p(0, .3, 0), .085, [.22, .24, .26]], [p(0, 1.1, 0), .068, steel], [points[1], .048, steel]], 7);
+  taperedTube(mesh, [[points[1], .048, steel], [points[2], .042, steel], [points[3], .034, steel]], 5);
   mesh.box(points.at(-1)[0], 6.12, points.at(-1)[2], .37, .13, .24, '#5b6065', '#9aa0a5', pose.heading);
   glow.box(points.at(-1)[0], 6.10, points.at(-1)[2], .28, .025, .19, '#eac39c', '#ffe2bc', pose.heading);
 }
@@ -539,9 +594,9 @@ function lamp(mesh, glow, pose, side) {
 function promenade(mesh, start, end) {
   for (let s = start + 4; s < end; s += 4) {
     const a = roadPose(s, 16.8), b = roadPose(Math.min(s + 4, end), 16.8);
-    mesh.box(a.x, 0, a.z, .073, .97, .073, '#6b7277');
+    mesh.box(a.x, 0, a.z, .073, .97, .073, '#6b7277'); mesh.box(a.x, 0, a.z, .17, .035, .17, '#565d62', '#7b8388', a.heading); mesh.box(a.x, .97, a.z, .11, .035, .11, '#565d62', '#8b9398', a.heading);
     if (s + 3 < end) {
-      for (const height of [.43, .91]) {
+      for (const height of [.43, .67, .91]) {
         mesh.beam([a.x, height, a.z], [b.x, height, b.z], .027, '#6b7277', 4);
       }
     }
@@ -622,6 +677,9 @@ export function buildWorld(app) {
         const tint = ['#d9dde0', '#c7d3dc', '#e6e0d4', '#b9c8d3', '#dfe4e6'][Math.floor(rng() * 5)];
         land.box(x, -.55, z, w, h, d, tint, '#c8ccd0');
         for (let f = 6; f < h; f += 6.5) land.box(x, f - .55, z, w + .3, 1.1, d + .3, '#7f97aa', '#7f97aa');
+        // v110.70: stepped tops, and a mast on the tall ones
+        land.box(x, h - .55, z, w * .72, 5, d * .72, tint, '#c8ccd0'); if (h > 70) land.box(x, h + 4.45, z, w * .4, 6, d * .4, tint, '#c8ccd0');
+        if (h > 95) land.beam([x, h + 10, z], [x, h + 28, z], .5, '#aab4bb', 4);
       }
     }
     band(land, start, end, 14, 17.2, .008, '#cfc8bb');
@@ -678,18 +736,17 @@ export function buildWorld(app) {
     for (let s = start + 5; s < end; s += 13.5) {
       const i = Math.round(s * 13);
       const street = roadPose(s, 10.94), inner = roadPose(s + 2.2, -11.21);
-      if (modulo(i, 3) === 0) royalPalm(props, street.x, street.z, 8.5 + modulo(i, 5) * .5, i);
-      else palm(props, street.x, street.z, 5.9 + Math.sin(s * .31) * .7, i);
-      if (i % 5 !== 0) shadeTree(props, inner.x, inner.z, i);
-      else palm(props, inner.x, inner.z, 6.5, i + 1);
+      stampTree(props, 'palm', street.x, street.z, i);
+      stampTree(props, i % 5 !== 0 ? 'tree' : 'palm', inner.x, inner.z, i + 1);
       obstacle(street, .31, .31);
       obstacle(inner, .36, .36);
       if (i % 2 === 0) lamp(props, windows, roadPose(s + 4.5, -9.95), -1);
       if (i % 3 === 0) {
         const bench = roadPose(s + 3, 12.6);
-        props.box(bench.x, -.025, bench.z, .66, .43, 1.52, '#4e595e', '#8a6b4e', bench.heading);
-        const back = roadPose(s + 3, 12.91);
-        props.box(back.x, .41, back.z, .085, .4, 1.52, '#8a6b4e', '#9c7b5c', bench.heading);
+        // v110.70: slats on two iron legs, the same size as the old solid bench
+        for (const e of [-.62, .62]) { const leg = roadPose(s + 3 + e, 12.6), up = roadPose(s + 3 + e, 12.91); props.box(leg.x, -.025, leg.z, .58, .39, .07, '#3f484d', '#3f484d', bench.heading); props.box(up.x, .36, up.z, .05, .45, .06, '#3f484d', '#3f484d', bench.heading); }
+        for (const l of [12.36, 12.52, 12.68, 12.84]) { const q = roadPose(s + 3, l); props.box(q.x, .365, q.z, .13, .04, 1.52, '#8a6b4e', '#a27c56', bench.heading); }
+        for (const y of [.5, .68]) { const q = roadPose(s + 3, 12.88); props.box(q.x, y, q.z, .04, .12, 1.52, '#8a6b4e', '#9c7b5c', bench.heading); }
       }
     }
     if (grove) {

@@ -1,3 +1,19 @@
+# For Codex: v110.70 (branch `grove-slice-activities`)
+
+v110.70 remodels Bayshore's scenery and the tyre effects, and makes new Bayshore sections faster to build. It has not been deployed. Confirm **V110.70 BETA** / **v110.70**.
+
+- **Faster sections:** a new section is built in one frame while you drive, which could stutter. Nearly all of that time went on building each tree leaf by leaf. `stampTree` now builds 12 palm and 8 shade tree shapes once and copies them. Trees vary a little less. Their positions and obstacle sizes are unchanged.
+  - Building 17 sections took 0.39-0.47 s, against 1.35-1.53 s in v110.57 (four runs each in the same hidden browser window), with 490,536 triangles against 427,264.
+  - Not measured in a visible window, while driving, or as frame rate. The first use of each tree shape still has to build it.
+- **`Geometry.polygon`** uses plain numbers instead of temporary vectors. Its output was compared before and after on boxes, beams, ellipsoids, trees, docks and 450 sample buildings, and every number matched.
+- **Scenery:** parapets, roof items and lobby doors on towers; parapets and roof items on low blocks; stepped tops on the far skyline; boat rigging, rails and portholes; tapered lamps; slatted benches; a third bar on the seafront railing. Bayshore's shop doors were hidden behind the shopfront panel; new glass doors now stand in front of it. It is drawn only, and `obstacle` sizes are unchanged. The roof items and doors come from `grove-building-details.mjs`.
+- **Effects** (both modes): smoke and dust are soft flat puffs that face `look.camera`, instead of spheres with hard edges. Tyre marks have soft edges and faint grooves. Pass `camera` to any new `buildEffects` call, or its puffs will not turn.
+- **Test:** `onfoot-test.mjs` checks that copied trees match trees built in place.
+
+Smoke and tyre marks were looked at once in Bayshore at sunset, made by a script and not by driving. Dust in The Grove, engine and wreck smoke, other times of day, weather, other browsers and small screens were not checked.
+
+---
+
 # For Codex: v110.69 (branch `grove-slice-activities`)
 
 v110.69 adds detail to The Grove's streets, docks, far trees, lawns, sky and water. It has not been deployed. Confirm **V110.69 BETA** / **v110.69**.

@@ -157,7 +157,7 @@ function boot() {
     entity.setLocalScale(width * 1.30, 1, length * .58);
     return entity;
   }
-  const effects = buildEffects(app);
+  const effects = buildEffects(app, { camera });
   const audio = buildAudio(engineFor(player.carId, player.special));
   const hud109 = installHud109(); let lastThrusters = null;   // Claude: each car's own v109 engine (verbatim)
   const playerShadow = shadow('Player contact shadow', player.width, player.length);

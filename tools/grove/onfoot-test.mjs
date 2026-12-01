@@ -127,7 +127,7 @@ const spawnAt = (near, minD, maxD) => { for (let k = 0; k < 200; k++) { const e 
   out(off === 0 && inBlock === 0 && items > 1000, 'buildings: roof items stay on their roof', `${items} items, ${off} points outside, ${inBlock} inside a block on the roof`);
 }
 { // v110.69: street and dock details: flat where people and cars go, dock parts at the edges, far trees like the near ones
-  const { Geometry, shadeTree, shadeTreeFar } = await import('../../dist/playcanvas-world.mjs'), T = await import('../../dist/grove-street-details.mjs'), { buildRelief, RELIEF } = await import('../../dist/grove-relief.mjs');
+  const { Geometry, palm, shadeTree, shadeTreeFar, stampTree } = await import('../../dist/playcanvas-world.mjs'), T = await import('../../dist/grove-street-details.mjs'), { buildRelief, RELIEF } = await import('../../dist/grove-relief.mjs');
   const design = buildDesign(data), R3 = buildRaster(data, design), relief = buildRelief(data, design, R3), seg = (p, a, b) => { const dx = b[0] - a[0], dz = b[1] - a[1], k = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dz) / (dx * dx + dz * dz || 1))); return Math.hypot(p[0] - a[0] - dx * k, p[1] - a[1] - dz * k); };
   let wrong = [], counted = 0, drawn = 0; const each = (g, fn) => { for (let i = 0; i < g.positions.length; i += 3) { const q = g.positions.slice(i, i + 3); if (!q.every(Number.isFinite) || !fn(...q)) wrong.push(q.map(v => +v.toFixed(2)).join(' ')); } drawn += g.indices.length / 3; };
   for (const run of relief.runs) { const g = new Geometry(); counted += T.walkDetails(g, run, { top: .164, walk: RELIEF.walk, gutter: .06 }); each(g, (x, y) => y < .175); }
@@ -140,6 +140,11 @@ const spawnAt = (near, minD, maxD) => { for (let k = 0; k < 200; k++) { const e 
   out(onDeck === 0, 'docks: no pile stands on another deck', onDeck ? onDeck + ' points' : 'all outside the decks');
   const box = g => [0, 1, 2].flatMap(k => { const v = g.positions.filter((_, i) => i % 3 === k); return [Math.min(...v), Math.max(...v)]; }); let apart = 0;
   for (const seed of [11, 18, 25]) { const near = new Geometry(), far = new Geometry(); shadeTree(near, 0, 0, seed); shadeTreeFar(far, seed); const a = box(near), b = box(far); a.forEach((v, i) => { apart = Math.max(apart, Math.abs(v - b[i])); }); if (far.indices.length * 6 > near.indices.length) apart = 99; }
+  { // v110.70: a copied tree is the same as one built in place (positions to a millionth of a metre)
+    let off = 0, differ = 0; for (const seed of [-5, 0, 3, 11, 40]) for (const kind of ['palm', 'tree']) { const n = kind === 'palm' ? 12 : 8, k = ((seed % n) + n) % n, a = new Geometry(), b = new Geometry(); a.box(0, 0, 0, 1, 1, 1, '#ffffff'); b.box(0, 0, 0, 1, 1, 1, '#ffffff');
+      stampTree(a, kind, 31.5, -8.25, seed); if (kind === 'palm') palm(b, 31.5, -8.25, 8, 37 + k * 211); else shadeTree(b, 31.5, -8.25, 11 + k * 7);
+      if (a.positions.length !== b.positions.length || a.indices.join() !== b.indices.join()) differ++; else a.positions.forEach((v, i) => { off = Math.max(off, Math.abs(v - b.positions[i])); }); if (a.normals.some((v, i) => Math.abs(v - b.normals[i]) > 1e-6) || a.colors.join() !== b.colors.join()) differ++; }
+    out(off < 1e-6 && !differ, 'Bayshore trees: copies match trees built in place', differ ? differ + ' differ' : 'positions, normals, colours and faces'); }
   out(apart < .6, 'shade trees: the far tree matches the near one', `outlines at most ${apart.toFixed(2)} m apart, under a sixth of the triangles`);
 }
 console.log(fail ? `${fail} FAILED` : 'all passed'); process.exit(fail ? 1 : 0);
