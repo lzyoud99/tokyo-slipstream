@@ -196,8 +196,6 @@ select option:checked { background: #2a3170; color: #ffffff; }
   cursor: pointer;
 }
 #careerGuide button:hover, #careerGuide button:focus-visible { border-color: var(--lime); }
-body.career-game:not(.in-garage) #garagePanel > :not(.garage-access),
-body.career-game.in-garage .garage-access { display: none; }
 body.career-game #prompt { max-width: calc(100% - 32px); white-space: normal; text-align: center; }
 @media (max-width: 700px), (max-height: 500px) {
   #careerHud { top: 55px; left: 12px; max-width: calc(100% - 24px); font-size: 9px; }

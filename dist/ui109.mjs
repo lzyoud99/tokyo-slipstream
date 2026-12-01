@@ -25,7 +25,7 @@ export function installUi109({ speedKmh = () => 0 } = {}) {
   const sel = el => el && (el.selectedOptions?.[0]?.textContent || el.value || '');
   const summaries = () => {
     const set = (id, t) => { const e = $(id); if (e) e.textContent = t; };
-    set('garageSummary', sel($('carSelect')).toUpperCase());
+    set('garageSummary', (sel($('carSelect')) || '').toUpperCase());
     set('tuningSummary', 'STEER ' + ($('steeringSettingValue')?.textContent || '').toUpperCase());
     set('trafficSummary', sel($('traffic')).toUpperCase());
     set('settingsSummary', WEATHERS[weather]?.label.toUpperCase() || '');

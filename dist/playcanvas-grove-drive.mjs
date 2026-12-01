@@ -836,9 +836,6 @@ async function boot() {
   }
 
   // ---- garage UI: live car swap
-  const carSel = byId('carSelect'), paintSel = byId('paintSelect'), special = byId('editionToggle');
-  const fillCars = () => { carSel.innerHTML = Object.entries(GARAGE).filter(([id]) => canUseCar(id)).map(([id, e]) => `<option value="${id}">${e.name}</option>`).join(''); carSel.value = player.choice.id; };
-  paintSel.innerHTML = Object.keys(PAINTS).map(k => `<option value="${k}">${k[0].toUpperCase() + k.slice(1)}</option>`).join('');
   // the car's saved customization (garage-tune.mjs): looks are part of the build (choice), upgrades are applied live
   let mods = garageMods(player.choice.id); if (!mods.paint) mods.paint = player.choice.paint;
   function applyTune() {
@@ -858,18 +855,7 @@ async function boot() {
     if (dev.allCars) devMods.set(player.choice.id, mods);
     else { saveMods(storage, player.choice.id, mods); savedAt = performance.now(); }
     const next = visualOf(player.choice.id, mods, player.choice.special);
-    if (rebuild && JSON.stringify(next) !== JSON.stringify(player.choice)) swapCar(next); else { applyTune(); syncGarageUI(); }
-  }
-  function syncGarageUI() {
-    const c = player.choice; fillCars(); special.checked = c.special;
-    if (!PAINTS[c.paint]) { if (!paintSel.querySelector('option[value="custom"]')) paintSel.insertAdjacentHTML('beforeend', '<option value="custom">Custom</option>'); paintSel.value = 'custom'; }
-    else paintSel.value = c.paint;
-    const edition = globalThis.VehicleModels?.editions?.[c.id];
-    special.closest('label').hidden = c.id === 'rennsport' || !edition || GARAGE[c.id].noEdition;
-    if (edition) byId('editionName').textContent = GARAGE[c.id].editionName || edition.name;
-    paintSel.closest('label').hidden = c.id === 'rennsport' || c.special;
-    byId('garageSummary').textContent = GARAGE[c.id].name.split(' ').slice(0, 2).join(' ');
-    bay.sync();
+    if (rebuild && JSON.stringify(next) !== JSON.stringify(player.choice)) swapCar(next); else { applyTune(); bay.sync(); }
   }
   function swapCar(choice, remember = true) {
     devSelection = dev.allCars;
@@ -893,7 +879,7 @@ async function boot() {
     if (wasStarted) { audio.start(); audio.started = true; }
     state.damage = 0; state.alignment = 0; state.enginePower = 1; state.damageGrip = 1;
     applyTune();
-    syncGarageUI();
+    bay.sync();
     swaps++;
   }
   let swaps = 0;
@@ -933,9 +919,6 @@ async function boot() {
   function pickCar(id, remember = true) { if (!canUseCar(id) || !GARAGE[id]) return; mods = garageMods(id); if (!mods.paint) mods.paint = player.choice.paint; swapCar(visualOf(id, mods, false), remember); }
   // v110.47: a car is built when the choice settles (arrowing through the list fired a full rebuild per step)
   let pickT = 0; const pickSoon = id => { clearTimeout(pickT); pickT = setTimeout(() => { if (state.place === 'garage' && state.mode === 'garage' && id !== player.choice.id) pickCar(id); }, 220); };
-  carSel.addEventListener('change', () => pickSoon(carSel.value));
-  paintSel.addEventListener('change', () => { if (paintSel.value !== 'custom') commitMods({ paint: paintSel.value }); });
-  special.addEventListener('change', () => { if (state.place === 'garage' && canUseCar(player.choice.id)) swapCar(visualOf(player.choice.id, mods, special.checked)); });
 
   // ---- your bay (v110.42): the 3D car on the turntable is the preview; every change is built and saved at once
   const bay = (() => {
@@ -948,6 +931,8 @@ async function boot() {
       const bad = D ? Object.values(D.panels || {}).filter(p => p.state && p.state !== 'ok').length : 0, eng = D ? Math.round((D.engine ?? 1) * 100) : 100;
       const damaged = bad > 0 || eng < 100 || (D?.susp || []).some(v => v < 1);
       const paintable = c.id !== 'rennsport' && !c.special, looks = !e.bike;
+      const edition = globalThis.VehicleModels?.editions?.[c.id];
+      const roster = Object.entries(GARAGE).filter(([id]) => canUseCar(id)).map(([id, item]) => `<option value="${id}">${esc(item.name)}</option>`).join('');
       const forSale = Object.entries(GARAGE).filter(([id, item]) => !canUseCar(id) && (!item.secret || batUnlocked()));
       const left = dev.allCars ? [] : upgradesLeft(mods, k => e.bike && k === 'susp'), goal = (kind, g) => g ? `<span>${kind}: ${esc(g.name)} · ${dollars(g.price)} · ${g.need ? dollars(g.need) + ' to go' : 'you can buy this now'}</span>` : '';
       const goals = goal('Next upgrade', nextGoal(career.cash, left)) + goal('Next car', nextGoal(career.cash, forSale.map(([id, item]) => ({ name: item.name, price: carPrice(id, item) }))));
@@ -955,7 +940,8 @@ async function boot() {
       const inventory = forSale.map(([id, item]) => `<option value="${id}">${esc(item.name)} · ${dollars(carPrice(id, item))}</option>`).join('');
       el.innerHTML = `<header><small>YOUR CAR · BALANCE ${dollars(career.cash)}</small><b>${esc(e.name)}</b><span class="bay-saved" ${!dev.allCars && savedAt && performance.now() - savedAt < 2500 ? '' : 'hidden'}>Saved ✓</span></header>
         ${goals ? `<div class="bay-goals">${goals}</div>` : ''}
-        <label class="bay-row"><span>Car</span><select data-car aria-label="Car">${carSel.innerHTML}</select></label>
+        <label class="bay-row"><span>Car</span><select data-car aria-label="Car">${roster}</select></label>
+        ${c.id !== 'rennsport' && edition && !e.noEdition ? `<label class="bay-row"><span>${esc(e.editionName || edition.name)}</span><input type="checkbox" data-edition ${c.special ? 'checked' : ''}></label>` : ''}
         ${paintable ? `<div class="bay-row"><span>Paint</span><div class="bay-chips swatches">${chips('paint', Object.entries(PAINTS).map(([k, v]) => [k, k[0].toUpperCase() + k.slice(1), v]), c.paint)}<label class="bay-custom" style="--sw:${paintHex(c.paint)}"><i></i>Custom<input type="color" data-custom value="${/^#/.test(paintHex(c.paint)) ? paintHex(c.paint) : '#c8d3d2'}" aria-label="Custom paint"></label></div></div>` : `<p class="bay-note">${c.id === 'rennsport' ? 'Rennsport: its race livery stays on.' : 'Special edition: its own finish.'}</p>`}
         <div class="bay-row"><span>Wheels</span><div class="bay-chips swatches">${chips('rims', Object.entries(RIMS).map(([k, r]) => [k, r.name, r.colors ? r.colors.spokeFace : '#454b52']), c.rims)}</div></div>
         ${looks ? `<div class="bay-row"><span>Trim</span><div class="bay-chips">${chips('trim', Object.entries(TRIMS).map(([k, t]) => [k, t.name]), c.trim)}</div></div>` : ''}
@@ -982,6 +968,7 @@ async function boot() {
     });
     el.addEventListener('change', ev => {
       if (ev.target.matches('[data-car]')) pickSoon(ev.target.value);
+      else if (ev.target.matches('[data-edition]') && state.mode === 'garage' && state.place === 'garage' && canUseCar(player.choice.id)) swapCar(visualOf(player.choice.id, mods, ev.target.checked));
       else if (ev.target.matches('[data-custom]')) commitMods({ paint: ev.target.value.toLowerCase() });
     });
     return { sync() { if (!el.hidden) render(); }, show(on) { el.hidden = !on; if (on) render(); }, render };
@@ -1000,9 +987,9 @@ async function boot() {
   addEventListener('keydown', e => {
     if (e.key.length !== 1) return;
     typed = (typed + e.key.toLowerCase()).slice(-9);
-    if (typed === 'batbatbat' && !batUnlocked()) { try { sessionStorage.setItem(BAT_KEY, '1'); } catch {} fillCars(); byId('stateTitle').textContent = 'Batmobile unlocked'; }
+    if (typed === 'batbatbat' && !batUnlocked()) { try { sessionStorage.setItem(BAT_KEY, '1'); } catch {} bay.sync(); byId('stateTitle').textContent = 'Batmobile unlocked'; }
   });
-  syncGarageUI();
+  bay.sync();
 
   // ---- places
   const fade = byId('fade');
@@ -1741,10 +1728,6 @@ async function boot() {
   byId('resumeDrive').addEventListener('click', () => setPaused(false));
   byId('reset').addEventListener('click', reset);
   byId('garageButton').addEventListener('click', tryGarage);
-  byId('garageAccess').addEventListener('click', () => {
-    setPaused(false);
-    tryGarage();
-  });
   const openMap = () => { if (help.hidden && state.place === 'roam') phase2.toggleMap(); };
   byId('mapButton')?.addEventListener('click', openMap);
   const minimap = byId('minimap');
@@ -2021,11 +2004,21 @@ async function boot() {
   activities = await installActivities({ onPrecision: precisionEvent, pc, app, world, raster, S, terrain, design, state, phase2, career, slots, byId, showBanner, Geometry, attach, material,
     getPlayer: () => player, airborne, showroom, GX, GZ });
   precisionButton.hidden = !activities?.course;
-  installDevMenu({ hasPolice: true, onChange: () => {
-    phase2.setNoPolice(dev.noPolice);
-    if (state.place === 'garage' && state.mode === 'garage') restoreCareerCar();
-    syncGarageUI();
-  } });
+  installDevMenu({
+    hasPolice: true,
+    onOpen: () => { clearOverlayInput(); setPaused(true); },
+    onChange: () => {
+      phase2.setNoPolice(dev.noPolice);
+      if (state.place === 'garage' && state.mode === 'garage') restoreCareerCar();
+      bay.sync();
+    },
+    addMoney: amount => {
+      if (!career.earn(amount)) return null;
+      syncWallet();
+      bay.sync();
+      return career.cash;
+    }
+  });
   phase2.setNoPolice(dev.noPolice);
   resize();
   if (career.garage && career.owns(STARTER_CAR)) {
