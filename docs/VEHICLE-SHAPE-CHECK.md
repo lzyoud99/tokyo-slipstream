@@ -1,4 +1,4 @@
-# Vehicle shapes checked against photos (v110.59)
+# Vehicle shapes checked against photos (v110.59, Roadster v110.65)
 
 ## How
 
@@ -19,7 +19,7 @@ Each car's side view was drawn over a side photo of the same car. The two were l
 | Challenger Hellcat | Cabin and roof corrected. The photo is slightly turned. Mirrors not overlaid again | Fair |
 | Zonda F | Cabin, roof, scoop, mirrors and nose length corrected; windscreen and roof marked by eye. Final nose and hood not overlaid again | Fair |
 | Jesko Absolut | Cabin and overhangs corrected. Roof still looks higher than in the photo. A low camera may explain it, but this is unconfirmed, so the published height was kept | Low |
-| Roadster | Proportions only. Size **estimated**; outline still a little tall and more rounded than the photo. The only newer Roadster photos on Commons showed the older prototype | Low |
+| Roadster (rebuilt in v110.65) | New flat-panelled body. Its top outline, overhangs, sills and side window follow the side photo closely. Its front, rear and top were built from the other seven photos by eye, not measured. Size not confirmed (see below) | Side good; other views fair |
 | Corvette, Revuelto, AMG GT 63 | Top outlines were already close. Overhangs and mirrors adjusted; mirrors not overlaid again | Good |
 | 911 Turbo S | Top outline was already close; overhangs adjusted | Good |
 | Mustang GT500 | Already close. Mirrors and wing adjusted; not overlaid again | Good |
@@ -32,6 +32,14 @@ Each car's side view was drawn over a side photo of the same car. The two were l
 | Batmobile | **Not checked.** It is a film car with no production figures, and its body is unchanged | None |
 
 **Not measured on any car:** front, rear and top views. Front views were only compared with thumbnails by eye. Lamp, grille and bumper shapes are simplified.
+
+## Roadster size
+
+No full official size was found on 2026-12-01.
+
+- **Wheelbase, 2.825 m:** given by [Wikipedia](https://en.wikipedia.org/wiki/Tesla_Roadster_(second_generation)) and [Top Electric SUV](https://topelectricsuv.com/news/tesla/tesla-roadster-update/). They may share a source.
+- **Length, width and height, 4.400 x 1.995 x 1.195 m:** preliminary 2024 figures from [EVSpecs](https://www.evspecs.org/tech-specs/tesla/roadster/roadster), which predate the car's reveal. It gives a 2.850 m wheelbase. Scaled to 2.825 m, the side photo suggests about 4.35 m.
+- **Tyres and track:** estimated from the photos. Replace all of these when official figures are published.
 
 ## Other faults fixed
 

@@ -483,24 +483,96 @@ function paintOr(ed,c){return ed?ed.accent:c;}
    pairR(m,[[.50,.86],[.92,.85],[.92,.89],[.50,.90]],'tail',undefined,.0028);decal.rear(m,[[-1.02,.20],[1.02,.20],[1.0,.42],[-1.0,.42]],'trim',steel,.0014);
   }},paint,ed,detail);
 }
-/* ------------------------------ Tesla Roadster (2nd gen) "Rocket" -------------
- * Built 4.56 x 2.00 x 1.19 m. Smooth wide body, no grille, glass targa roof,
- * slim light bars, thruster nozzles behind the plate.                          */
+/* ------------------------------ Tesla Roadster "Rocket" (v110.65) -------------
+ * Flat panels measured from the reference photos (docs/VEHICLE-SHAPE-CHECK.md): a hood that narrows towards the cabin,
+ * folded fenders, one sweep of glass from the nose to the tail, black sills that climb to the rear arches, and a flat tail
+ * with a full-width light. 4.40 x 1.995 x 1.195 m, wheelbase 2.825 m (unconfirmed). Built from cross-sections
+ * of eight points a side (floor, well floor, well top / sill, sill line, side crease, belt, hood edge / roof rail, centre),
+ * each in a table against d, the distance from the nose.                          */
 {
- const D={L:4.56,H:1.19,wb:2.70,Wf:.97,Wr:1.0,waist:.05,roof:.50,aBase:.72,cBase:.52,beltIn:.22,crestIn:.09,hood:.58,floor:.12,sill:.15,noseBottom:.14,tailBottom:.26,yw:.52,fr:.55,rr:.40,tipF:.55,tipR:.74,wheels:[{R:.345},{R:.355}],archGap:.04,roofDrop:.04,angular:true};
- const PM={fOH:.92,top:[[0,.46],[.05,.56],[.3,.65],[.7,.72],[1.1,.78],[1.35,.82],[1.45,.84],[1.75,1.02],[2.05,1.15],[2.35,1.19],[2.7,1.17],[3.0,1.09],[3.3,.99],[3.6,.94],[4.0,.92],[4.35,.90],[4.56,.78]],
-  belt:[[1.45,.84],[2.2,.85],[2.9,.90],[3.25,.95]],shoulder:[[0,.48],[.3,.65],[.92,.75],[1.5,.82],[2.4,.84],[3.2,.90],[3.9,.92],[4.56,.80]],ws:1.45,roofF:2.05,roofR:2.9,rw:3.3,
-  dlo:[[1.52,.86],[1.85,1.05],[2.12,1.16],[2.75,1.15],[3.05,1.04],[3.2,.94],[2.5,.88]],glass:[[[1.60,.88],[1.88,1.05],[2.14,1.13],[2.72,1.12],[3.0,1.03],[3.12,.94],[2.5,.90]]]};
- const S=fleetSpecM(PM,D),G=glassM(S,D);
- FLEET.roadster=(paint,ed,detail)=>buildGenerated({id:'roadster',name:C.roadster.name,cabin:'tesla',w:2.0,h:1.19,spec:S,paint,...G,
-  wheels:[{R:.345,width:.265,rim:.254,x:.83,disc:.20,caliperA:-PI/2-.3},{R:.355,width:.325,rim:.2667,x:.84,disc:.19,caliperA:PI/2+.3}],wheelStyle:{...W10,spokes:5,twin:true,twinGap:.1,twinSpread:.05,spoke:'#22262b',face:'#9aa3aa',caliper:'#c3202b'},
-  details:c=>{const {m,sec,half,zF,zR,dark,frame,carbon}=c,mx=S.map;
-   stdBody(c,{cuts:[zF-.48],handle:[zR+1.0,.80],mirror:[zF-.42,.86,.12,.17,.08],sill:[zF-.42,zR+.42,.11,.16]});
-   decal.top(m,[[-.50,mx.zm(2.05)],[.50,mx.zm(2.05)],[.48,mx.zm(2.85)],[-.48,mx.zm(2.85)]],'glass','#1a2630',.0028);
-   pairF(m,[[.50,.52],[.92,.49],[.90,.55],[.54,.58]],'trim',frame,.0016);pairF(m,[[.54,.525],[.89,.50],[.87,.535],[.57,.56]],'head','#f2f8ff',.0026);
-   decal.front(m,[[-.60,.15],[.60,.15],[.52,.28],[-.52,.28]],'grille',dark,.0016);box(m,0,.09,half-.12,1.4,.02,.14,'trim',carbon);
-   decal.rear(m,[[-.92,.80],[.92,.80],[.92,.83],[-.92,.83]],'tail',undefined,.0028);decal.rear(m,[[-.95,.14],[.95,.14],[.90,.40],[-.90,.40]],'trim',carbon,.0014);
-   decal.rear(m,[[-.21,.50],[.21,.50],[.21,.61],[-.21,.61]],'plate','#e2e3dc',.0016);
-   for(const x of [-.36,-.12,.12,.36]){exhaustTip(m,x,.30,-half+.03,.045,.06,detail,'#c9ced2');decal.rear(m,ellipse(x,.30,.03,.03,14),'tail','#9fd6ff',.0034);}
-  }},paint,ed,detail);
+ const L=4.40,W=1.995,H=1.195,half=L/2,N0=.045,dF=.834+N0,dR=dF+2.825,R=.335,Ra=.368;
+ const T=(t,q)=>{const d=q<1+N0?q/(1+N0):q-N0;if(d<=t[0][0])return t[0][1];for(let i=1;i<t.length;i++)if(d<=t[i][0])return mix(t[i-1][1],t[i][1],(d-t[i-1][0])/(t[i][0]-t[i-1][0]));return t[t.length-1][1];};
+ const t={
+  floor:[[0,.27],[.12,.15],[3.95,.15],[4.4,.40]],
+  x2:[[0,.745],[.35,.905],[.834,.965],[1.35,.955],[2.4,.945],[3.659,.988],[4.15,.972],[4.4,.925]], y2:[[0,.285],[.5,.245],[1.2,.235],[2.44,.300],[3.31,.414],[4.4,.455]],
+  x3:[[0,.755],[.35,.925],[.834,.986],[1.45,.966],[2.5,.966],[3.659,.9975],[4.15,.985],[4.4,.935]], y3:[[0,.405],[.35,.545],[.834,.752],[1.45,.735],[2.5,.800],[3.659,.815],[4.4,.800]],
+  x4:[[0,.715],[.33,.835],[.834,.900],[1.0,.880],[1.47,.880],[2.5,.895],[3.8,.900],[4.4,.865]], y4:[[0,.474],[.33,.640],[.68,.772],[.834,.800],[1.0,.806],[1.47,.800],[2.5,.895],[3.4,.905],[4.4,.912]],
+  x5:[[0,.690],[.82,.520],[1.02,.790],[1.3,.742],[1.95,.600],[2.4,.580],[2.75,.565],[3.25,.515],[3.95,.430],[4.4,.430]], y5:[[0,.476],[.4,.620],[.82,.776],[1.02,.818],[1.3,.925],[1.65,1.045],[1.95,1.120],[2.4,1.158],[2.75,1.148],[3.25,1.088],[3.95,.958],[4.4,.915]],
+  y6:[[0,.478],[.4,.626],[.82,.785],[1.02,.858],[1.3,.965],[1.65,1.088],[1.86,1.145],[2.07,1.180],[2.42,1.195],[2.75,1.183],[3.25,1.122],[3.6,1.058],[3.95,.975],[4.4,.917]]
+ };
+ const well=d=>{for(const a of [.834,dR]){const e=Math.abs(d-a);if(e<=Ra+2e-4)return R+Math.sqrt(Math.max(0,Ra*Ra-e*e));}return 0;};
+ const at=d=>{
+  const fl=T(t.floor,d),w=well(d),y2=Math.max(T(t.y2,d),w?w+.012:0),lip=w||Math.min(fl+.03,y2-.02),p=k=>[T(t['x'+k],d),T(t['y'+k],d)];
+  const x2=T(t.x2,d),xi=Math.min(.60,x2-.12);
+  return [[xi,fl],[xi+.015,w?Math.max(w,fl+.004):fl+.004],[x2-(w?.004:.03),lip],[x2,y2],p(3),p(4),p(5),[0,T(t.y6,d)]];
+ };
+ const zOf=d=>half-d;
+ // a point part of the way between two neighbouring points of the section, lifted a little off the panel
+ const on=(s,d,k,f,off=0)=>{const A=at(d),a=A[k],b=A[k+1],dx=b[0]-a[0],dy=b[1]-a[1],l=Math.hypot(dx,dy)||1;return [s*(a[0]+dx*f+dy/l*off),a[1]+dy*f-dx/l*off,zOf(d)];};
+ // a point on the side (between the sill line and the belt) at a height
+ const side=(s,d,y,off)=>{const A=at(d),k=y>A[4][1]?4:3,a=A[k],b=A[k+1];return on(s,d,k,Math.max(0,Math.min(1,(y-a[1])/((b[1]-a[1])||1))),off);};
+ function panel(m,rows,mat,color,out){// an open sheet through rows of points, facing away from the car (out: [x,y,z] to face)
+  const n=rows[0].length,v=rows.flat(),faces=[];
+  for(let r=0;r+1<rows.length;r++)for(let j=0;j+1<n;j++){for(let i of [[r*n+j,r*n+j+1,(r+1)*n+j+1],[r*n+j,(r+1)*n+j+1,(r+1)*n+j]]){let q=cross(sub(v[i[1]],v[i[0]]),sub(v[i[2]],v[i[0]])),l=Math.hypot(...q);if(l<1e-9)continue;q=q.map(x=>x/l);if(dot(q,out)<0){i=i.slice().reverse();q=q.map(x=>-x);}faces.push({i,normal:q,material:mat,color});}}
+  const part={v,faces,closed:false,material:mat,crease:.9};m.parts.push(part);return part;
+ }
+ const rowsOf=(d0,d1,g)=>{const q=[d0];for(let d=Math.ceil((d0+.004)/g)*g;d<d1-.004;d+=g)q.push(d);for(const k of ['x5','y5','y6'])for(const [x]of t[k]){const d=x<1?x*(1+N0):x+N0;if(d>d0+.004&&d<d1-.004)q.push(d);}q.push(d1);return q.sort((a,b)=>a-b);};
+ const flat=(m,z,pts,mat,color,dir)=>panel(m,[[0,1],[3,2]].map(r=>r.map(i=>[pts[i][0],pts[i][1],z])),mat,color,[0,0,dir]);
+ FLEET.roadster=(paint,ed,detail)=>{
+  const m={id:'roadster',variantId:'roadster',name:C.roadster.name,l:L,w:W,h:H,paint,edition:ed,cabin:'tesla',parts:[]},DARK='#0d1013',TRIM='#171b1f',GLASS='#241d1b';
+  // ---- body
+  const step=detail===0?.3:detail===1?.14:.08,K=detail===0?6:detail===1?10:16,ds=new Set([0,.03,.12,.82,1.02,L-.04,L]);
+  for(let d=step;d<L;d+=step)ds.add(+d.toFixed(4));for(const k of Object.keys(t))for(const [d]of t[k])ds.add(+(d<1?d*(1+N0):d+N0).toFixed(5));
+  for(const a of [.834,dR]){for(let k=0;k<=K;k++)ds.add(+(a+Math.cos(PI*k/K)*Ra).toFixed(5));ds.add(+(a+Ra+.002).toFixed(5));ds.add(+(a-Ra-.002).toFixed(5));}
+  const list=[...ds].filter(d=>d>=0&&d<=L).sort((a,b)=>a-b).filter((d,i,q)=>!i||d-q[i-1]>1e-4),N=15,v=[],faces=[];
+  for(const d of list){const A=at(d);for(const [x,y]of A)v.push([x,y,zOf(d)]);for(let k=6;k>=0;k--)v.push([-A[k][0],A[k][1],zOf(d)]);}
+  const look=k=>{const j=k<7?k:13-k;return k===14||j===0||j===1?['trim','#0b0f12']:j===2?['trim',TRIM]:['paint',undefined];};
+  for(let i=0;i+1<list.length;i++)for(let k=0;k<N;k++){const a=i*N+k,b=i*N+(k+1)%N,[mat,color]=look(k),q=[a,b,b+N,a+N];for(const f of [[q[0],q[1],q[2]],[q[0],q[2],q[3]]])faces.push({i:f,normal:[0,1,0],material:mat,color});}
+  faces.push({i:Array.from({length:N},(_,k)=>N-1-k),normal:[0,0,1],material:'paint'},{i:Array.from({length:N},(_,k)=>(list.length-1)*N+k),normal:[0,0,-1],material:'paint'});
+  const body={v,faces,closed:true,material:'paint',component:'body',crease:.965};orientSolid(body);body.faces=body.faces.filter(f=>Math.hypot(...f.normal)>.5);m.parts.push(body);
+  // ---- glass: the windscreen, the glass roof and rear screen, the side windows
+  const G=detail===0?.4:.06,top=(d0,d1,n,inset,off,mat,color)=>panel(m,rowsOf(d0,d1,G).map(d=>{const k=inset/(T(t.x5,d)||1);return [on(1,d,6,k,off),on(1,d,6,.5,off),on(1,d,6,1,off),on(-1,d,6,.5,off),on(-1,d,6,k,off)];}),mat,color,[0,1,.2]);
+  const nT=detail===0?4:12;
+  top(.86,3.98,detail===0?8:24,.012,.0016,'trim',DARK);top(.90,1.98,nT,.035,.004,'glass',GLASS);top(2.0,2.86,nT,.035,.004,'glass',GLASS);top(2.885,3.93,nT,.035,.004,'glass',GLASS);
+  for(const s of [-1,1]){
+   // the window narrows to a point at each end
+   const lo=d=>d>2.62?mix(.07,.80,Math.min(1,(d-2.62)/.68)):.07,win=(d0,d1,a,b,off,mat,color,n)=>panel(m,rowsOf(d0,d1,G).map(d=>{return [on(s,d,5,Math.min(b,lo(d)+a),off),on(s,d,5,b,off)];}),mat,color,[s,.4,0]);
+   const n=detail===0?3:10;
+   win(1.07,3.30,0,.93,.0016,'trim',DARK,detail===0?8:24);win(1.16,1.62,.06,.86,.004,'glass',GLASS,n);win(1.66,2.58,.06,.86,.004,'glass',GLASS,n);win(2.62,3.20,.06,.86,.004,'glass',GLASS,n);
+   // headlamp: a small triangle on the fold beside the hood; the marker and camera blade behind the front wheel
+   panel(m,[[on(s,.13,5,.15,.002),on(s,.13,5,.95,.002)],[on(s,.40,5,.30,.002),on(s,.40,5,.95,.002)]],'trim',DARK,[0,1,.5]);
+   panel(m,[[on(s,.20,5,.30,.0045),on(s,.20,5,.86,.0045)],[on(s,.385,5,.38,.0045),on(s,.385,5,.90,.0045)]],'head','#eef6ff',[0,1,.5]);
+   panel(m,[[side(s,1.24,.655,.002),side(s,1.24,.700,.002)],[side(s,1.50,.678,.002),side(s,1.50,.705,.002)]],'trim',DARK,[s,0,0]);
+   panel(m,[[side(s,1.27,.668,.0045),side(s,1.27,.688,.0045)],[side(s,1.36,.674,.0045),side(s,1.36,.692,.0045)]],'tail','#ff5a1f',[s,0,0]);
+   if(detail>0){
+    // door: its leaning front edge, its rear edge, and the hood and tail joints
+    const joint=(a,b,w=.0035)=>{const k=8,rows=[];for(let i=0;i<=k;i++){const d=mix(a[0],b[0],i/k),y=mix(a[1],b[1],i/k);rows.push([side(s,d-w,y,.0018),side(s,d+w,y,.0018)]);}panel(m,rows,'seam','#2b3138',[s,0,0]);};
+    joint([1.40,.80],[1.53,.26]);joint([2.63,.90],[2.45,.32]);joint([4.06,.90],[4.16,.48]);
+    panel(m,[.03,.2,.4,.6,.82].map(d=>[on(s,d,6,0,.0018),on(s,d,6,.012,.0018)]),'seam','#2b3138',[0,1,.3]);
+   }
+   doorMirror(m,s,[s*(T(t.x4,1.5)+.005),T(t.y4,1.5)+.02,zOf(1.5)],{reach:.11,w:.15,h:.075,lift:.045,stalk:DARK,color:DARK,detail});
+  }
+  if(detail>0)panel(m,[[-1,0,1].map(q=>[q*T(t.x5,.66),mix(T(t.y6,.66),T(t.y5,.66),Math.abs(q))+.002,zOf(.66)]),[-1,0,1].map(q=>[q*T(t.x5,.668),mix(T(t.y6,.668),T(t.y5,.668),Math.abs(q))+.002,zOf(.668)])],'seam','#2b3138',[0,1,.3]);
+  // a thin lip under the nose, its corners swept back
+  prism8(m,[[-.84,.135,half-.36],[.84,.135,half-.36],[.72,.135,half-.012],[-.72,.135,half-.012],[-.84,.165,half-.36],[.84,.165,half-.36],[.715,.16,half-.02],[-.715,.16,half-.02]],'trim',TRIM);
+  for(const s of [-1,1])prism8(m,[[s*.60,.16,half-.16],[s*.70,.16,half-.04],[s*.82,.16,half-.34],[s*.70,.16,half-.36],[s*.60,.27,half-.16],[s*.715,.27,half-.015],[s*.865,.25,half-.34],[s*.70,.27,half-.36]],'trim',TRIM);
+  // ---- nose: the light bar across the edge of the hood, a dark panel and the opening below it
+  flat(m,half+.002,[[-.70,.292],[.70,.292],[.685,.452],[-.685,.452]],'trim','#1a222b',1);
+  flat(m,half+.0045,[[-.60,.300],[.60,.300],[.57,.350],[-.57,.350]],'trim',DARK,1);
+  flat(m,half+.0045,[[-.685,.458],[.685,.458],[.685,.470],[-.685,.470]],'head','#f4f8ff',1);
+  // ---- tail: the light across a black band, the plate, and a black diffuser with four nozzles
+  const B=-half-.002;
+  flat(m,B,[[-.855,.805],[.855,.805],[.845,.895],[-.845,.895]],'trim',DARK,-1);
+  flat(m,B-.0025,[[-.835,.832],[.835,.832],[.835,.848],[-.835,.848]],'tail',undefined,-1);
+  flat(m,B-.0025,[[-.40,.866],[.40,.866],[.40,.878],[-.40,.878]],'tail',undefined,-1);
+  flat(m,B,[[-.90,.47],[.90,.47],[.90,.655],[-.90,.655]],'trim',TRIM,-1);
+  flat(m,B-.0025,[[-.155,.665],[.155,.665],[.155,.775],[-.155,.775]],'plate','#e2e3dc',-1);
+  prism8(m,[[-.78,.17,-half+.34],[.78,.17,-half+.34],[.78,.45,-half+.34],[-.78,.45,-half+.34],[-.66,.22,-half+.02],[.66,.22,-half+.02],[.72,.50,-half+.005],[-.72,.50,-half+.005]],'trim',TRIM);
+  if(detail>0)for(const x of [-.45,-.15,.15,.45])box(m,x,.20,-half+.10,.018,.20,.20,'trim',DARK);
+  for(const x of [-.33,-.11,.11,.33])exhaustTip(m,x,.535,-half+.004,.042,.05,detail,'#c9ced2');
+  // ---- wheels: six flat blades
+  const style={...W10,spokes:6,twin:false,spokeW:[.034,.046],spoke:'#14171b',face:'#23282e',lip:'#8d959c',caliper:'#c98a3a'};
+  for(const s of [-1,1]){wheelSet(m,{...style,R,width:.255,rim:.262,disc:.20,caliperA:-PI/2-.3,side:s,x:s*(W/2-.15),z:zOf(dF)},detail);wheelSet(m,{...style,R,width:.315,rim:.262,disc:.19,caliperA:PI/2+.3,side:s,x:s*(W/2-.172),z:zOf(dR)},detail);}
+  m.bounds={min:[-W/2-.1,0,-half-.25],max:[W/2+.1,H+.15,half+.15]};return m;
+ };
 }

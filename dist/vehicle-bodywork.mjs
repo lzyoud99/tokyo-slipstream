@@ -157,7 +157,7 @@ export function dressBody(model, { id = '', wheels = [], F = null, light = false
       }
     }
     // ---- side skirts between the wheels
-    if (!ROUGH.has(id) && id !== 'batmobile') for (const s of [-1, 1]) {
+    if (!ROUGH.has(id) && id !== 'batmobile' && id !== 'roadster') for (const s of [-1, 1]) {   // the Roadster has its own rising sills
       const z1 = fz - wheels[0].R * 1.32, z0 = rz + wheels[0].R * 1.32, K = 22, rows = [], cs = [];
       for (let k = 0; k <= K; k++) { const t = k / K, z = z0 + (z1 - z0) * t, q = sill(s, z), hi = q && sideAt(s, q.y + .085, z); if (!q || !hi) continue;
         const e = smooth(Math.min(t, 1 - t) / .1), kick = .008 * smooth((.3 - t) / .3), P = (x, y) => [x, y, z];
@@ -169,7 +169,7 @@ export function dressBody(model, { id = '', wheels = [], F = null, light = false
     const has = (s, z) => parts.some(p => { if (p.closed || !p.faces.length || p.faces[0].material !== 'seam') return false; const b = box(p.v); return b.mid[0] * s > half * .4 && b.size[1] > .15 && Math.abs(b.mid[2] - z) < .16; });
     for (const s of [-1, 1]) {
       const runs = [];
-      for (const z of [F.doorF, F.doorR]) { const lo = sill(s, z), pts = []; if (!lo) continue; for (let y = lo.y + .09; y < F.belt - .015; y += .03) { const h = sideAt(s, y, z); if (h && Math.abs(h.n[0]) > .3) pts.push(h); } if (pts.length > 4) runs.push(pts); if (pts.length > 4 && !has(s, z)) push(line(pts, .006)); }
+      for (const z of id === 'roadster' ? [] : [F.doorF, F.doorR]) { const lo = sill(s, z), pts = []; if (!lo) continue; for (let y = lo.y + .09; y < F.belt - .015; y += .03) { const h = sideAt(s, y, z); if (h && Math.abs(h.n[0]) > .3) pts.push(h); } if (pts.length > 4) runs.push(pts); if (pts.length > 4 && !has(s, z)) push(line(pts, .006)); }
       // door handle: a bar standing off the skin, its ends turned in to the door
       if (runs.length === 2 && id !== 'roadster' && id !== 'batmobile') {
         const y = F.belt - .14, za = F.doorR + .13, L = .17, pts = Array.from({ length: 9 }, (_, k) => { const t = k / 8, h = sideAt(s, y, za + L * t); return h && [add(h.p, h.n, -.004 + .023 * smooth(Math.min(t, 1 - t) / .2)), .0075 + .0025 * Math.sin(t * Math.PI)]; });

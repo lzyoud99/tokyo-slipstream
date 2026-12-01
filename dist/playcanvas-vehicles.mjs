@@ -233,10 +233,11 @@ const RIM_STYLES = {
   twin: { n: 5, arms: [[[0, .2, .015], [.5, .13, .013], [1, .12, .017]], [[0, -.2, .015], [.5, -.13, .013], [1, -.12, .017]]] },
   blade: { n: 7, arms: [[[0, -.06, .024], [.35, .02, .026], [.7, .13, .024], [1, .26, .032]]] },
   mesh: { n: 10, arms: [[[0, 0, .013], [.5, .1, .0095], [1, .31, .011]], [[0, 0, .013], [.5, -.1, .0095], [1, -.31, .011]]] },
-  offroad: { n: 6, arms: [[[0, 0, .038], [.55, 0, .028], [1, 0, .044]]] }
+  offroad: { n: 6, arms: [[[0, 0, .038], [.55, 0, .028], [1, 0, .044]]] },
+  six: { n: 6, arms: [[[0, 0, .022], [.35, 0, .034], [.8, 0, .042], [1, 0, .05]]] }
 };
 const WHEEL_STYLE = { porsche: 'twin', mustang: 'multi', corvette: 'y', amg: 'twin', revuelto: 'y', gtr: 'mesh', supra: 'twin', civic: 'multi', rsq8: 'blade', g63: 'offroad',
-  raptor: 'offroad', chiron: 'blade', jesko: 'y', zonda: 'mesh', miata: 'blade', hellcat: 'multi', roadster: 'blade', batmobile: 'offroad' };
+  raptor: 'offroad', chiron: 'blade', jesko: 'y', zonda: 'mesh', miata: 'blade', hellcat: 'multi', roadster: 'six', batmobile: 'offroad' };
 const TRAFFIC_WHEEL = { sedan: 'multi', hatch: 'blade', suv: 'twin', van: 'blade', kei: 'twin', pickup: 'offroad', sport: 'y' };
 
 /* one tapered, bevelled bar along a path; xAt(t) is the face's depth, so the rim can be dished toward the hub */

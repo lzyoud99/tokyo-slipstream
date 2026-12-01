@@ -1,3 +1,16 @@
+# For Codex: v110.65 (branch `grove-slice-activities`)
+
+v110.65 rebuilds the Roadster. It has not been deployed. Confirm **V110.65 BETA** / **v110.65**.
+
+- **Body:** flat panels built from cross-sections measured on the reference photos, with real wheel wells, a one-piece sweep of glass, rising sills and a full-width rear light. The block is the same in `dev/vehicle-src/fleet-cars.js` and `dist/vehicle-models.js`. It no longer uses `buildGenerated`, so it has no `m.section`, and it has no `vehicle-fit.mjs` entry.
+- **Size:** wheelbase 2.825 m (was 2.70). Length, width and height are unconfirmed; see `docs/VEHICLE-SHAPE-CHECK.md`. Handling and the thrusters take their positions from the new size.
+- **Wheels:** a new six-blade design (`six` in `RIM_STYLES`).
+- **Body details:** `dressBody` adds no skirts or door lines to it.
+
+Please test driving and flying it: handling, the lift, turn and thrust jets, the driving view, crashes, and frame rate. So far it has had one short stepped run in The Grove: straight-line driving, a lift and a landing. Steering, the turn and thrust jets, crashes, the look of the driving view and frame rate were not checked.
+
+---
+
 # For Codex: v110.64 (branch `grove-slice-activities`)
 
 v110.64 fixes falls, getting up, and getting off the bike. It has not been deployed. Confirm **V110.64 BETA** / **v110.64**.

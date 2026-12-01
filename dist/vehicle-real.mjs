@@ -24,7 +24,7 @@ export const REAL = {
   zonda:    { name: 'Pagani Zonda F',                        L: 4.435, W: 2.055, H: 1.141, WB: 2.730, wheels: '19 in front, 20 in rear' },
   miata:    { name: 'Mazda MX-5 (NA)',                       L: 3.970, W: 1.675, H: 1.235, WB: 2.265, wheels: '14 in' },
   hellcat:  { name: 'Dodge Challenger SRT Hellcat',          L: 5.027, W: 1.923, H: 1.450, WB: 2.946, wheels: '20 in' },
-  roadster: { name: 'Tesla Roadster (version shown October 2026; size estimated from photo proportions)', L: 4.290, W: 1.980, H: 1.180, WB: 2.700, wheels: 'estimated' },
+  roadster: { name: 'Tesla Roadster (shown October 2026; size not confirmed)', L: 4.400, W: 1.995, H: 1.195, WB: 2.825, wheels: 'estimated' },
   ninja:    { name: 'Kawasaki Ninja H2',                     L: 2.085, W: 0.770, H: 1.125, WB: 1.455, wheels: '17 in', keep: true }   // the rider is fitted to it: not scaled
 };
 /* how far (m) the flat nose panels (grilles, lamps) move forward so the body's creases do not show through them */
