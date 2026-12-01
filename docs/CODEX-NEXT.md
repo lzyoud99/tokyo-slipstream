@@ -1,3 +1,22 @@
+# For Codex: v110.73 (branch `grove-slice-activities`)
+
+v110.73 lets players drive off in a running car without a fight, and stops light contact from adding wanted stars. It has not been deployed. Confirm **V110.73 BETA** / **v110.73**.
+
+- **Running traffic cars** (`grove-takeover.mjs`, `pullDriver`): the driver comes out, and the seat is clear 0.7 s later. Press E to drive off; pressing it early is remembered. There is no fight and no ignition challenge. The driver gets up, then runs away.
+  - If the player walks away, the activity fails and the driver goes back to the car. Until he is in it, the player can come back, press E and start again. After 9 s the car drives on even if he cannot reach it.
+- **Parked cars** (engine off) keep the owner's fight and the ignition challenge.
+- **Wanted level** (`grove-police.mjs`): `CONTACT` holds collision limits measured in the game's physics, with the Civic against a stopped car.
+  - Below 4,000 N s (about 17 km/h into the back), a contact does no wreck damage, however often it happens.
+  - Wrecking a car adds a star only if the player also hit it at 8,000 or more (about 35 km/h into the back, 55 into a side).
+  - Ramming police needs 6,000 or more.
+  - The physics now records who was driving into whom (`push`, `pull`). Being hit never counts against the player.
+  - The same offence against the same target counts once: 12 s, or 60 s for a theft. `crime(kind, who)` takes the target. The list is emptied when the stars clear, and `forget(who)` drops a traffic car when it is reused.
+- **Display:** the banner and the stars show the reason, and the stars show whether police can see you or how long until a star goes.
+- **Not changed:** how police drive, find routes and catch the player, and the star for each offence. Hitting a person at 9 km/h or more still adds a star.
+- **Tests:** `onfoot-test.mjs` runs real physics contacts for the new limits, and the steps for taking a car. A police car hitting a stopped player at 11,356 N s adds no star.
+
+---
+
 # For Codex: v110.72 (branch `grove-slice-activities`)
 
 v110.72 gives new players a car, a garage and some money, and stops charging twice for the same upgrade. It has not been deployed. Confirm **V110.72 BETA** / **v110.72**.

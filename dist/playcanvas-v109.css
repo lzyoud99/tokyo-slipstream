@@ -121,6 +121,7 @@ body.in-bay .hero h1, body.in-bay .hero > p:not(.start-hint):not(#failure) { dis
 /* v110.44 phase 2: the context prompt, the wanted stars, the full map */
 #prompt { position: absolute; left: 50%; bottom: 150px; transform: translateX(-50%); z-index: 4; padding: 8px 16px; border-radius: 3px; background: #0b0f27e6; border: 1px solid #ffd374; color: #ffd374; font: 700 11px var(--font); letter-spacing: 1.2px; text-transform: uppercase; pointer-events: none; white-space: nowrap; }
 #wanted { position: absolute; right: 24px; top: 150px; z-index: 4; font: 900 26px var(--display); letter-spacing: 4px; color: #ffd374; text-shadow: 0 2px 8px #000a; pointer-events: none; }
+#wanted { text-align: right; } #wanted small { display: block; font: 700 10px/1.5 var(--font); letter-spacing: .5px; color: #ebddca; }
 #bigMap { position: absolute; inset: 70px 40px 70px 40px; width: calc(100% - 80px); height: calc(100% - 140px); z-index: 6; border-radius: 6px; border: 1px solid #323967; box-shadow: 0 10px 40px #000c; cursor: crosshair; background: #0b1220; }
 #closeMap { top: 78px; right: 48px; z-index: 7; width: 44px; height: 44px; border: 1px solid #65719b; border-radius: 6px; background: #121a2e; color: #eef3ff; cursor: pointer; }
 @media (max-width: 700px) { #closeMap { top: 68px; right: 18px; } }

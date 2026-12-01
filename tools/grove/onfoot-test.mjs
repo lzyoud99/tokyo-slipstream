@@ -147,4 +147,49 @@ const spawnAt = (near, minD, maxD) => { for (let k = 0; k < 200; k++) { const e 
     out(off < 1e-6 && !differ, 'Bayshore trees: copies match trees built in place', differ ? differ + ' differ' : 'positions, normals, colours and faces'); }
   out(apart < .6, 'shade trees: the far tree matches the near one', `outlines at most ${apart.toFixed(2)} m apart, under a sixth of the triangles`);
 }
+{ // v110.73: light contact never raises the wanted level, being hit is not an offence, and an incident counts once
+  const { CONTACT, REASON, policeStatus, trafficContact } = await import('../../dist/grove-police.mjs'), { advanceVehicle, initialVehicle } = await import('../../dist/playcanvas-physics.mjs');
+  const civic = { wheelbase: 2.73, width: .95, length: 4.59, perf: null, mass: 1500, world: { surfaceAt: () => ({ grip: 1, drag: 0 }) } };
+  // the real physics: every contact from one run at `speed` into a car that is stopped or coming the other way
+  const hits = (speed, { side = false, offset = 0, police = false, theirs = 0 } = {}) => {
+    const st = { ...initialVehicle({ x: 0, z: 0, heading: 0 }), contactGrace: 0, speed }, gap = theirs ? 4.5 : side ? 3.6 : 5;   // the page moves traffic, so a car that drives into you starts in contact
+    const car = { external: true, index: 0, x: offset, z: gap, heading: theirs ? Math.PI : side ? Math.PI / 2 : 0, speed: theirs, vx: 0, vz: -theirs, w: 0, width: .95, length: 4.6, mass: 1500, police }, list = [];
+    for (let t = 0; t < 1.6; t += 1 / 60) { advanceVehicle(st, { steer: 0, gas: 0, reverse: 0, handbrake: false }, civic, [car], 1 / 60); list.push(...(st.trafficHits || [])); st.trafficHits = []; }
+    return list;
+  };
+  // the page's own steps for one car: its health, then any offence
+  const crash = (P, car, list) => { for (const h of list) { const c = trafficContact(h, car); car.health = (car.health ?? 1) - c.damage; if (c.crime) P.crime(c.crime, car); if (car.health <= 0 && !car.wrecked) { car.wrecked = true; if (car.majorHit) P.crime('wreck', car); } } };
+  { const P = makePolice(), car = {}; let n = 0; for (let k = 0; k < 60; k++) for (const q of [{ offset: 0 }, { side: true }, { offset: 1.7 }]) { const list = hits(k % 2 ? 3 : 4, q); n += list.length; crash(P, car, list); }
+    out(n > 60 && P.wanted === 0 && car.health === 1 && !car.wrecked, 'light bumps and scrapes: no stars, however many', `${n} contacts at 11 and 14 km/h, health ${car.health}`); }
+  { const P = makePolice(), car = { police: true }; for (let k = 0; k < 20; k++) crash(P, car, hits(4, { police: true }));
+    out(P.wanted === 0, 'light bumps into a police car: no stars', '20 at 14 km/h'); }
+  { const P = makePolice(), car = {}; for (let k = 0; k < 40 && !car.wrecked; k++) crash(P, car, [{ j: CONTACT.major - 1, push: 8, pull: 0 }]);
+    out(car.wrecked && P.wanted === 0, 'many medium crashes can wreck a car without a star', `wrecked, ${P.wanted} stars`); }
+  { const P = makePolice(), car = {}; let runs = 0; while (!car.wrecked && runs < 12) { crash(P, car, hits(20)); runs++; }
+    out(car.majorHit && P.wanted === 1 && P.why === REASON.wreck, 'wrecking a car in serious crashes: one star, with its reason', `after ${runs} at 72 km/h: ${P.why}`); }
+  { const P = makePolice(), car = { police: true }, still = hits(0, { police: true, theirs: 15 }); crash(P, car, still);
+    out(still.length > 0 && still.some(h => h.j >= CONTACT.ram) && P.wanted === 0 && !car.majorHit, 'a police car drives into you while you are stopped: no star', `${Math.round(Math.max(...still.map(h => h.j)))} N s`); }
+  { const P = makePolice(), car = { police: true }; crash(P, car, hits(15, { police: true })); const once = P.wanted; for (let k = 0; k < 30; k++) { P.clock += .3; P.crime('ramPolice', car); } const same = P.wanted;
+    P.clock += 13; P.crime('ramPolice', car); out(once === 1 && same === 1 && P.wanted === 2 && P.why === REASON.ramPolice, 'ramming police counts once for each incident', `one crash ${once}, the same one for 9 s ${same}, a later one ${P.wanted}`); }
+  { const P = makePolice(), a = {}, b = {}; P.crime('steal', a); P.clock += 20; P.crime('steal', a); const one = P.wanted; P.crime('steal', b); const two = P.wanted; P.crime('bank'); P.crime('pedestrian', a);
+    out(one === 1 && two === 2 && P.wanted === 5 && Object.keys(REASON).length === 8, 'one theft counts once, another car counts again', `${one}, ${two}, then ${P.wanted}`); P.clear(); out(P.why === '' && policeStatus(P) === '', 'clearing the stars clears the reason and status', 'both empty');
+    P.crime('steal', a); const fresh = P.wanted; P.forget?.(a); P.crime('steal', a); const reused = P.wanted;   // found by playing: the list outlived the stars, and traffic cars are reused
+    out(fresh === 1 && reused === 2, 'after the stars clear, or a traffic car is reused, a theft counts again', `${fresh}, then ${reused}`); }
+  { const P = makePolice(); P.crime('steal', {}); const way = policeStatus(P); P.seen = true; const see = policeStatus(P); P.seen = false; P.spotted = true; P.lostT = POLICE.loseTime[1] - 3; const cool = policeStatus(P);
+    out(/on the way/.test(way) && /can see you/.test(see) && / 3 s/.test(cool), 'the wanted display says what the police are doing', [way, see, cool].join(' | ')); }
+}
+{ // v110.73: taking a running car from its driver (grove-takeover.mjs)
+  const { TAKEOVER, driverDoes, makeTakeover, pressTakeover, seatClear, stepTakeover } = await import('../../dist/grove-takeover.mjs');
+  const run = (T, secs, where) => { const got = []; for (let t = 0; t < secs; t += 1 / 60) { const e = stepTakeover(T, 1 / 60, typeof where === 'function' ? where(T) : where); if (e) got.push(e); } return got; }, here = { near: true, atDoor: true }, gone = { near: false, atDoor: false };
+  { const T = makeTakeover(); pressTakeover(T, here); let at = 0, e = null; while (!e && at < 5) { e = stepTakeover(T, 1 / 60, here); at += 1 / 60; }
+    out(e === 'enter' && Math.abs(at - TAKEOVER.clear) < .05 && at < TAKEOVER.up && T.entered, 'press early: you drive off when the seat clears, before the driver is up', `${at.toFixed(2)} s, driver up at ${TAKEOVER.up} s`);
+    const after = run(T, 30, gone); out(driverDoes(T) === 'flee' && after[0] === 'done' && !after.includes('left') && !pressTakeover(T, here), 'once you have the car the driver runs, and nothing fails', after[0]); }
+  { const T = makeTakeover(), quiet = run(T, 6, here); out(!quiet.length && seatClear(T) && driverDoes(T) === 'watch' && pressTakeover(T, here) && run(T, .1, here)[0] === 'enter', 'press late: the car waits for you', 'in on the next frame'); }
+  { const T = makeTakeover(); out(!pressTakeover(T, { atDoor: false }) && !run(T, 2, { near: true, atDoor: false }).length, 'pressing away from the door does nothing', 'ignored'); }
+  { const T = makeTakeover(); pressTakeover(T, here); const got = run(T, 1, gone); out(got.join() === 'left' && !T.want && !T.entered, 'press, then walk away: you are not pulled back in', got.join());
+    run(T, 2, gone); out(driverDoes(T) === 'return', 'the driver goes back to the car', driverDoes(T));
+    pressTakeover(T, here); const again = run(T, .2, here); out(again.join() === 'again,enter', 'come back before the driver is in: try again and drive off', again.join()); }
+  { const T = makeTakeover(), got = run(T, 4, () => ({ ...gone, driverBack: T.t > 3 })); out(got[0] === 'left' && got[1] === 'driverIn' && got.indexOf('enter') < 0, 'leave for good: the driver gets the car back', got.slice(0, 2).join());
+    const U = makeTakeover(), stuck = run(U, TAKEOVER.giveUp + 3, gone); out(stuck.includes('driverIn'), 'a driver who cannot reach the car does not hold it for ever', stuck.slice(0, 2).join()); }
+}
 console.log(fail ? `${fail} FAILED` : 'all passed'); process.exit(fail ? 1 : 0);

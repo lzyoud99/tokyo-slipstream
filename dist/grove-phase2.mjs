@@ -14,7 +14,8 @@
 import { stepPerson, personBlocked, routeOn, PERSON } from './grove-onfoot.mjs';
 import { buildHumanRig, PLAYER_LOOK } from './grove-people.mjs';
 import { furnish } from './grove-interiors.mjs';
-import { makePolice } from './grove-police.mjs';
+import { makePolice, policeStatus, REASON } from './grove-police.mjs';
+import { driverDoes, makeTakeover, pressTakeover, seatClear, stepTakeover } from './grove-takeover.mjs';
 import { BANK_TAKE, GARAGE_COST, STARTER_CAR, chopPayout, dollars } from './grove-career.mjs';
 import { buyZoneContains } from './grove-chop-shop.mjs';
 
@@ -298,7 +299,7 @@ export function installPhase2(ctx) {
     lastCar = null; state.mode = 'driving'; board(); clearInput(); setPrompt(''); mouseLook.yaw = mouseLook.pitch = 0;
     if (chopShop) setWaypoint([chopShop.x, chopShop.z]);
     activities.chopStage('Lose any pursuit and deliver the car to the Chop Shop bay');
-    showBanner('Engine started', 'Follow the arrows to the Chop Shop', 3);
+    showBanner(kind === 'traffic' ? 'Engine running' : 'Engine started', 'Follow the arrows to the Chop Shop', 3);
   }
   let abandoned = null;   // your own car, parked where you took another one
   // which door you are standing at: the car's left (+x in its frame) or right
@@ -329,6 +330,7 @@ export function installPhase2(ctx) {
     loanerParking = null;
   }
   function spawnFoot(spot = garageOffice, preservePolice = false) {
+    endPulled();
     cancelTheft();
     getPlayer().root.enabled = false;
     if (lastCar) lastCar.obj.root.enabled = false;
@@ -393,6 +395,7 @@ export function installPhase2(ctx) {
       } else if (Math.hypot(person.x - IX, person.z - (IZ + ID - .6)) < 2) leaveBuilding();
       return;
     }
+    if (pulled && !pulled.T.entered && pressTakeover(pulled.T, { atDoor: atPulledCar() })) return;
     if (theft) {
       if (!nearTheftCar()) { cancelTheft('Left the vehicle'); return; }
       if (theft.stage === 'ready') { theft.stage = 'ignite'; theft.time = 0; ignitionStatus.textContent = '0 / 3'; ignition.hidden = false; return; }
@@ -405,32 +408,76 @@ export function installPhase2(ctx) {
     const n = nearestCar(); if (!n) return;
     if (n.kind === 'own') enterOwn();
     else if (n.kind === 'abandoned') { lastCar = abandoned; abandoned = null; enterOwn(); }
-    else startTheft(n.o, n.kind);
+    else if (n.kind === 'traffic') pullDriver(n.o);
+    else startTheft(n.o);
   }
-  const nearTheftCar = () => theft && near(person, theft.car, Math.max(6, theft.car.length / 2 + 3));
-  function cancelTheft(reason) {
-    if (reason && theft) activities.fail(reason);
-    if (theft?.kind === 'traffic') theft.car.theftHeld = false;
-    theft = null;
-    ignition.hidden = true;
-    defender.setVisible(false);
-  }
-  function startTheft(car, kind) {
-    if (performance.now() < retryAfter) return;
+  /* v110.73: a running car with its driver in it (the rules are in grove-takeover.mjs) */
+  let pulled = null;             // { car, o: the driver, T }
+  const atPulledCar = () => state.mode === 'onfoot' && !inside && nearestCar()?.o === pulled?.car;
+  /* a free place beside the car for someone to stand, not on top of you */
+  function doorSpot(car) {
     const spots = [1, -1].flatMap(side => [.6, -1.5].map(v => {
       const [x, z] = leftOf(car.heading, side * (car.width + .8));
       return [car.x + x + Math.sin(car.heading) * v, car.z + z + Math.cos(car.heading) * v];
     })).filter(p => free(...p) && !world.props.circle(...p, PERSON.radius));
     spots.sort((a, b) => Math.hypot(person.x - a[0], person.z - a[1]) - Math.hypot(person.x - b[0], person.z - b[1]));
-    const spot = spots.find(p => Math.hypot(person.x - p[0], person.z - p[1]) > .72);
+    return spots.find(p => Math.hypot(person.x - p[0], person.z - p[1]) > .72) || null;
+  }
+  function pullDriver(car) {
+    const spot = doorSpot(car);
     if (!spot) { showBanner('Door blocked', 'Approach from the other side', 2); return; }
+    endPulled();
+    pulled = { car, T: makeTakeover(), o: { x: spot[0], z: spot[1], heading: car.heading }, down: false };
+    car.theftHeld = true; car.speed = 0;
+    activities.startChop(); activities.chopStage('Get in: the engine is running');
+    police.crime('steal', car);
+    defender.setVisible(true); defender.play('exit'); audioSfx?.('thump', .4);
+  }
+  /* the end of it: the driver is gone, and a car nobody took drives on */
+  function endPulled() {
+    if (!pulled) return;
+    if (!pulled.T.entered) pulled.car.theftHeld = false;
+    pulled = null; defender.setVisible(false); defender.play(null);
+  }
+  /* each frame, on foot or driving */
+  function updatePulled(dt) {
+    if (!pulled) return;
+    const { car, o, T } = pulled, onFoot = state.mode === 'onfoot' && !inside;
+    if (!T.entered && !car.entity.enabled) { activities.fail('Lost access to the vehicle'); endPulled(); return; }
+    const toCar = Math.hypot(car.x - o.x, car.z - o.z);
+    const got = stepTakeover(T, dt, { near: onFoot && near(person, car, Math.max(6, car.length / 2 + 3)), atDoor: !T.entered && atPulledCar(), driverBack: toCar < car.width + 1.1 });
+    if (got === 'left') activities.fail('Left the vehicle');
+    else if (got === 'again') { activities.startChop(); activities.chopStage('Get in: the engine is running'); }
+    else if (got === 'enter') { car.theftHeld = false; takeCar(car, 'traffic'); }
+    else if (got) { endPulled(); return; }
+    const does = driverDoes(T), away = onFoot ? person : state, dx = away.x - o.x, dz = away.z - o.z, gap = Math.hypot(dx, dz), from = Math.atan2(-dx, -dz);
+    if (does === 'down' && !pulled.down) { pulled.down = true; const was = defender.snapshot(); defender.play('rise'); defender.blendFrom(was, .25); }
+    const back = Math.atan2(car.x - o.x, car.z - o.z), step = does === 'flee' ? { fwd: 1, run: true, yaw: from } : does === 'return' ? { fwd: 1, yaw: back } : does === 'watch' && gap < 2.6 ? { fwd: .6, yaw: from } : { fwd: 0, yaw: o.heading };
+    stepPerson(o, step, dt, { ...env, cars: T.entered ? [] : [car], people: [] });
+    if (does === 'watch' && gap >= 2.6) o.heading = Math.atan2(dx, dz);
+    if (T.entered && gap > 70) { endPulled(); return; }
+    defender.root.setPosition(o.x, o.y ?? 0, o.z); defender.root.setEulerAngles(0, o.heading * degrees, 0);
+    defender.pose(o.phase, o.speed, { dt });
+  }
+  const nearTheftCar = () => theft && near(person, theft.car, Math.max(6, theft.car.length / 2 + 3));
+  function cancelTheft(reason) {
+    if (reason && theft) activities.fail(reason);
+    theft = null;
+    ignition.hidden = true;
+    if (!pulled) defender.setVisible(false);
+  }
+  /* a parked car with its engine off: its owner stops you, then comes the ignition challenge */
+  function startTheft(car) {
+    if (performance.now() < retryAfter) return;
+    const spot = doorSpot(car), kind = 'parked';
+    if (!spot) { showBanner('Door blocked', 'Approach from the other side', 2); return; }
+    endPulled();
     const opponent = { x: spot[0], z: spot[1], heading: car.heading };
     theft = { car, kind, opponent, stage: 'fight', hp: 3, hits: 0, cooldown: .9, swing: 0, stun: 0, time: 0, steps: 0, alarm: false };
     activities.startChop();
-    if (kind === 'traffic') { car.theftHeld = true; car.speed = 0; }
-    if (kind === 'traffic' || Math.random() < .65) police.crime('steal');
+    if (Math.random() < .65) police.crime('steal', car);
     defender.setVisible(true);
-    showBanner('The driver is fighting back', 'Face the driver and punch. Back away when they swing.', 4);
+    showBanner('The owner is fighting back', 'Face them and punch. Back away when they swing.', 4);
   }
   function hitDefender(fx, fz) {
     if (theft?.stage !== 'fight') return false;
@@ -445,7 +492,7 @@ export function installPhase2(ctx) {
     if (!theft.hp) {
       theft.stage = 'ready';
       activities.chopStage('Return to the car and complete the timing test');
-      showBanner('Driver backed off', 'Return to the car and press E to hotwire it', 3);
+      showBanner('Owner backed off', 'Return to the car and press E to hotwire it', 3);
     }
     return true;
   }
@@ -455,7 +502,7 @@ export function installPhase2(ctx) {
     if (Math.abs(needle() - ignitionCenter()) > .115) {
       theft.steps = Math.max(0, theft.steps - 1);
       theft.time = 0;
-      if (!theft.alarm) { theft.alarm = true; police.crime('steal'); }
+      if (!theft.alarm) { theft.alarm = true; police.crime('steal', theft.car); }
       ignitionStatus.textContent = 'Missed · tap inside the mark';
       return;
     }
@@ -463,13 +510,13 @@ export function installPhase2(ctx) {
     theft.time = 0;
     if (theft.steps < 3) { ignitionStatus.textContent = theft.steps + ' / 3'; return; }
     const { car, kind, alarm } = theft;
-    if (!alarm && !police.wanted) police.crime('steal');
+    if (!alarm && !police.wanted) police.crime('steal', car);
     cancelTheft();
     takeCar(car, kind);
   }
   function updateTheft(dt) {
     if (!theft) return;
-    if (!nearTheftCar() || (theft.kind === 'parked' && !theft.car.slot) || (theft.kind === 'traffic' && !theft.car.entity.enabled)) {
+    if (!nearTheftCar() || !theft.car.slot) {
       cancelTheft('Lost access to the vehicle'); return;
     }
     const t = theft, o = t.opponent, dx = person.x - o.x, dz = person.z - o.z;
@@ -499,8 +546,8 @@ export function installPhase2(ctx) {
         t.hits++;
         if (t.hits >= 3) {
           retryAfter = performance.now() + 3500;
-          cancelTheft('The driver fought you off');
-          showBanner('The driver fought you off', 'Back away and try another car', 3);
+          cancelTheft('The owner fought you off');
+          showBanner('The owner fought you off', 'Wait a few seconds, then try again', 3);
           return;
         }
       }
@@ -581,12 +628,13 @@ export function installPhase2(ctx) {
     let t = '';
     if (atCounter()) t = career.loot ? 'Stash the cash first' : career.bankWait ? 'Bank closed after alarm' : 'E · Take ' + dollars(BANK_TAKE);
     else if (inside) t = Math.hypot(person.x - IX, person.z - (IZ + ID - .6)) < 2 ? 'E: go back outside' : '';
-    else if (theft?.stage === 'fight') t = 'Driver · ' + theft.hp + ' hits left · B / Punch';
+    else if (pulled && !pulled.T.entered && atPulledCar()) t = pulled.T.want ? 'Getting in…' : seatClear(pulled.T) ? 'E · Get in (engine running)' : 'E · Get in when the seat is clear';
+    else if (theft?.stage === 'fight') t = 'Owner · ' + theft.hp + ' hits left · B / Punch';
     else if (theft?.stage === 'ready') t = 'E · Hotwire';
     else if (theft?.stage === 'ignite') t = '';
     else if (atChopCounter()) t = sale() && !police.wanted ? 'E · Sell for ' + dollars(chopPayout(lastCar.obj.style.type, state.damage)) : 'E · Chop Shop counter';
     else if (near(person, garageOffice, 2.5)) t = garageOffer();
-    else { const d = nearDoor(); if (d) t = 'E: go into ' + d.name; else { const n = nearestCar(); if (n) t = n.kind === 'own' || n.kind === 'abandoned' ? 'E: get in' : 'E · Challenge driver'; } }
+    else { const d = nearDoor(); if (d) t = 'E: go into ' + d.name; else { const n = nearestCar(); if (n) t = n.kind === 'own' || n.kind === 'abandoned' ? 'E: get in' : n.kind === 'traffic' ? 'E · Pull the driver out' : 'E · Steal this parked car'; } }
     setPrompt(t);
   }
   // third-person camera behind the person (drag / right mouse looks round); kept out of walls
@@ -605,6 +653,7 @@ export function installPhase2(ctx) {
   // ---------- police each frame (driving or on foot)
     function updatePolice(dt) {
     updateBoarding(dt);
+    updatePulled(dt);
     const f = state.mode === 'onfoot' ? { x: person.x, z: person.z, speed: person.speed, heading: person.heading, onFoot: true } : { x: state.x, z: state.z, speed: state.speed, heading: state.heading, onFoot: false };
     if (state.place !== 'roam' || inside) { for (const u of police.units) u.rig.root.enabled = false; audioSiren?.(Infinity); return; }
     police.update(dt, f, { solid: (x, z) => raster.solid(raster.at(x, z)), spawnAt }, newUnit);
@@ -619,7 +668,7 @@ export function installPhase2(ctx) {
     let nd = Infinity, nu = 0; for (const u of police.units) if (!u.leaving) { nu++; nd = Math.min(nd, Math.hypot(u.x - f.x, u.z - f.z)); }
     audioSiren?.(nd < 400 ? nd : Infinity, nu, state.mode === 'driving' && state.view === 'cockpit');
     for (const e of police.events.splice(0)) {
-      if (e.kind === 'wanted') showBanner('★'.repeat(e.stars), '', 1.5);
+      if (e.kind === 'wanted') showBanner('★'.repeat(e.stars), REASON[e.why] || '', 3);
       else if (e.kind === 'escaped') showBanner('Lost them', '', 2);
       else if (e.kind === 'busted') {
         const lost = career.loot;
@@ -629,7 +678,13 @@ export function installPhase2(ctx) {
         showBanner('Busted', lost ? 'Lost ' + dollars(lost) + ' in unstashed cash' : 'Your saved cash and cars are safe', 4);
       }
     }
-    if (wanted) { const s = police.wanted ? '★'.repeat(police.wanted) + '☆'.repeat(5 - police.wanted) : ''; if (wanted.textContent !== s) { wanted.textContent = s; wanted.hidden = !s; } }
+    if (wanted) {   // v110.73: the stars, why, and whether they can see you
+      const stars = police.wanted ? '★'.repeat(police.wanted) + '☆'.repeat(5 - police.wanted) : '', info = stars ? policeStatus(police) : '', all = stars + '|' + police.why + '|' + info;
+      if (wanted.dataset.shown !== all) {
+        wanted.dataset.shown = all; wanted.hidden = !stars; wanted.replaceChildren(stars);
+        for (const line of [police.why, info]) if (stars && line) { const small = document.createElement('small'); small.textContent = line; wanted.append(small); }
+      }
+    }
   }
 
   // waypoint route upkeep (every 2 s, and arrival)
@@ -651,7 +706,7 @@ export function installPhase2(ctx) {
     punch() { if (state.mode === 'onfoot') punchQueued = true; },
     services, get theft() { return theft; }, chopWaypoint, spawnFoot, prepareLoaner, restoreLoaner, updateDrivePrompt, interact, exitCar, ejectTo, updateFoot, placeCamera, updatePolice, updateRoute, toggleMap, drawBig, setWaypoint, get waypoint() { return waypoint; }, get route() { return route; },
     untrackChop() { cancelTheft(); setWaypoint(null); activities.fail('Chop Shop objective stopped'); },
-    focus, drawRoute, drawUnits, interiorRoot: interior, crime: k => police.crime(k),
+    focus, drawRoute, drawUnits, interiorRoot: interior, crime: (k, who) => police.crime(k, who), forget: who => police.forget(who), get pulled() { return pulled; },
     // the garage resets: your own car back (a stolen one is left behind and goes)
     onGarage() { if (activities.current?.type === 'chop') activities.fail('Returned to the garage'); cancelTheft(); rig.setVisible(false); inside = null; setPrompt(''); police.clear(); for (const u of police.units) u.leaving = true;
       if (lastCar && !lastCar.obj.stolen && getPlayer() !== lastCar.obj) setPlayer(lastCar.obj);

@@ -25,6 +25,7 @@ import { advanceVehicle, handlingTuning, initialVehicle, saveHandlingTuning } fr
 import { buildCabin } from './playcanvas-cabin.mjs';
 import { aimSun, asphaltMaterial, buildAtmosphere, contactMaterial } from './playcanvas-atmosphere.mjs';
 import { buildEffects } from './playcanvas-effects.mjs';
+import { trafficContact } from './grove-police.mjs';
 import { buildAudio, engineFor } from './playcanvas-audio.mjs';
 import { GARAGE, PAINTS, buildCar, modelTrafficStyle, poseRig, trafficRig, performance as perfOf } from './playcanvas-vehicles.mjs';
 import { TRAFFIC_COLORS } from './playcanvas-traffic.mjs';
@@ -545,7 +546,7 @@ async function boot() {
   const ragdolls = buildRagdollPool(app, 5), wallsAt = { solid: (x, z) => raster.solidAt(x, z) || world.props.hit(x, z, 0), groundAt: (x, z) => gy(x, z) + (world.relief ? world.relief.heightAt(x, z) : 0) };
   function hitWalker(w, vx, vz, heading) {
     if (w.rag) { ragdolls.release(w.slot); w.rag = null; }
-    w.rag = makeRagdoll(w.x, w.z, heading, gy(w.x, w.z)); phase2?.crime('pedestrian'); scare(w.x, w.z); strike(w.rag, vx, vz, player.bike ? 1.05 : .82);
+    w.rag = makeRagdoll(w.x, w.z, heading, gy(w.x, w.z)); phase2?.crime('pedestrian', w); scare(w.x, w.z); strike(w.rag, vx, vz, player.bike ? 1.05 : .82);
     w.knocked = Math.hypot(vx, vz) < 7;   // v110.47: a slow knock (under 25 km/h): they get up again and run
     w.slot = ragdolls.take(w, w.outfit); w.e.enabled = false; w.rig.root.enabled = false;
   }
@@ -554,7 +555,7 @@ async function boot() {
   function punchWalker(w, dx, dz, hard = false) {
     if (w.rag) return 'down';
     scare(w.x, w.z, 10);
-    if (!w.assaulted) { w.assaulted = true; phase2?.crime('assault'); }
+    if (!w.assaulted) { w.assaulted = true; phase2?.crime('assault', w); }
     w.hits = (w.hits || 0) + 1;
     if (w.hits < 2 && !hard) { w.ox = (w.ox || 0) + dx * .45; w.oz = (w.oz || 0) + dz * .45; w.stagger = .45; audio.sfx?.('thump', .35); return 'stagger'; }
     w.hits = 0; audio.sfx?.('thump', .6);
@@ -680,7 +681,7 @@ async function boot() {
   }
   // district traffic: the I-95 rigs, driven on the street graph
   // a recycled traffic car comes back undamaged (its shared body meshes back, health full)
-  function fixTraffic(c) { c.rig.recycle?.(); c.health = 1; c.wrecked = false; c.dynamic = false; effects.end('wreck' + c.index); }
+  function fixTraffic(c) { c.rig.recycle?.(); c.health = 1; c.wrecked = false; c.majorHit = false; phase2?.forget(c); c.dynamic = false; effects.end('wreck' + c.index); }
   function seedDistrict() {
     traffic.forEach(fixTraffic);
     const active = traffic.slice(0, trafficCount); active.forEach(c => { c.x = c.z = undefined; }); streets.setFleet(active);   // spawn spacing
@@ -1863,9 +1864,10 @@ async function boot() {
     while (state.trafficHits?.length) {
       const h = state.trafficHits.shift(), c = h.car; if (!c?.rig?.hurt) continue;
       const hh = c.heading, dx = h.x - c.x, dz = h.z - c.z, lx = dx * Math.cos(hh) - dz * Math.sin(hh), lz = dx * Math.sin(hh) + dz * Math.cos(hh);
-      c.health = (c.health ?? 1) - h.j / 40000; c.rig.hurt(lx, lz, h.j);
-      if (c.police && h.j > 3000) phase2.crime('ramPolice');
-      if (c.health <= 0 && !c.wrecked) { c.wrecked = true; phase2.crime('wreck'); scare(c.x, c.z); }
+      // v110.73: light contacts never add up to a wreck, and only a serious crash the player caused can add a star
+      const contact = trafficContact(h, c); c.health = (c.health ?? 1) - contact.damage; c.rig.hurt(lx, lz, h.j);
+      if (contact.crime) phase2.crime(contact.crime, c);
+      if (c.health <= 0 && !c.wrecked) { c.wrecked = true; if (c.majorHit) phase2.crime('wreck', c); scare(c.x, c.z); }
     }
     // damage over time: loose panels rattle, debris flies and settles, smoke and fire; what the physics feels
     if (player.updateDamage) {

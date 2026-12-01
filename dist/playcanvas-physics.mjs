@@ -431,7 +431,7 @@ function step(state, input, vehicle, traffic, scenery, dt) {
         hit = any = true;
         continue;
       }
-      const before = [car.vx, car.vz, car.w];
+      const before = [car.vx, car.vz, car.w], push = -(P.vx * c.nx + P.vz * c.nz), pull = car.vx * c.nx + car.vz * c.nz;   // v110.73: who was moving into whom
       const j = resolve(P, car, c);
       if (car.recover && j > 300) { car.recover = false; car.stoppedFor = 0; }
       if (!car.dynamic && (j > 900 || Math.hypot(car.vx - before[0], car.vz - before[1]) > .8 || Math.abs(car.w) > .15)) car.dynamic = true;
@@ -440,7 +440,7 @@ function step(state, input, vehicle, traffic, scenery, dt) {
         car.stunned = 1.2;
       }
       if (j > 1500) (state.impacts ??= []).push({ x: lastContact[0], z: lastContact[1], j });
-      if (j > 1500) (state.trafficHits ??= []).push({ car, x: lastContact[0], z: lastContact[1], j });   // v110.43: traffic takes damage too
+      if (j > 1500) (state.trafficHits ??= []).push({ car, x: lastContact[0], z: lastContact[1], j, push, pull });   // v110.43: traffic takes damage too
       biggest = Math.max(biggest, j); hit = any = true;
     }
     for (const o of scenery) {

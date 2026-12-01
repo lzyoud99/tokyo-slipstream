@@ -17,18 +17,51 @@ export const POLICE = {
   bustRange: 7, bustTime: 3, accel: 8, spawnMin: 180, spawnMax: 300, cutOff: 260
 };
 const CRIME = { bank: 3, steal: 1, pedestrian: 1, assault: 1, wreck: 1, ramPolice: 1, explode: 2 };
+export const REASON = { bank: 'Bank robbery', steal: 'Stolen car', pedestrian: 'Person hit by your car', assault: 'Assault', wreck: 'Car wrecked in a serious crash', ramPolice: 'Police car rammed', explode: 'Explosion', chase: 'Long chase' };
+/* v110.73: seconds during which the same thing done to the same target is one incident (the theft of one car has several steps) */
+const INCIDENT = { steal: 60 }, INCIDENT_TIME = 12;
+/* v110.73: collision impulses (N s), measured with the Civic against a stopped traffic car. `light` is about 17 km/h into its
+ * back: anything below does no wreck damage, however often it happens. `major` is about 35 km/h into the back, 55 into a
+ * side; only a car the player hit that hard can add a star when it is wrecked. `ram` is the same for a police car. */
+export const CONTACT = { light: 4000, major: 8000, ram: 6000 };
+/* what one contact between the player and another car does. hit.push / hit.pull: how fast the player / the other car was
+ * moving into the other just before. Being hit is never the player's offence. */
+export function trafficContact(hit, car) {
+  const mine = (hit.push ?? 1) > 0 && (hit.push ?? 1) >= (hit.pull ?? 0);
+  if (mine && hit.j >= CONTACT.major) car.majorHit = true;
+  return { damage: hit.j >= CONTACT.light ? hit.j / 40000 : 0, crime: car.police && mine && hit.j >= CONTACT.ram ? 'ramPolice' : null };
+}
+/* what the police are doing, in a few words (empty when not wanted) */
+export function policeStatus(P) {
+  if (!P.wanted) return '';
+  if (P.seen) return 'Police can see you';
+  if (!P.spotted && (P.reportT || 0) < 20) return 'Police are on the way';
+  return 'Out of sight · a star goes in ' + Math.max(1, Math.ceil(POLICE.loseTime[P.wanted] - P.lostT)) + ' s';
+}
 
 export function makePolice() {
-  const P = { wanted: 0, heat: 0, lostT: 0, bustT: 0, seenT: 0, dispatchT: 0, busted: false, seen: false, last: null, units: [], events: [] };
-  P.crime = kind => {
+  const P = { wanted: 0, heat: 0, lostT: 0, bustT: 0, seenT: 0, dispatchT: 0, busted: false, seen: false, last: null, units: [], events: [], clock: 0, why: '' };
+  let incidents = [];
+  /* who: the person, car or place it was done to. The same thing to the same target counts once (INCIDENT). */
+  P.crime = (kind, who = null) => {
+    if (who) {
+      const known = incidents.find(q => q.kind === kind && q.who === who);
+      if (known && P.clock - known.t < (INCIDENT[kind] || INCIDENT_TIME)) { if (kind !== 'steal') known.t = P.clock; return false; }
+      incidents = incidents.filter(q => q !== known && P.clock - q.t < 60); incidents.push({ kind, who, t: P.clock });
+    }
     const add = CRIME[kind] || 1, before = P.wanted; P.wanted = Math.min(POLICE.maxStars, P.wanted + add); P.lostT = 0;
     if (!before) { P.dispatchT = POLICE.dispatch[P.wanted]; P.spotted = false; P.reportT = 0; }
+    P.why = REASON[kind] || '';
     if (P.wanted > before) P.events.push({ kind: 'wanted', stars: P.wanted, why: kind });
+    return true;
   };
-  P.clear = () => { P.wanted = 0; P.lostT = 0; P.bustT = 0; P.seenT = 0; P.last = null; for (const u of P.units) u.leaving = true; };
+  /* the target is now something else (a traffic car used again): what was done to it before no longer matters */
+  P.forget = who => { incidents = incidents.filter(q => q.who !== who); };
+  P.clear = () => { incidents = []; P.why = ''; P.wanted = 0; P.lostT = 0; P.bustT = 0; P.seenT = 0; P.last = null; for (const u of P.units) u.leaving = true; };
   /* one frame. target = { x, z, speed, heading, onFoot }; env = { solid(x, z), spawnAt(near, minD, maxD) -> {x, z, heading} | null }
    * units are plain objects the page renders ({ x, z, heading, speed, width, length, ... }); newUnit() makes one */
   P.update = (dt, target, env, newUnit) => {
+    P.clock += dt;
     const W = P.wanted, want = POLICE.units[W];
     // line of sight: within range and nothing solid between (sampled every 4 m)
     const sees = u => { const dx = target.x - u.x, dz = target.z - u.z, d = Math.hypot(dx, dz); if (d > POLICE.sight[W]) return false;
@@ -82,7 +115,7 @@ export function makePolice() {
       if (nearest < POLICE.bustRange && (target.onFoot || Math.abs(target.speed || 0) < 1.5)) P.bustT += dt; else P.bustT = Math.max(0, P.bustT - dt * 2);
       if (P.bustT >= POLICE.bustTime) { P.busted = true; P.events.push({ kind: 'busted' }); P.clear(); P.bustT = 0; return P; }
       // seen: the heat builds (a star every 35 s in sight); unseen: the stars drop off one by one
-      if (seen) { P.lostT = 0; P.seenT += dt; if (P.seenT >= POLICE.heatTime && P.wanted < POLICE.maxStars) { P.seenT = 0; P.wanted++; P.events.push({ kind: 'wanted', stars: P.wanted, why: 'chase' }); } }
+      if (seen) { P.lostT = 0; P.seenT += dt; if (P.seenT >= POLICE.heatTime && P.wanted < POLICE.maxStars) { P.seenT = 0; P.wanted++; P.why = REASON.chase; P.events.push({ kind: 'wanted', stars: P.wanted, why: 'chase' }); } }
       else if (P.spotted || P.reportT >= 20) {
         P.lostT += dt;
         if (P.lostT >= POLICE.loseTime[P.wanted]) { P.wanted--; P.lostT = 0; P.seenT = 0; P.events.push({ kind: P.wanted ? 'lost-star' : 'escaped', stars: P.wanted }); if (!P.wanted) P.clear(); }
