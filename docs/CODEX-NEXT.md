@@ -1,3 +1,15 @@
+# For Codex: v110.97 (branch `v110-beta`)
+
+v110.97 adds the park: the rollercoaster, the minecart and the dinosaur run. Not deployed by Claude. Confirm **V110.97 BETA** / **v110.97** (five labels).
+
+- **`grove-park.mjs` (new):** a place of its own like the F1 circuits (Modes menu: "The park"). A rollercoaster (536 m: station, chain lift to 31 m, drop, vertical loop, banked turn, camelback hills; up to about 83 km/h), a minecart on timber trestles through timbered tunnels with chain pulls (433 m, about two minutes), and a jungle dirt loop where a T. rex (striding legs, footstep thumps) runs you down: it starts 50 m behind at 9 m/s and reaches 24 m/s; stay ahead for 75 s. Track maths: closed Catmull-Rom rail with parallel-transported up vectors and a little banking; gravity, rolling drag, chain lifts, anti-rollback, station brakes.
+- **In the game (`playcanvas-grove-drive.mjs`):** riding hides your car and puts the camera on the train (first person, or C for the view from behind); one lap, then you are back in your car by the station; E by a station rides again, E at the jungle gate runs again, R ends either. HUD for speed and height, and for time left and the T. rex's distance. The Leave button returns to free roam.
+- **Fixes found on the way:** district traffic no longer shows or collides on the F1 circuits or in the park.
+- **Tests:** 27, all pass; `park-test.mjs` (added): both rides lap station to station without rolling back, the coaster inverts and stays above ground, the T. rex catches a parked car and cannot catch 100 km/h.
+- **Not done:** not played by hand (screens checked: the coaster climbing into the loop, the minecart on its trestle, the T. rex on the jungle road); the T. rex does not avoid trees.
+
+---
+
 # For Codex: v110.96 (branch `v110-beta`)
 
 v110.96 opens the sailing club and yacht club, adds dolphins and car-towed wakeboarding. Not deployed by Claude. Confirm **V110.96 BETA** / **v110.96** (five labels).
