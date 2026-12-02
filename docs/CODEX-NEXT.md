@@ -1,3 +1,13 @@
+# For Codex: v110.93 (branch `v110-beta`)
+
+v110.93 makes the cage ball a glass ball (the owner: "make the baller a full glass sphere"). Not deployed by Claude. Confirm **V110.93 BETA** / **v110.93** (five labels).
+
+- **`baller` (`vehicle-models.js`):** a clear 2 m sphere with a painted band round its middle, a seated driver and helmet inside, on four smaller inner wheels. Garage name "Glass ball".
+- **New surface `clear` (`playcanvas-vehicles.mjs`):** see-through glass (opacity 0.2, both sides, no depth write, sky reflection). Ordinary windows stay the shiny black `glass`.
+- **Tests:** all 26 pass. Not driven by hand.
+
+---
+
 # For Codex: v110.92 (branch `v110-beta`)
 
 v110.92 adds the small vehicles. It has not been deployed by Claude. Confirm **V110.92 BETA** / **v110.92** (five labels).

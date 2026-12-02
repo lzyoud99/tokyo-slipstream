@@ -74,6 +74,8 @@ function surface(kind, twoSided = false) {
   switch (kind) {
     case 'paint': set(.84, .42); m.diffuse.set(.86, .86, .86); m.clearCoat = .65; m.clearCoatGloss = .9; reflects(m, .36); break;   // clear-coated paint: a deeper base under the reflections
     case 'glass': set(.96, .9); m.diffuseVertexColor = false; m.diffuse.set(.012, .014, .017); reflects(m, .28); break;   // shiny black glass
+    case 'clear': set(.97, .95); m.diffuseVertexColor = false; m.diffuse.set(.7, .82, .9); m.opacity = .2; m.blendType = pc.BLEND_NORMAL; m.depthWrite = false;
+      m.cull = pc.CULLFACE_NONE; reflects(m, .5); break;   // v110.92: see-through glass (the glass ball), both sides drawn
     case 'metal': set(.72, .62); reflects(m, .4); break;                                               // rotors, lips, exhaust tips
     case 'satin': set(.48, .18); break;                                               // painted wheels, carbon
     case 'rubber': set(.18, .035); break;                                             // tyres
@@ -92,7 +94,7 @@ function surface(kind, twoSided = false) {
   return m;
 }
 const KIND = {
-  paint: 'paint', accent: 'paint', glass: 'glass', head: 'light', tail: 'tail', plate: 'light',
+  paint: 'paint', accent: 'paint', glass: 'glass', clear: 'clear', head: 'light', tail: 'tail', plate: 'light',
   metal: 'metal', wheel: 'satin', brake: 'metal', rubber: 'rubber'
 };
 
@@ -613,7 +615,7 @@ export const GARAGE = {
   vespa_pizza: { name: 'Vespa GTS 310 · pizza delivery', mass: 260, power: 18000, traction: 5.6, brake: 8.0, top: 125, bike: true, noEdition: true, pose: 'scooter', paint: '#9cc9c2', editionOf: 'vespa' },
   gokart: { name: 'Go-kart', mass: 165, power: 11000, traction: 9.5, brake: 9, top: 95, noEdition: true, paint: '#c3202b', noPanels: true, editionName: 'Weighted' },
   gokart_weighted: { name: 'Go-kart · weighted', mass: 240, power: 11000, traction: 10.5, brake: 9, top: 90, noEdition: true, paint: '#c3202b', noPanels: true, editionOf: 'gokart' },
-  baller: { name: 'Roll-cage ball', mass: 420, power: 60000, traction: 8, brake: 8, top: 110, noEdition: true, paint: '#ffb020', noPanels: true, editionName: 'Hamster wheel' },
+  baller: { name: 'Glass ball', mass: 420, power: 60000, traction: 8, brake: 8, top: 110, noEdition: true, paint: '#ffb020', noPanels: true, editionName: 'Hamster wheel' },
   hamster: { name: 'Hamster wheel', mass: 120, power: 2500, traction: 6, brake: 6, top: 28, bike: true, noEdition: true, pose: 'run', paint: '#ffb020', editionOf: 'baller', wheelbase: 1.4 }
 };
 GARAGE.rennsport = { ...GARAGE.porsche, ...GARAGE.rennsport, noEdition: false, editionOf: 'porsche' };

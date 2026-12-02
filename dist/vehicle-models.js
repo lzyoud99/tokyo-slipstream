@@ -2786,20 +2786,23 @@ FLEET.gokart_weighted=(paint,ed,detail)=>{const m=FLEET.gokart(paint,ed,detail);
  // lead ballast bolted to the seat sides and the floor tray, yellow tie-down straps
  for(const s of [-1,1]){box(m,s*.22,.24,-.18,.05,.14,.16,'metal','#4a4f55');box(m,s*.22,.24,-.18,.055,.02,.17,'trim','#e8b020');}
  for(const z of [.30,.45])box(m,0,.065,z,.30,.05,.10,'metal','#4a4f55');return m;};
-// Rolling cage ball: a 2 m sphere of tubes around a seat, rolling on four inner wheels (the game's chassis)
-C.baller={name:'Roll-cage ball',l:2.04,w:2.04,h:2.02,ax:[.28,.72],roof:[.3,.4,.6,.7],belt:.62,nose:.3,tail:.6,cabin:'f1'};
+// Glass ball (v110.92; the owner: "make the baller a full glass sphere"): a clear 2 m sphere with a painted band round its
+// middle, a seat and a driver inside, rolling on four inner wheels (the game's chassis). 'clear' faces are see-through glass
+C.baller={name:'Glass ball',l:2.04,w:2.04,h:2.02,ax:[.28,.72],roof:[.3,.4,.6,.7],belt:.62,nose:.3,tail:.6,cabin:'f1'};
 FLEET.baller=(paint,ed,detail)=>{
  const m={id:'baller',variantId:'baller',name:C.baller.name,l:2.04,w:2.04,h:2.02,paint,parts:[],cabin:'f1'};
- const N=detail===0?12:24,c=[0,1.0,0],BLK='#16181b';
- // the cage: six lines of longitude and four of latitude, in the paint
- for(let k=0;k<6;k++){const a=k/6*PI;ringTubes(m,c,[Math.cos(a),0,Math.sin(a)],[0,1,0],1.0,.022,N,'paint',undefined);}
- for(const y of [-.62,-.22,.22,.62]){const r=Math.sqrt(1-y*y);ringTubes(m,[0,1.0+y,0],[1,0,0],[0,0,1],r,.02,N,'paint',undefined);}
- m.parts.slice(0).forEach(p=>p.component='body');
+ const N=detail===0?16:32,c=[0,1.0,0],BLK='#16181b',SUIT='#22313f';
+ // the glass sphere, and a band in the paint round its middle
+ blob(m,c,1.0,1.0,1.0,N,'clear','#cfe3ee');m.parts.at(-1).component='body';
+ revolve(m,0,0,0,[[-.05,.995],[-.05,1.025],[.05,1.025],[.05,.995]],N,'paint',undefined);{const p=m.parts.at(-1);for(const v of p.v){const a=v[0],b=v[1],d=v[2];v[0]=b;v[1]=1.0+a;v[2]=d;}orientSolid(p);}
+ // the driver in the seat: suit, arms to a bar, helmet
+ blob(m,[0,1.00,-.16],.20,.24,.14,12,'trim',SUIT);for(const s of [-1,1]){path(m,[[s*.18,1.12,-.12],[s*.22,1.0,.06],[s*.18,1.02,.14]],.04,8,'trim',SUIT);path(m,[[s*.10,.80,-.08],[s*.12,.74,.22],[s*.12,.50,.30]],.055,8,'trim',SUIT);}
+ blob(m,[0,1.36,-.14],.13,.14,.15,12,'paint',undefined);
  // inside: an axle frame, the seat, the driver's harness bar, a light at the front, tail lamps at the back
  tubeN(m,[-.6,.40,0],[.6,.40,0],.04,10,'metal','#8b949b');tubeN(m,[0,.40,-.5],[0,.40,.5],.04,10,'metal','#8b949b');
  hardLoft(m,[[.10,.40,.62,.24],[-.10,.40,.98,.26],[-.24,.50,1.30,.24]].map(([z,yb,yt,hw])=>bikeRing(z,yb,yt,hw,{n:12,p:2.4,topW:.9})),'trim');m.parts.at(-1).faces.forEach(f=>f.color=BLK);
  ringTubes(m,[0,1.05,.15],[1,0,0],[0,.7,-.7],.26,.025,12,'trim','#e8b020');blob(m,[0,1.0,.97],.08,.06,.03,12,'head','#f4f8ff');for(const s of [-1,1])blob(m,[s*.20,1.0,-.97],.05,.04,.02,10,'tail',undefined);
- for(const s of [-1,1])for(const z of [.45,-.45])wheelSet(m,{...W10,spokes:5,spoke:'#3a4047',face:'#4a5157',caliper:'#3a4047',R:.26,width:.20,rim:.15,disc:.1,caliperA:-PI/2,side:s,x:s*.42,z},detail);
+ for(const s of [-1,1])for(const z of [.36,-.36])wheelSet(m,{...W10,spokes:5,spoke:'#3a4047',face:'#4a5157',caliper:'#3a4047',R:.19,width:.13,rim:.11,disc:.07,caliperA:-PI/2,side:s,x:s*.34,z},detail);
  m.bounds={min:[-1.03,0,-1.03],max:[1.03,2.03,1.03]};m.exhausts=[];m.eye=[0,1.30,.12];
  return m;};
 // Hamster wheel: a 2 m ring with rungs that you run inside. Two tyres again (one hidden in the other) for the bike rig.
@@ -4300,7 +4303,7 @@ function drawGlow(ctx,m,project,options){if(options.glow===false)return;const cl
   ctx.fillStyle=gr;ctx.beginPath();ctx.arc(a[0],a[1],R,0,PI*2);ctx.fill();}
  ctx.restore();}
 // Surface finish per material for the GPU shader (see its colour-alpha note).
-const GLOSS={paint:.5,accent:.5,wheel:.5,brake:.3,trim:.3,glass:.7,metal:.85,rubber:0,grille:0,seam:0,under:0,well:0};
+const GLOSS={paint:.5,accent:.5,wheel:.5,brake:.3,trim:.3,glass:.7,clear:.7,metal:.85,rubber:0,grille:0,seam:0,under:0,well:0};
 function draw(ctx,m,project,depth,options={}){
  if(!(arguments[4]&&arguments[4].fullDetail))m=lodFor(m,project);
  if(!options.cpu&&!m.blocky&&drawGPU(ctx,m,project,depth,options)){drawGlow(ctx,m,project,options);return;}
