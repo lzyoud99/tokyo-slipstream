@@ -1,3 +1,15 @@
+# For Codex: v110.99 (branch `v110-beta`)
+
+v110.99 redraws the C8 Corvette and the Revuelto and fixes Bayshore's car list. Not deployed by Claude. Confirm **V110.99 BETA** / **v110.99** (five labels).
+
+- **C8 and Revuelto (`vehicle-models.js`, "C8 Corvette and Revuelto, redrawn"):** both on the smooth body builder the newer cars use (one lofted shell; lamps, vents and intakes lie on it), from published sizes, replacing the older builders that left surfaces floating (the new ones are kept aside and applied at END FLEET, because the older definitions come later in the file). The C8: cab-forward profile, the big intake ahead of each rear wheel, sharp lamps, engine glass behind the cabin, quad exhausts, a lip wing. The Revuelto: lower angular wedge, flank crease, deep side intakes, Y lamps front and back, hexagonal exhausts set high, louvred engine cover, small wing. The C8.R edition builds on the new C8. Photo-checked overhang fits (`vehicle-fit.mjs`) still apply; both are still scaled to the real cars (`vehicle-real.mjs`).
+- **Cabins:** both seats 5 cm lower (`SEAT_UP`), as for the Divo.
+- **Bayshore (`playcanvas-drive.mjs`):** the car list no longer shows the Rennsport (or the OneWheel, pizza Vespa, weighted kart, hamster wheel) as separate cars: each is its base vehicle's edition tick, as in the Grove.
+- **Tests:** 27, all pass. Checked in the inspector and from the C8's driver's seat; not driven by hand.
+- **Not done:** the other older cars (Mustang, AMG, GT-R, Supra, Civic, RS Q8, Jesko, Zonda, Hellcat) have not been redrawn this way.
+
+---
+
 # For Codex: v110.98 (branch `v110-beta`)
 
 v110.98 adds the Bumblebee transformation. Not deployed by Claude. Confirm **V110.98 BETA** / **v110.98** (five labels).

@@ -1557,6 +1557,53 @@ function paintOr(ed,c){return ed?ed.accent:c;}
     prism8(m,[[s*.62,topY(sec,-half+.45,s*.62),-half+.45],[s*.66,topY(sec,-half+.45,s*.66),-half+.45],[s*.66,1.20,-half+.12],[s*.62,1.20,-half+.12],[s*.62,topY(sec,-half+.95,s*.62),-half+.95],[s*.66,topY(sec,-half+.95,s*.66),-half+.95],[s*.66,1.22,-half+.30],[s*.62,1.22,-half+.30]],'paint',blue);}
    decal.front(m,[[-.30,.18],[.30,.18],[.36,.34],[-.36,.34]],'grille',blk,.002);for(const x of [-.25,.25])exhaustTip(m,x,.30,-half+.01,.05,.10,detail);
   }});
+ /* ------------------------------ C8 Corvette and Revuelto, redrawn (v110.99) --------------------------------------------
+  * The owner: "some of the original cars need model updates, like the c8 corvette and the revuelto ... their shape is weird
+  * and they have some floating surfaces". Both are redrawn on the smooth body builder the newer cars use (one lofted shell;
+  * vents, lamps and intakes lie on it), from published sizes; the photo-checked overhang fits (vehicle-fit.mjs) still apply.
+  * No badges or lettering. */
+ car('corvette',{name:'C8 Corvette Stingray',w:1.934,cabin:'corvette',
+  D:{L:4.63,H:1.234,wb:2.722,Wf:.95,Wr:.97,waist:.06,roof:.52,aBase:.72,cBase:.56,beltIn:.20,crestIn:.09,hood:.60,floor:.12,sill:.15,noseBottom:.13,tailBottom:.28,yw:.52,fr:.55,rr:.30,tipF:.60,tipR:.86,wheels:[{R:.3225},{R:.3455}],archGap:.04},
+  PM:{fOH:.936,top:[[0,.42],[.04,.52],[.3,.62],[.9,.72],[1.3,.78],[1.45,.80],[1.75,1.00],[2.05,1.16],[2.35,1.234],[2.65,1.22],[2.95,1.14],[3.3,1.07],[3.7,1.03],[4.2,1.0],[4.55,.98],[4.63,.86]],
+   belt:[[1.45,.81],[2.4,.86],[3.0,.92],[3.6,.98]],shoulder:[[0,.44],[.3,.60],[.94,.70],[1.5,.76],[2.4,.80],[3.0,.90],[3.66,.95],[4.3,.95],[4.63,.86]],ws:1.45,roofF:2.10,roofR:2.75,rw:3.05,...house(1.45,2.12,2.74,3.06,.86,1.18,[])},
+  wheels:wheelPair(.3225,.245,.3455,.305,.80,.82,.2413),style:{...W5,spoke:'#1b1e22',face:'#2c3137',caliper:'#c3202b',lip:'#2c3137'},
+  draw:c=>{const {m,sec,S,half,zF,zR,dark,frame,carbon,detail}=c,zm=S.map.zm;
+   stdBody(c,{cuts:[zm(1.62),zm(2.75)],cutTop:1.14,sillTop:.18,handle:[zm(2.6),.82],mirror:[zm(1.62),.90,.13,.17,.09],sill:[zF-.42,zR+.42,.10,.16]});
+   // the big intake in each door's trailing edge, ahead of the rear wheel, and the small one in the front wing
+   sides(m,[[zm(2.80),.86],[zm(3.25),.80],[zm(3.30),.44],[zm(2.95),.42]],'grille',dark,.0018);sides(m,[[zm(2.82),.86],[zm(2.88),.86],[zm(3.02),.42],[zm(2.96),.42]],'paint',undefined,.003);
+   sides(m,[[zm(.35),.56],[zm(.62),.55],[zm(.62),.48],[zm(.38),.50]],'grille',dark,.0018);
+   // sharp headlamps, the low grille and splitter; the engine under glass behind the cabin; angular tail lamps, quad exhausts
+   pairF(m,[[.52,.60],[.86,.62],[.80,.68],[.58,.67]],'trim',frame,.0016);pairF(m,[[.55,.61],[.83,.625],[.78,.665],[.60,.66]],'head','#f2f8ff',.0028);
+   decal.front(m,[[-.58,.20],[.58,.20],[.64,.40],[-.64,.40]],'grille',dark,.002);pairF(m,[[.66,.22],[.86,.26],[.84,.40],[.68,.38]],'grille',dark,.002);decal.front(m,[[-.86,.12],[.86,.12],[.84,.16],[-.84,.16]],'trim',carbon,.0016);
+   decal.top(m,[[-.42,zm(3.15)],[.42,zm(3.15)],[.36,zm(3.95)],[-.36,zm(3.95)]],'glass','#1a2630',.004);
+   if(detail>0)for(let k=0;k<5;k++)decal.top(m,[[-.30,zm(3.25+k*.14)],[.30,zm(3.25+k*.14)],[.30,zm(3.27+k*.14)],[-.30,zm(3.27+k*.14)]],'trim','#2a3036',.006);
+   for(const s of [-1,1]){decal.rear(m,[[s*.40,.82],[s*.88,.80],[s*.86,.88],[s*.46,.90]],'trim',frame,.0016);decal.rear(m,[[s*.43,.83],[s*.85,.815],[s*.83,.87],[s*.48,.885]],'tail',undefined,.0028);}
+   decal.rear(m,[[-.88,.20],[.88,.20],[.84,.44],[-.84,.44]],'trim',carbon,.0014);decal.rear(m,[[-.18,.52],[.18,.52],[.18,.64],[-.18,.64]],'plate','#e2e3dc',.0018);
+   for(const x of [-.20,-.07,.07,.20])exhaustTip(m,x,.32,-half+.01,.045,.09,detail);
+   rearWing(m,{span:.80,z0:-half+.04,z1:-half+.22,y:topY(sec,-half+.12,0)+.03,t:.016,col:carbon,posts:[-.55,.55],base:(x,z)=>topY(sec,z,x),plate:carbon});
+  }});
+ car('revuelto',{name:'Lamborghini Revuelto',w:2.033,cabin:'lambo',
+  D:{L:4.947,H:1.16,wb:2.779,Wf:1.0,Wr:1.02,waist:.07,roof:.48,aBase:.70,cBase:.52,beltIn:.22,crestIn:.10,hood:.58,floor:.11,sill:.13,noseBottom:.11,tailBottom:.30,yw:.48,fr:.40,rr:.20,tipF:.62,tipR:.92,angular:true,wheels:[{R:.345},{R:.36}],archGap:.04},
+  PM:{fOH:1.07,top:[[0,.38],[.04,.46],[.4,.56],[1.0,.66],[1.45,.74],[1.6,.76],[1.95,.98],[2.3,1.12],[2.6,1.16],[2.9,1.15],[3.2,1.08],[3.6,1.00],[4.1,.98],[4.8,.98],[4.947,.90]],
+   belt:[[1.6,.77],[2.5,.80],[3.3,.88],[3.9,.94]],shoulder:[[0,.40],[.4,.55],[1.07,.64],[1.6,.70],[2.5,.74],[3.3,.84],[3.9,.92],[4.6,.94],[4.947,.90]],ws:1.6,roofF:2.25,roofR:2.95,rw:3.3,...house(1.6,2.27,2.92,3.32,.80,1.10,[])},
+  wheels:wheelPair(.345,.265,.36,.335,.86,.86,.254),style:{...W10,spokes:5,twin:true,twinGap:.10,twinSpread:.05,spoke:'#1b1e22',face:'#2c3137',caliper:'#e8b020'},
+  draw:c=>{const {m,sec,S,half,zF,zR,dark,frame,carbon,detail,ed}=c,zm=S.map.zm,acc=ed?.accent||carbon;
+   stdBody(c,{cuts:[zm(1.75),zm(2.95)],cutTop:1.08,sillTop:.16,mirror:[zm(1.75),.84,.13,.16,.08],sill:[zF-.46,zR+.46,.10,.16],sillCol:acc});
+   // the deep side intake behind the door, a sharp crease along each flank, the front wing vent
+   sides(m,[[zm(3.0),.80],[zm(3.6),.86],[zm(3.75),.40],[zm(3.2),.36]],'grille',dark,.0018);
+   for(const s of [-1,1])surfaceLine(m,[[s*3,.62,zm(1.2)],[s*3,.64,zm(2.9)],[s*3,.76,zm(3.6)]],.006,'seam','#2c343b',0,.001);
+   sides(m,[[zm(.55),.52],[zm(.95),.50],[zm(.95),.42],[zm(.60),.44]],'grille',dark,.0018);
+   // the Y-shaped lamps front and back, the hexagonal exhausts set high, the engine cover's louvres and its little wing
+   pairF(m,[[.50,.56],[.62,.60],[.86,.58],[.84,.62],[.64,.64],[.60,.70],[.56,.70],[.58,.62]],'head','#f2f8ff',.0028);
+   decal.front(m,[[-.62,.16],[.62,.16],[.70,.40],[-.70,.40]],'grille',dark,.002);pairF(m,[[.72,.18],[.94,.24],[.92,.42],[.74,.40]],'grille',dark,.002);decal.front(m,[[-.94,.10],[.94,.10],[.92,.14],[-.92,.14]],'trim',acc,.0016);
+   for(const s of [-1,1]){const Yr=[[.52,.80],[.94,.78],[.92,.82],[.70,.83],[.62,.92],[.56,.92],[.64,.84],[.52,.84]];decal.rear(m,Yr.map(([x,y])=>[s*x,y]),'tail',undefined,.003);}
+   decal.rear(m,[[-.94,.22],[.94,.22],[.90,.50],[-.90,.50]],'trim',carbon,.0014);
+   for(const x of [-.16,.16]){const hex=[0,1,2,3,4,5].map(k=>[x+Math.cos(k/6*PI*2)*.075,.66+Math.sin(k/6*PI*2)*.065]);decal.rear(m,hex,'metal','#9aa3aa',.003);decal.rear(m,hex.map(([a,b])=>[x+(a-x)*.7,.66+(b-.66)*.7]),'grille','#0b0d10',.005);}
+   if(detail>0)for(let k=0;k<6;k++)decal.top(m,[[-.38,zm(3.5+k*.18)],[.38,zm(3.5+k*.18)],[.38,zm(3.53+k*.18)],[-.38,zm(3.53+k*.18)]],'grille',dark,.005);
+   rearWing(m,{span:.84,z0:-half+.06,z1:-half+.20,y:topY(sec,-half+.13,0)+.04,t:.016,col:acc,posts:[-.5,.5],base:(x,z)=>topY(sec,z,x),plate:acc});
+  }});
+ // the older C8 and Revuelto builders further down this file would replace these: keep them aside, applied at END FLEET
+ FLEET.__redrawn={corvette:FLEET.corvette,revuelto:FLEET.revuelto,C:{corvette:C.corvette,revuelto:C.revuelto}};
 }
 /* ------------------------------ Ford GT40 Mk II (v110.74) -------------
  * The film project's own body (its control points were measured from a photo), re-sampled for the game by a script from a
@@ -3051,6 +3098,7 @@ const RIDER_POSES={
  board:{hip:[0,.98,0],shoulder:[0,1.44,.02],head:[0,1.60,.04],elbow:[.30,1.15,.06],hand:[.34,.92,.10],knee:[.16,.58,.04],ankle:[.14,.24,0]},
  run:{hip:[0,.96,-.05],shoulder:[0,1.40,.10],head:[0,1.55,.16],elbow:[.28,1.15,.25],hand:[.22,1.20,.40],knee:[.14,.55,.18],ankle:[.12,.12,-.12]}};
 
+{const R=FLEET.__redrawn;if(R){FLEET.corvette=R.corvette;FLEET.revuelto=R.revuelto;Object.assign(C,R.C);delete FLEET.__redrawn;}}   // v110.99: the redrawn C8 and Revuelto
 /* ===== END FLEET ===== */
 function build(id,paint='#b6c6ce',special=false,detail=2){
  const original=C[id];if(!original)return null;

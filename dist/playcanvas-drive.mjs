@@ -18,7 +18,7 @@ import { aimSun, buildAtmosphere, contactMaterial } from './playcanvas-atmospher
 
 import { buildEffects } from './playcanvas-effects.mjs';
 import { buildAudio, engineFor } from './playcanvas-audio.mjs';
-import { GARAGE, PAINTS, buildCar, modelTrafficStyle, poseRig, trafficRig, trafficStyle } from './playcanvas-vehicles.mjs';
+import { GARAGE, PAINTS, buildCar, modelTrafficStyle, poseRig, trafficRig, trafficStyle, variantOf } from './playcanvas-vehicles.mjs';
 import { TRAFFIC_COLORS } from './playcanvas-traffic.mjs';
 import { buildBoxTruck } from './playcanvas-truck.mjs';
 
@@ -37,18 +37,22 @@ function chosenCar() {
 function garageUI(choice) {
   const car = byId('carSelect'), paint = byId('paintSelect'), special = byId('editionToggle');
   if (!car) return;
-  const fill = () => { car.innerHTML = Object.entries(GARAGE)
-    .map(([id, e]) => `<option value="${id}">${e.name}</option>`).join(''); car.value = choice.id; };
+  // v110.98: special editions with their own entry (the Rennsport, the OneWheel...) are a tick on their base vehicle, as in the Grove
+  const base = GARAGE[choice.id]?.editionOf || choice.id, variant = variantOf(base);
+  const fill = () => { car.innerHTML = Object.entries(GARAGE).filter(([, e]) => !e.editionOf)
+    .map(([id, e]) => `<option value="${id}">${e.name}</option>`).join(''); car.value = base; };
   fill();
   installDevMenu();   // type devdevdevdevdev
   paint.innerHTML = Object.keys(PAINTS).map(k => `<option value="${k}">${k[0].toUpperCase() + k.slice(1)}</option>`).join('');
-  car.value = choice.id; paint.value = choice.paint; special.checked = choice.special;
+  car.value = base; paint.value = choice.paint; special.checked = choice.special || !!GARAGE[choice.id]?.editionOf;
   const edition = globalThis.VehicleModels?.editions?.[choice.id];
-  special.closest('label').hidden = choice.id === 'rennsport' || !edition || GARAGE[choice.id].noEdition;
-  if (edition) byId('editionName').textContent = GARAGE[choice.id].editionName || edition.name;
+  special.closest('label').hidden = !variant && (!edition || GARAGE[choice.id].noEdition);
+  if (variant) byId('editionName').textContent = base === 'porsche' ? 'Rennsport' : GARAGE[base].editionName || GARAGE[variant].name;
+  else if (edition) byId('editionName').textContent = GARAGE[choice.id].editionName || edition.name;
   paint.closest('label').hidden = choice.id === 'rennsport' || choice.special;
   const save = () => {
-    try { localStorage.setItem(CAR_KEY, JSON.stringify({ id: car.value, paint: paint.value, special: special.checked })); } catch {}
+    const v = variantOf(car.value), id = v && special.checked && car.value === base ? v : car.value;
+    try { localStorage.setItem(CAR_KEY, JSON.stringify({ id, paint: paint.value, special: v ? false : special.checked })); } catch {}
     location.reload();
   };
   car.addEventListener('change', save); paint.addEventListener('change', save); special.addEventListener('change', save);

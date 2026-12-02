@@ -274,7 +274,7 @@ export function buildCabin(app, body, skyLayer, options = {}) {
   const who = kit ? kit.id : null;                                    // v109 cockpit identity (edition aware: divo, r34...)
   const ws = fit ? Math.min(fit.wsY, fit.roof - .3) : .8613;
   // per-cockpit seat tweaks: the MX-5's folded top, the Batmobile's slot canopy, the Divo's short raked windscreen
-  const SEAT_FWD = { miata: .24, divo: .34, roadster: -.27 }, SEAT_UP = { batmobile: -.17, divo: -.05 };   // v110.84: the Divo's seat was 11 cm higher (its roof filled the view)
+  const SEAT_FWD = { miata: .24, divo: .34, roadster: -.27 }, SEAT_UP = { batmobile: -.17, divo: -.05, corvette: -.05, revuelto: -.05 };   // v110.84: the Divo's seat was 11 cm higher (its roof filled the view); v110.99: the redrawn C8 and Revuelto too
   const dy = fit ? clamp(ws - .8613 + (SEAT_UP[who] || 0), -.2, 1.1) : 0, dz = fit ? clamp(fit.wsZ - .8699 + (SEAT_FWD[who] || 0), -1.2, 1.2) : 0;
   const dw = fit ? clamp(fit.halfW - 1.08, 0, .15) : 0;
   // keep the roof lining, visors, overhead console and mirror under the car's own roof
