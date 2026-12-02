@@ -3,6 +3,7 @@ import { compassHeading } from './grove-workshop.mjs';
 import { bikeCockpit } from './playcanvas-bikecockpit.mjs';
 import { f1Cockpit } from './f1-cockpit.mjs';
 import { buildTracks, trackSurface, TRACKS } from './f1-tracks.mjs';
+import { buildRobot, ROBOT_TOP } from './grove-robot.mjs';
 import { buildPark, parkSurface, PARK_SPAWN, COASTER, MINE, rideStep, dinoStep, DINO_TIME } from './grove-park.mjs';
 import { BOATS, buildBoat, boatStep, fishPress, fishTick, WATER_Y } from './grove-boats.mjs';
 import { AIRCRAFT, buildAircraft, planeStep } from './grove-aircraft.mjs';
@@ -1276,6 +1277,28 @@ async function boot() {
     f1lap.s = q.s;
   }
   const fmtLap = t => Math.floor(t / 60) + ':' + (t % 60).toFixed(2).padStart(5, '0');
+  /* v110.98: the Bumblebee transformation (grove-robot.mjs): T in the Camaro's or the Beetle's Bumblebee edition */
+  const robots = {}, bot = { dir: 0, t: 0, w: 0, hinted: false };
+  const bumblebee = () => !!player.choice?.special && ['camaro', 'beetle'].includes(player.carId) && !player.bike;
+  const robotOf = id => robots[id] ||= buildRobot(app, { pc, Geometry, attach, material }, { base: globalThis.VehicleModels?.editions?.[id]?.base || '#f2b21a' });
+  const robotFolded = () => { bot.dir = 0; bot.t = 0; for (const r of Object.values(robots)) r.root.enabled = false; };
+  function transform() {
+    if (!bumblebee() || state.mode !== 'driving' || state.boat || state.plane || state.ride || tow.on || state.place !== 'roam') return;
+    if (Math.abs(state.speed || 0) > 3) { showBanner('Transform', 'Stop first', 1.2); return; }
+    bot.dir = bot.dir ? 0 : 1; audio.sfx?.('thump', .6);
+    showBanner(bot.dir ? 'Transforming' : 'Back to the car', bot.dir ? 'Walk with W/A/S/D · T to fold back into the car' : '', 2);
+  }
+  function robotStep(dt) {
+    if (!bumblebee() || state.boat || state.plane || state.ride || state.place !== 'roam' || state.mode !== 'driving') { if (bot.t > 0 || bot.dir) robotFolded(); return; }
+    if (!bot.hinted && state.place === 'roam' && Math.abs(state.speed || 0) < 1) { bot.hinted = true; showBanner('Bumblebee', 'Press T to transform', 3); }
+    if (!bot.dir && bot.t <= 0) return;
+    bot.t = Math.max(0, Math.min(1, bot.t + (bot.dir ? 1 : -1) * dt / 1.4));
+    if (bot.t > 0 && bot.t < 1) state.speed *= Math.max(0, 1 - dt * 6);                     // standing still while it changes
+    else if (bot.dir) state.speed = Math.max(-3, Math.min(ROBOT_TOP, state.speed));          // a walking pace
+    const r = robotOf(player.carId), prev = Math.sin(bot.w); bot.w += (state.speed || 0) * dt / 1.25;
+    if (bot.t >= 1 && Math.sign(Math.sin(bot.w)) !== Math.sign(prev) && Math.abs(state.speed) > .5) audio.sfx?.('thump', .3);
+    r.root.enabled = bot.t > .05; onGround(r.root, state.x, state.z, state.heading, 0); r.pose(bot.t, bot.w, Math.min(1, Math.abs(state.speed || 0) / 4));
+  }
   /* v110.97: the park (grove-park.mjs): the rollercoaster and minecart rides, and the dinosaur run */
   const RIDES = { coaster: { spec: COASTER, rail: park.coaster, cars: park.coasterCars, gap: 2.6, spawn: PARK_SPAWN.coaster },
     mine: { spec: MINE, rail: park.mine, cars: park.mineCars, gap: 2.0, spawn: PARK_SPAWN.mine } };
@@ -1541,7 +1564,7 @@ async function boot() {
   }
   function placeScene(dt) {
     const showPlayerCar = state.place !== 'interior' && (state.mode !== 'onfoot' || phase2?.lastCar?.obj === player);
-    player.root.enabled = playerShadow.enabled = showPlayerCar && !state.boat && !state.plane && !state.ride;
+    player.root.enabled = playerShadow.enabled = showPlayerCar && !state.boat && !state.plane && !state.ride && !(bot.t > .15);
     if (state.boat) poseBoat();
     if (state.plane) posePlane();
     if (state.jet && (state.jet.alt > 0 || Math.abs(state.jet.roll) > .001)) {
@@ -1621,6 +1644,12 @@ async function boot() {
 
     }
     if (state.ride && !free.enabled) rideCamera();   // v110.97: on the rails
+    if (bot.t > 0 && !free.enabled && state.mode === 'driving') {   // v110.98: the robot's own camera: from its head, or higher and further back
+      const k = bot.t * bot.t * (3 - 2 * bot.t), h = state.heading, g0 = gy(state.x, state.z), c0 = camera.getPosition(), first = state.view === 'cockpit';
+      const eye = first ? [state.x + Math.sin(h) * .45, g0 + 3.78, state.z + Math.cos(h) * .45] : [state.x - Math.sin(h) * 9.5, g0 + 5.6, state.z - Math.cos(h) * 9.5];
+      camera.setPosition(c0.x + (eye[0] - c0.x) * k, c0.y + (eye[1] - c0.y) * k, c0.z + (eye[2] - c0.z) * k);
+      camera.lookAt(state.x + Math.sin(h) * (first ? 20 : 2), g0 + (first ? 2.6 : 2.8), state.z + Math.cos(h) * (first ? 20 : 2));
+    }
     atmosphere.sky.setPosition(camera.getPosition());
     if (state.place === 'park' || state.place === 'track') { for (const c of traffic) c.entity.enabled = c.shadow.enabled = false; }   // v110.97: the district's traffic stays in the district
     else if (state.place !== 'garage') {
@@ -1678,6 +1707,7 @@ async function boot() {
   function reset() {
     // Recovery sets the car upright. The Grove keeps damage until a garage repair.
     if (tow.on) endTow();
+    if (bot.t > 0 || bot.dir) robotFolded();
     if (state.ride) { endRide(); return; }
     if (state.dino) { stopDino(); const sp = PARK_SPAWN.jungle; setPose(sp.x, sp.z, sp.heading, 0); return; }
     if (state.boat?.wake) { leaveBoat(); return; }
@@ -1789,6 +1819,7 @@ async function boot() {
     if (e.code === 'KeyR') reset();
     if (e.code === 'Space' && state.boat && Math.abs(state.boat.b.u) < 1.2) { const m = fishPress(fish); if (m) showBanner('Fishing', m, 2.5); }   // v110.88
     if (e.code === 'KeyG') tryGarage();
+    if (e.code === 'KeyT' && !e.repeat && !free.enabled) transform();   // v110.98
     if (e.code === 'Enter' && !free.enabled && !e.target.closest?.('button, a')) {
       if (state.place === 'garage') driveOut();
       else if (state.place === 'roam' || state.place === 'interior') interact();
@@ -1927,6 +1958,7 @@ async function boot() {
       state.grade = state.place === 'roam' && !airborne(state) ? terrain.grade(state.x, state.z, state.heading) : 0;   // hills
       if (state.ride) rideDrive(dt); else if (state.plane) planeDrive(dt, inp); else if (state.boat) boatDrive(dt, inp); else advanceVehicle(state, inp, vehicle(), active, dt, sceneryNear);
       if (state.dino) dinoUpdate(dt);
+      robotStep(dt);
       if (tow.on) { if (state.place !== 'roam' || state.mode !== 'driving') endTow(); else towStep(dt); }
       if (hasJets() && state.place !== 'garage' && !state.plane) jetStep(dt, inp.boost); else if (state.jet && !state.plane) state.jet = null;
       if (state.place === 'roam') roamTriggers(dt);
@@ -2094,7 +2126,7 @@ async function boot() {
       get trafficCount() { return trafficCount; },
       setAuto(v) { auto = v; }, input: () => input(), hitWalker, overlay, mouseLook,
       freeCam(x, y, z, yaw, pitch) { if (!free.enabled) byId('freeCamera').click(); free.position.set(x, y, z); free.yaw = yaw; free.pitch = pitch; }, ragdolls, heightMap, jetFloor, driveOut, enterGarage, enterHighway, enterGarageDriving, leaveBay, commitMods, pickCar, get mods() { return mods; }, get showroom() { return showroom; }, get doorOpen() { return doorOpen; }, returnToGrove, startEndless, swapCar, setPose,
-      startTrack, get tracks() { return tracks; }, startPark, startRide, park, get ride() { return state.ride; }, f1lap, launchPlane, leavePlane, openHangar, get airport() { return airportAt; }, launchBoat, leaveBoat, openMarina, get marina() { return marinaAt; }, fish, get ports() { return ports; }, setPort(i) { portAt = ports[i].m; }, startTow, letGo, tow, waterSide,
+      startTrack, get tracks() { return tracks; }, startPark, startRide, park, get ride() { return state.ride; }, transform, bot, f1lap, launchPlane, leavePlane, openHangar, get airport() { return airportAt; }, launchBoat, leaveBoat, openMarina, get marina() { return marinaAt; }, fish, get ports() { return ports; }, setPort(i) { portAt = ports[i].m; }, startTow, letGo, tow, waterSide,
       teleport(x, z, h, speed = 0) { setPose(x, z, h, speed); chaseYaw = null; },
       setView(v) { if (state.view !== v) changeCamera(); },
       look(x, y, z, tx, ty, tz) { if (!free.enabled) toggleFree(); free.position.set(x, y, z); const dx = tx - x, dy = ty - y, dz = tz - z; free.yaw = Math.atan2(dx, dz); free.pitch = Math.atan2(dy, Math.hypot(dx, dz)); },

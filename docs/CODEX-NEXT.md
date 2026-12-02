@@ -1,3 +1,14 @@
+# For Codex: v110.98 (branch `v110-beta`)
+
+v110.98 adds the Bumblebee transformation. Not deployed by Claude. Confirm **V110.98 BETA** / **v110.98** (five labels).
+
+- **`grove-robot.mjs` (new):** 22 blocks in the edition's yellow with black and grey, each with a packed place inside the car's outline and a standing place in a 4 m robot (chest with grille and windows, head with blue eyes, door wings and back panels, arms, legs, the four wheels at shoulders and knees). `transformAt` eases and spins them between the two; walking swings legs and arms.
+- **In the game:** in the Camaro's or the Beetle's Bumblebee edition, in free roam and stopped, T transforms (1.4 s, the car holds still); the robot walks with the car's controls up to about 25 km/h, with footstep thumps; T again folds it back. The camera rises behind it (or sits in its head in the cockpit view). A one-time hint says "Press T to transform". R, changing car or leaving free roam folds it at once.
+- **Tests:** 27, all pass; `park-test.mjs` checks the robot packs inside the car, stands about 4 m and strides.
+- **Not done:** the robot uses the car's collision box (it is not taller for collisions); not played by hand.
+
+---
+
 # For Codex: v110.97 (branch `v110-beta`)
 
 v110.97 adds the park: the rollercoaster, the minecart and the dinosaur run. Not deployed by Claude. Confirm **V110.97 BETA** / **v110.97** (five labels).
