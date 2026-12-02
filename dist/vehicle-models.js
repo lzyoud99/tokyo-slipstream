@@ -46,7 +46,10 @@ const editions={
  zonda:{name:'Violet Carbon',base:'#82768c',accent:'#262331',second:'#ac81d2',wheel:'#43374e'},
  miata:{name:'Twin-Turbo LS',base:'#bd3436',accent:'#272c31',wheel:'#9da5a8',exposed:true},
  hellcat:{name:'Toretto Inspired',base:'#181b1e',accent:'#b0b6b8',wheel:'#c6c8ca',blower:true},
- batmobile:{name:'Gothic Classic',base:'#171a1e',accent:'#4c545c',wheel:'#1c2026',classic:true}
+ batmobile:{name:'Gothic Classic',base:'#171a1e',accent:'#4c545c',wheel:'#1c2026',classic:true},
+ // v110.84: the Bumblebee look is a special edition of the Camaro and the Beetle (yellow, two black stripes)
+ camaro:{name:'Bumblebee',base:'#f2b21a',accent:'#101316',wheel:'#1b1e22'},
+ beetle:{name:'Bumblebee',base:'#f2c21e',accent:'#101316',wheel:'#eceff1'}
 };
 // An edition can select a genuinely different vehicle, with its own footprint,
 // glasshouse, wheelbase, lighting, construction and cockpit identity.
@@ -1057,7 +1060,7 @@ function paintOr(ed,c){return ed?ed.accent:c;}
  const car=(id,cfg)=>{
   const {name,D,PM,w,wheels,style,cabin,draw}=cfg,S=fleetSpecM(PM,D),G=glassM(S,D);
   C[id]={name,l:D.L,w,h:D.H,ax:[PM.fOH/D.L,(PM.fOH+D.wb)/D.L],roof:[.3,.45,.65,.8],belt:.66,nose:.5,tail:.65,cabin};
-  FLEET[id]=(paint,ed,detail)=>buildGenerated({id,name,cabin,w,h:D.H,spec:S,paint,...G,...cfg.glassOver,wheels,wheelStyle:style,details:draw},paint,ed,detail);
+  FLEET[id]=(paint,ed,detail)=>buildGenerated({id,name,cabin,w,h:D.H,spec:S,paint:ed?.base||paint,...G,...cfg.glassOver,wheels,wheelStyle:style,details:draw},ed?.base||paint,ed,detail);
  };
  const round=(c,x,y,r,face,mat,col)=>{const {m,frame}=c;for(const s of [-1,1]){decal[face](m,ellipse(s*x,y,r+.014,r+.014,24),'trim',frame,.0016);decal[face](m,ellipse(s*x,y,r,r,24),mat,col,.0028);}};
  const plate=(c,y,half=.22)=>decal.rear(c.m,[[-half,y],[half,y],[half,y+.12],[-half,y+.12]],'plate','#e2e3dc',.0018);
@@ -1132,6 +1135,8 @@ function paintOr(ed,c){return ed?ed.accent:c;}
   wheels:wheelPair(.325,.165,.325,.165,.655,.655,.19),style:{...W10,spokes:8,spoke:'#c3c8cc',face:'#eceff1',lip:'#d8dde1',cap:'#d8dde1',caliper:'#4a5157'},
   draw:c=>{const {m,half,zF,zR,dark,frame,detail}=c,chrome='#c9ced3';
    stdBody(c,{cuts:[zF-.46,zR+.62],handle:[zR+.92,.92],mirror:[zF-.46,1.02,.11,.12,.10],mirrorCol:chrome});
+   // the Bumblebee edition: two black stripes over the front lid, the roof and the engine lid
+   if(c.ed){const zm=c.S.map.zm;for(const s of [-1,1])for(const [a,b] of [[.10,1.05],[1.70,2.55],[2.95,3.90]]){const n=detail>0?6:2;for(let k=0;k<n;k++){const z0=zm(a+(b-a)*k/n),z1=zm(a+(b-a)*(k+1)/n);decal.top(m,[[s*.06,z0],[s*.22,z0],[s*.22,z1],[s*.06,z1]],'accent','#101316',.002);}}}
    // running boards between the wheels, and a bright strip along each side
    for(const s of [-1,1])box(m,s*.72,.225,(zF+zR)/2,.12,.035,Math.abs(zF-zR)-.86,'trim','#1d2125');
    sides(m,[[zF-.44,.800],[zR+.44,.800],[zR+.44,.812],[zF-.44,.812]],'metal',chrome,.0018);
@@ -1147,7 +1152,7 @@ function paintOr(ed,c){return ed?ed.accent:c;}
    for(const x of [-.23,.23])exhaustTip(m,x,.30,-half+.02,.024,.13,detail,chrome);void frame;
   }});
 
- car('camaro',{name:'Chevrolet Camaro (Bumblebee stripes)',w:1.918,cabin:'mustang',
+ car('camaro',{name:'Chevrolet Camaro',w:1.918,cabin:'mustang',
   D:{L:4.836,H:1.377,wb:2.852,Wf:.945,Wr:.959,waist:.05,roof:.55,aBase:.72,cBase:.60,beltIn:.17,crestIn:.06,hood:.70,floor:.14,sill:.18,noseBottom:.15,tailBottom:.28,yw:.56,fr:.34,rr:.26,tipF:.80,tipR:.86,wheels:[{R:.355},{R:.36}],archGap:.045},
   PM:{fOH:.95,top:[[0,.58],[.04,.74],[.3,.84],[.95,.92],[1.5,.97],[1.7,.99],[2.05,1.20],[2.35,1.34],[2.7,1.377],[3.1,1.355],[3.5,1.25],[3.9,1.12],[4.2,1.08],[4.7,1.07],[4.836,.95]],
    belt:[[1.7,.99],[2.6,1.01],[3.4,1.05],[3.98,1.09]],shoulder:[[0,.60],[.3,.82],[.95,.90],[1.7,.93],[2.6,.94],[3.2,.98],[3.7,1.02],[4.4,1.02],[4.836,.94]],ws:1.7,roofF:2.38,roofR:3.15,rw:3.98,
@@ -1155,8 +1160,8 @@ function paintOr(ed,c){return ed?ed.accent:c;}
   wheels:wheelPair(.355,.255,.36,.285,.80,.80,.254),style:{...W5,spoke:'#1b1e22',face:'#2e3339',caliper:'#d8a51e'},
   draw:c=>{const {m,sec,S,half,zF,zR,dark,frame,carbon,detail}=c,black='#101316',zm=S.map.zm;
    stdBody(c,{cuts:[zF-.62,zR+.68],handle:[zR+1.04,.90],mirror:[zF-.60,1.0,.13,.20,.11],sill:[zF-.44,zR+.44,.14,.22]});
-   // two broad stripes over the hood, roof and tail
-   for(const s of [-1,1])for(const [a,b] of [[.30,1.60],[2.46,3.08],[4.06,4.74]]){const n=detail>0?6:2;for(let k=0;k<n;k++){const z0=zm(a+(b-a)*k/n),z1=zm(a+(b-a)*(k+1)/n);decal.top(m,[[s*.10,z0],[s*.36,z0],[s*.36,z1],[s*.10,z1]],'accent',black,.002);}}
+   // the Bumblebee edition: two broad stripes over the hood, roof and tail
+   if(c.ed)for(const s of [-1,1])for(const [a,b] of [[.30,1.60],[2.46,3.08],[4.06,4.74]]){const n=detail>0?6:2;for(let k=0;k<n;k++){const z0=zm(a+(b-a)*k/n),z1=zm(a+(b-a)*(k+1)/n);decal.top(m,[[s*.10,z0],[s*.36,z0],[s*.36,z1],[s*.10,z1]],'accent',black,.002);}}
    decal.front(m,[[-.84,.60],[.84,.60],[.80,.77],[-.80,.77]],'trim',black,.0014);decal.front(m,[[-.52,.615],[.52,.615],[.50,.755],[-.50,.755]],'grille',dark,.0022);
    if(detail>0)for(const y of [.65,.69,.73])decal.front(m,[[-.50,y],[.50,y],[.50,y+.007],[-.50,y+.007]],'trim','#31373d',.003);
    for(const s of [-1,1]){decal.front(m,ellipse(s*.66,.685,.074,.066,24),'metal','#aab2b8',.0022);decal.front(m,ellipse(s*.66,.685,.054,.048,24),'head','#f2f8ff',.0034);}

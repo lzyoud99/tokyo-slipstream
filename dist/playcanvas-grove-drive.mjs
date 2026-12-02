@@ -27,7 +27,7 @@ import { trafficDamage } from './grove-contact.mjs';
 import { signalLamp, signalStand } from './grove-fixtures.mjs';
 import { farBlock, roadLamp, roadPalm, truss } from './grove-roadside.mjs';
 import { buildAudio, engineFor } from './playcanvas-audio.mjs';
-import { GARAGE, PAINTS, buildCar, modelTrafficStyle, poseRig, trafficRig, performance as perfOf } from './playcanvas-vehicles.mjs';
+import { GARAGE, PAINTS, buildCar, modelTrafficStyle, poseRig, trafficRig, performance as perfOf, categoryOf, CATEGORIES } from './playcanvas-vehicles.mjs';
 import { TRAFFIC_COLORS } from './playcanvas-traffic.mjs';
 import { buildBoxTruck } from './playcanvas-truck.mjs';
 import { furnishGarage, GARAGE_BENCH } from './grove-interiors.mjs';
@@ -484,7 +484,7 @@ async function boot() {
   };   // v110.47: exact building / wall edges
   // district street life
   const streets = makeTraffic(roadGraph);
-  const slots = parkingSlots(data, raster, Math.random, world.relief.bays), walks = walkways(data, raster);
+  const slots = parkingSlots(data, raster, Math.random, world.relief.bays, world.stalls), walks = walkways(data, raster);
   const signals = buildSignals(app, roadGraph.lights, world.props, terrain);
   const overlay = makeCollisionOverlay(app, { raster, props: world.props, relief: world.relief, solidCode: c => !!SURFACE[c]?.solid, groundAt: (x, z) => gy(x, z) });
   const walkers = buildWalkers(app, 24);
@@ -743,7 +743,7 @@ async function boot() {
   let lookDrag = null;
   let auto = null;      // test autopilot input (localhost debug hook)
   const isPressed = k => { for (const a of keys.values()) if (a === k) return true; for (const a of touches.values()) if (a === k) return true; return false; };
-  const driveKeys = { KeyW: 'gas', ArrowUp: 'gas', KeyS: 'reverse', ArrowDown: 'reverse', Space: 'lift', ShiftLeft: 'handbrake', ShiftRight: 'handbrake', KeyA: 'left', ArrowLeft: 'arrowLeft', KeyD: 'right', ArrowRight: 'arrowRight', KeyQ: 'lookLeft', KeyE: 'lookRight', KeyB: 'boost' };
+  const driveKeys = { KeyW: 'gas', ArrowUp: 'gas', KeyS: 'reverse', ArrowDown: 'reverse', Space: 'lift', ShiftLeft: 'handbrake', ShiftRight: 'handbrake', KeyA: 'left', ArrowLeft: 'arrowLeft', KeyD: 'right', ArrowRight: 'arrowRight', KeyQ: 'lookLeft', KeyE: 'lookRight', ControlLeft: 'boost', ControlRight: 'boost' };   // v110.84: boost is Ctrl (was B)
   const freeKeys = { KeyW: 'freeForward', KeyS: 'freeBack', KeyA: 'freeLeft', KeyD: 'freeRight', KeyQ: 'freeDown', KeyE: 'freeUp', ArrowDown: 'freeDown', ArrowUp: 'freeUp', ShiftLeft: 'freeFast', ShiftRight: 'freeFast' };
   const input = () => auto || {
     steer: clamp(Number(isPressed('right') || (!jetArrows() && isPressed('arrowRight'))) - Number(isPressed('left') || (!jetArrows() && isPressed('arrowLeft'))) + stick.x, -1, 1),
@@ -897,6 +897,7 @@ async function boot() {
   let pickT = 0; const pickSoon = id => { clearTimeout(pickT); pickT = setTimeout(() => { if (state.place === 'garage' && state.mode === 'garage' && id !== player.choice.id) pickCar(id); }, 220); };
 
   // ---- your bay (v110.42): the 3D car on the turntable is the preview; every change is built and saved at once
+  let bayTab = null;   // v110.84: the garage tab being looked at (null: the current car's)
   const bay = (() => {
     const el = byId('bayPanel'), access = byId('garageAccess'), esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
     const chips = (name, list, cur) => list.map(([v, label, sw]) => `<button type="button" data-${name}="${v}" aria-pressed="${String(v) === String(cur)}"${sw ? ` style="--sw:${sw}"` : ''}>${sw ? '<i></i>' : ''}${esc(label)}</button>`).join('');
@@ -908,12 +909,17 @@ async function boot() {
       const damaged = bad > 0 || eng < 100 || (D?.susp || []).some(v => v < 1);
       const paintable = c.id !== 'rennsport' && !c.special, looks = !e.bike;
       const edition = globalThis.VehicleModels?.editions?.[c.id];
-      const roster = Object.entries(GARAGE).map(([id, item]) => `<option value="${id}">${esc(item.name)}</option>`).join('');
+      // v110.84: tabs for cars, trucks, SUVs and bikes; the Rennsport is the 911's special edition (a tick, not a list entry)
+      const tab = bayTab || categoryOf(c.id), listId = GARAGE[c.id].editionOf || c.id;
+      const roster = Object.entries(GARAGE).filter(([id, item]) => !item.editionOf && categoryOf(id) === tab).map(([id, item]) => `<option value="${id}">${esc(item.name)}</option>`).join('');
+      const tabs = CATEGORIES.map(([k, label]) => `<button type="button" role="tab" data-tab="${k}" aria-selected="${k === tab}">${label}</button>`).join('');
+      const hasEdition = c.id === 'rennsport' || c.id === 'porsche' || (edition && !e.noEdition), editionLabel = c.id === 'rennsport' || c.id === 'porsche' ? 'Rennsport' : e.editionName || edition?.name;
       const stages = k => UPGRADES[k].map((u, i) => [i, u.name]);
       el.innerHTML = `<header><small>YOUR CAR</small><b>${esc(e.name)}</b><span class="bay-saved" ${savedAt && performance.now() - savedAt < 2500 ? '' : 'hidden'}>Saved ✓</span></header>
         <div class="bay-columns"><div>
-        <label class="bay-row"><span>Car</span><select id="carSelect" data-car aria-label="Car">${roster}</select></label>
-        ${c.id !== 'rennsport' && edition && !e.noEdition ? `<label class="bay-row"><span>${esc(e.editionName || edition.name)}</span><input type="checkbox" data-edition ${c.special ? 'checked' : ''}></label>` : ''}
+        <div class="bay-tabs" role="tablist" aria-label="Vehicle type">${tabs}</div>
+        <label class="bay-row"><span>Car</span><select id="carSelect" data-car aria-label="Car">${categoryOf(c.id) === tab ? '' : '<option value="" selected>Choose…</option>'}${roster}</select></label>
+        ${hasEdition ? `<label class="bay-row"><span>${esc(editionLabel)}</span><input type="checkbox" data-edition ${c.special || c.id === 'rennsport' ? 'checked' : ''}></label>` : ''}
         ${paintable ? `<div class="bay-row"><span>Paint</span><div class="bay-chips swatches">${chips('paint', Object.entries(PAINTS).map(([k, v]) => [k, k[0].toUpperCase() + k.slice(1), v]), c.paint)}<label class="bay-custom" style="--sw:${paintHex(c.paint)}"><i></i>Custom<input type="color" data-custom value="${/^#/.test(paintHex(c.paint)) ? paintHex(c.paint) : '#c8d3d2'}" aria-label="Custom paint"></label></div></div>` : `<p class="bay-note">${c.id === 'rennsport' ? 'Rennsport: its race livery stays on.' : 'Special edition: its own finish.'}</p>`}
         <div class="bay-row"><span>Wheels</span><div class="bay-chips swatches">${chips('rims', Object.entries(RIMS).map(([k, r]) => [k, r.name, r.colors ? r.colors.spokeFace : '#454b52']), c.rims)}</div></div>
         ${looks ? `<div class="bay-row"><span>Trim</span><div class="bay-chips">${chips('trim', Object.entries(TRIMS).map(([k, t]) => [k, t.name]), c.trim)}</div></div>` : ''}
@@ -922,11 +928,12 @@ async function boot() {
         <div class="bay-stats">${bar('Power', kw, 1300, kw + ' kW')}${bar('Top speed', top, 560, Math.round(top) + ' km/h')}${bar('Grip', PF ? PF.grip : 1, 1.6, '×' + (PF ? PF.grip : 1).toFixed(2))}${bar('Braking', PF ? PF.brake : 1, 1.5, '×' + (PF ? PF.brake : 1).toFixed(2))}</div>
         <div class="bay-repair ${damaged ? 'bad' : ''}"><span>${damaged ? `Damage: ${bad} panel${bad === 1 ? '' : 's'} · engine ${eng}%` : 'No damage'}</span><button type="button" data-repair ${damaged ? '' : 'disabled'}>Repair · free</button></div>
         <p class="bay-note">${esc(modsSummary(mods))} · saved for this car</p></div></div>`;
-      el.querySelector('[data-car]').value = c.id;
+      if (categoryOf(c.id) === tab) el.querySelector('[data-car]').value = listId;
       byId('garageSummary').textContent = e.name.toUpperCase();
     }
     el.addEventListener('click', ev => {
       const b = ev.target.closest('button'); if (!b) return;
+      if (b.dataset.tab) { bayTab = b.dataset.tab; render(); return; }
       if (b.dataset.paint) commitMods({ paint: b.dataset.paint });
       else if (b.dataset.rims) commitMods({ rims: b.dataset.rims });
       else if (b.dataset.trim) commitMods({ trim: b.dataset.trim });
@@ -934,8 +941,12 @@ async function boot() {
       else for (const k of Object.keys(UPGRADES)) if (b.dataset['up-' + k] !== undefined || b.getAttribute('data-up-' + k) !== null) commitMods({ tune: { [k]: Number(b.getAttribute('data-up-' + k)) } });
     });
     el.addEventListener('change', ev => {
-      if (ev.target.matches('[data-car]')) { pickSoon(ev.target.value); if (GARAGE[ev.target.value]) showBanner(GARAGE[ev.target.value].name, 'Getting it ready', 3); }
-      else if (ev.target.matches('[data-edition]') && state.mode === 'garage' && state.place === 'garage') swapCar(visualOf(player.choice.id, mods, ev.target.checked));
+      if (ev.target.matches('[data-car]')) { if (!ev.target.value) return; bayTab = null; pickSoon(ev.target.value); if (GARAGE[ev.target.value]) showBanner(GARAGE[ev.target.value].name, 'Getting it ready', 3); }
+      else if (ev.target.matches('[data-edition]') && state.mode === 'garage' && state.place === 'garage') {
+        const id = player.choice.id;
+        if (id === 'porsche' && ev.target.checked) pickSoon('rennsport'); else if (id === 'rennsport' && !ev.target.checked) pickSoon('porsche');
+        else swapCar(visualOf(id, mods, ev.target.checked));
+      }
       else if (ev.target.matches('[data-custom]')) commitMods({ paint: ev.target.value.toLowerCase() });
     });
     return { sync() { if (!el.hidden) render(); }, show(on) { el.hidden = !on; access.hidden = on; if (on) render(); } };
@@ -1249,6 +1260,7 @@ async function boot() {
   }
 
   // ---- camera
+  const PIVOT_Y = .75;   // v110.84: the chase camera's fixed point, the middle of the car
   let camDist = 7.9, chaseYaw = null, lastChaseAt = 0, viewRoll = 0, chaseDistance = 7.9, cockpitFov = 76, cockpitLookYaw = 0;
   let chaseElevation = .25;
   bindChaseView((distance, elevation) => { chaseDistance = distance; chaseElevation = elevation; });
@@ -1340,16 +1352,17 @@ async function boot() {
         if (state.place === 'garage' ? showroom.solidAt(x, z) : raster.at(x, z) === S.BUILDING) { Rc = Math.max(1.2, d - .9); break; }
       }
       camDist += (Rc - camDist) * (Rc < camDist ? 1 : 1 - Math.exp(-2.5 * cdt));
-      const fy = state.jet ? state.jet.alt : 0, fp = 0;   // the camera rises with the car on its jets
+      const fy = state.jet ? state.jet.alt : 0;   // the camera rises with the car on its jets
       const back = camDist;
       const gc = gy(state.x, state.z);                       // the ground under the car (hills)
-      v1.set(state.x - Math.sin(yaw) * Math.cos(elev + fp) * back, gc + Math.max(.3, fy + 1.17 + Math.sin(elev - fp * 0) * back - Math.sin(fp) * back), state.z - Math.cos(yaw) * Math.cos(elev + fp) * back);
+      // v110.84: the camera turns round one fixed point, the middle of the car (the owner: "rotate around a fixed point")
+      const pivotY = gc + fy + PIVOT_Y;
+      v1.set(state.x - Math.sin(yaw) * Math.cos(elev) * back, Math.max(gc + .3, pivotY + .45 + Math.sin(elev) * back), state.z - Math.cos(yaw) * Math.cos(elev) * back);
       if (fy > 0) v1.y = Math.max(v1.y, gy(v1.x, v1.z) + heightMap.at(v1.x, v1.z) + 1.5);   // never inside a roof
       v1.y = Math.max(v1.y, gy(v1.x, v1.z) + .35);                                        // never under a hill
       if (state.place === 'garage') v1.y = Math.min(v1.y, showroom.H - .3);              // under the garage ceiling
       camera.setPosition(v1);
-      const ahead = 12.5 * Math.max(0, Math.cos(mouseLook.yaw)) * Math.max(0, Math.cos(mouseLook.pitch * 1.6));
-      camera.lookAt(state.x + Math.sin(yaw) * ahead, gc + fy + 1.17 + Math.sin(fp) * ahead, state.z + Math.cos(yaw) * ahead + (elev > 1.45 ? .001 : 0));
+      camera.lookAt(state.x, pivotY + (elev > 1.45 ? 0 : .45), state.z + (elev > 1.45 ? .001 : 0));
 
     }
     atmosphere.sky.setPosition(camera.getPosition());
@@ -1474,7 +1487,9 @@ async function boot() {
       }
       return;
     }
-    if (e.ctrlKey || e.altKey || e.metaKey || e.target.closest?.('select, input')) return;
+    // v110.84: Ctrl is the boost, so a drive key still counts while it is held (Ctrl+W can still close the tab in a window:
+    // the browser keeps that one; in full screen the page locks the keys, and leaving the page asks first while you drive)
+    if ((e.ctrlKey && !driveKeys[e.code]) || e.altKey || e.metaKey || e.target.closest?.('select, input')) return;
     if (paused) {
       if (e.code === 'KeyP' && !e.repeat) setPaused(false);
       return;
@@ -1500,6 +1515,8 @@ async function boot() {
     if (e.code === 'Tab' && state.place === 'roam') { e.preventDefault(); phase2.toggleMap(); }
   });
   addEventListener('keyup', e => keys.delete(e.code));
+  // v110.84: Ctrl is the boost, and Ctrl+W would close the tab: while you drive, leaving the page asks first
+  addEventListener('beforeunload', e => { if (state.mode === 'driving' && !paused) { e.preventDefault(); e.returnValue = ''; } });
   addEventListener('blur', clearInput);
   const touchControls = document.querySelector('.touch');
   const readStick = t => { const r = joystick.getBoundingClientRect(), rad = r.width * .36, x = (t.clientX - r.left - r.width / 2) / rad, y = (r.top + r.height / 2 - t.clientY) / rad, l = Math.hypot(x, y), s = clamp((l - .08) / .92, 0, 1); setStick(l ? x / l * s : 0, l ? y / l * s : 0); };
@@ -1788,13 +1805,18 @@ async function boot() {
   phase2 = installPhase2({ pc, app, camera, state, raster, S, SURFACE, terrain, world, design, roadGraph, traffic, parked, walkers,
     showBanner, byId, gy, onGround, isPressed, stick, mouseLook, clearInput, getPlayer: () => player, setPlayer, place, seedDistrict, assignParking,
     degrees, Geometry, attach, material, buildings: data.buildings, resetPlayerPose: setPose, audioSfx: (k, v) => audio.sfx?.(k, v), garage: () => enterGarage() });
-  const playMenu = byId('playMenu'), leaveButton = byId('leaveActivity');
+  // v110.84: the modes are cards in the pause menu (Esc, or MODES at the top right); the old row of buttons is gone
+  const leaveButton = byId('leaveActivity');
   function syncActivities() {
-    playMenu.hidden = state.place !== 'roam' || inActivity();
     leaveButton.hidden = !inActivity();
+    for (const id of ['playRoam', 'playPrecision', 'playLoop', 'playEndless']) byId(id).removeAttribute('aria-current');
+    const now = !inActivity() ? 'playRoam' : state.place === 'highway' ? 'playEndless' : activities?.active ? 'playPrecision' : 'playLoop';
+    if (state.place === 'roam' || state.place === 'highway') byId(now)?.setAttribute('aria-current', 'true');
   }
-  for (const [id, go] of [['playGarage', () => tryGarage()], ['playPrecision', beginPrecision], ['playLoop', beginLoop], ['playEndless', () => startEndless()], ['leaveActivity', leaveActivity]])
-    byId(id).addEventListener('click', event => { event.currentTarget.blur(); if (paused || overlayOpen()) return; go(); syncActivities(); });
+  const toRoam = () => { if (inActivity()) leaveActivity(); };
+  for (const [id, go] of [['playRoam', toRoam], ['playGarage', () => tryGarage()], ['playPrecision', () => { toRoam(); beginPrecision(); }], ['playLoop', () => { toRoam(); beginLoop(); }], ['playEndless', () => { toRoam(); startEndless(); }], ['leaveActivity', leaveActivity]])
+    byId(id).addEventListener('click', event => { event.currentTarget.blur(); if (paused) setPaused(false); else if (overlayOpen()) return; go(); syncActivities(); });
+  byId('qModes')?.addEventListener('click', event => { event.currentTarget.blur(); if (paused) setPaused(false); else { setPaused(true); syncActivities(); } });
   // Bayshore Precision, its panel and map layers, and the dressing round the garage and workshop
   activities = await installActivities({ pc, app, world, raster, S, terrain, design, state, phase2, slots, byId, showBanner, Geometry, attach, material,
     getPlayer: () => player, airborne, showroom, GX, GZ });

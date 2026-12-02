@@ -1,3 +1,21 @@
+# For Codex: v110.84 (branch `v110-beta`)
+
+v110.84 joins up The Grove's streets, opens I-95 to every street that reaches it, adds car parks with marked stalls, and changes the mode menu, the boost key, bike wheelies, the chase camera and the garage list. It has not been deployed by Claude. Confirm **V110.84 BETA** / **v110.84** in the page footers and Legacy's labels (five labels).
+
+- **Streets (`tools/grove/connect-roads.mjs`, run by `build-grove.mjs`):** it changes `grove-world.json` and keeps the map package's own streets and car parks in `roadsOSM` / `parkingOSM`, so it can run again. It widens 50 narrow two-way roads (4.6 m service roads over 60 m to 6–6.5 m, 4 m streets to 6 m) where they clear buildings and water. It joins 29 dead ends to the nearest street in a clear straight line, stops 5 service roads short of the buildings they ran into, ends 18 service roads in a car park (`gen: 'end'`), and turns 15 groups of parallel parking aisles (Dinner Key and others) into car parks (`gen: 'aisles'`). 71 street ends are left (113 before): residential ones keep their turning circle; service ones had no room.
+- **I-95 wall (`grove-mouths.mjs`):** every street that crosses the wall opens (49 openings, `deadEnds` is empty). Ordinary traffic still turns back at the wall line.
+- **Stalls (`grove-lots.mjs`):** `lotStalls` puts 2.6 × 5.2 m nose-in stalls on both sides of each aisle in every car park (1307), drawn as white lines and used for parked cars (`parkingSlots(..., stalls)`). Aisles inside a car park have no road lines.
+- **Workshop:** the street sign on posts (it stood in the road) is gone; the sign over the door stays.
+- **Modes:** the row of mode buttons is gone. Esc or MODES (top right) opens the pause menu, which lists Free roam, Time trial, Drift, Highway run and Garage as cards. The Legacy link left the pause menu (it is still in the top bar). The logo and the borrowed "know-how" heading are gone.
+- **Boost:** Ctrl (left or right) on The Grove and Bayshore; B no longer boosts. Ctrl+W could close the tab, so in full screen the page locks the keys (`navigator.keyboard.lock`), and leaving the page while driving asks first. Legacy is unchanged (Shift).
+- **Bikes:** the front only lifts under boost.
+- **Chase camera:** turns round one fixed point in the middle of the car (`PIVOT_Y`), not a point ahead of it.
+- **Garage:** tabs for Cars, Trucks, SUVs and Bikes (`CATEGORY` in `playcanvas-vehicles.mjs`). The Rennsport is no longer its own list entry: it is the 911's special edition tick. The Camaro and the Beetle are plain cars, with a Bumblebee edition (yellow, two black stripes).
+- **Tests:** `roads-test.mjs` checks the open wall, joined streets, stalls and widths; `handling-test.mjs` checks no wheelie without boost; `onfoot-test.mjs` checks the new ids and that Legacy is not in the pause menu.
+- **Not done:** playing by hand, phones and other browsers, and the real frame rate. Bayshore's own car list still shows the Rennsport as a separate car.
+
+---
+
 # For Codex: v110.83 (branch `v110-beta`)
 
 v110.83 gives The Grove's small roads the main roads' detail, and replaces the resource monitor with an optional FPS counter. It has not been deployed by Claude. Confirm **V110.83 BETA** / **v110.83** in the page footers and Legacy's labels (the two labels in the monitor went with it, so there are five).

@@ -2,7 +2,7 @@
  * markings are all made from this one list, so a gap you can see is a gap you can drive through.
  *   mouths    the openings: the gap runs from `s0` to `s1` metres along the inner wall line; `polys` is the paving of
  *             the flared corners and of the strip between the wall line and the carriageway
- *   deadEnds  streets that reach the wall anywhere else: the wall stays closed, with a barricade on top of it
+ *   deadEnds  none since v110.84: every street that reaches the wall opens (kept for the renderer and the tests)
  * u is the direction along the street away from I-95; t is the direction along the wall. */
 const seg = (p, a, b) => { const dx = b[0] - a[0], dz = b[1] - a[1], l2 = dx * dx + dz * dz || 1e-9, k = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dz) / l2)); return Math.hypot(a[0] + dx * k - p[0], a[1] + dz * k - p[1]); };
 export const lineDistance = (p, line) => { let d = Infinity; for (let i = 1; i < line.length; i++) d = Math.min(d, seg(p, line[i - 1], line[i])); return d; };
@@ -77,8 +77,9 @@ export function buildMouths({ roads, ramps, airportRoad, wall, inward }) {
   { const c = crossings(airportRoad)[0]; if (c) open('Miami International Airport', 'airport', airportRoad, 9, 14, c); }
   for (const r of roads) for (const c of crossings(r.p)) {
     const o = OPEN.find(q => q.name === (r.n || r.c) && Math.hypot(c.p[0] - q.near[0], c.p[1] - q.near[1]) < (q.reach || 25));
+    // v110.84: every street that reaches the wall opens onto I-95 (the owner: "actually remove the wall")
     if (o) open(o.name, 'street', r.p, r.w, o.flare, c, { oneway: !!r.o, pocket: !!o.pocket, road: r });
-    else deadEnds.push({ name: r.n || r.c, at: c.p, s: c.s, u: c.u, t: c.t, n: c.n, w: r.w });
+    else open(r.n || r.c, 'street', r.p, r.w, Math.min(8, Math.max(5, r.w)), c, { oneway: !!r.o, pocket: false, road: r });
   }
   // the openings along the wall, joined where less than 6 m of wall would be left between two of them
   const gaps = [];

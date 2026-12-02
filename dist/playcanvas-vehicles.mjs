@@ -573,14 +573,18 @@ export const GARAGE = {
   c6z06: { name: 'Corvette C6 Z06 (cammed)', mass: 1440, power: 425000, traction: 9.4, brake: 11.9, top: 318, noEdition: true, paint: 'red' },
   g35: { name: 'Infiniti G35 Coupe', mass: 1570, power: 209000, traction: 8.4, brake: 11.2, top: 250, noEdition: true, paint: 'silver' },
   delorean: { name: 'DeLorean DMC-12', mass: 1290, power: 97000, traction: 7.9, brake: 10.2, top: 209, noEdition: true, paint: 'silver' },
-  beetle: { name: 'Volkswagen Beetle', mass: 840, power: 40000, traction: 7.2, brake: 9.0, top: 135, noEdition: true, paint: 'blue' },
-  camaro: { name: 'Chevrolet Camaro (Bumblebee stripes)', mass: 1750, power: 318000, traction: 8.7, brake: 11.4, top: 285, noEdition: true, paint: '#f2b21a' },
+  beetle: { name: 'Volkswagen Beetle', mass: 840, power: 40000, traction: 7.2, brake: 9.0, top: 135, paint: 'blue', editionName: 'Bumblebee' },
+  camaro: { name: 'Chevrolet Camaro', mass: 1750, power: 318000, traction: 8.7, brake: 11.4, top: 285, paint: 'red', editionName: 'Bumblebee' },   // v110.84: Bumblebee is its special edition
   // Bike: wheels found by geometry, a rider, and lean (playcanvas-physics leans it into turns).
   ninja: { name: 'Kawasaki Ninja H2', mass: 318, power: 179000, traction: 10.8, brake: 11.5, top: 330, bike: true, noEdition: true },
   // Secret (v109): unlocked by typing "bat" three times in a row; the classic edition has no wheel parts.
   batmobile: { name: 'Batmobile · The Batman (2022)', mass: 2000, power: 567000, traction: 8.6, brake: 11.4, top: 320, noEdition: true }
 };
-GARAGE.rennsport = { ...GARAGE.porsche, ...GARAGE.rennsport };
+GARAGE.rennsport = { ...GARAGE.porsche, ...GARAGE.rennsport, noEdition: false, editionOf: 'porsche' };   // v110.84: the 911's special edition, not a car of its own in the list
+/* v110.84: the garage tabs */
+export const CATEGORY = { raptor: 'trucks', rsq8: 'suvs', g63: 'suvs', ninja: 'bikes', panigale: 'bikes', fatboy: 'bikes', vespa: 'bikes' };
+export const categoryOf = id => CATEGORY[GARAGE[id]?.editionOf || id] || 'cars';
+export const CATEGORIES = [['cars', 'Cars'], ['trucks', 'Trucks'], ['suvs', 'SUVs'], ['bikes', 'Bikes']];
 export const PAINTS = { silver: '#c8d3d2', red: '#c8261d', blue: '#75a7c6', yellow: '#ffe476', lime: '#c4ef6a', purple: '#c09aef',
   black: '#0d0e10', navy: '#2c4a7a', pink: '#f06aa8' };
 

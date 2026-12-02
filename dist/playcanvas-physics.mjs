@@ -207,7 +207,8 @@ function step(state, input, vehicle, traffic, scenery, dt) {
   // near the balance point); hard braking at speed lifts the rear. The lifted wheel has no grip to steer or hold a line.
   if (vehicle.bike) {
     const aL = state.longAccel || 0; let tgt = 0;
-    if (gas > .8 && u > .5 && u < 30 && aL > 8) tgt = clamp((aL - 8) / 6, 0, .55);
+    // v110.84: the front only comes up under boost (the owner: "only wheelie when boosting")
+    if (boosting && gas > .8 && u > .5 && u < 30) tgt = clamp(Math.max(aL - 6, 3) / 6, 0, .55);
     else if (braking > .5 && u > 8 && aL < -8.5) tgt = -clamp((-aL - 8.5) / 8, 0, .28);
     const wl = state.wheelie || 0, rate = Math.abs(tgt) > Math.abs(wl) && Math.sign(tgt || wl) === Math.sign(wl || tgt) ? 1.1 : 2;
     state.wheelie = wl + clamp(tgt - wl, -rate * dt, rate * dt);

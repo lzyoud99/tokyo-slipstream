@@ -92,7 +92,7 @@ const driveKeys = {
   // Shift drifts (handbrake) on every car; Space lifts the Roadster on its jets (v109) and is the handbrake on the rest
   KeyW: 'gas', ArrowUp: 'gas', KeyS: 'reverse', ArrowDown: 'reverse', Space: 'lift', ShiftLeft: 'handbrake', ShiftRight: 'handbrake',
   KeyA: 'left', ArrowLeft: 'arrowLeft', KeyD: 'right', ArrowRight: 'arrowRight',
-  KeyQ: 'lookLeft', KeyE: 'lookRight', KeyB: 'boost'   // B: boost (v109 overboost; the Roadster's cold-gas thrust)
+  KeyQ: 'lookLeft', KeyE: 'lookRight', ControlLeft: 'boost', ControlRight: 'boost'   // Ctrl: boost (v110.84, was B; v109 overboost; the Roadster's cold-gas thrust)
 };
 const freeKeys = {
   KeyW: 'freeForward', KeyS: 'freeBack', KeyA: 'freeLeft', KeyD: 'freeRight',
@@ -486,9 +486,11 @@ function boot() {
     if (inputAt === null) inputAt = event.timeStamp;
   }
 
+  // v110.84: Ctrl is the boost, and Ctrl+W would close the tab: while you drive, leaving the page asks first
+  window.addEventListener('beforeunload', e => { if (state.mode === 'driving') { e.preventDefault(); e.returnValue = ''; } });
   window.addEventListener('keydown', event => {
     if (event.code === 'Escape') { if (!event.repeat) pause(); return; }
-    if (!help.hidden || event.ctrlKey || event.altKey || event.metaKey || event.target.closest?.('select, input')) return;
+    if (!help.hidden || (event.ctrlKey && !driveKeys[event.code]) || event.altKey || event.metaKey || event.target.closest?.('select, input')) return;
     if (state.mode === 'paused') {
       if (event.code === 'KeyP' && !event.repeat) setMode('driving');
       return;

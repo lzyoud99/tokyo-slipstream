@@ -130,6 +130,9 @@ out.layout.airport.parking = rect(airport.parking);
 out.layout.airport.siteRing = rect(airport.site);
 
 const file = path.join(here, '../../dist/grove-world.json');
+// v110.84: join up the streets, open I-95 for every street that reaches it, car parks (connect-roads.mjs)
+const joined = await (await import('./connect-roads.mjs')).connectRoads(out, path.join(here, '../../dist'));
+console.log('connect-roads:', Object.fromEntries(Object.entries(joined).map(([k, v]) => [k, v.length])));
 fs.writeFileSync(file, JSON.stringify(out));
 const n = k => out[k].length;
 console.log('wrote', file, (fs.statSync(file).size / 1e6).toFixed(2), 'MB', { roads: n('roads'), buildings: n('buildings'), greens: n('greens'),

@@ -424,8 +424,10 @@ export function parkingBays(data, raster, design = null) {
   }
   return bays;
 }
-export function parkingSlots(data, raster, rnd = Math.random, bays = parkingBays(data, raster)) {
+export function parkingSlots(data, raster, rnd = Math.random, bays = parkingBays(data, raster), stalls = null) {
   const slots = bays.map(({ x, z, heading }) => ({ x, z, heading, kerb: true }));
+  // v110.84: the marked stalls in the car parks (grove-lots.mjs), about half taken
+  if (stalls) { for (const s of stalls) if (rnd() < .55) slots.push({ x: s.x, z: s.z, heading: s.heading, kerb: false }); return slots; }
   const free = (x, z, r = 2.6) => { for (const [dx, dz] of [[0, 0], [r, 0], [-r, 0], [0, r], [0, -r]]) { const c = raster.at(x + dx, z + dz); if (c === S.BUILDING || c === S.WATER || c === S.OUT || c === S.DIRT) return false; } return true; };
   for (const p of data.parking) {
     const xs = p.p.map(q => q[0]), zs = p.p.map(q => q[1]);

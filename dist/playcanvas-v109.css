@@ -94,6 +94,10 @@ body.in-garage #minimap, body.in-bay .touch { display: none; }
 .bay-controls header small { grid-column: 1 / -1; color: #7d85ba; letter-spacing: 1.6px; font-size: 8px; }
 .bay-controls header b { font: 800 italic 19px var(--display); color: var(--white); letter-spacing: .2px; line-height: 1.1; }
 .bay-saved { align-self: end; color: var(--lime); font-size: 8px; letter-spacing: 1.4px; }
+/* v110.84: garage tabs */
+.bay-tabs { display: flex; gap: 4px; padding: 4px 0 8px; }
+.bay-tabs button { flex: 1; padding: 7px 4px; border: 1px solid #373f70; border-radius: 3px; color: #9aa2d0; font: 700 9px var(--font); letter-spacing: 1.2px; text-transform: uppercase; }
+.bay-tabs button[aria-selected="true"] { border-color: var(--lime); color: var(--white); background: #ffffff10; }
 .bay-row { display: grid; grid-template-columns: 70px 1fr; align-items: start; gap: 8px; padding: 7px 0; border-top: 1px solid #1d2242; }
 .bay-row > span { padding-top: 6px; color: #7d85ba; text-transform: uppercase; letter-spacing: 1.4px; font-size: 8px; }
 .bay-row select { background: #0f122a; color: #ebddca; border: 1px solid #373f70; padding: 7px 8px; border-radius: 3px; font: 600 9px var(--font); width: 100%; }
@@ -175,9 +179,18 @@ select option:checked { background: #2a3170; color: #ffffff; }
   max-width: calc(100% - 48px);
   font: 700 11px var(--font);
 }
-#playMenu { display: flex; flex-wrap: wrap; gap: 4px; }
-#playMenu[hidden] { display: none; }
-:is(#playMenu button, #leaveActivity) {
+/* v110.84: the modes, as cards in the pause menu */
+.mode-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin-top: 18px; width: 100%; text-align: left; }
+#pauseMenu:has(.mode-list) { width: min(720px, 94%); max-height: 92%; overflow-y: auto; }
+.mode-head { grid-column: 1 / -1; font: 700 10px var(--font); letter-spacing: .2em; color: #9aa2d0; }
+.mode-card { display: flex; flex-direction: column; gap: 5px; padding: 12px 14px; border: 1px solid #3a4272; border-radius: 6px; background: #0b0f27e6; color: var(--white); text-align: left; }
+.mode-card b { font: 800 italic 17px var(--display); letter-spacing: .02em; text-transform: uppercase; }
+.mode-card small { font-size: 11px; line-height: 1.4; color: #9ea6d2; }
+.mode-card:is(:hover, :focus-visible) { border-color: var(--lime); }
+.mode-card[aria-current="true"] { border-color: var(--lime); box-shadow: inset 3px 0 0 var(--lime); }
+.mode-card[hidden] { display: none; }
+#qModes { width: auto; padding: 0 10px; font: 700 10px var(--font); letter-spacing: .12em; }
+:is(#leaveActivity) {
   padding: 5px 8px;
   border: 1px solid #667194;
   border-radius: 3px;
@@ -186,13 +199,13 @@ select option:checked { background: #2a3170; color: #ffffff; }
   font: inherit;
   cursor: pointer;
 }
-:is(#playMenu button, #leaveActivity):is(:hover, :focus-visible) { border-color: var(--lime); }
+:is(#leaveActivity):is(:hover, :focus-visible) { border-color: var(--lime); }
 #leaveActivity { justify-self: start; }
 .legacy-link { display: block; margin-top: 8px; padding: 14px 8px; color: #c8cdf0; font: 600 12px var(--font); }
 body.career-game #prompt { max-width: calc(100% - 32px); white-space: normal; text-align: center; }
 @media (max-width: 700px), (max-height: 500px) {
   #playHud { top: 55px; left: 12px; max-width: calc(100% - 24px); font-size: 9px; }
-  :is(#playMenu button, #leaveActivity) { padding: 4px 5px; }
+  :is(#leaveActivity) { padding: 4px 5px; }
 }
 
 body.career-game #minimap { width: clamp(170px, 17vw, 222px); height: clamp(170px, 17vw, 222px); }

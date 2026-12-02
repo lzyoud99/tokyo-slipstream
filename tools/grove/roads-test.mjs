@@ -2,7 +2,8 @@
  *  - a car with the real physics drives through every I-95 entrance both ways, in the middle and near each side, and
  *    touches nothing; the paving there is all drivable
  *  - no wall collision anywhere that a wall is not drawn (every solid wall point is on a drawn wall line)
- *  - the main roads that lead to I-95 reach it; every other street that meets it ends at a closed wall
+ *  - every street that meets I-95 goes through the wall (v110.84)
+ *  - v110.84: streets are joined up (few dead ends left), car parks have marked stalls on paving, narrow two-way roads are widened
  *  - raised curbs never overlap each other and never stand on a road; joined pieces meet without a step
  *  - the endless I-95's exits: the car can use the whole drawn road, and stops at the drawn walls */
 import fs from 'fs';
@@ -11,6 +12,7 @@ import { buildRaster, S, SURFACE } from '../../dist/grove-raster.mjs';
 import { buildRelief, RELIEF, runSpan } from '../../dist/grove-relief.mjs';
 import { parkingBays, parkingSlots } from '../../dist/grove-traffic.mjs';
 import { lineDistance } from '../../dist/grove-mouths.mjs';
+import { lotStalls, STALL } from '../../dist/grove-lots.mjs';
 import { continuations } from '../../dist/grove-streets.mjs';
 import { HIGHWAY, exitEdge, highwayCode, exitCuts, DIVIDER, END_WALL, CLOSED_EXIT } from '../../dist/highway-exit.mjs';
 import { advanceVehicle, initialVehicle } from '../../dist/playcanvas-physics.mjs';
@@ -52,8 +54,9 @@ const grove = car((x, z) => SURFACE[R.codeAt(x, z)]);
 { let ghosts = 0, first = ''; for (let i = 0; i < R.codes.length; i++) { if (R.codes[i] !== S.BARRIER) continue; const cx = R.x0 + i % R.W, cz = R.z0 + Math.floor(i / R.W);
     for (const [u, v] of [[.2, .2], [.8, .2], [.5, .5], [.2, .8], [.8, .8]]) { const p = [cx + u, cz + v]; if (R.codeAt(...p) === S.BARRIER && !design.barriers.some(b => lineDistance(p, b) < .34)) { ghosts++; first ||= fmt(p); } } }
   out(!ghosts, 'district: no solid wall without a drawn wall', ghosts ? `${ghosts} points, first ${first}` : `${design.barriers.length} walls`);
-  const open = I.deadEnds.filter(d => R.codeAt(...d.at) !== S.BARRIER);
-  out(!open.length && I.deadEnds.length > 20, 'streets that do not join I-95 end at a closed, marked wall', open.map(d => d.name + fmt(d.at)).join(' ') || `${I.deadEnds.length} dead ends`);
+  // v110.84: the wall opens for every street that reaches it
+  const shut = I.mouths.filter(m => R.codeAt(...m.at) === S.BARRIER || R.codeAt(m.at[0] + m.u[0] * 2, m.at[1] + m.u[1] * 2) === S.BARRIER);
+  out(!I.deadEnds.length && !shut.length && I.mouths.filter(m => m.kind === 'street').length > 35, 'every street that reaches I-95 goes through the wall', shut.map(m => m.name + fmt(m.at)).join(' ') || `${I.mouths.length} openings, no closed street`);
 }
 // 3. curbs
 { const rel = buildRelief(data, design, R), runs = rel.runs, G = 20, key = (x, z) => Math.floor(x / G) + ',' + Math.floor(z / G), grid = new Map(), roads = new Map();
@@ -111,5 +114,18 @@ const grove = car((x, z) => SURFACE[R.codeAt(x, z)]);
   out(!after.hits && after.z > H.exitLength + 140, 'endless I-95: the shoulder after an exit is open', `${(after.z - H.exitLength).toFixed(0)} m driven, ${after.hits} contacts`);
   out(!lane.hits && lane.z > 130 && !through.hits, 'endless I-95: the exit lane and the through lanes are clear', `exit lane to ${lane.z.toFixed(0)} m, ${lane.hits + through.hits} contacts`);
   out(end.hits > 0 && end.z < H.exitLength - 2 && shut.hits > 0 && shut.z < CLOSED_EXIT[2], 'endless I-95: the end wall and a closed exit stop the car', `stopped at ${end.z.toFixed(1)} and ${shut.z.toFixed(1)} m`);
+}
+// v110.84: joined streets, car parks and wide enough roads
+{ const key = p => p[0].toFixed(1) + ',' + p[1].toFixed(1), uses = new Map();
+  for (const r of data.roads) r.p.forEach((p, i) => uses.set(key(p), (uses.get(key(p)) || 0) + (i === 0 || i === r.p.length - 1 ? 1 : 2)));
+  let dead = 0; const near = (p, r) => lineDistance(p, r.p) < r.w / 2 + .6;
+  for (const r of data.roads) for (const p of [r.p[0], r.p.at(-1)]) if (uses.get(key(p)) === 1 && R.at(...p) !== S.OUT && !data.roads.some(o => o !== r && near(p, o)) && !I.mouths.some(m => Math.hypot(m.at[0] - p[0], m.at[1] - p[1]) < 25)) dead++;
+  out(dead < 80 && data.roadsOSM && data.parking.some(p => p.gen === 'aisles') && data.parking.some(p => p.gen === 'end'), 'streets are joined up; car parks at the ends and round the aisles', `${dead} street ends left (113 before), ${data.parking.filter(p => p.gen).length} car parks added`);
+  const st = lotStalls(data, R); let bad = 0, close = 0;
+  for (const q of st) { const P = (t, o) => [q.a[0] + q.f[0] * t + q.out[0] * o, q.a[1] + q.f[1] * t + q.out[1] * o]; for (const [t, o] of [[.2, .3], [STALL.w - .2, .3], [.2, STALL.d - .2], [STALL.w - .2, STALL.d - .2], [STALL.w / 2, STALL.d / 2]]) if (R.codeAt(...P(t, o)) !== S.PAVE) bad++; }
+  for (let i = 0; i < st.length; i++) for (let j = i + 1; j < st.length; j++) if (Math.abs(st[i].x - st[j].x) < 2.5 && Math.hypot(st[i].x - st[j].x, st[i].z - st[j].z) < 2.45) close++;
+  out(st.length > 1000 && !bad && !close, 'car park stalls: on paving, clear of each other', `${st.length} stalls, ${bad} corners off the paving, ${close} overlapping`);
+  const narrow = data.roads.filter(r => !r.o && r.c === 'service' && r.w < 5 && lineDistance(r.p[0], r.p) === 0 && r.p.reduce((L, p, i) => L + (i ? Math.hypot(p[0] - r.p[i - 1][0], p[1] - r.p[i - 1][1]) : 0), 0) > 60 && r.p.every(p => { for (const sd of [-1, 1]) { const c = R.at(p[0] + sd * 3.6, p[1]); if (c === S.BUILDING || c === S.WATER) return false; } return true; }));
+  out(narrow.length < 20, 'two-way service roads over 60 m: most widened for two cars (before: 50)', `${narrow.length} still under 5 m with room beside them`);
 }
 console.log(fail ? `${fail} FAILED` : 'all passed'); process.exit(fail ? 1 : 0);

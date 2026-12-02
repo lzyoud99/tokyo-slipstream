@@ -1,5 +1,6 @@
 import { buildRelief, circleRing, RELIEF, runSpan } from './grove-relief.mjs';
 import { BAY } from './grove-traffic.mjs';
+import { STALL, lotStalls } from './grove-lots.mjs';
 import { continuations, isMain } from './grove-streets.mjs';
 import { cone, roadLamp, roadPalm, truss, tyre } from './grove-roadside.mjs';
 import { TOWER, airliner, controlTower, garageTrim, signFrame } from './grove-fixtures.mjs';
@@ -227,6 +228,7 @@ export function buildGroveWorld(app, data, design, raster, terrain = null, light
    *  - nothing of a street is drawn on I-95 itself;
    *  - where a street meets one that ranks above it, its approach side gets a give-way line (main streets) or a stop line. */
   const MARK = .07, WHITE = '#f2f2ee', YELLOW = '#e7c24a', EDGING = '#b9b5aa';
+  const inLot = p => data.parking.some(k => { const q = k.p; let c = false; for (let i = 0, j = q.length - 1; i < q.length; j = i++) { const [ax, az] = q[i], [bx, bz] = q[j]; if ((az > p[1]) !== (bz > p[1]) && p[0] < (bx - ax) * (p[1] - az) / (bz - az) + ax) c = !c; } return c; });
   const order = r => isMain(r) ? 0 : r.c === 'service' || r.c === 'track' || r.c === 'construction' ? 2 : 1;
   const streets = data.roads.map((r, index) => ({ r, index })).sort((a, b) => order(a.r) - order(b.r) || a.index - b.index);
   const majorCount = streets.filter(q => isMain(q.r)).length, rankOf = new Map(streets.map((q, rank) => [q.index, rank]));
@@ -300,6 +302,9 @@ export function buildGroveWorld(app, data, design, raster, terrain = null, light
         // v110.83: the small roads have the same markings as the main ones: a centre line, edge lines and, on one-way
         // streets, arrows. The concrete gutter strip runs along the foot of the curb.
         const circle = p => raster.culdesacs.some(c => Math.hypot(c.x - p[0], c.z - p[1]) < c.r + 1), off = r.w / 2 - .52;
+        // v110.84: an aisle inside a car park has no road lines, only the stalls on either side
+        const mid = part[Math.floor(part.length / 2)], mid2 = part.length > 1 ? [(part[0][0] + part[1][0]) / 2, (part[0][1] + part[1][1]) / 2] : mid;
+        if (r.c === 'service' && (inLot(mid) || inLot(mid2))) continue;
         if (!r.o && r.w >= 4.2) dashes(part, .1, MARK, YELLOW, 3, 6, 0, p => mask(p) || circle(p));
         for (const sd of [1, -1]) { solid(part, .28, EDGING, sd * (r.w / 2 - .16), edges); solid(part, .1, WHITE, sd * off, edges); }
         if (r.o) along(part, 38, 12, (x, z, fx, fz) => {
@@ -354,6 +359,13 @@ export function buildGroveWorld(app, data, design, raster, terrain = null, light
     const f = [q.b[0] - q.a[0], q.b[1] - q.a[1]], l = Math.hypot(...f), u = [f[0] / l, f[1] / l], P = (t, v) => [q.a[0] + u[0] * t + q.out[0] * v, q.a[1] + u[1] * t + q.out[1] * v];
     polyFill(chunkOf(q.x, q.z).road, [P(0, -.05), P(l, -.05), P(l, BAY.depth), P(0, BAY.depth)], .0115, '#d6d6d2', .25);
     ribbon([P(.08, .1), P(.08, BAY.depth - .08), P(l - .08, BAY.depth - .08), P(l - .08, .1)], .1, MARK, WHITE, { kind: 'lit' });
+  }
+  // v110.84: the stalls in every car park, white side lines from the aisle edge, nose-in (grove-lots.mjs)
+  const stalls = lotStalls(data, raster);
+  for (const q of stalls) {
+    const P = (t, o) => [q.a[0] + q.f[0] * t + q.out[0] * o, q.a[1] + q.f[1] * t + q.out[1] * o];
+    for (const t of [.05, STALL.w - .05]) ribbon([P(t, .15), P(t, STALL.d)], .1, MARK, WHITE, { kind: 'lit' });
+    ribbon([P(.05, STALL.d - .05), P(STALL.w - .05, STALL.d - .05)], .1, MARK, WHITE, { kind: 'lit' });
   }
   const props = makePropColliders();   // posts, legs and bollards the raster cannot hold (grove-colliders.mjs)
   {
@@ -928,7 +940,7 @@ export function buildGroveWorld(app, data, design, raster, terrain = null, light
 
   let frame = 0;
   return {
-    root, triangles, roadStats, buildingKinds: kinds, relief, props, workshop, chunkEntities, beacons, garageDoor, minimap, water, textCanvas, ground: TH, terrain, furniture,
+    root, triangles, roadStats, buildingKinds: kinds, relief, stalls, props, workshop, chunkEntities, beacons, garageDoor, minimap, water, textCanvas, ground: TH, terrain, furniture,
     update(camera, phase) {
       frame++;
       const p = camera.getPosition();

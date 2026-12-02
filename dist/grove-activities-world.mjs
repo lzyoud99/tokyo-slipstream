@@ -3,7 +3,7 @@
  *  Bayshore Precision: the start box and grid line, roadside course signs on posts (start, each section, the braking
  *    boards, the speed trap), orange-and-white pylon pairs at every gate (solid, at their drawn 0.14 m radius), the
  *    red-and-white braking box, the trap line, the chequered finish and the stop box.
- *  Workshop: an open drive-in bay with its outline, chevrons up the apron, lamps and a two-sided street sign.
+ *  Workshop: an open drive-in bay with its outline, chevrons up the apron and lamps (v110.84: the street sign is gone).
  *  Garage: a street sign at the drive off 27th Avenue, chevrons and GARAGE paint down the drive to the door, lit
  *    bollards at the door, a RAMP sign; inside, a service bay (two-post lift, tool wall, tyre rack, hazard paint, SERVICE
  *    sign) in the showroom's empty left-hand bays.
@@ -128,9 +128,7 @@ export function buildActivityWorld(ctx, course) {
     // floodlit doorway: two lamp heads under the header and pools of light on the bay floor
     for (const s of [-1, 1]) { const p = [shop.x + fx * 5.7 + rx * s * 3.6, shop.z + fz * 5.7 + rz * s * 3.6], y = Y(...p);
       glow.box(p[0], y + 3.0, p[1], .5, .12, .3, '#fff2c4', '#fff2c4', h); }
-    // the street sign on posts at the apron's edge (two-sided: reads from both directions of the street)
-    const sgp = [ap[0] + fx * 1.2 + rx * 5.4, ap[1] + fz * 1.2 + rz * 5.4];
-    sign(sgp[0], sgp[1], h + Math.PI / 2, 3.6, 1.15, canvas(['WORKSHOP', 'OPEN BAY · DRIVE IN'], { w: 768, h: 240, bg: '#232b32', border: '#ffd374', fg: '#ffd374', font: 'bold 92px system-ui, sans-serif', sub: 'bold 40px system-ui, sans-serif' }), 1.4, 'Workshop street sign');
+    // v110.84: no street sign on posts (it stood in the road); the sign over the door says WORKSHOP
     void at;
   }
 

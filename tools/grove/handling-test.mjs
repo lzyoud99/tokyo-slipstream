@@ -25,12 +25,15 @@ const leftGrass = car((x) => x > .2 ? GRASS : ROAD), allRoad = car(() => ROAD);
   const axle = which => { const st = start(18), veh = byAxle(which); probe = st; let y = 0, beta = 0; run(veh, st, turn, 2, s => { y = s.yawRate; beta = Math.max(beta, Math.abs(Math.atan2(s.vLat || 0, Math.abs(s.speed)))); }); return { y: Math.abs(y), beta }; };
   const fr = axle('front'), rr = axle('rear'); void front; void fG; void rG;
   out(fr.y < ref.y * .95 && rr.beta > ref.beta + .003, 'front on grass understeers, rear on grass slides', `yaw ${ref.y.toFixed(2)} → front-grass ${fr.y.toFixed(2)} rad/s · slip ${(ref.beta * 57.3).toFixed(1)}° → rear-grass ${(rr.beta * 57.3).toFixed(1)}°`); }
-// 4. the Ninja: full throttle from rest lifts the front, the wheelie control holds it; a lifted front does not steer
 const ninja = { bike: true, wheelbase: 1.46, width: .42, length: 2.1, mass: 318, perf: perfOf(GARAGE.ninja), world: { surfaceAt: () => ROAD } };
-{ let peak = 0; const st = run(ninja, start(0), { steer: 0, gas: 1 }, 3, s => { peak = Math.max(peak, s.wheelie); });
-  out(peak > .3 && peak < .7, 'Ninja: full throttle from rest pulls a wheelie (capped)', `peak ${(peak * 57.3).toFixed(0)}° · ${(st.speed * 3.6).toFixed(0)} km/h after 3 s`); }
+// 4. the Ninja: full throttle with boost from rest lifts the front (v110.84: only with boost), the wheelie control holds it;
+// a lifted front does not steer
+{ let peak = 0; run(ninja, start(0), { steer: 0, gas: 1 }, 3, s => { peak = Math.max(peak, s.wheelie); });
+  out(peak < .02, 'Ninja: full throttle without boost keeps the front down', `peak ${(peak * 57.3).toFixed(1)}°`); }
+{ let peak = 0; const st = run(ninja, start(0), { steer: 0, gas: 1, boost: true }, 3, s => { peak = Math.max(peak, s.wheelie); });
+  out(peak > .3 && peak < .7, 'Ninja: full throttle and boost from rest pulls a wheelie (capped)', `peak ${(peak * 57.3).toFixed(0)}° · ${(st.speed * 3.6).toFixed(0)} km/h after 3 s`); }
 { const a = start(0), b = start(0);
-  run(ninja, a, { steer: 0, gas: 1 }, 1.5); const w0 = a.wheelie; run(ninja, a, { steer: .8, gas: 1 }, .4); const yawLifted = Math.abs(a.yawRate);
+  run(ninja, a, { steer: 0, gas: 1, boost: true }, 1.5); const w0 = a.wheelie; run(ninja, a, { steer: .8, gas: 1, boost: true }, .4); const yawLifted = Math.abs(a.yawRate);
   run(ninja, b, { steer: 0, gas: .55 }, 2.4); const w1 = b.wheelie; run(ninja, b, { steer: .8, gas: .55 }, .4); const yawDown = Math.abs(b.yawRate);
   out(w0 > .3 && w1 < .05 && yawLifted < yawDown * .6, 'front wheel up: steering has (almost) no effect', `wheelie ${(w0 * 57.3).toFixed(0)}° yaw ${yawLifted.toFixed(2)} vs wheels down ${yawDown.toFixed(2)} rad/s`); }
 // 5. hard braking at speed lifts the rear (stoppie); gentle braking does not; cars never wheelie

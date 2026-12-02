@@ -8,7 +8,7 @@ export function installFullscreen(onChange = () => {}, onUnavailable = () => {})
       if (active()) {
         buttonExit = true;
         await (document.exitFullscreen || document.webkitExitFullscreen).call(document);
-      } else if (root.requestFullscreen) await root.requestFullscreen({ navigationUI: 'hide' });
+      } else if (root.requestFullscreen) { await root.requestFullscreen({ navigationUI: 'hide' }); navigator.keyboard?.lock?.(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyR', 'KeyT', 'KeyN', 'KeyQ', 'KeyE']).catch(() => {}); }   // v110.84: Ctrl+W boosts instead of closing the tab
       else if (root.webkitRequestFullscreen) root.webkitRequestFullscreen();
       else onUnavailable();
     } catch {

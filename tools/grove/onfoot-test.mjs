@@ -149,8 +149,8 @@ const walk = (p, inp, secs, e = env) => { for (let i = 0; i < secs * 60; i++) st
     .flatMap(f => read(f).split('\n').filter(l => words.test(l) && !/^\s*(\/\*|\*|\/\/)/.test(l)).map(l => f + ': ' + l.trim().slice(0, 70)));
   out(!left.length && !found.length, 'free roam: theft, police, bank, Chop Shop and money code is gone', [...left, ...found].slice(0, 4).join(' | ') || 'none left');
   // every id the page's scripts need is on the page
-  const html = read('grove.html'), ids = ['playHud', 'playMenu', 'playGarage', 'playPrecision', 'playLoop', 'playEndless', 'leaveActivity', 'bayPanel', 'garageAccess'].filter(id => !html.includes(`id="${id}"`));
-  out(!ids.length && /Legacy: play the original game/.test(html) && fs.existsSync(new URL('index.html', dist)), 'free roam: its buttons and the Legacy link are on the page', ids.join() || 'all found');
+  const html = read('grove.html'), ids = ['playHud', 'playRoam', 'qModes', 'playGarage', 'playPrecision', 'playLoop', 'playEndless', 'leaveActivity', 'bayPanel', 'garageAccess'].filter(id => !html.includes(`id="${id}"`));
+  out(!ids.length && html.includes('href="./index.html">LEGACY<') && !/legacy-link/.test(html) && fs.existsSync(new URL('index.html', dist)), 'free roam: its buttons and the Legacy link (top bar, not the pause menu)', ids.join() || 'all found');
   // the model library lets a finished model go, and can build it again
   { const { createRequire } = await import('module'), V = createRequire(import.meta.url)('../../dist/vehicle-models.js');
     const a = V.get('miata', '#ff0000', false, 0), same = V.get('miata', '#ff0000', false, 0) === a; V.forget(a); const b = V.get('miata', '#ff0000', false, 0);
