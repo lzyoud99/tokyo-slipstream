@@ -16,7 +16,8 @@ for (const id of Object.keys(R.REAL)) { if (R.REAL[id].keep) continue; const e =
 { // special editions share the car's size, even with an open top or a tall intake (up to 2.5%: they add their own parts)
   const bad = [], done = [];
   for (const id of Object.keys(VM.editions || {})) { const r = R.REAL[id]; if (!r || r.keep) continue; const raw = VM.get(id, '#c8d3d2', true, 2), d = R.bodyDims(R.scaleModel(raw, R.realScale(id, raw))); done.push(id);
-    for (const k of ['L', 'W', 'H']) if (Math.abs(d[k] / r[k] - 1) > .025) bad.push(`${id} ${k} ${d[k].toFixed(3)} for ${r[k]}`); }
+    const t = id === 'raptor' ? { ...r, W: r.W + .15, H: r.H + .30 } : r;   // v110.84: the RaptorTrax stands on tracks
+    for (const k of ['L', 'W', 'H']) if (Math.abs(d[k] / t[k] - 1) > .025) bad.push(`${id} ${k} ${d[k].toFixed(3)} for ${t[k]}`); }
   out(done.length > 10 && bad.length === 0, 'special editions within 2.5% of the real car', bad.length ? bad.join('; ') : `${done.length} editions`); }
 { // an edition with a different body is another car: the standard car's photo corrections must not reshape it
   const bad = [], own = [];

@@ -11,7 +11,7 @@
 <script src="./vehicle-models.js"></script>
 <script type="module">
 import * as pc from './vendor/playcanvas-2.24.1.min.mjs';
-import { buildRennsport, trafficStyle, trafficRig, poseRig } from './playcanvas-vehicles.mjs';
+import { buildRennsport, buildCar, trafficStyle, trafficRig, poseRig } from './playcanvas-vehicles.mjs';
 const q = new URLSearchParams(location.search); if (q.get('only')) globalThis.__onlyColor = '#' + q.get('only');
 const car = q.get('car') || 'rennsport', view = q.get('view') || 'q3';
 const app = new pc.Application(document.getElementById('c'), { graphicsDeviceOptions: { antialias: true } });
@@ -19,7 +19,9 @@ app.setCanvasFillMode(pc.FILLMODE_FILL_WINDOW); app.setCanvasResolution(pc.RESOL
 app.scene.ambientLight = new pc.Color(.42, .44, .48);
 const sun = new pc.Entity(); sun.addComponent('light', { type: 'directional', color: new pc.Color(1, .97, .92), intensity: 1.25 });
 sun.setEulerAngles(48, 35, 0); app.root.addChild(sun);
-const rig = car === 'rennsport' ? buildRennsport(app, { detail: +(q.get('detail') || 2) }) : trafficRig(app, trafficStyle(app, car, q.get('paint') || 'silver', 2));
+// v110.84: ?garage=1 shows the player's garage car (special=1 for its edition) instead of the traffic version
+const rig = car === 'rennsport' ? buildRennsport(app, { detail: +(q.get('detail') || 2) }) : q.get('garage') ? buildCar(app, { id: car, paint: q.get('paint') || 'silver', special: q.get('special') === '1', detail: +(q.get('detail') || 2) }) : trafficRig(app, trafficStyle(app, car, q.get('paint') || 'silver', 2));
+if (q.get('garage') && !rig.style) rig.style = { length: 5 };
 const ground = new pc.Entity(); ground.addComponent('render', { type: 'plane' }); ground.setLocalScale(30, 1, 30);
 const gm = new pc.StandardMaterial(); gm.diffuse.set(.62, .64, .66); gm.update(); ground.render.material = gm; app.root.addChild(ground);
 poseRig(rig, { steer: +(q.get('steer') || 0), roll: +(q.get('roll') || 0), pitch: +(q.get('pitch') || 0), spin: +(q.get('spin') || 0), travel: +(q.get('travel') || 0) });

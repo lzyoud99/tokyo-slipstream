@@ -34,7 +34,7 @@ class SlipstreamEngine extends AudioWorkletProcessor {
       const red=cf0.red||7000,thr=red*.28,flow=Math.max(0,load-.08)*Math.min(1,Math.max(0,(rpm-thr)/(red*.42))),tgt=Math.min(1,flow*1.15+(p.boost?.[0]||0)*load*.4);
       this.tSpool+=(tgt-this.tSpool)*(tgt>this.tSpool?.35+2.6*flow:.75)/sr;
       this.tDrift=(this.tDrift||0)+((this.random()-.5)*.6-(this.tDrift||0))*.6/sr;
-      if(this.lastLoad>.6&&load<.2&&this.tSpool>.4)this.bo=Math.max(this.bo,this.tSpool);this.bo*=1-2.8/sr;}this.lastLoad=load;}const wind=this.air*(Math.min(.20,Math.pow(speed/300,1.7)*.035)+(p.rain?.[0]||0)*.045);const thrust=this.air*(p.thrust?.[0]||0)*.17;
+      if(this.lastLoad>.6&&load<.2&&this.tSpool>.4&&!(this.boT<.25)){this.bo=Math.max(this.bo,this.tSpool);this.boT=0;}this.boT=(this.boT??9)+1/sr;if(this.boT>1.4)this.bo=0;}this.lastLoad=load;}const wind=this.air*(Math.min(.20,Math.pow(speed/300,1.7)*.035)+(p.rain?.[0]||0)*.045);const thrust=this.air*(p.thrust?.[0]||0)*.17;
    const whine=Math.sin(this.crank*6.283*(kind===4?12:v8?9:14))*load*(kind===4?.030:kind===1?.018:kind===3?.012:.007)*Math.min(1,rpm/3000);
    for(let ch=0;ch<out.length;ch++){
     const bank=ch%2;this.pulse[bank]*=pulseDecay;this.body[bank]*=bodyDecay;
@@ -49,20 +49,22 @@ class SlipstreamEngine extends AudioWorkletProcessor {
     let fi=0;if(cf){
      if(cf.sc){const rev=Math.min(1,rpm/(cf.red||7000)),lv=cf.sc*(.25+load*.75)*(.35+.65*rev)*1.05;/* pulley-locked to rpm (scRatio), kept in the background */this.scAir=(this.scAir||0)+.25*(noise-(this.scAir||0));fi+=(Math.sin(this.scPh*6.283)+.42*Math.sin(this.scPh*12.566+.6)+.6*((noise-this.scAir)*.5))*lv;}
      if(cf.turbo&&bank===0){
-      // The whine is a band of filtered noise that rises with shaft speed. No oscillator
-      // is added. The broader shoulder and lift-off hiss sit behind the main resonance.
-      const sp=this.tSpool*this.tSpool,wh=cf0w(cf);
-      const fc=(620+this.tSpool*2480*(1+(this.tDrift||0)*.05))*wh;
-      const g=Math.min(.95,2*Math.sin(Math.PI*fc/sr));
-      this.tbL=(this.tbL||0)+g*(this.tbB||0);const hp=noise-this.tbL-.29*(this.tbB||0);this.tbB=(this.tbB||0)+g*hp;
-      const g2=Math.min(.95,2*Math.sin(Math.PI*fc*.58/sr));
-      this.tcL=(this.tcL||0)+g2*(this.tcB||0);const hp2=noise-this.tcL-1.05*(this.tcB||0);this.tcB=(this.tcB||0)+g2*hp2;
-      const bf=(1300+this.bo*1950)*wh,g3=Math.min(.95,2*Math.sin(Math.PI*bf/sr));
-      this.toL=(this.toL||0)+g3*(this.toB||0);const hp3=noise-this.toL-.78*(this.toB||0);this.toB=(this.toB||0)+g3*hp3;
-      this.tFi=(this.tbB*.135+this.tcB*.026)*cf.turbo*sp*(.28+.72*load)+this.toB*this.bo*.113*cf.turbo;
+      /* v110.84 turbo, redone: (1) the spool whistle: a narrow, nearly tonal band plus a faint pure tone that climbs from
+         about 1.8 to 6.5 kHz with shaft speed; (2) the whoosh: an airy rush while the turbo is spooling up (how fast it is
+         gaining, not how fast it turns); (3) the blow-off on lift: a sharp "pssh" that opens high and falls to a breathy
+         low hiss over about half a second, with a short low chuff as the valve opens. */
+      const sp=this.tSpool*this.tSpool,wh=cf0w(cf),svf=(st,fc,damp,x)=>{const g=Math.min(.95,2*Math.sin(Math.PI*fc/sr));st[0]+=g*st[1];const hp=x-st[0]-damp*st[1];st[1]+=g*hp;return st[1];};
+      this.tsW??=[0,0];this.tsR??=[0,0];this.tsB??=[0,0];this.tsC??=[0,0];
+      const rate=(this.tSpool-(this.tPrev??this.tSpool))*sr;this.tPrev=this.tSpool;this.tRise=(this.tRise||0)+(Math.max(0,rate)-(this.tRise||0))*12/sr;
+      const fw=(1800+this.tSpool*4700*(1+(this.tDrift||0)*.04))*wh;this.twPh=((this.twPh||0)+fw/sr)%1;
+      const whistle=(svf(this.tsW,fw,.05,noise)*.05+Math.sin(this.twPh*6.283)*.016)*sp*(.3+.7*load);
+      const rush=svf(this.tsR,(650+this.tSpool*1100)*wh,.9,noise)*Math.min(1,this.tRise*.9)*.16;
+      let blow=0;if(this.bo>0){const t=this.boT,env=Math.exp(-t*5.5)*(1-Math.exp(-t*260)),fb=(950+3700*Math.exp(-t*6.5))*wh;
+       blow=svf(this.tsB,fb,.55,noise)*env*this.bo*.42+svf(this.tsC,260*wh,.7,noise)*Math.exp(-t*30)*(1-Math.exp(-t*400))*this.bo*.22;}
+      this.tFi=(whistle+rush+blow)*cf.turbo;
      }
      if(cf.turbo){fi+=this.tFi||0;
-      if(cf.flutter&&this.bo>.05){this.flPh=((this.flPh||0)+(17+this.bo*10)/sr)%1;fi+=(this.flPh<.35?noise:0)*this.bo*.11*cf.flutter;}}}
+      if(cf.flutter&&this.bo>.05){this.flPh=((this.flPh||0)+(17+this.bo*10)/sr)%1;fi+=(this.flPh<.35?noise:0)*this.bo*Math.exp(-(this.boT||0)*4)*.11*cf.flutter;}}}
     const exhaust=this.last[bank]*(cf?cf.tone:v12?1.02:kind===3?.85:kind===4?.80:v8?1.12:.96)+(cf?0:whine)+noise*load*(cf?.004+.02*(cf.rasp||0):.007)+(cf?0:scream);
     const electric=(Math.sin(this.motorPhase*6.283+bank*.2)*.035+Math.sin(this.motorPhase*12.77)*.012)*load*Math.min(1,rpm/1800);
     out[ch][i]=(kind===5?electric:Math.tanh(exhaust*1.7)*.62)+Math.tanh(fi*1.4)*.75+wind*(bank?.94:1)+thrust;

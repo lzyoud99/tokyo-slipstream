@@ -39,6 +39,9 @@ export const FIT = {
       [-1.37, 1.33], [-1.5, 1.24], [-1.63, 1.16], [-1.76, 1.11], [-1.9, 1.08], [-2.3, 1.08]] },
   // the top outlines of these already matched; only the overhangs are rebalanced
   corvette: { front: .521, mirrorBy: [-.04, -.04] }, porsche: { front: .466 }, revuelto: { front: .523, mirrorBy: [-.06, -.07] },
+  // v110.84 (owner: G-Class proportions off): 4.873 m with the spare on a 2.89 m wheelbase leaves about 0.80 m ahead of the
+  // front wheels and 1.18 m behind the rear ones; the body had the longer overhang at the front
+  g63: { front: .40 },
   amg: { front: .482, mirrorBy: [-.06, -.18] }, mustang: { wing: .8, mirrorBy: [-.08, -.23] }, miata: { front: .473, mirrorBy: [-.07, -.37], tyre: .89, rake: { z: .2, from: .87, to: 1.24, by: -.25 } }
 };
 

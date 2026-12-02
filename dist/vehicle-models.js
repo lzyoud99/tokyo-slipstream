@@ -922,13 +922,13 @@ function paintOr(ed,c){return ed?ed.accent:c;}
    // Front: tall grille with wordmark, C-clamp lamps, steel bumper and skid plate.
    decal.front(m,[[-.70,.92],[.70,.92],[.70,1.36],[-.70,1.36]],'trim',blk,.0016);for(let j=0;j<4;j++)decal.front(m,[[-.66,.98+j*.09],[.66,.98+j*.09],[.66,1.0+j*.09],[-.66,1.0+j*.09]],'trim','#262b30',.0024);
    livery.front=livery.front||((m,text,xc,yc,h,col,off,o)=>{for(const q of textQuads(text,h,o))decal.front(m,q.map(([a,b])=>[xc-a,yc+b]),'accent',col,off);});
-   livery.front(m,'FORD',0,1.15,.13,paint===blk?'#e9ecee':'#e9ecee',.0034,{wide:1.2,weight:.2,gap:.35});
+   // v110.84: no maker's lettering on the grille (no unnecessary branding)
    for(const s of [-1,1]){decal.front(m,[[s*.72,1.0],[s*1.02,1.0],[s*1.02,1.30],[s*.72,1.30]],'glass','#2a3a47',.0018);decal.front(m,[[s*.74,1.26],[s*1.0,1.26],[s*1.0,1.28],[s*.74,1.28]],'head','#f2f8ff',.003);decal.front(m,[[s*.74,1.02],[s*1.0,1.02],[s*1.0,1.04],[s*.74,1.04]],'head','#f2f8ff',.003);decal.front(m,[[s*.74,1.02],[s*.76,1.02],[s*.76,1.28],[s*.74,1.28]],'head','#f2f8ff',.003);}
    for(const x of [-.14,0,.14])decal.front(m,roundRect(x,1.40,.06,.025,.008),'head',amber,.003);
    decal.front(m,[[-1.02,.48],[1.02,.48],[1.02,.88],[-1.02,.88]],'trim',blk,.0014);decal.front(m,[[-.50,.40],[.50,.40],[.42,.52],[-.42,.52]],'metal','#7d858b',.002);
    // Rear: vertical lamps, tailgate wordmark, bumper.
    for(const s of [-1,1])decal.rear(m,roundRect(s*.98,1.30,.10,.42,.02),'tail',undefined,.0026);
-   livery.rear(m,'RAPTOR',0,1.32,.10,'#2a2f35',.0032,{wide:1.2,weight:.18,gap:.35});
+   // v110.84: no model lettering on the tailgate
    decal.rear(m,[[-1.02,.58],[1.02,.58],[1.02,.86],[-1.02,.86]],'trim',blk,.0014);decal.rear(m,[[-.22,.92],[.22,.92],[.22,1.03],[-.22,1.03]],'plate','#e2e3dc',.0016);
    for(const s of [-1,1])exhaustTip(m,s*.55,.58,-half+.02,.05,.10,detail);
   }},paint,ed,detail);
@@ -1899,24 +1899,48 @@ FLEET.raptor=makeRaptor({gen:'R',variant:'raptor',name:C.raptor.name,R:.47,bed:[
  * stainless dump tubes stand up behind them, red BOVs and couplers, a black intake
  * plenum with a polished elbow running forward to the intercooler, black corner plates
  * and the row of vent holes across the nose.                                            */
-lsDetail=function(m,detail){const half=m.l/2,zc=half-.82,n=detail===0?10:20,st=m.parts.length;
- const cyl=(x,y,z,r,len,mat,col,axis='z')=>{revolve(m,0,0,0,[[0,r],[-len,r],[-len,.0001],[0,.0001]],n,mat,col);const p=m.parts[m.parts.length-1];for(const v of p.v){const X=v[0];if(axis==='z'){v[0]=x+v[2];v[2]=z+X*-1;v[1]=y+v[1];}else{v[0]=x+v[2];v[2]=z+v[1];v[1]=y-X;}}orientSolid(p);};
- box(m,0,.66,half-1.20,1.10,.12,.03,'metal','#c4cacf');
- box(m,0,.46,half-.40,.92,.18,.06,'metal','#c9cfd3');for(let j=0;j<5;j++)box(m,0,.39+j*.035,half-.37,.90,.008,.01,'metal','#8f979d');
- box(m,0,.46,zc,.42,.24,.52,'metal','#2e3338');box(m,0,.68,zc,.30,.20,.46,'trim','#15181b');box(m,0,.80,zc+.05,.24,.06,.26,'trim','#1e2226');
- beam(m,[0,.68,zc+.26],[0,.60,half-.46],.07,'metal','#d0d5d8');beam(m,[0,.60,half-.46],[0,.50,half-.43],.065,'metal','#d0d5d8');
- for(const s of [-1,1])box(m,s*.09,.57,half-.47,.07,.09,.09,'paint','#b41f26');
- for(const s of [-1,1]){const tx=s*.50,ty=.60,tz=half-.40;
-  cyl(tx,ty,tz,.12,.14,'metal','#a9b0b6');cyl(tx,ty,tz+.002,.085,.01,'head','#f4f8ff');cyl(tx,ty,tz+.004,.065,.012,'grille','#07090b');
-  box(m,tx,ty,tz-.22,.22,.22,.16,'trim','#2f2b27');
-  beam(m,[s*.40,ty,tz-.08],[s*.12,.58,half-.46],.045,'metal','#c9cfd3');
-  cyl(s*.30,.72,half-.62,.045,.06,'paint','#b41f26','y');
-  for(const [x,z,r,h]of [[.40,half-.70,.05,.40],[.28,half-.86,.04,.32]])beam(m,[s*x,.55,z],[s*x,.55+h,z-.02],r,'metal','#c2ad8f');
-  beam(m,[s*.24,.62,zc+.20],[s*.40,.60,tz-.22],.04,'metal','#7b8288');
-  decal.top(m,[[s*.38,half-.22],[s*.80,half-.36],[s*.80,half-.58],[s*.40,half-.48]],'trim','#101316',.0034);}
- for(let k=-4;k<=4;k++)decal.front(m,ellipse(k*.085,.30,.026,.022,10),'grille','#0b0d10',.0034);
- const dy=topY(m.section,half-.75,0)-.58;for(const p of m.parts.slice(st)){if(p.mountAxis!==undefined)continue;const seen=new Set();for(const v of p.v){if(seen.has(v))continue;seen.add(v);v[1]+=dy;}}
+/* v110.84 (owner: "fix how the engine block for the twin turbo LS miata is"): a real-looking LS V8 sitting up through the
+ * cut hood instead of stacked blocks. Built with the hood top at y 0.58 and lifted onto this car's hood below. Block and
+ * heads, black valve covers with four coil packs a side, the silver intake with its runners and a throttle body facing
+ * forward, stainless headers into a turbo on each side (cast turbine housing, polished compressor, cone filter), charge
+ * pipes forward to the intercooler and back to the throttle body, wastegates with dump pipes up through the hood. */
+lsDetail=function(m,detail){const half=m.l/2,zc=half-.86,n=detail===0?10:20,st=m.parts.length;
+ const cyl=(x,y,z,r,len,mat,col,axis='z')=>{revolve(m,0,0,0,[[0,r],[-len,r],[-len,.0001],[0,.0001]],n,mat,col);const p=m.parts[m.parts.length-1];for(const v of p.v){const X=v[0];if(axis==='z'){v[0]=x+v[2];v[2]=z+X*-1;v[1]=y+v[1];}else if(axis==='x'){const Y=v[1];v[1]=y+v[2];v[2]=z+Y;v[0]=x+X*-1;}else{v[0]=x+v[2];v[2]=z+v[1];v[1]=y-X;}}orientSolid(p);};
+ const pipe=(pts,r,col)=>{for(let k=1;k<pts.length;k++)beam(m,pts[k-1],pts[k],r,'metal',col);if(detail>0)for(let k=1;k<pts.length-1;k++)revolveBall(pts[k],r,col);};
+ const revolveBall=(p,r,col)=>{revolve(m,0,0,0,[[0,r],[-r*.7,r*.7],[-r,.0001],[r*.7,r*.7]].map(([a,b])=>[a,b]),8,'metal',col);const q=m.parts[m.parts.length-1];for(const v of q.v){v[0]+=p[0];v[1]+=p[1];v[2]+=p[2];}orientSolid(q);};
+ const cast='#4a4f55',alu='#b9bfc4',polish='#dde2e6',black='#17191c',steel='#9a8a78';
+ // radiator and fans at the nose, the intercooler in front of it
+ box(m,0,.09,half-.42,.98,.28,.05,'metal','#2a3036');box(m,0,.10,half-.46,.70,.24,.03,'grille','#15181b');
+ box(m,0,.13,half-.33,.94,.17,.06,'metal','#c9cfd3');if(detail>0)for(let j=0;j<5;j++)box(m,0,.145+j*.03,half-.297,.92,.008,.01,'metal','#8f979d');
+ // block, sump and the two cylinder heads
+ box(m,0,.22,zc,.40,.18,.62,'metal',cast);box(m,0,.14,zc-.05,.34,.08,.50,'metal','#30353a');
+ for(const s of [-1,1]){box(m,s*.20,.38,zc,.16,.10,.64,'metal','#5c6268');
+  // valve cover: a rounded black cover along the head, with its oil cap and four coil packs on the outer edge
+  beam(m,[s*.21,.52,zc-.30],[s*.21,.52,zc+.30],.06,'trim',black);box(m,s*.21,.47,zc,.15,.05,.62,'trim',black);
+  if(detail>0)cyl(s*.17,.58,zc+.18,.022,.03,'trim','#c2a23a','y');
+  for(let k=0;k<4;k++){const z=zc+.225-k*.15;box(m,s*.285,.50,z,.05,.07,.055,'trim','#0f1113');if(detail>0)beam(m,[s*.285,.57,z],[s*.24,.58,z-.03],.008,'trim','#b02a2a');}
+  // headers: four stainless primaries from the outside of the head down to a collector
+  const col=[s*.34,.26,zc+.10];for(let k=0;k<4;k++){const z=zc+.225-k*.15;pipe([[s*.28,.40,z],[s*.34,.36,z],[s*.36,.30,(z+col[2])/2],col],.022,steel);}
+  // the turbo: cast turbine housing on the collector, the centre section, a polished compressor facing forward and a cone filter
+  const T=[s*.42,.36,zc+.18];cyl(T[0],T[1],T[2]-.02,.085,.09,'metal','#5a4a3e');cyl(T[0],T[1],T[2]+.025,.05,.05,'metal','#6f767c');cyl(T[0],T[1],T[2]+.13,.09,.10,'metal',polish);
+  pipe([col,[s*.40,.30,zc+.12],[T[0],T[1]-.02,T[2]-.06]],.034,steel);
+  cyl(T[0],T[1],T[2]+.24,.055,.11,'metal',polish);cyl(T[0],T[1],T[2]+.34,.07,.10,'trim',s>0?'#b52a2a':'#1f4f9c');
+  // charge pipe: compressor out, up and forward to the intercooler end
+  pipe([[T[0]-s*.06,T[1]+.08,T[2]+.12],[s*.38,.52,zc+.40],[s*.40,.30,half-.40],[s*.40,.21,half-.34]],.032,polish);
+  // wastegate on the collector with its dump pipe out through the hood
+  cyl(s*.37,.36,zc-.02,.035,.06,'metal','#3a3f45','y');pipe([[s*.37,.42,zc-.02],[s*.38,.62,zc-.06],[s*.39,.70,zc-.10]],.022,steel);
+  // the down pipe under the car
+  pipe([[T[0],T[1]-.06,T[2]-.10],[s*.38,.16,zc-.20],[s*.30,.10,zc-.60]],.034,'#6a6058');}
+ // intake: a silver manifold between the heads with eight runners, fuel rails and a throttle body facing forward
+ box(m,0,.46,zc,.22,.10,.56,'metal',alu);box(m,0,.56,zc+.02,.18,.06,.46,'metal','#a3a9ae');
+ for(let k=0;k<4;k++)for(const s of [-1,1]){const z=zc+.21-k*.14;beam(m,[s*.05,.58,z],[s*.13,.49,z],.026,'metal',alu);}
+ if(detail>0)for(const s of [-1,1])beam(m,[s*.12,.53,zc-.27],[s*.12,.53,zc+.27],.011,'metal','#c43535');
+ cyl(0,.60,zc+.34,.058,.08,'metal',polish);cyl(0,.60,zc+.36,.045,.01,'grille','#07090b');
+ // the cold side back from the intercooler to the throttle body, with a blow-off valve on it
+ pipe([[0,.23,half-.33],[0,.50,half-.48],[0,.60,zc+.44]],.036,polish);cyl(.06,.58,half-.50,.03,.05,'metal','#2b5fb0','y');
+ // hood cut-out round everything that stands proud
  for(const p of m.parts.slice(st))p.component='engine';
+ const dy=topY(m.section,half-.75,0)-.58+.17;for(const p of m.parts.slice(st)){if(p.mountAxis!==undefined)continue;const seen=new Set();for(const v of p.v){if(seen.has(v))continue;seen.add(v);v[1]+=dy;}}
 };
 
 /* ------------------------------ Miata extra detail ---------------------------------- */
@@ -2247,6 +2271,167 @@ FLEET.ninja=(paint,ed,detail)=>{
  m.bounds={min:[-.40,0,-1.05],max:[.40,1.13,1.05]};m.seat={y:by(262),z:bz(600)};m.bar={y:top[1]-.07,z:top[2]-.10,x:.33};m.peg={y:by(470),z:bz(590),x:.24};
  return m;};
 
+/* ------------------------------ v110.84: three more bikes, in metres (z forward from the middle, y up) ----------------
+ * Built like the Ninja: painted bodywork lofted from rings, a fork whose upper and lower parts turn with the bars
+ * (steer: 'upper' / 'lower'), the bike's own wheels, and the seat, bar and peg points the rider and the cameras use.
+ * Sizes are the published ones (length, wheelbase, seat height, wheel sizes); the shapes are drawn by hand to read as
+ * the type of bike, without any maker's badge or lettering. */
+// Ducati Panigale V4 R: 2.11 m long, 1.47 m wheelbase, 17 in wheels, a sharp full fairing with winglets, a single-sided
+// swingarm and a short exhaust low on the right.
+C.panigale={name:'Ducati Panigale V4 R',l:2.11,w:.80,h:1.14,ax:[(1.055-.735)/2.11,(1.055+.735)/2.11],roof:[.2,.35,.6,.75],belt:.6,nose:.6,tail:.8,cabin:'ninja',bike:true};
+FLEET.panigale=(paint,ed,detail)=>{
+ const m={id:'panigale',variantId:'panigale',name:C.panigale.name,l:2.11,w:.80,h:1.14,paint,parts:[],bike:true};
+ const RN=detail===0?10:detail===1?14:20,BLACK='#111315',DARK='#1d2024',CF='#1b1f24',ALU='#9aa1a8',GOLD='#c9a227',WHITE='#eceff1';
+ const zF=.735,zR=-.735,RF=.300,RR=.318;
+ // ---- fairing: a pointed nose, wide flat sides, cut high at the back; then the belly pan
+ hardLoft(m,[[1.00,.71,.79,.02,.1],[.96,.65,.86,.09,.14],[.88,.57,.93,.17,.2],[.76,.50,.97,.22,.28],[.62,.45,.97,.25,.34],[.50,.40,.93,.26,.38],[.38,.34,.85,.25,.42],[.28,.30,.76,.22,.46]]
+  .map(([z,yb,yt,hw,tw])=>angRing(z,yb,yt,hw,{tw,bw:.45,hm:.6,flat:true})),'paint',2);const body=m.parts.at(-1);body.component='body';body.crease=.996;
+ hardLoft(m,[[.42,.17,.40,.21],[.24,.13,.38,.24],[.02,.15,.38,.22],[-.16,.22,.38,.15]].map(([z,yb,yt,hw])=>bikeRing(z,yb,yt,hw,{n:10,topW:.9,botW:.8})),'paint');const belly=m.parts.at(-1);
+ // ---- tank, seat and the thin high tail
+ hardLoft(m,[[.36,.80,.97,.18],[.24,.79,1.04,.22],[.10,.79,1.06,.23],[-.02,.80,1.01,.21],[-.08,.82,.94,.17]].map(([z,yb,yt,hw])=>angRing(z,yb,yt,hw*.9,{tw:.7,bw:.8,hm:.55})),'paint');const tank=m.parts.at(-1);tank.crease=.97;
+ loft(m,[[-.06,.83,.88,.15],[-.18,.83,.90,.16],[-.32,.84,.91,.15],[-.40,.86,.92,.12]].map(([z,yb,yt,hw])=>bikeRing(z,yb,yt,hw,{n:RN,topW:.8,botW:.9})),'trim');m.parts.at(-1).faces.forEach(f=>f.color='#17191c');
+ hardLoft(m,[[-.10,.74,.86,.14],[-.36,.80,.93,.13],[-.60,.88,1.00,.09],[-.80,.95,1.02,.05],[-.87,.975,1.01,.03]].map(([z,yb,yt,hw])=>angRing(z,yb,yt,hw,{tw:.7,bw:.6,hm:.65})),'paint');const tail=m.parts.at(-1);tail.crease=.97;
+ // ---- engine core (the V4 shows between the fairing and the belly), a short aluminium front frame
+ loft(m,[[.30,.22,.74,.16],[.12,.14,.74,.18],[-.08,.16,.74,.17],[-.22,.30,.76,.13]].map(([z,yb,yt,hw])=>angRing(z,yb,yt,hw,{tw:.8,bw:.75,hm:.5})),'trim');m.parts.at(-1).faces.forEach(f=>f.color='#2b2e33');
+ for(const s of [-1,1]){box(m,s*.17,.58,.26,.04,.10,.28,'metal',ALU);path(m,[[s*.08,.86,.47],[s*.17,.72,.34],[s*.17,.62,.10]],.022,8,'metal',ALU);
+  box(m,s*.155,.40,.10,.03,.20,.20,'trim',CF);}// frame rails and the engine's carbon side covers
+ // ---- windscreen, slit headlamps, winglets, side vents
+ for(const side of [-1,1]){const pts=[[0,.975,.63],[side*.15,.93,.62],[side*.12,1.075,.47],[0,1.09,.48]];patch(m,side>0?pts:pts.slice().reverse(),'glass','#4d5f6c');}
+ for(const s of [-1,1]){const q=[[s*.035,.76],[s*.15,.795],[s*.16,.78],[s*.045,.74]];decal.front(m,s>0?q.slice().reverse():q,'head','#f4f8ff',.003);
+  const v=[[s*.05,.70],[s*.17,.74],[s*.19,.66],[s*.07,.64]];decal.front(m,s>0?v.slice().reverse():v,'grille','#08090b',.002);}
+ for(const s of [-1,1]){box(m,s*.262,.66,.63,.06,.018,.17,'trim',CF);box(m,s*.27,.70,.64,.05,.014,.13,'trim',CF);}
+ for(const sd of [-1,1]){decal.side(m,sd,[[.58,.70],[.40,.68],[.34,.52],[.50,.54]],'trim','#0d0f12',.003);decal.side(m,sd,[[.28,.86],[.10,.92],[.08,.90],[.26,.84]],'trim',WHITE,.003);
+  decal.side(m,sd,[[-.50,.92],[-.78,.98],[-.80,.965],[-.52,.905]],'trim',WHITE,.003);}
+ // ---- tail lamp and the number plate hanger
+ decal.rear(m,[[.045,.985],[-.045,.985],[-.035,1.005],[.035,1.005]],'tail',undefined,.003);
+ path(m,[[0,.92,-.80],[0,.80,-.90],[0,.70,-.94]],.016,6,'trim',BLACK);box(m,0,.60,-.95,.17,.11,.01,'plate','#e2e3dc');
+ for(const s of [-1,1]){tubeN(m,[0,.78,-.90],[s*.10,.78,-.90],.007,6,'trim',BLACK);box(m,s*.11,.77,-.90,.03,.02,.035,'head','#ff8a3a');}
+ // ---- exhaust: the collector under the engine and a short silencer low on the right
+ for(const x of [-.06,.06])path(m,[[x,.40,.30],[x,.18,.26],[x*.5,.12,.08]],.022,8,'metal','#8d7966');
+ path(m,[[0,.12,.06],[.10,.15,-.10]],.04,10,'metal','#8d7966');tubeN(m,[.12,.16,-.12],[.18,.22,-.36],.065,detail===0?8:14,'metal','#2a2d31');
+ revolve(m,0,0,0,[[0,.05],[0,.035],[-.02,.035],[-.02,.05]],detail===0?8:12,'metal','#b9bdc2');{const p=m.parts.at(-1);for(const v of p.v){const X=v[0];v[0]=.18+v[2];v[2]=-.365+X;v[1]=.22+v[1];}}
+ (m.exhausts=[]).push([.18,.22,-.37,.045]);
+ // ---- front: gold fork legs, top yoke, clip-ons, mirrors, front wheel and fender
+ const top=[0,.90,.465];const tag=(from,kind)=>{for(let i=from;i<m.parts.length;i++)m.parts[i].steer=kind;};let at=m.parts.length;
+ for(const s of [-1,1]){tubeN(m,[s*.095,RF,zF],[s*.095,RF+.24,zF+.24*(top[2]-zF)/(top[1]-RF)],.031,8,'metal','#2a2d31');box(m,s*.105,RF-.06,zF+.05,.04,.11,.07,'metal','#c3202b');}
+ tag(at,'lower');at=m.parts.length;
+ for(const s of [-1,1])tubeN(m,[s*.095,RF+.14,zF+.14*(top[2]-zF)/(top[1]-RF)],[s*.095,top[1],top[2]],.027,8,'metal',GOLD);
+ box(m,0,top[1]-.02,top[2],.25,.03,.10,'metal','#2a2d31');
+ for(const s of [-1,1]){path(m,[[s*.11,top[1]-.035,top[2]-.03],[s*.29,top[1]-.075,top[2]-.09]],.014,6,'trim',BLACK);tubeN(m,[s*.25,top[1]-.07,top[2]-.085],[s*.34,top[1]-.08,top[2]-.10],.02,8,'rubber','#121315');}
+ tag(at,'upper');
+ bikeWheel(m,zF,RF,.216,.12,{spokes:5,discs:[-.075,.075],discR:.165,stripe:'#c3202b'},detail);
+ at=m.parts.length;hardLoft(m,[[1.0,.56,.61,.07],[.86,.60,.645,.08],[.70,.56,.61,.08]].map(([z,yb,yt,hw])=>angRing(z,yb,yt,hw,{tw:.8,bw:.8})),'paint');tag(at,'lower');const fender=m.parts.at(-1);
+ m.fork={axle:[0,RF,zF],top};
+ for(const s of [-1,1])mirror(m,s,[s*.20,.955,.62],[s*.28,.975,.635],detail);
+ // ---- rear: single-sided swingarm (left), chain (right), wheel, hugger
+ path(m,[[-.10,.42,-.18],[-.13,.38,-.46],[-.13,RR+.01,zR]],.042,8,'metal',ALU);box(m,-.12,RR-.06,zR,.05,.12,.16,'metal','#2b2e33');
+ tubeN(m,[.12,.42,-.16],[.12,RR+.09,zR],.007,4,'trim','#4a4d52');tubeN(m,[.12,.36,-.16],[.12,RR-.09,zR],.007,4,'trim','#4a4d52');
+ revolve(m,.12,RR,zR,[[-.004,0],[-.004,.11],[.004,.11],[.004,0]],RN,'metal','#a7abb0');
+ bikeWheel(m,zR,RR,.216,.20,{spokes:5,rot:.3,discs:[-.085],discR:.12,stripe:'#c3202b'},detail);
+ hardLoft(m,[[-.55,.66,.69,.08],[-.72,.66,.70,.09],[-.88,.56,.60,.08]].map(([z,yb,yt,hw])=>angRing(z,yb,yt,hw,{tw:.8,bw:.8})),'trim');m.parts.at(-1).faces.forEach(f=>f.color=CF);
+ // ---- rearsets
+ for(const s of [-1,1]){box(m,s*.19,.43,-.24,.06,.06,.12,'metal',ALU);tubeN(m,[s*.18,.42,-.22],[s*.27,.42,-.22],.012,6,'metal','#9fa4a9');}
+ mountSurfaces(m,[body,belly,tank,tail,fender]);
+ for(const p of m.parts)if(p.crease==null&&p.faces[0]?.material!=='rubber')p.crease=.9;
+ m.bounds={min:[-.40,0,-1.06],max:[.40,1.14,1.06]};m.seat={y:.86,z:-.22};m.bar={y:top[1]-.08,z:top[2]-.10,x:.33};m.peg={y:.42,z:-.22,x:.24};
+ return m;};
+
+// Harley-Davidson Fat Boy 114: 2.37 m long, 1.665 m wheelbase, 675 mm seat, solid 18 in wheels on fat tyres, a big
+// air-cooled V-twin, a wide fork with covers, pulled-back bars, a teardrop tank with its console, twin pipes on the right.
+C.fatboy={name:'Harley-Davidson Fat Boy',l:2.37,w:.98,h:1.12,ax:[(1.185-.83)/2.37,(1.185+.835)/2.37],roof:[.2,.35,.6,.75],belt:.6,nose:.6,tail:.8,cabin:'ninja',bike:true};
+FLEET.fatboy=(paint,ed,detail)=>{
+ const m={id:'fatboy',variantId:'fatboy',name:C.fatboy.name,l:2.37,w:.98,h:1.12,paint,parts:[],bike:true};
+ const RN=detail===0?12:detail===1?18:28,BLACK='#111315',CHROME='#cfd4d8',SATIN='#9ea4aa',LEATHER='#1a1716';
+ const zF=.83,zR=-.835,RF=.33,RR=.335;
+ // ---- the teardrop tank and the dash console on it; the low seat
+ hardLoft(m,[[.50,.80,.86,.09],[.40,.76,.95,.18],[.25,.74,.99,.22],[.10,.74,.98,.21],[-.01,.76,.92,.16]].map(([z,yb,yt,hw])=>bikeRing(z,yb,yt,hw,{n:RN,topW:.75,botW:.9})),'paint');const tank=m.parts.at(-1);tank.component='body';
+ box(m,0,.975,.24,.07,.025,.42,'metal',CHROME);revolve(m,0,0,0,[[0,.045],[0,.035],[-.012,.035],[-.012,.045]],RN,'metal',CHROME);{const p=m.parts.at(-1);for(const v of p.v){const X=v[0],Y=v[1];v[1]=1.0+X;v[0]=v[2];v[2]=.33+Y*0;}}
+ loft(m,[[-.02,.62,.70,.17],[-.15,.60,.71,.20],[-.30,.60,.72,.19],[-.42,.64,.76,.14],[-.48,.70,.80,.10]].map(([z,yb,yt,hw])=>bikeRing(z,yb,yt,hw,{n:RN,topW:.85,botW:.9})),'trim');m.parts.at(-1).faces.forEach(f=>f.color=LEATHER);
+ // ---- the big rear fender over the fat tyre, and a short front one
+ const arc=(zc,yc,r,a0,a1,hw,steps)=>{const rings=[];for(let k=0;k<=steps;k++){const a=a0+(a1-a0)*k/steps,z=zc+Math.cos(a)*r,y=yc+Math.sin(a)*r;rings.push(bikeRing(z,y-.015,y+.035,hw,{n:10,topW:.85,botW:.95}));}return rings;};
+ hardLoft(m,arc(zR,RR,RR+.06,Math.PI*.30,Math.PI*1.02,.17,8),'paint');const rear=m.parts.at(-1);
+ // ---- the engine: crankcase, two finned cylinders in a V, rocker boxes, the round air cleaner (right), the primary (left)
+ blob(m,[0,.30,.12],.15,.13,.24,RN,'metal',SATIN);
+ for(const [base,tip] of [[[0,.36,.22],[0,.66,.35]],[[0,.36,.04],[0,.66,-.08]]]){
+  tubeN(m,base,tip,.082,RN,'metal','#2a2c30');
+  for(let k=1;k<7;k++){const t=k/7,c=[0,base[1]+(tip[1]-base[1])*t,base[2]+(tip[2]-base[2])*t];tubeN(m,[c[0],c[1]-.006,c[2]-.003*(tip[2]-base[2])/Math.abs(tip[2]-base[2])],[c[0],c[1]+.006,c[2]],.108,RN,'metal',SATIN);}
+  box(m,0,tip[1],tip[2],.20,.06,.15,'metal',CHROME);}
+ revolve(m,.16,.55,.14,[[-.03,0],[-.03,.12],[.035,.12],[.035,0]],RN,'metal',CHROME);revolve(m,.196,.55,.14,[[-.002,0],[-.002,.08],[.002,.08],[.002,0]],RN,'metal','#9aa0a6');
+ blob(m,[-.16,.28,-.05],.04,.12,.26,RN,'metal',CHROME);
+ // ---- black frame: backbone under the tank, down tubes round the engine to the swingarm pivot
+ for(const s of [-1,1]){path(m,[[s*.05,.86,.56],[s*.09,.40,.44],[s*.10,.14,.30],[s*.10,.12,-.02],[s*.12,.30,-.16]],.022,8,'trim',BLACK);}
+ path(m,[[0,.90,.55],[0,.80,.20],[0,.74,-.05],[0,.66,-.30],[0,.70,-.60]],.024,8,'trim',BLACK);
+ for(const s of [-1,1]){path(m,[[s*.13,.30,-.16],[s*.15,.33,-.50],[s*.15,RR,zR]],.03,8,'trim',BLACK);box(m,s*.15,RR-.04,zR,.04,.08,.10,'trim',BLACK);}
+ tubeN(m,[-.14,.30,-.12],[-.14,RR+.06,zR],.009,4,'trim','#2b2d30');tubeN(m,[-.14,.24,-.12],[-.14,RR-.06,zR],.009,4,'trim','#2b2d30');
+ // ---- twin pipes on the right, one over the other, back past the rear axle
+ for(const [y0,y1,dz] of [[.62,.36,.36],[.62,.27,-.06]]){path(m,[[.07,y0,dz],[.17,y0-.12,dz-.06],[.19,y1,-.10],[.21,y1,-.62],[.22,y1+.02,-1.02]],.038,10,'metal',CHROME);}
+ (m.exhausts=[]).push([.22,.38,-1.04,.04],[.22,.29,-1.04,.04]);
+ // ---- forward controls and the rider's footrests
+ for(const s of [-1,1]){tubeN(m,[s*.12,.26,.30],[s*.32,.30,.40],.016,8,'metal',CHROME);box(m,s*.34,.29,.42,.08,.04,.12,'rubber','#151618');}
+ // ---- front: wide fork with covers, headlamp nacelle, pulled-back bars, front wheel and fender
+ const top=[0,.88,.575];const tag=(from,kind)=>{for(let i=from;i<m.parts.length;i++)m.parts[i].steer=kind;};let at=m.parts.length;
+ for(const s of [-1,1]){tubeN(m,[s*.135,RF,zF],[s*.135,RF+.22,zF+.22*(top[2]-zF)/(top[1]-RF)],.034,10,'metal',SATIN);box(m,s*.15,RF-.07,zF+.06,.045,.11,.08,'metal','#2b2d30');}
+ hardLoft(m,arc(zF,RF,RF+.05,Math.PI*.18,Math.PI*.78,.11,6),'paint');const front=m.parts.at(-1);
+ tag(at,'lower');at=m.parts.length;
+ for(const s of [-1,1])tubeN(m,[s*.135,RF+.12,zF+.12*(top[2]-zF)/(top[1]-RF)],[s*.135,top[1],top[2]],.05,RN,'metal',CHROME);
+ box(m,0,top[1]-.03,top[2],.36,.05,.12,'metal',CHROME);
+ revolve(m,0,0,0,[[0,.11],[-.09,.115],[-.14,.06],[-.15,.0001],[0,.0001]],RN,'metal',CHROME);{const p=m.parts.at(-1);for(const v of p.v){const X=v[0],Y=v[1],Z=v[2];v[0]=Z;v[1]=.86+Y;v[2]=.71-X;}}
+ decal.front(m,ellipse(0,.86,.095,.095,24),'head','#f4f8ff',.004);
+ for(const s of [-1,1]){path(m,[[s*.05,top[1]+.02,top[2]],[s*.14,top[1]+.14,top[2]-.02],[s*.32,top[1]+.17,top[2]-.12],[s*.40,top[1]+.15,top[2]-.20]],.016,8,'metal',CHROME);
+  tubeN(m,[s*.33,top[1]+.165,top[2]-.13],[s*.44,top[1]+.145,top[2]-.22],.022,8,'rubber','#121315');
+  revolve(m,s*.20,top[1]+.10,top[2]+.03,[[-.01,0],[-.01,.035],[.01,.035],[.01,0]],RN,'head','#e8a43a');}
+ tag(at,'upper');
+ // solid "disc" wheels: the bike's own wheel with a dished cover on each side
+ for(const [z,R,w] of [[zF,RF,.17],[zR,RR,.25]]){bikeWheel(m,z,R,.229,w,{spokes:5,discs:z>0?[-.085,.085]:[.11],discR:z>0?.15:.14},detail);
+  for(const s of [-1,1])revolve(m,s*w*.30,R,z,[[-.006,.06],[-.006,.215],[.006,.215],[.006,.06]].map(([x,r])=>[s*x,r]),RN,'metal',SATIN);}
+ m.fork={axle:[0,RF,zF],top};
+ for(const s of [-1,1]){tubeN(m,[s*.20,top[1]+.16,top[2]-.06],[s*.26,top[1]+.34,top[2]-.10],.008,6,'metal',CHROME);revolve(m,s*.26,top[1]+.36,top[2]-.10,[[-.012,0],[-.012,.045],[.012,.045],[.012,0]],RN,'metal',CHROME);}
+ decal.rear(m,ellipse(0,.78,.05,.03,16),'tail',undefined,.004);
+ mountSurfaces(m,[tank,rear,front]);
+ for(const p of m.parts)if(p.crease==null&&p.faces[0]?.material!=='rubber')p.crease=.9;
+ m.bounds={min:[-.50,0,-1.20],max:[.50,1.12,1.20]};m.seat={y:.70,z:-.20};m.bar={y:top[1]+.16,z:top[2]-.18,x:.40};m.peg={y:.30,z:.42,x:.34};
+ return m;};
+
+// Vespa GTS 310: 1.95 m long, 1.375 m wheelbase, 790 mm seat, 12 in wheels. A step-through steel body: the leg shield and
+// the flat floor, the round rear panels over the engine, the headlamp in the handlebar cover, a two-tone seat and a rack.
+C.vespa={name:'Vespa GTS 310',l:1.95,w:.76,h:1.20,ax:[(.975-.69)/1.95,(.975+.685)/1.95],roof:[.2,.35,.6,.75],belt:.6,nose:.6,tail:.8,cabin:'ninja',bike:true};
+FLEET.vespa=(paint,ed,detail)=>{
+ const m={id:'vespa',variantId:'vespa',name:C.vespa.name,l:1.95,w:.76,h:1.20,paint,parts:[],bike:true};
+ const RN=detail===0?12:detail===1?18:26,BLACK='#111315',CHROME='#cfd4d8',SEAT='#3b2a20';
+ const zF=.69,zR=-.685,R=.255;
+ // ---- the rear body: the round side panels over the engine, closing to the tail
+ loft(m,[[-.04,.30,.60,.17],[-.18,.27,.71,.31],[-.38,.25,.76,.35],[-.58,.30,.76,.31],[-.76,.42,.72,.22],[-.88,.55,.66,.11],[-.92,.60,.63,.03]].map(([z,yb,yt,hw])=>bikeRing(z,yb,yt,hw,{n:RN,p:2.2,topW:.7,botW:.85})),'paint');const rear=m.parts.at(-1);rear.component='body';
+ // ---- the flat floor and its rubber strips; the leg shield and the front body
+ box(m,0,.24,.17,.40,.05,.50,'paint');if(detail>0)for(let k=-3;k<=3;k++)box(m,k*.05,.29,.17,.012,.006,.46,'rubber','#1a1b1d');
+ loft(m,[[.40,.24,.96,.21],[.47,.24,1.00,.22],[.53,.28,.97,.17],[.56,.34,.90,.10]].map(([z,yb,yt,hw])=>bikeRing(z,yb,yt,hw,{n:RN,p:3.2,topW:.75,botW:.95})),'paint');const shield=m.parts.at(-1);
+ decal.front(m,[[-.055,.62],[.055,.62],[.075,.80],[-.075,.80]],'grille','#14171a',.003);decal.front(m,[[-.012,.60],[.012,.60],[.012,.84],[-.012,.84]],'metal',CHROME,.004);
+ for(const s of [-1,1])decal.front(m,ellipse(s*.14,.86,.035,.022,14),'head','#e8a43a',.004);
+ // ---- seat, rack and grab rail, tail lamp, exhaust on the right
+ loft(m,[[-.06,.74,.80,.15],[-.20,.75,.84,.17],[-.40,.76,.85,.17],[-.62,.75,.83,.15],[-.72,.73,.79,.11]].map(([z,yb,yt,hw])=>bikeRing(z,yb,yt,hw,{n:RN,topW:.85,botW:.9})),'trim');m.parts.at(-1).faces.forEach(f=>f.color=SEAT);
+ for(const s of [-1,1])path(m,[[s*.13,.79,-.62],[s*.15,.82,-.78],[s*.10,.83,-.92]],.011,6,'metal',CHROME);tubeN(m,[-.10,.83,-.92],[.10,.83,-.92],.011,6,'metal',CHROME);
+ decal.rear(m,[[.07,.56],[-.07,.56],[-.06,.62],[.06,.62]],'tail',undefined,.004);box(m,0,.42,-.90,.15,.10,.01,'plate','#e2e3dc');
+ tubeN(m,[.14,.24,-.28],[.20,.30,-.78],.055,detail===0?8:14,'metal','#2b2e33');revolve(m,0,0,0,[[0,.045],[0,.03],[-.02,.03],[-.02,.045]],detail===0?8:12,'metal',CHROME);{const p=m.parts.at(-1);for(const v of p.v){const X=v[0];v[0]=.20+v[2];v[2]=-.79+X;v[1]=.30+v[1];}}
+ (m.exhausts=[]).push([.20,.30,-.80,.035]);
+ // ---- swingarm-engine unit (right) and the rear wheel
+ path(m,[[.10,.30,-.10],[.12,R+.02,zR]],.05,8,'metal','#5a6067');bikeWheel(m,zR,R+.005,.152,.13,{spokes:5,discs:[-.07],discR:.11},detail);
+ // ---- front: the steering column, the handlebar cover with its headlamp, grips, mirrors; the mono-arm, fender and wheel
+ const top=[0,1.05,.47];const tag=(from,kind)=>{for(let i=from;i<m.parts.length;i++)m.parts[i].steer=kind;};let at=m.parts.length;
+ path(m,[[-.08,R+.02,zF],[-.08,R+.12,zF-.10],[-.03,.40,.60]],.035,8,'metal','#3a3f45');box(m,-.08,R-.05,zF+.04,.04,.09,.07,'metal','#2b2d30');
+ hardLoft(m,[[.86,.44,.48,.08],[.74,.50,.56,.10],[.60,.47,.53,.09]].map(([z,yb,yt,hw])=>bikeRing(z,yb,yt,hw,{n:10,topW:.8,botW:.9})),'paint');const fender=m.parts.at(-1);
+ tag(at,'lower');at=m.parts.length;
+ tubeN(m,[0,.40,.60],[0,top[1],top[2]],.035,10,'metal','#3a3f45');
+ blob(m,[0,top[1]+.03,top[2]],.30,.06,.10,RN,'paint',undefined);const cover=m.parts.at(-1);
+ decal.front(m,roundRect(0,top[1]+.03,.11,.07,.025),'head','#f4f8ff',.004);
+ for(const s of [-1,1]){tubeN(m,[s*.27,top[1]+.03,top[2]-.03],[s*.38,top[1]+.03,top[2]-.05],.019,8,'rubber','#151618');
+  tubeN(m,[s*.22,top[1]+.07,top[2]],[s*.27,top[1]+.24,top[2]-.03],.007,6,'metal',CHROME);revolve(m,s*.27,top[1]+.26,top[2]-.03,[[-.01,0],[-.01,.045],[.01,.045],[.01,0]],RN,'metal',CHROME);}
+ tag(at,'upper');
+ bikeWheel(m,zF,R,.152,.12,{spokes:5,discs:[.06],discR:.11},detail);
+ m.fork={axle:[0,R,zF],top};
+ mountSurfaces(m,[rear,shield,fender,cover]);
+ for(const p of m.parts)if(p.crease==null&&p.faces[0]?.material!=='rubber')p.crease=.9;
+ m.bounds={min:[-.38,0,-.98],max:[.38,1.20,.98]};m.seat={y:.80,z:-.30};m.bar={y:top[1]+.03,z:top[2]-.04,x:.33};m.peg={y:.30,z:.20,x:.16};
+ return m;};
+
 /* Rider: tucked sport pose by default. Dimensions of an average adult in riding gear. */
 C.rider={name:'Rider',l:1,w:.6,h:1.6,ax:[.3,.7],roof:[.2,.35,.6,.75],belt:.6,nose:.6,tail:.8,cabin:'civic'};
 FLEET.rider=(paint,ed,detail,c)=>{const m={id:'rider',variantId:'rider',name:'Rider',l:1,w:.6,h:1.6,paint,parts:[]};const pose=c&&c.pose||RIDER_POSES.sport;
@@ -2272,7 +2457,12 @@ FLEET.rider=(paint,ed,detail,c)=>{const m={id:'rider',variantId:'rider',name:'Ri
  m.bounds={min:[-.45,0,-.6],max:[.45,1.7,.7]};return m;};
 // Poses in bike coordinates (metres). sport: tucked on a supersport like the H2.
 const RIDER_POSES={
- sport:{hip:[0,.93,bz(615)],shoulder:[0,1.27,bz(470)],head:[0,1.37,bz(400)],elbow:[.27,1.06,bz(395)],hand:[.31,by(232)-.07,bz(290)-.10],knee:[.26,.78,bz(475)],ankle:[.22,.43,bz(590)]}};
+ sport:{hip:[0,.93,bz(615)],shoulder:[0,1.27,bz(470)],head:[0,1.37,bz(400)],elbow:[.27,1.06,bz(395)],hand:[.31,by(232)-.07,bz(290)-.10],knee:[.26,.78,bz(475)],ankle:[.22,.43,bz(590)]},
+ // v110.84: the superbike (the Panigale's own bars and pegs), the cruiser (sitting low and upright, arms out to wide bars, feet
+ // forward) and the scooter (upright, knees bent, feet on the floor)
+ superbike:{hip:[0,.94,-.26],shoulder:[0,1.27,-.02],head:[0,1.37,.06],elbow:[.27,1.05,.20],hand:[.30,.82,.355],knee:[.25,.76,-.05],ankle:[.21,.43,-.22]},
+ cruiser:{hip:[0,.76,-.22],shoulder:[0,1.26,-.24],head:[0,1.42,-.21],elbow:[.36,1.02,-.02],hand:[.42,1.04,.37],knee:[.27,.68,.18],ankle:[.33,.33,.42]},
+ scooter:{hip:[0,.88,-.32],shoulder:[0,1.36,-.26],head:[0,1.52,-.22],elbow:[.30,1.08,-.02],hand:[.34,1.08,.43],knee:[.20,.78,.12],ankle:[.17,.34,.20]}};
 
 /* ===== END FLEET ===== */
 function build(id,paint='#b6c6ce',special=false,detail=2){
@@ -2825,6 +3015,9 @@ const RENNSPORT=(()=>{
   yc:z=>ycT(map(z))*.985-drop(z),y6:z=>y6T(map(z))*.985-drop(z),y7:z=>y7T(map(z))*.985-drop(z),yTop:z=>yTopT(map(z))*.982-drop(z),
   yw:z=>ywT(map(z))-.03*low(z)
  });
+ // v110.84 (owner): the hood ran down from the windscreen in a dip (steep, then flat, then steep). From the windscreen
+ // base (z 1.0) to the nose (z 2.3) its middle now falls in one convex curve: gentle at the screen, steeper at the nose.
+ {const top0=S.yTop,y0=top0(1.0),y1=top0(2.3),A=.6;S.yTop=z=>{if(z<=1.0||z>=2.3)return top0(z);const t=(z-1.0)/1.3;return y0+(y1-y0)*(A*t+(1-A)*t*t);};}
  return S;
 })();
 function buildRennsport(ed,detail){
@@ -2925,27 +3118,20 @@ function buildRennsport(ed,detail){
   livery.side(m,s,'911',.36,.60,.30,white,.0062,{wide:1.05,weight:.19,round:true,inset:.095});
   // Lower-door wordmark on a blue underline, and model sticker on the front wing.
   decal.side(m,s,[[.95,.285],[-.05,.285],[-.05,.30],[.95,.30]],'accent',blue,.0030);
-  livery.side(m,s,'PORSCHE',.45,.345,.062,white,.0052,{wide:1.45,weight:.16,gap:.42});
+  // v110.84: no maker's name or model script anywhere on the car (the owner: no unnecessary branding; the wing
+  // lettering read upside down and the scripts floated off the panels)
   decal.side(m,s,roundRect(1.40,.69,.26,.075,.012).map(([z,y])=>[z,y]),'accent',white,.0030);
-  if(detail>0)livery.side(m,s,'GT3 R',1.40,.69,.042,navy,.0054,{wide:1.2,weight:.18});
   // Rear-quarter script and a row of small contingency stickers behind the front arch.
-  if(detail>0)livery.side(m,s,'RENNSPORT',-1.86,.50,.05,ink,.0048,{wide:1.1,weight:.16});
   if(detail>0)for(const [z,y,w,c]of [[1.02,.47,.13,white],[1.02,.40,.13,ink],[1.02,.33,.13,'#e6c229']]){decal.side(m,s,roundRect(z,y,w,.05,.006),'accent',c,.0030);decal.side(m,s,[[z-w*.38,y-.007],[z+w*.38,y-.007],[z+w*.38,y+.007],[z-w*.38,y+.007]],'accent',c===ink?white:ink,.0036);}
   // Door-pillar driver name strip.
   decal.side(m,s,roundRect(-.20,.985,.30,.045,.008),'accent',white,.0030);
  }
  // Windscreen sun strip with the wordmark, read from the front.
- {const z0=Z(.30),z1=Z(.42);decal.top(m,[[-.53,z0],[.53,z0],[.545,z1],[-.545,z1]],'accent',ink,.0030);
-  livery.top(m,'PORSCHE',0,(z0+z1)/2,.075,white,[-1,0],[0,-1],.0054,{wide:1.6,weight:.15,gap:.42});}
+ {const z0=Z(.30),z1=Z(.42);decal.top(m,[[-.53,z0],[.53,z0],[.545,z1],[-.545,z1]],'accent',ink,.0030);}
  // Nose: small white roundel number board on the red hood band.
  decal.top(m,ellipse(0,2.17,.065,.05,20),'accent',white,.0030);livery.top(m,'911',0,2.17,.045,ink,[-1,0],[0,-1],.0054,{weight:.2,round:true,inset:.1});
  // Rear: wordmark under the light bar and a tow-point arrow.
- if(detail>0)livery.rear(m,'PORSCHE',0,.665,.042,ink,.0048,{wide:1.7,weight:.15,gap:.45});
  decal.rear(m,[[.62,.52],[.70,.52],[.70,.50],[.74,.535],[.70,.57],[.70,.55],[.62,.55]],'accent','#e6c229',.0030);
- // Wing: big wordmark across the main plane (read from behind) and script on the end plates.
- {const prof=[[-2.46,1.235],[-2.42,1.262],[-2.33,1.272],[-2.24,1.258],[-2.19,1.238]],wy=z=>profileAt(prof,z)+.004;
-  livery.free(m,'PORSCHE',.12,([a,b])=>{const z=-2.325+b;return [a,wy(z),z];},white,{wide:1.75,weight:.15,gap:.45});
-  if(detail>0)for(const s of [-1,1])livery.free(m,'RENNSPORT',.04,([a,b])=>[s*1.013,1.30+b,-2.30-s*a*(-1)*1],white,{wide:1.1,weight:.16});}
  }
  // Tyre sidewall markings: two white arcs per tyre.
  if(detail>0)for(const [z,R,rim,w,x0]of [[zF,.34,.2286,.30,.845],[zR,.355,.2286,.32,.86]])for(const s of [-1,1]){const x=s*(x0+w*.508),r0=rim+(R-rim)*.42,r1=rim+(R-rim)*.56;
@@ -3295,7 +3481,7 @@ function buildGT500(paint,ed,detail){
  decal.rear(m,[[-1.0,.10],[1.0,.10],[1.0,.40],[-1.0,.40]],'trim','#0b0e11',.0014);
  decal.rear(m,inset(rDiff,.012),'trim',carbon,.0018);
  decal.rear(m,roundRect(0,.49,.42,.115,.02),'plate','#d9dacd',.0022);
- livery.rear(m,'GT 500',0,.49,.05,'#2a2f35',.0032,{wide:1.1,weight:.16});
+ // v110.84: no model lettering on the tail
  {const zd=tail(0,.32);for(const x of [-.40,-.20,0,.20,.40])prism8(m,[[x-.007,.195,zd+.005],[x+.007,.195,zd+.005],[x+.007,.40,zd+.005],[x-.007,.40,zd+.005],[x-.007,.195,zd-.07],[x+.007,.195,zd-.07],[x+.007,.36,zd-.07],[x-.007,.36,zd-.07]],'trim','#15191d');
   // Quad tips root in the diffuser floor and stand just proud of the bumper.
   for(const s of [-1,1])for(const x of [.56,.68])exhaustTip(m,s*x,.32,tail(s*x,.32)+.01,.05,.105,detail);}

@@ -1,3 +1,20 @@
+# For Codex: v110.85 (branch `v110-beta`)
+
+v110.85 is car and bike work from the owner's list: engines under panels, cabin view, turbo sound, Rennsport hood and lettering, the Miata's LS engine, RaptorTrax and G-Class sizes, a 3D bike first-person view, and three bikes back in the garage. It has not been deployed by Claude. Confirm **V110.85 BETA** / **v110.85** (five labels).
+
+- **Engines under panels:** front and mid engines already showed when a lid came off. A rear engine (911, Rennsport) sat mostly under the rear window; it now sits under the opening its lid leaves (`underStructure`, `rearLid`). A stripe across a lid and the roof now goes with the lid when half its corners are on it (`panelKey` in `buildCar`).
+- **Cabin view:** the Divo's seat was 11 cm higher than the rest (its roof filled the view); `SEAT_UP.divo` -0.05 and an `EYE` tweak.
+- **Turbo sound (`playcanvas-engine109.mjs`):** a narrow, nearly tonal whistle that climbs with shaft speed, a whoosh while it spools, and a blow-off on lift that opens high and falls over about half a second, with a short low chuff. Flutter fades with it.
+- **Rennsport:** the hood now falls from the windscreen to the nose in one convex curve (it dipped). All maker and model lettering is gone from the car (side, windscreen, rear, wing, end plates); the race number stays. Ford, Raptor and GT500 lettering are gone from those cars too.
+- **Miata Twin-Turbo LS:** the stacked blocks are replaced by an LS V8 standing up through the cut hood: valve covers and coil packs, intake with runners and throttle body, headers to a turbo each side with filters, charge pipes to the intercooler, wastegates with dump pipes.
+- **RaptorTrax:** sized for its tracks (Raptor + 0.30 m tall, + 0.15 m wide) instead of squashed to the Raptor's height (`realScale`). **G-Class:** the longer overhang is now at the back (`FIT.g63.front` 0.40), as on the real car with its spare.
+- **Bike first person:** from the rider's own helmet in 3D (`eyeAt`); the bike and the rider's own body and gloves are drawn, the head is hidden. The v109 2D overlay and the floating cockpit hands are not used.
+- **Bikes:** Ducati Panigale V4 R, Harley-Davidson Fat Boy and Vespa GTS 310 are back (Bikes tab), built in 3D in `vehicle-models.js` with their own riding positions (`superbike`, `cruiser`, `scooter`). Their stats are gameplay estimates. No badges or lettering.
+- **Dev:** `playcanvas-inspect.html?car=<id>&garage=1[&special=1]` shows the garage version of a car or bike.
+- **Not done:** playing by hand; the three bikes' handling was not tuned by hand; other cars' cabin views were not checked one by one; the old cars' smooth redesign has not started.
+
+---
+
 # For Codex: v110.84 (branch `v110-beta`)
 
 v110.84 joins up The Grove's streets, opens I-95 to every street that reaches it, adds car parks with marked stalls, and changes the mode menu, the boost key, bike wheelies, the chase camera and the garage list. It has not been deployed by Claude. Confirm **V110.84 BETA** / **v110.84** in the page footers and Legacy's labels (five labels).

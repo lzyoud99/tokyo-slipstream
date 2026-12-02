@@ -66,7 +66,9 @@ function axlesOf(model) {
 export function realScale(id, model) {
   const r = REAL[id]; if (!r || r.keep || !model?.parts?.length) return null;
   const d = bodyDims(model), c = v => Math.max(.78, Math.min(1.2, v)), ax = axlesOf(model);
-  const s = { sx: c(r.W / d.W), sy: c(r.H / d.H), sz: 1 };
+  // v110.84: the RaptorTrax stands on tracks: about 0.3 m taller and 0.15 m wider than the Raptor it is built from. Scaling it
+  // to the Raptor's own 1.99 m squashed it (the owner: "raptor trax appears to be squished")
+  const trax = model.variantId === 'raptortrax', s = { sx: c((r.W + (trax ? .15 : 0)) / d.W), sy: c((r.H + (trax ? .30 : 0)) / d.H), sz: 1 };
   if (ax) {
     let z0 = Infinity, z1 = -Infinity; for (const p of model.parts) if (p.component !== 'mirror') for (const v of p.v) { if (v[2] < z0) z0 = v[2]; if (v[2] > z1) z1 = v[2]; }
     const a = ax.R + .08, Lf = z1 - (ax.zf + a), Lr = (ax.zr - a) - z0;

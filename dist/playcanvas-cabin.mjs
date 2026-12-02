@@ -274,7 +274,7 @@ export function buildCabin(app, body, skyLayer, options = {}) {
   const who = kit ? kit.id : null;                                    // v109 cockpit identity (edition aware: divo, r34...)
   const ws = fit ? Math.min(fit.wsY, fit.roof - .3) : .8613;
   // per-cockpit seat tweaks: the MX-5's folded top, the Batmobile's slot canopy, the Divo's short raked windscreen
-  const SEAT_FWD = { miata: .24, divo: .34, roadster: -.27 }, SEAT_UP = { batmobile: -.17, divo: .06 };
+  const SEAT_FWD = { miata: .24, divo: .34, roadster: -.27 }, SEAT_UP = { batmobile: -.17, divo: -.05 };   // v110.84: the Divo's seat was 11 cm higher (its roof filled the view)
   const dy = fit ? clamp(ws - .8613 + (SEAT_UP[who] || 0), -.2, 1.1) : 0, dz = fit ? clamp(fit.wsZ - .8699 + (SEAT_FWD[who] || 0), -1.2, 1.2) : 0;
   const dw = fit ? clamp(fit.halfW - 1.08, 0, .15) : 0;
   // keep the roof lining, visors, overhead console and mirror under the car's own roof
@@ -729,7 +729,7 @@ export function buildCabin(app, body, skyLayer, options = {}) {
   // per-cockpit eye tweaks [down/up, forward] (cabin units): low-roofed cars (Revuelto, the Batmobile's slot canopy)
   // sit the driver's eye a little lower and closer to the windscreen so more road shows under the roof at 76 degrees
   // [down/up, forward, inboard]; the Batmobile's driver also sits 9 cm inboard, clear of its thick driver-side pillar
-  const EYE = { revuelto: [-.05, .14, 0], batmobile: [-.07, .08, .09], gt40: [-.06, .10, 0] }, ey = EYE[who] || [0, 0, 0];
+  const EYE = { divo: [-.05, .06, 0], revuelto: [-.05, .14, 0], batmobile: [-.07, .08, .09], gt40: [-.06, .10, 0] }, ey = EYE[who] || [0, 0, 0];
   const eye = new pc.Vec3(...toBody([.36 - ey[2], 1.075 + ey[0], -.30 + ey[1]]));
   return {
     root, layer, eye,

@@ -577,6 +577,10 @@ export const GARAGE = {
   camaro: { name: 'Chevrolet Camaro', mass: 1750, power: 318000, traction: 8.7, brake: 11.4, top: 285, paint: 'red', editionName: 'Bumblebee' },   // v110.84: Bumblebee is its special edition
   // Bike: wheels found by geometry, a rider, and lean (playcanvas-physics leans it into turns).
   ninja: { name: 'Kawasaki Ninja H2', mass: 318, power: 179000, traction: 10.8, brake: 11.5, top: 330, bike: true, noEdition: true },
+  // v110.84: back in the garage, finished as 3D bikes (vehicle-models.js); power, mass and top speed are gameplay estimates
+  panigale: { name: 'Ducati Panigale V4 R', mass: 280, power: 162000, traction: 10.9, brake: 11.6, top: 315, bike: true, noEdition: true, pose: 'superbike', paint: '#c3202b' },
+  fatboy: { name: 'Harley-Davidson Fat Boy', mass: 400, power: 70000, traction: 7.2, brake: 9.4, top: 190, bike: true, noEdition: true, pose: 'cruiser', paint: 'black' },
+  vespa: { name: 'Vespa GTS 310', mass: 250, power: 18000, traction: 5.6, brake: 8.0, top: 129, bike: true, noEdition: true, pose: 'scooter', paint: '#9cc9c2' },
   // Secret (v109): unlocked by typing "bat" three times in a row; the classic edition has no wheel parts.
   batmobile: { name: 'Batmobile · The Batman (2022)', mass: 2000, power: 567000, traction: 8.6, brake: 11.4, top: 320, noEdition: true }
 };
@@ -709,7 +713,7 @@ function bikeWheels(model) {
 
 function buildBike(app, entry, id, paint, parent, rims = null) {
   const source = globalThis.VehicleModels, device = app.graphicsDevice;
-  const raw = source.get(id, PAINTS[paint] || paint, false, 2), model = scaleModel(raw, realScale(id, raw)), rider = buildRider(source.riderPose('sport'), '#c4ef6a');
+  const raw = source.get(id, PAINTS[paint] || paint, false, 2), model = scaleModel(raw, realScale(id, raw)), poseName = entry.pose || 'sport', rider = buildRider(source.riderPose(poseName), '#c4ef6a');
   const { specs, parts } = bikeWheels(model);
   const body = geometryMeshes(device, partsToGeometry(source, model, p => parts.has(p) || p.steer));
   // the bike's own wheels (five twin spokes and drilled-through hubs), not the car wheels with their deep barrels
@@ -738,7 +742,7 @@ function buildBike(app, entry, id, paint, parent, rims = null) {
     const t = w.travel / axis.y; slide.setLocalPosition(0, axis.y * t, axis.z * t);
   } };
   // the rider: one mesh for each bone (vehicle-rider.mjs)
-  const riderEntity = new pc.Entity('Rider'), bones = {}, joints = riderJoints(source.riderPose('sport')); rig.bodyPivot.addChild(riderEntity);
+  const riderEntity = new pc.Entity('Rider'), bones = {}, joints = riderJoints(source.riderPose(poseName)); rig.bodyPivot.addChild(riderEntity);
   for (const name of new Set(rider.parts.map(p => p.bone))) {
     bones[name] = attach(app, 'Rider ' + name, geometryMeshes(device, partsToGeometry(source, rider, p => p.bone !== name)).meshes, riderEntity); bones[name].render.castShadows = true;
   }
@@ -765,7 +769,9 @@ function buildBike(app, entry, id, paint, parent, rims = null) {
   const stand = attach(app, 'Side stand', geometryMeshes(device, partsToGeometry(source, leg)).meshes, rig.bodyPivot); stand.enabled = false;
   rig.dent = () => {}; rig.repair = () => {};
   const b = model.bounds;
-  return { ...rig, model, bounds: b, carId: id, entry, special: false, bike: true, rider: riderEntity, ride, stand, standLean, paint: PAINTS[paint] || paint,
+  // v110.84: the first-person eye is the rider's own: just ahead of the pose's head point (the head itself is hidden then)
+  const hp = source.riderPose(poseName).head, eyeAt = [hp[0], hp[1] - .01, hp[2] + .07];
+  return { ...rig, model, bounds: b, carId: id, entry, special: false, bike: true, rider: riderEntity, riderBones: bones, eyeAt, ride, stand, standLean, paint: PAINTS[paint] || paint,
     seat: model.seat, mass: entry.mass, perf: performance(entry), width: Math.max(.35, b.max[0]), length: b.max[2] - b.min[2] };
 }
 
@@ -793,7 +799,12 @@ export function buildCar(app, { id = 'rennsport', paint = 'silver', special = fa
   const fitP = cockpitFit(model), wheelsP = rennsport ? RENNSPORT.wheels : measureWheels(model), PFR = panelFrame(model, wheelsP, fitP);
   const panelKey = perFace(face => { const pts = face.points || [], n = face.normal || [0, 0, 0]; if (!pts.length) return null;
     // faces are in the model's own frame (+x = the car's right); the rig mirrors x (+x = left), and so do the panels
-    const c = [0, 0, 0]; for (const q of pts) { c[0] -= q[0] / pts.length; c[1] += q[1] / pts.length; c[2] += q[2] / pts.length; } return panelOf(c, [-n[0], n[1], n[2]], PFR); });
+    const c = [0, 0, 0]; for (const q of pts) { c[0] -= q[0] / pts.length; c[1] += q[1] / pts.length; c[2] += q[2] / pts.length; }
+    const own = panelOf(c, [-n[0], n[1], n[2]], PFR); if (own !== null || face.material === 'glass' || n[1] < .5) return own;
+    // v110.84: a stripe lying across a lid and the roof goes with the lid when half its corners are on it, so it never
+    // floats over an open bay
+    const on = { hood: 0, lidR: 0 }; for (const q of pts) { const k = panelOf([-q[0], q[1], q[2]], [-n[0], n[1], n[2]], PFR); if (k in on) on[k]++; }
+    return on.hood * 2 >= pts.length ? 'hood' : on.lidR * 2 >= pts.length ? 'lidR' : null; });
   const baseSkip = face => face.material !== 'glass' && onGlass(face);   // nothing at all under the windows: no depth fight in sunlight
   const groups = partsToGeometry(source, shown, skipPart, [0, 0, 0], face => baseSkip(face) || panelKey(face) !== null, false, recolor);
   const panelGroups = PANELS.map(p => [p, partsToGeometry(source, shown, skipPart, [0, 0, 0], face => baseSkip(face) || panelKey(face) !== p, false, recolor)]);

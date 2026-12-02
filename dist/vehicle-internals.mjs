@@ -171,7 +171,7 @@ export function underStructure(region, F, carId, layout) {
   const g = new Geometry(), { box, rod, pipe, face, extrude, spring } = tools(g), hw = F.halfW, R = F.R, belt = F.belt;
   const spec = ENGINE_SPEC[carId] || { type: 'i4', cover: '#2a2c30' };
   /* z0..z1: the bay. cabinSide: which end the cabin is at (-1: z0, +1: z1) */
-  const bay = (z0, z1, what, cabinSide, mid = false) => {
+  const bay = (z0, z1, what, cabinSide, mid = false, rearLid = false) => {
     const zc = (z0 + z1) / 2, len = z1 - z0, y0 = R * .7, top = belt - .07, H = top - y0, wall = cabinSide < 0 ? z0 + .02 : z1 - .02, nose = -cabinSide, frontEngine = cabinSide < 0;
     box(0, y0 - .04, zc, hw * 1.5, .04, len, BLACK);                                                    // undertray
     for (const s of [-1, 1]) {
@@ -199,6 +199,8 @@ export function underStructure(region, F, carId, layout) {
       return;
     }
     const E = mid ? engine(g, what, { z: z1 - Math.min(len * .4, .62), len: Math.min(len * .72, 1.15), y0, top, half: hw * .74 }, 1)
+      // v110.84: a rear engine sits under the opening its lid leaves (it hid under the rear window before)
+      : rearLid ? engine(g, what, { z: (z0 + F.rgZ) / 2 + .03, len: Math.max(.62, (F.rgZ - z0) * .96), y0, top, half: hw * .74 }, nose)
       : engine(g, what, { z: zc - nose * len * .06, len: len * .84, y0, top, half: hw * .74 }, nose);
     if (mid) {
       // transaxle behind the engine: ribbed case, final drive with output flanges, and a tubular rear frame
@@ -238,7 +240,7 @@ export function underStructure(region, F, carId, layout) {
   else if (region === 'lidR') {
     // a rear engine reaches forward under the rear window; the bay is never shorter than the engine needs
     const z0 = F.zMin + (layout === 'rear' ? .2 : .3);
-    bay(z0, layout === 'rear' ? Math.max(F.rgZ - .05, z0 + 1) : F.rgZ - .05, layout === 'rear' || layout === 'mid' ? spec : layout === 'ev' ? 'ev' : 'trunk', 1, layout === 'mid');
+    bay(z0, layout === 'rear' ? Math.max(F.rgZ - .05, z0 + 1) : F.rgZ - .05, layout === 'rear' || layout === 'mid' ? spec : layout === 'ev' ? 'ev' : 'trunk', 1, layout === 'mid', layout === 'rear');
   }
   else if (region === 'bumperF') {
     // bumper beam on folded crash cans, intercooler ahead of the radiator, horns, tow eye, undertray

@@ -92,7 +92,7 @@ export function bikeCockpit(app, bike) {
     attach(app, 'Ninja mirror glass', [[mgeo.mesh(device, [1, 1, 0, 1, 0, 0, 1, 0]), mm]], root); }
   attach(app, 'Ninja cockpit', [[lit.mesh(device), material(.25)], ...(gloss.indices.length ? [[gloss.mesh(device), material(.6)]] : [])], root);
   // ---- eye: tucked in behind the screen, high enough to see the road over it and low enough for the cluster
-  const eye = new pc.Vec3(0, seat.y + .5, seat.z + .19);
+  const eye = new pc.Vec3(...(bike.eyeAt || [0, seat.y + .5, seat.z + .19]));
   // ---- the dash display
   let last = 0;
   const draw = st => {
@@ -117,19 +117,22 @@ export function bikeCockpit(app, bike) {
   const overlay = ninjaCockpit109(app.graphicsDevice.canvas);
   return {
     layer, triangles: tris, root, eye,
-    lookDrop: 6.7,            // the view looks ~10 degrees down: the road ahead and the cluster both in frame at 76 degrees
+    lookDrop: 9.5,            // v110.84: about 14 degrees down: the road ahead over the bike's own screen, bars and gloves
     viewRollShare: .32,       // the camera rolls a third of the lean (helmet held level), the bike leans fully
-    /* v110.37: the rider's view is v109's (ninja-cockpit109.mjs, a 2D overlay over the road); the 3D bike, rider and
-     * the older 3D cockpit are hidden under it */
+    /* v110.84 (owner: "the FPV for the bike is just 2d and plastered onto the screen"; "get rid of the hands in FPV or
+     * put the full person model into it"): the view is from the rider's own helmet in 3D. The bike and the rider's own
+     * body, arms and gloves are drawn as they are from outside; only the rider's head is hidden. The 2D v109 overlay and
+     * the separate floating cockpit hands are not used. */
     setView(cockpit) {
-      bike.rider.enabled = !cockpit && !bike.rider.away; root.enabled = false;   // away: off the bike (v110.64)
-      for (const r of bike.bodyPivot.findComponents('render')) if (r.entity !== bike.rider) r.enabled = !cockpit;
-      overlay.show(cockpit);
+      bike.rider.enabled = !bike.rider.away; root.enabled = false;   // away: off the bike (v110.64)
+      for (const r of bike.bodyPivot.findComponents('render')) r.enabled = true;
+      const head = bike.riderBones?.head; if (head?.render) head.render.enabled = !cockpit;
+      overlay.show(false);
     },
     bottomCut: 0,
     update(st) {
       bars.setLocalEulerAngles(0, (st.wheelTurn !== undefined ? -st.wheelTurn : st.wheelAngle || 0) * 57.2958, 0);
-      overlay.update({ rpmFrac: (st.rpm || 1200) / 14000, gear: st.gear === -1 ? 'R' : st.gear <= 0 ? 'N' : st.gear ?? 1, kmh: Math.abs(st.speed || 0) * 3.6, paint: bike.paint || '#c4ef6a', pitch: st.bikePitch || 0 }, this.bottomCut || 0);
+      if (false) overlay.update({ rpmFrac: (st.rpm || 1200) / 14000, gear: st.gear === -1 ? 'R' : st.gear <= 0 ? 'N' : st.gear ?? 1, kmh: Math.abs(st.speed || 0) * 3.6, paint: bike.paint || '#c4ef6a', pitch: st.bikePitch || 0 }, this.bottomCut || 0);
     }
   };
 }
