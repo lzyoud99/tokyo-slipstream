@@ -137,8 +137,8 @@ export function buildDesign(data) {
   const terminal = centroidOf(A.terminal);
   const markers = [
     markerAt('marina', 'Dinner Key Marina', 'boat', 'Marina · E to pick a boat', find(data.water, /^Dinner Key Marina$/) || find(data.docks, /^Dinner Key Marina$/)),
-    markerAt('sailing', 'US Sailing Center', 'sail', 'Sailing · Coming soon', find(data.buildings, /^US Sailing Center$/)),
-    markerAt('yachtclub', 'Coral Reef Yacht Club', 'sail', 'Sailing · Coming soon', find(data.water, /^Coral Reef Yacht Club$/) || find(data.docks, /^Coral Reef Yacht Club$/)),
+    markerAt('sailing', 'US Sailing Center', 'sail', 'Sailing · E to pick a boat', find(data.buildings, /^US Sailing Center$/)),
+    markerAt('yachtclub', 'Coral Reef Yacht Club', 'sail', 'Boats · E to pick a boat', find(data.water, /^Coral Reef Yacht Club$/) || find(data.docks, /^Coral Reef Yacht Club$/)),
     markerAt('airport', 'Miami International Airport', 'plane', 'Flying · E to pick an aircraft', null, [terminal[0], terminal[1] - 26]),
     markerAt('gp', 'Miami GP', 'race', 'Miami GP · Coming soon (via I-95 north)', null, [hw[3][0], hw[3][1]]),
     { id: 'drift', name: 'Regatta Park dirt loop', kind: 'dirt', text: 'Dirt loop · Open', x: track.gate.x, z: track.gate.z, radius: 10 },

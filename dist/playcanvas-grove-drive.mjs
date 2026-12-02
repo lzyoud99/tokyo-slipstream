@@ -6,6 +6,7 @@ import { buildTracks, trackSurface, TRACKS } from './f1-tracks.mjs';
 import { BOATS, buildBoat, boatStep, fishPress, fishTick, WATER_Y } from './grove-boats.mjs';
 import { AIRCRAFT, buildAircraft, planeStep } from './grove-aircraft.mjs';
 import { craftAudio } from './grove-craft-audio.mjs';
+import { WAKEBOARD, ROPE, buildDolphin, dolphinPose, buildWakeboarder, towTarget, wakeStep } from './grove-water-fun.mjs';
 import { buildHeightMap } from './grove-flight.mjs';
 import { updateJets, airborne, JETS } from './roadster-jets.mjs';
 import { dev, installDevMenu } from './dev-menu.mjs';
@@ -481,15 +482,19 @@ async function boot() {
   const f1lap = { s: null, t: 0, armed: false, last: null };
   // v110.88: boats at Dinner Key Marina (grove-boats.mjs)
   const marinaAt = design.markers.find(m => m.id === 'marina'), boatMeshes = new Map(), fish = { state: 'idle' };
-  let boatCar = null, marinaHinted = false;
-  const nearMarina = () => !!marinaAt && state.place === 'roam' && Math.hypot(state.x - marinaAt.x, state.z - marinaAt.z) < 32;
+  // v110.96: three launch points: Dinner Key Marina (every boat), the US Sailing Center (the sailboats and the coach boat) and
+  // Coral Reef Yacht Club (every boat). The boat goes in at whichever one you are at.
+  const ports = [['marina', null], ['sailing', ['Sailboats', 'Coach boat']], ['yachtclub', null]].map(([id, groups]) => { const m = design.markers.find(q => q.id === id); return m && { m, groups }; }).filter(Boolean);
+  let boatCar = null, marinaHinted = false, portAt = marinaAt;
+  const nearPort = () => state.place === 'roam' ? ports.find(p => Math.hypot(state.x - p.m.x, state.z - p.m.z) < 32) || null : null;
+  const nearMarina = () => !!nearPort();
   const wet = (x, z) => raster.at(x, z) === S.WATER;
   function boatEntity(id) {
     if (!boatMeshes.has(id)) { const made = buildBoat(Geometry, BOATS[id]); const e = attach(app, 'Boat ' + id, [[made.geometry.mesh(app.graphicsDevice), material(.3)]], app.root); e.render.castShadows = true; e.enabled = false; boatMeshes.set(id, e); }
     return boatMeshes.get(id);
   }
   function launchBoat(id) {
-    const spec = BOATS[id]; if (!spec || !marinaAt) return;
+    const spec = BOATS[id]; if (!spec || !portAt) return; const marinaAt = portAt;
     const clearAt = (x, z) => { for (let k = 0; k < 16; k++) { const a = k / 16 * Math.PI * 2; if (!wet(x + Math.cos(a) * (spec.L / 2 + 3), z + Math.sin(a) * (spec.L / 2 + 3))) return false; } return wet(x, z); };
     let spot = null;
     for (let r = 8; r < 260 && !spot; r += 3) for (let k = 0; k < 32 && !spot; k++) { const a = k / 32 * Math.PI * 2, x = marinaAt.x + Math.cos(a) * r, z = marinaAt.z + Math.sin(a) * r; if (clearAt(x, z)) spot = [x, z]; }
@@ -503,16 +508,69 @@ async function boot() {
     showBanner(spec.name, 'Space (stopped): fish · E: back to your car', 3.5);
   }
   function leaveBoat() {
-    if (!state.boat) return; state.boat.e.enabled = false; state.boat = null; fish.state = 'idle'; craft.stop();
-    if (boatCar) setPose(boatCar.x, boatCar.z, boatCar.heading, 0); chaseYaw = null; showBanner('Marina', 'Back in your car', 2);
+    if (!state.boat) return; state.boat.e.enabled = false; state.boat = null; fish.state = 'idle'; craft.stop(); endTow();
+    if (boatCar) setPose(boatCar.x, boatCar.z, boatCar.heading, 0); chaseYaw = null; showBanner(wakeEnd || 'Marina', 'Back in your car', 2); wakeEnd = null; dolphins.hide();
   }
   function boatDrive(dt, inp) {
+    if (state.boat.wake) return wakeDrive(dt, inp);
     const B = state.boat, hit = boatStep(B.b, B.spec, inp, dt, wet);
+    dolphins.step(dt, B);
     state.x = B.b.x; state.z = B.b.z; state.heading = B.b.heading; state.speed = B.b.u; state.surface = 'water';
     if (hit > 2.5) audio.sfx?.('thump', Math.min(1, hit / 10));
     if (Math.abs(B.b.u) < 1.2) { const m = fishTick(fish, dt); if (m) showBanner('Fishing', m, 2); } else if (fish.state !== 'idle') { fish.state = 'idle'; showBanner('Fishing', 'Line in: the boat is moving', 1.5); }
   }
+  /* v110.96: dolphins beside a moving boat: a pod of three every so often, for about fifteen seconds */
+  const dolphins = (() => {
+    let made = null, wait = 8 + Math.random() * 10, on = 0, t = 0;
+    const make = () => made ||= [0, 1, 2].map(i => { const e = attach(app, 'Dolphin ' + i, [[buildDolphin(Geometry).mesh(app.graphicsDevice), material(.4)]], app.root); e.enabled = false; return e; });
+    const hide = () => { if (made) for (const e of made) e.enabled = false; on = 0; };
+    return { hide, step(dt, B) {
+      const moving = Math.abs(B.b.u) > 3;
+      if (on <= 0) { if (moving) wait -= dt; if (wait <= 0) { on = 15; t = 0; wait = 25 + Math.random() * 30; showBanner('Dolphins!', 'A pod is riding your bow wave', 2.5); } else { hide(); return; } }
+      on -= dt; t += dt; if (!moving && on > 2) on = 2;
+      const b = B.b, f = [Math.sin(b.heading), Math.cos(b.heading)], r = [Math.cos(b.heading), -Math.sin(b.heading)];
+      make().forEach((e, i) => { const p = dolphinPose(t, i, B.spec.L), x = b.x + f[0] * p.z + r[0] * p.x, z = b.z + f[1] * p.z + r[1] * p.x;
+        e.enabled = wet(x, z) && p.y > -.6; e.setPosition(x, WATER_Y + p.y, z); e.setEulerAngles(-p.pitch * degrees, b.heading * degrees, 0); });
+      if (on <= 0) hide(); } };
+  })();
+  /* v110.96: car-towed wakeboarding. E beside open water hooks a rider to the car on a rope; E again lets go and you ride on */
+  let wakeEnd = null, towHinted = false;
+  const tow = { rider: null, rope: null, on: false, side: 1, x: 0, z: 0, heading: 0 };
+  const riderEntity = () => tow.rider ||= (() => { const e = attach(app, 'Wakeboarder', [[buildWakeboarder(Geometry).mesh(app.graphicsDevice), material(.35)]], app.root); e.enabled = false; return e; })();
+  const ropeEntity = () => tow.rope ||= (() => { const g = new Geometry(); g.beam([0, 0, -.5], [0, 0, .5], .02, '#e8b020', 6); const e = attach(app, 'Tow rope', [[g.mesh(app.graphicsDevice), material(.2)]], app.root); e.enabled = false; return e; })();
+  const waterSide = () => { if (state.place !== 'roam' || state.boat || state.plane || state.mode !== 'driving' || player.bike) return 0;
+    for (const side of [1, -1]) { const [x, z] = towTarget(state, side); if (wet(x, z) && wet(...towTarget(state, side, ROPE * 1.3))) return side; } return 0; };
+  function startTow(side) {
+    tow.on = true; tow.side = side; [tow.x, tow.z] = towTarget(state, side); tow.heading = state.heading;
+    riderEntity().enabled = true; ropeEntity().enabled = true; showBanner('Wakeboarding', 'Drive along the shore · E lets go of the rope', 4);
+  }
+  function endTow(msg) { tow.on = false; if (tow.rider) tow.rider.enabled = false; if (tow.rope) tow.rope.enabled = false; if (msg) showBanner('Wakeboarding', msg, 2.5); }
+  const vT = new pc.Vec3();
+  function towStep(dt) {
+    const [tx, tz] = towTarget(state, tow.side), k = Math.min(1, dt * 2.5);
+    tow.x += (tx - tow.x) * k; tow.z += (tz - tow.z) * k; tow.heading = Math.atan2(state.x - tow.x, state.z - tow.z);
+    if (!wet(tow.x, tow.z)) return endTow('Wiped out on the shore');
+    tow.rider.setPosition(tow.x, WATER_Y + .02, tow.z); tow.rider.setEulerAngles(0, tow.heading * degrees, Math.sin(performance.now() / 700) * 6);
+    const hx = state.x - Math.sin(state.heading) * 2.2, hz = state.z - Math.cos(state.heading) * 2.2, hy = gy(state.x, state.z) + .6, ry = WATER_Y + 1.0;
+    tow.rope.setPosition((hx + tow.x) / 2, (hy + ry) / 2, (hz + tow.z) / 2); vT.set(hx, hy, hz); tow.rope.lookAt(vT);
+    tow.rope.setLocalScale(1, 1, Math.hypot(hx - tow.x, hy - ry, hz - tow.z));
+  }
+  function letGo() {
+    const u = Math.abs(state.speed || 0); if (u < 4) { endTow('Too slow to ride on'); return; }
+    if (tow.rope) tow.rope.enabled = false; tow.on = false;
+    boatCar = { x: state.x, z: state.z, heading: state.heading };
+    state.boat = { id: 'wakeboard', wake: true, spec: WAKEBOARD, e: tow.rider, b: { x: tow.x, z: tow.z, heading: tow.heading, u: u * 1.05, v: 0, yaw: 0, plane: 0, t: 0 } };
+    Object.assign(state, { x: tow.x, z: tow.z, heading: tow.heading, speed: u }); chaseYaw = null;
+    if (state.view === 'cockpit') changeCamera();
+    showBanner('Rope off', 'Ride on · A/D carve · Space hop', 3);
+  }
+  function wakeDrive(dt, inp) {
+    const B = state.boat, b = B.b, r = wakeStep(b, { steer: inp.steer, hop: isPressed('lift') }, dt, wet);
+    state.x = b.x; state.z = b.z; state.heading = b.heading; state.speed = b.u; state.surface = 'water';
+    if (r) { wakeEnd = r === 'shore' ? 'Ran onto the shore' : 'Sank to a stop'; leaveBoat(); }
+  }
   function poseBoat() {
+    if (state.boat.wake) { const b = state.boat.b; state.boat.e.setPosition(b.x, WATER_Y + .02 + (b.hop || 0), b.z); state.boat.e.setEulerAngles(0, b.heading * degrees, Math.sin(b.t * 1.4) * 8); return; }
     const B = state.boat, b = B.b, bob = Math.sin(b.t * 1.3) * .045 * (1 - b.plane * .6), lift = b.plane * Math.min(.25, B.spec.L * .012);
     B.e.setPosition(b.x, WATER_Y + bob + lift, b.z);
     B.e.setEulerAngles(-(b.plane * (1 - b.plane) * 9 + b.plane * 2.5) + Math.sin(b.t * 1.1) * 1.2, b.heading * degrees, -b.yaw * 14 + Math.sin(b.t * .9) * 1.5);
@@ -573,8 +631,9 @@ async function boot() {
   }
   function openMarina() {
     const list = byId('marinaList'); if (!list) return;
-    const groups = {}; for (const [id, s] of Object.entries(BOATS)) (groups[s.group] ||= []).push([id, s]);
-    list.innerHTML = '<span class="mode-head">DINNER KEY MARINA · PICK A BOAT</span>' + Object.entries(groups).map(([g, items]) => `<div class="mode-card mode-tracks" role="group" aria-label="${g}"><b>${g}</b><span class="mode-row wrap">${items.map(([id, s]) => `<button type="button" data-boat="${id}">${s.name}</button>`).join('')}</span></div>`).join('');
+    const port = nearPort() || ports[0]; portAt = port.m;
+    const groups = {}; for (const [id, s] of Object.entries(BOATS)) if (!port.groups || port.groups.includes(s.group)) (groups[s.group] ||= []).push([id, s]);
+    list.innerHTML = `<span class="mode-head">${String(port.m.name || 'Marina').toUpperCase()} · PICK A BOAT</span>` + Object.entries(groups).map(([g, items]) => `<div class="mode-card mode-tracks" role="group" aria-label="${g}"><b>${g}</b><span class="mode-row wrap">${items.map(([id, s]) => `<button type="button" data-boat="${id}">${s.name}</button>`).join('')}</span></div>`).join('');
     list.hidden = false; setPaused(true);
   }
   const showroom = buildShowroom(app, textCanvas);
@@ -1546,14 +1605,18 @@ async function boot() {
   }
   function interact() {
     if (thrown || free.enabled) return;
+    if (tow.on) return letGo();   // v110.96: let go of the wakeboard rope
     if (state.boat) return leaveBoat();   // v110.88
     if (state.plane) return leavePlane();   // v110.89
     if (nearAirport() && state.mode === 'driving') return openHangar();
     if (nearMarina() && state.mode === 'driving') return openMarina();
+    { const side = waterSide(); if (side && Math.abs(state.speed || 0) < 6) return startTow(side); }
     phase2.interact();
   }
   function reset() {
     // Recovery sets the car upright. The Grove keeps damage until a garage repair.
+    if (tow.on) endTow();
+    if (state.boat?.wake) { leaveBoat(); return; }
     if (state.boat) { Object.assign(state.boat.b, { u: 0, v: 0, yaw: 0 }); return; }   // v110.88: a boat just stops
     if (state.plane) { launchPlane(state.plane.id); return; }   // v110.89: back to the runway
     activities?.cancelRun();
@@ -1799,10 +1862,12 @@ async function boot() {
       inp.boost = boostStep(state, inp.boostReq && inp.gas > 0 && !inp.handbrake && state.place !== 'garage', dt, rocket); inp.rocket = rocket;
       state.grade = state.place === 'roam' && !airborne(state) ? terrain.grade(state.x, state.z, state.heading) : 0;   // hills
       if (state.plane) planeDrive(dt, inp); else if (state.boat) boatDrive(dt, inp); else advanceVehicle(state, inp, vehicle(), active, dt, sceneryNear);
+      if (tow.on) { if (state.place !== 'roam' || state.mode !== 'driving') endTow(); else towStep(dt); }
       if (hasJets() && state.place !== 'garage' && !state.plane) jetStep(dt, inp.boost); else if (state.jet && !state.plane) state.jet = null;
       if (state.place === 'roam') roamTriggers(dt);
       if (!state.plane && nearAirport() !== airportHinted) { airportHinted = !airportHinted; if (airportHinted) showBanner('Miami International', 'Press E to pick an aircraft', 3); }
-      if (!state.boat && nearMarina() !== marinaHinted) { marinaHinted = !marinaHinted; if (marinaHinted) showBanner('Dinner Key Marina', 'Press E to pick a boat', 3); }
+      if (!state.boat && nearMarina() !== marinaHinted) { marinaHinted = !marinaHinted; if (marinaHinted) showBanner(nearPort()?.m.name || 'Marina', 'Press E to pick a boat', 3); }
+      if (!tow.on && !state.boat && now - (towHinted || 0) > 1500) { towHinted = now; const near = !!waterSide() && Math.abs(state.speed || 0) < 6; if (near && !tow.hint) showBanner('Open water', 'Press E to tow a wakeboarder', 3); tow.hint = near; }
       if (state.place === 'roam') {
         trackLaps(dtRaw);
         if (now - lastParkAt > 1000) { lastParkAt = now; assignParking(false); }
@@ -1960,7 +2025,7 @@ async function boot() {
       get trafficCount() { return trafficCount; },
       setAuto(v) { auto = v; }, input: () => input(), hitWalker, overlay, mouseLook,
       freeCam(x, y, z, yaw, pitch) { if (!free.enabled) byId('freeCamera').click(); free.position.set(x, y, z); free.yaw = yaw; free.pitch = pitch; }, ragdolls, heightMap, jetFloor, driveOut, enterGarage, enterHighway, enterGarageDriving, leaveBay, commitMods, pickCar, get mods() { return mods; }, get showroom() { return showroom; }, get doorOpen() { return doorOpen; }, returnToGrove, startEndless, swapCar, setPose,
-      startTrack, get tracks() { return tracks; }, f1lap, launchPlane, leavePlane, openHangar, get airport() { return airportAt; }, launchBoat, leaveBoat, openMarina, get marina() { return marinaAt; }, fish,
+      startTrack, get tracks() { return tracks; }, f1lap, launchPlane, leavePlane, openHangar, get airport() { return airportAt; }, launchBoat, leaveBoat, openMarina, get marina() { return marinaAt; }, fish, get ports() { return ports; }, setPort(i) { portAt = ports[i].m; }, startTow, letGo, tow, waterSide,
       teleport(x, z, h, speed = 0) { setPose(x, z, h, speed); chaseYaw = null; },
       setView(v) { if (state.view !== v) changeCamera(); },
       look(x, y, z, tx, ty, tz) { if (!free.enabled) toggleFree(); free.position.set(x, y, z); const dx = tx - x, dy = ty - y, dz = tz - z; free.yaw = Math.atan2(dx, dz); free.pitch = Math.atan2(dy, Math.hypot(dx, dz)); },

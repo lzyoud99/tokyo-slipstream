@@ -1,3 +1,15 @@
+# For Codex: v110.96 (branch `v110-beta`)
+
+v110.96 opens the sailing club and yacht club, adds dolphins and car-towed wakeboarding. Not deployed by Claude. Confirm **V110.96 BETA** / **v110.96** (five labels).
+
+- **Launch points (`playcanvas-grove-drive.mjs` `ports`):** Dinner Key Marina and Coral Reef Yacht Club offer every boat; the US Sailing Center offers the sailboats and the coach boat. E at any of them opens its list; the boat goes in near that one. Marker texts updated (`grove-design.mjs`).
+- **Dolphins (`grove-water-fun.mjs`, new):** a pod of three rides beside a moving boat for about 15 s every half minute or so (the first sooner), leaping in turn.
+- **Wakeboarding:** beside open water in a car (not on a bike), slow, E hooks a wakeboarder on an 18 m rope, towed behind and out over the water; the rope is drawn. Running the rider onto land wipes out. E again lets go: you ride on as the rider (A / D carve, Space hops) until the board sinks or reaches the shore, then you are back at the car where you let go. R ends it.
+- **Tests:** all 26 pass; `boats-test` covers the dolphins' leaps and the wakeboard (towed to the side, glides, carves, sinks, stops at a shore).
+- **Checked in the page:** the Sailing Center's list, the tow and rope, riding on after letting go. **Not seen:** dolphins in the page (the hidden browser pane runs the game too slowly to reach the timer); not played by hand.
+
+---
+
 # For Codex: v110.95 (branch `v110-beta`)
 
 v110.95 finishes the airport's roster, folds the landing gear and gives aircraft and boats their own sound. Not deployed by Claude. Confirm **V110.95 BETA** / **v110.95** (five labels).
