@@ -136,7 +136,7 @@ export function buildDesign(data) {
   const A = L.airport;
   const terminal = centroidOf(A.terminal);
   const markers = [
-    markerAt('marina', 'Dinner Key Marina', 'boat', 'Boats · Coming soon', find(data.water, /^Dinner Key Marina$/) || find(data.docks, /^Dinner Key Marina$/)),
+    markerAt('marina', 'Dinner Key Marina', 'boat', 'Marina · E to pick a boat', find(data.water, /^Dinner Key Marina$/) || find(data.docks, /^Dinner Key Marina$/)),
     markerAt('sailing', 'US Sailing Center', 'sail', 'Sailing · Coming soon', find(data.buildings, /^US Sailing Center$/)),
     markerAt('yachtclub', 'Coral Reef Yacht Club', 'sail', 'Sailing · Coming soon', find(data.water, /^Coral Reef Yacht Club$/) || find(data.docks, /^Coral Reef Yacht Club$/)),
     markerAt('airport', 'Miami International Airport', 'plane', 'Flying · Coming soon', null, [terminal[0], terminal[1] - 26]),

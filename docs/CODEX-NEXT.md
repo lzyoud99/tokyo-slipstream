@@ -1,3 +1,17 @@
+# For Codex: v110.89 (branch `v110-beta`)
+
+v110.89 opens Dinner Key Marina: drive there, press E, pick a boat, and fish from it. It has not been deployed by Claude. Confirm **V110.89 BETA** / **v110.89** (five labels).
+
+- **`grove-boats.mjs`:** 14 boats from the owner's list: Regulator 41, 37, 28; Valhalla V-46, V-33; Bay Boat 29; HCB 65 Estrella; a Viking sportfish and an Everglades as stand-ins (the exact models are still to be picked); an offshore speedboat; the Zodiac Open 24 coach boat; C420, Laser and Melges 24 sailboats. Hand-drawn 3D models at the published sizes (deep-V hull, deck, console and T-top or hardtop, outboards; flybridge and tuna tower; RIB tubes; mast and sails). No badges or lettering.
+- **Handling (`boatStep`):** thrust and hull drag up to each boat's top speed, planing (the bow lifts, then levels), slip in a turn, coasting; land and docks are solid (the hull's corners must stay on water cells). Boats bob and lean in the water at y -0.32.
+- **In the game:** near the marina a banner says "Press E to pick a boat"; E opens the pause menu with the marina list; the boat starts on open water near the marina, the car stays where you left it. E (or G) takes you back to your car. R stops the boat. The marina marker now shows on the minimap.
+- **Fishing:** stopped (under about 2 kn), Space casts; after 2-8 s a fish bites; Space within 1.6 s lands it (species and weight), too early reels in empty, too late it gets away.
+- **Dev:** the local test server is now `serve.py` (threaded, long queue): the stock one dropped module requests and the page never finished loading.
+- **Tests:** `boats-test.mjs` (added): models build, speed, planing, turning, coasting, the shore stops the bow, fishing.
+- **Not done:** boats use the car's engine sound; no wake or spray; dolphins, wakeboarding and the sailing and yacht club launch points are next; not played by hand.
+
+---
+
 # For Codex: v110.88 (branch `v110-beta`)
 
 v110.88 adds three F1 circuits (Miami, Monaco, Spa) as places of their own, like the endless I-95, with timed laps. It has not been deployed by Claude. Confirm **V110.88 BETA** / **v110.88** (five labels).
