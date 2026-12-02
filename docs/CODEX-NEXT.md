@@ -1,3 +1,13 @@
+# For Codex: v110.86 (branch `v110-beta`)
+
+v110.86 rebuilds the normal Bugatti Chiron and smooths the shading of the older cars' painted bodies. It has not been deployed by Claude. Confirm **V110.86 BETA** / **v110.86** (five labels).
+
+- **Chiron:** the owner found the Divo excellent and the normal Chiron bad (a crumpled nose, a hole at the C-line, a lumpy body). `FLEET.chiron` now builds on the Divo's body (`FLEET.divo` with `plain: true`): its own paint, a carbon lower body and C-line, dark accents instead of red, and a flush rear spoiler instead of the Divo's fixed wing. `FIT.chiron` still fits the roof line to the Chiron's photo trace. The Divo edition is unchanged.
+- **Smoother shading:** `partNormals` smooths a painted closed body that sets no crease of its own across folds up to about 72 degrees (0.3; it was 57 degrees, 0.55). The "angular" bodies (C8, Revuelto, DeLorean and others) smooth up to about 37 degrees (0.8; they were 0.94, about 20 degrees), so their panels read as curved paint instead of flat facets while sharp creases stay sharp.
+- **Not done:** the owner asked for every older car to be redesigned to the GT40's standard. Only the Chiron is rebuilt; the C8, Revuelto and the rest keep their bodies (shading only). Their floating details (side blades and intakes) are not fixed yet.
+
+---
+
 # For Codex: v110.85 (branch `v110-beta`)
 
 v110.85 is car and bike work from the owner's list: engines under panels, cabin view, turbo sound, Rennsport hood and lettering, the Miata's LS engine, RaptorTrax and G-Class sizes, a 3D bike first-person view, and three bikes back in the garage. It has not been deployed by Claude. Confirm **V110.85 BETA** / **v110.85** (five labels).

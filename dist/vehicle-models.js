@@ -366,7 +366,7 @@ function fleetSpec(P,D){
  const plan=z=>{const fr=D.fr,rr=D.rr;let k=1;if(z>half-fr){const t=(z-(half-fr))/fr;k=mix(1,D.tipF,Math.pow(t,D.pf||2.2));}else if(z<-half+rr){const t=((-half+rr)-z)/rr;k=mix(1,D.tipR,Math.pow(t,D.pr||2.2));}
   const base=mix(D.Wr,D.Wf,smooth((z-zR)/(zF-zR)));const waist=1-D.waist*Math.exp(-Math.pow((z-(zF+zR)/2)/((zF-zR)*.28),2));return base*waist*k;};
  const roofHalf=z=>{const pts=[[rw,D.cBase],[roofR,D.roof-.01],[(roofF+roofR)/2,D.roof],[roofF,D.roof+.01],[ws,D.aBase]].sort((a,b)=>a[0]-b[0]);return curvedProfile(pts,clamp(z,rw,ws));};
- const S={l:D.L,flatFront:!!D.flatFront,angular:!!D.angular,crease:D.angular?.94:undefined,archShape:D.archShape,endRound:D.endRound||.05,endRoundRear:D.endRoundRear||.06,zF,zR,
+ const S={l:D.L,flatFront:!!D.flatFront,angular:!!D.angular,crease:D.angular?.8:undefined/* v110.84: .94 left angular bodies (C8, Revuelto) in flat facets */,archShape:D.archShape,endRound:D.endRound||.05,endRoundRear:D.endRoundRear||.06,zF,zR,
   arches:[{z:zF,y:D.wheels[0].R,r:D.wheels[0].R+(D.archGap||.045),wall:D.wall||.6},{z:zR,y:D.wheels[1].R,r:D.wheels[1].R+(D.archGap||.045),wall:D.wall||.6}],
   W:plan,
   yb:z=>z>half-.35?mix(D.floor,D.noseBottom,smooth((z-(half-.35))/.35)):z<-half+.35?mix(D.floor,D.tailBottom,smooth(((-half+.35)-z)/.35)):D.floor,
@@ -1746,9 +1746,16 @@ Object.assign(editions.chiron,{name:'Red Carbon',base:'#6a1620',accent:'#16181c'
     decal.rear(m,[[-1.02,.10],[1.02,.10],[.98,.46],[.40,.48],[-.40,.48],[-.98,.46]],'trim',blk,.0014);
     for(const x of [-.75,-.5,-.28,.28,.5,.75])panel(m,[[x,.10,-half+.40],[x,.10,-half-.06],[x,.42,-half-.06],[x,.14,-half+.40]],.016,'trim');
     decal.rear(m,roundRect(0,.30,.52,.12,.02),'metal','#a9b0b6',.0026);for(const x of [-.18,-.06,.06,.18])decal.rear(m,roundRect(x,.30,.10,.08,.015),'grille','#06080a',.0034);
-    const yw=topY(sec,-half+.35,0)+.12;wing2(m,{span:1.0,chord:.36,z:-half+.48,y:yw,thick:.04,col:blk,gurney:red,plates:{above:.04,below:.10,col:blk},mounts:[-.22,.22],swan:true,mountZ:-half+.55,mountCol:blk,base:(x,z)=>topY(sec,z,x)});
+    const yw=topY(sec,-half+.35,0)+.12;if(E.plain){const z=-half+.30;box(m,0,topY(sec,z,0)-.005,z,1.56,.035,.26,'trim',blk);box(m,0,topY(sec,z,0)+.028,z-.11,1.56,.012,.05,'trim',blk);}
+    else wing2(m,{span:1.0,chord:.36,z:-half+.48,y:yw,thick:.04,col:blk,gurney:red,plates:{above:.04,below:.10,col:blk},mounts:[-.22,.22],swan:true,mountZ:-half+.55,mountCol:blk,base:(x,z)=>topY(sec,z,x)});
    }},E.base,E,detail);
   return m;};
+ /* v110.84 (owner: "the bugatti divo looks excellent, but the normal bugatti looks bad"): the Chiron is built on the Divo's
+  * body (the same car underneath) in its own paint, with a carbon lower body and C-line, quiet dark accents instead of red,
+  * and its flush rear spoiler instead of the Divo's fixed wing. Its own photo trace (vehicle-fit FIT.chiron) still fits the
+  * roof line to the Chiron's. */
+ FLEET.chiron=(paint,ed,detail)=>{const m=FLEET.divo(paint,{...editions.chiron,base:paint,accent:'#16181c',second:'#30353b',wheel:'#1b1d21',plain:true},detail);
+  m.variantId='chiron';m.name=C.chiron.name;m.cabin='bugatti';m.edition=null;return m;};
 }
 
 /* ===================== Revision batch 3 (2026-11-05 night) ========================= */
@@ -3630,9 +3637,13 @@ function partNormals(part){
  // a densely sampled bumper. Equal weights over-emphasised tiny fan triangles
  // and made otherwise smooth lips look saw-toothed in the lit preview.
  const adjacent=part.v.map(()=>[]);for(const f of part.faces)for(let j=0;j<f.i.length;j++){const i=f.i[j],a=norm(sub(part.v[f.i[(j+f.i.length-1)%f.i.length]],part.v[i])),b=norm(sub(part.v[f.i[(j+1)%f.i.length]],part.v[i])),angle=Math.acos(clamp(dot(a,b),-1,1));adjacent[i].push({f,angle});}
+ /* v110.84 (owner: "the ford gt looks beautifully smooth ... can all the cars be like that?"): a painted body that sets no
+ * crease of its own shades smooth across folds up to about 72 degrees (it was 57), so a coarse body reads as curved
+ * paint instead of flat facets; the crisp feature lines that matter are built as separate trim and decal parts. */
+ const creaseOf=part.crease??(part.closed&&part.material==='paint'&&part.component==='body'?.3:.55);
  return part.faces.map(f=>f.i.map(i=>{
   if(f.unlit||part.v.length<30)return f.normal;
-  let sum=[0,0,0];for(const other of adjacent[i])if(dot(f.normal,other.f.normal)>(part.crease??.55))sum=add(sum,other.f.normal.map(n=>n*((f.smoothWeight??part.smoothWeight)==='uniform'?1:other.angle)));return norm(sum);
+  let sum=[0,0,0];for(const other of adjacent[i])if(dot(f.normal,other.f.normal)>creaseOf)sum=add(sum,other.f.normal.map(n=>n*((f.smoothWeight??part.smoothWeight)==='uniform'?1:other.angle)));return norm(sum);
  }));
 }
 function faces(m){
