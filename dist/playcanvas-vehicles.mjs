@@ -238,7 +238,7 @@ const RIM_STYLES = {
 };
 const WHEEL_STYLE = { porsche: 'twin', mustang: 'multi', corvette: 'y', amg: 'twin', revuelto: 'y', gtr: 'mesh', supra: 'twin', civic: 'multi', rsq8: 'blade', g63: 'offroad',
   raptor: 'offroad', chiron: 'blade', jesko: 'y', zonda: 'mesh', miata: 'blade', hellcat: 'multi', roadster: 'six', gt40: 'multi', batmobile: 'offroad', c6z06: 'six', g35: 'blade', delorean: 'multi', beetle: 'mesh', camaro: 'y',
-  f150: 'offroad', towtruck: 'six', schoolbus: 'six', jeep: 'offroad', hummerev: 'offroad', limo: 'multi', paddywagon: 'six', coachcar: 'six', lowrider: 'mesh', golfcart: 'six', tank: 'offroad' };
+  f150: 'offroad', towtruck: 'six', schoolbus: 'six', jeep: 'offroad', hummerev: 'offroad', limo: 'multi', paddywagon: 'six', coachcar: 'six', lowrider: 'mesh', golfcart: 'six', tank: 'offroad', gokart: 'six', gokart_weighted: 'six', baller: 'six' };
 const TRAFFIC_WHEEL = { sedan: 'multi', hatch: 'blade', suv: 'twin', van: 'blade', kei: 'twin', pickup: 'offroad', sport: 'y' };
 
 /* one tapered, bevelled bar along a path; xAt(t) is the face's depth, so the rim can be dished toward the hub */
@@ -605,12 +605,23 @@ export const GARAGE = {
   coachcar: { name: "Coach's car + TGS trailer", mass: 2300, power: 202000, traction: 8, brake: 10, top: 180, noEdition: true, paint: 'silver' },
   lowrider: { name: "Lowrider ('64 hardtop)", mass: 1650, power: 224000, traction: 7.6, brake: 9.5, top: 190, noEdition: true, paint: '#6d1f9c' },
   golfcart: { name: 'Golf cart', mass: 360, power: 3700, traction: 6, brake: 7, top: 32, noEdition: true, paint: '#e7e9ea' },
-  tank: { name: 'Battle tank', mass: 6500, power: 1100000, traction: 9, brake: 8, top: 70, noEdition: true, paint: '#5b6340' }
+  tank: { name: 'Battle tank', mass: 6500, power: 1100000, traction: 9, brake: 8, top: 70, noEdition: true, paint: '#5b6340' },
+  // v110.92: small vehicles. An entry with editionOf is the special edition of that vehicle (a tick in the garage, not a list
+  // entry); wheelbase: the handling wheelbase for one-wheeled rides (their bike rig stands on two tyres in one place)
+  scooter: { name: 'Electric scooter', mass: 110, power: 3500, traction: 6, brake: 7, top: 40, bike: true, noEdition: true, pose: 'stand', paint: 'black', editionName: 'OneWheel' },
+  onewheel: { name: 'OneWheel board', mass: 100, power: 3000, traction: 6, brake: 6, top: 32, bike: true, noEdition: true, pose: 'board', paint: 'black', editionOf: 'scooter', wheelbase: .9 },
+  vespa_pizza: { name: 'Vespa GTS 310 · pizza delivery', mass: 260, power: 18000, traction: 5.6, brake: 8.0, top: 125, bike: true, noEdition: true, pose: 'scooter', paint: '#9cc9c2', editionOf: 'vespa' },
+  gokart: { name: 'Go-kart', mass: 165, power: 11000, traction: 9.5, brake: 9, top: 95, noEdition: true, paint: '#c3202b', noPanels: true, editionName: 'Weighted' },
+  gokart_weighted: { name: 'Go-kart · weighted', mass: 240, power: 11000, traction: 10.5, brake: 9, top: 90, noEdition: true, paint: '#c3202b', noPanels: true, editionOf: 'gokart' },
+  baller: { name: 'Roll-cage ball', mass: 420, power: 60000, traction: 8, brake: 8, top: 110, noEdition: true, paint: '#ffb020', noPanels: true, editionName: 'Hamster wheel' },
+  hamster: { name: 'Hamster wheel', mass: 120, power: 2500, traction: 6, brake: 6, top: 28, bike: true, noEdition: true, pose: 'run', paint: '#ffb020', editionOf: 'baller', wheelbase: 1.4 }
 };
-GARAGE.rennsport = { ...GARAGE.porsche, ...GARAGE.rennsport, noEdition: false, editionOf: 'porsche' };   // v110.84: the 911's special edition, not a car of its own in the list
+GARAGE.rennsport = { ...GARAGE.porsche, ...GARAGE.rennsport, noEdition: false, editionOf: 'porsche' };
+GARAGE.vespa.editionName = 'Pizza delivery';   // v110.92: its edition is the vespa_pizza entry
+export const variantOf = base => Object.keys(GARAGE).find(k => GARAGE[k].editionOf === base);   // v110.84: the 911's special edition, not a car of its own in the list
 /* v110.84: the garage tabs */
 export const CATEGORY = { raptor: 'trucks', rsq8: 'suvs', g63: 'suvs', ninja: 'bikes', panigale: 'bikes', fatboy: 'bikes', vespa: 'bikes',
-  f150: 'trucks', hummerev: 'trucks', towtruck: 'utility', jeep: 'suvs', coachcar: 'suvs', schoolbus: 'utility', limo: 'utility', paddywagon: 'utility', tank: 'utility', golfcart: 'small' };
+  f150: 'trucks', hummerev: 'trucks', towtruck: 'utility', jeep: 'suvs', coachcar: 'suvs', schoolbus: 'utility', limo: 'utility', paddywagon: 'utility', tank: 'utility', golfcart: 'small', scooter: 'small', gokart: 'small', baller: 'small' };
 export const categoryOf = id => CATEGORY[GARAGE[id]?.editionOf || id] || 'cars';
 export const CATEGORIES = [['cars', 'Cars'], ['trucks', 'Trucks'], ['suvs', 'SUVs'], ['bikes', 'Bikes'], ['utility', 'Utility'], ['small', 'Small'], ['fantasy', 'Fantasy']];
 export const PAINTS = { silver: '#c8d3d2', red: '#c8261d', blue: '#75a7c6', yellow: '#ffe476', lime: '#c4ef6a', purple: '#c09aef',
@@ -720,7 +731,7 @@ export function buildRennsport(app, opts = {}) { return buildCar(app, { ...opts,
 function bikeWheels(model) {
   const bb = p => { const mn = [0, 1, 2].map(k => Math.min(...p.v.map(v => v[k]))), mx = [0, 1, 2].map(k => Math.max(...p.v.map(v => v[k]))); return { mn, mx }; };
   const tyres = model.parts.filter(p => p.material === 'rubber' && p.v.length).map(p => ({ p, ...bb(p) }))
-    .filter(t => t.mn[1] < .03 && t.mx[1] - t.mn[1] > .4);
+    .filter(t => t.mn[1] < .03 && t.mx[1] - t.mn[1] > .2);   // v110.92: down to a kick scooter's 10 in tyres
   const parts = new Set(), specs = [];
   for (const t of tyres) {
     const mine = new Set();
@@ -918,6 +929,7 @@ export function buildCar(app, { id = 'rennsport', paint = 'silver', special = fa
   if (!entry.bike) source.forget?.(raw);   // v110.80: the drawn meshes are made; a full garage kept every source model
   return {
     ...rig, bounds: b, cockpitShell, cockpitOuter, mirrorGlass: model.mirrorGlass, carId: id, entry, special: !rennsport && edition === true,
+    eye: model.eye,   // v110.92: open single seats (go-kart, cage ball) take the F1 cockpit view from this eye
     fit: cockpitFit(model), openTop, plow: modelId === 'raptor' && edition === true,   // RaptorTrax plows through traffic (v109)
     mass: rennsport ? undefined : entry.mass, perf: rennsport ? null : performance(entry),
     width: b.max[0], length: b.max[2] - b.min[2], drive: DRIVETRAIN[id] || 'rwd', lockMax: id === 'raptor' || id === 'g63' ? .52 : id === 'batmobile' ? .5 : .6,

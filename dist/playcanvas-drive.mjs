@@ -62,8 +62,8 @@ function buildPlayer(app, skyLayer) {
   const choice = chosenCar();
   garageUI(choice);
   const car = buildCar(app, { ...choice, detail: 2 });
-  if (car.bike) return { ...car, cabin: bikeView(app, car), wheelbase: Math.abs(car.wheels[0].center[2] - car.wheels[1].center[2]) };
-  if (car.carId === 'f1') { const ax = car.wheels.map(w => w.center[2]); return { ...car, cabin: f1Cockpit(app, car), wheelbase: Math.max(...ax) - Math.min(...ax) }; }   // v110.84
+  if (car.bike) return { ...car, cabin: bikeView(app, car), wheelbase: car.entry?.wheelbase ?? Math.abs(car.wheels[0].center[2] - car.wheels[1].center[2]) };
+  if (car.carId === 'f1' || car.eye) { const ax = car.wheels.map(w => w.center[2]); return { ...car, cabin: f1Cockpit(app, car), wheelbase: Math.max(...ax) - Math.min(...ax) }; }   // v110.84
   const cabin = buildCabin(app, car.body, skyLayer, { cockpitShell: car.cockpitShell, cockpitOuter: car.cockpitOuter, mirrorGlass: car.mirrorGlass,
     fit: car.carId === 'rennsport' ? null : car.fit, openTop: car.openTop,
     v109: car.carId === 'rennsport' ? null : { model: car.carId, special: !!car.special } });   // Claude: each car's own v109 interior   // Claude: enlarged mirror glass for the live feeds; cockpit fitted to the car

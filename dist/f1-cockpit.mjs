@@ -8,7 +8,8 @@ export function f1Cockpit(app, car) {
   const layer = new pc.Layer({ name: 'F1 cockpit' });
   app.scene.layers.insertOpaque(layer, app.scene.layers.layerList.length);
   // vehicle-models.js puts the visor's front at z 0.20, eye height 0.74 (rig space: x mirrored, so the middle stays 0)
-  const eye = new pc.Vec3(0, .745, .23);
+  // v110.92: other open single seats (the go-kart, the cage ball) give their own eye in the model's frame (x mirrored here)
+  const eye = car.eye ? new pc.Vec3(-car.eye[0], car.eye[1], car.eye[2]) : new pc.Vec3(0, .745, .23);
   return {
     layer, eye, triangles: 0,
     lookDrop: 1.6,          // nearly level: an F1 driver sits low and looks along the road over the nose

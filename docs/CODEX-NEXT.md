@@ -1,3 +1,16 @@
+# For Codex: v110.92 (branch `v110-beta`)
+
+v110.92 adds the small vehicles. It has not been deployed by Claude. Confirm **V110.92 BETA** / **v110.92** (five labels).
+
+- **New (`vehicle-models.js`, "Small vehicles (v110.92)"):** electric kick scooter (edition: OneWheel board), the Vespa's pizza-delivery edition (`vespa_pizza`), go-kart with a driver (edition: weighted kart with lead ballast), a 2 m roll-cage ball (edition: a hamster wheel you run inside). New rider poses `stand`, `board`, `run`.
+- **Editions as their own entries:** a GARAGE entry with `editionOf` is the base vehicle's special-edition tick, as the Rennsport already was (`variantOf` in `playcanvas-vehicles.mjs`; the garage's tick picks the variant or the base). OneWheel, pizza Vespa, weighted kart and hamster wheel use it.
+- **One-wheeled rides:** the bike rig stands on two tyres in the same place (one hidden in the other); `GARAGE[id].wheelbase` gives the handling a sensible wheelbase. The bike tyre filter now takes 10 in tyres.
+- **Open seats:** a model with `eye` (go-kart, cage ball) takes the F1 cockpit view from that eye (`f1-cockpit.mjs`, both drive pages).
+- **Tests:** all 26 pass; `damage-test` skips `noPanels` entries (go-kart, cage ball).
+- **Not done:** not ridden by hand; the hamster wheel's side spokes stay still while the rungs and tread turn.
+
+---
+
 # For Codex: v110.91 (branch `v110-beta`)
 
 v110.91 adds eleven utility vehicles. It has not been deployed by Claude. Confirm **V110.91 BETA** / **v110.91** (five labels).

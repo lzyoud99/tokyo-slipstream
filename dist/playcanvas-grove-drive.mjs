@@ -31,7 +31,7 @@ import { trafficDamage } from './grove-contact.mjs';
 import { signalLamp, signalStand } from './grove-fixtures.mjs';
 import { farBlock, roadLamp, roadPalm, truss } from './grove-roadside.mjs';
 import { buildAudio, engineFor } from './playcanvas-audio.mjs';
-import { GARAGE, PAINTS, buildCar, modelTrafficStyle, poseRig, trafficRig, performance as perfOf, categoryOf, CATEGORIES } from './playcanvas-vehicles.mjs';
+import { GARAGE, PAINTS, buildCar, modelTrafficStyle, poseRig, trafficRig, performance as perfOf, categoryOf, CATEGORIES, variantOf } from './playcanvas-vehicles.mjs';
 import { TRAFFIC_COLORS } from './playcanvas-traffic.mjs';
 import { buildBoxTruck } from './playcanvas-truck.mjs';
 import { furnishGarage, GARAGE_BENCH } from './grove-interiors.mjs';
@@ -67,8 +67,8 @@ const paintHex = p => PAINTS[p] || p;
 function bikeView(app, bike) { return bikeCockpit(app, bike); }   // playcanvas-bikecockpit.mjs
 function buildPlayer(app, skyLayer, choice) {
   const car = buildCar(app, { ...choice, detail: 2, rims: RIMS[choice.rims]?.colors || null, recolor: trimRecolor(choice.trim, paintHex(choice.paint)), calipers: caliperColors(choice.brakes || 0) });
-  if (car.bike) return { ...car, choice, cabin: bikeView(app, car), wheelbase: Math.abs(car.wheels[0].center[2] - car.wheels[1].center[2]) };
-  if (car.carId === 'f1') { const ax = car.wheels.map(w => w.center[2]); return { ...car, choice, cabin: f1Cockpit(app, car), wheelbase: Math.max(...ax) - Math.min(...ax) }; }   // v110.84: one seat, no road-car cabin
+  if (car.bike) return { ...car, choice, cabin: bikeView(app, car), wheelbase: GARAGE[choice.id]?.wheelbase ?? Math.abs(car.wheels[0].center[2] - car.wheels[1].center[2]) };
+  if (car.carId === 'f1' || car.eye) { const ax = car.wheels.map(w => w.center[2]); return { ...car, choice, cabin: f1Cockpit(app, car), wheelbase: Math.max(...ax) - Math.min(...ax) }; }   // v110.84: one seat, no road-car cabin
   const cabin = buildCabin(app, car.body, skyLayer, { cockpitShell: car.cockpitShell, cockpitOuter: car.cockpitOuter, mirrorGlass: car.mirrorGlass,
     fit: car.carId === 'rennsport' ? null : car.fit, openTop: car.openTop,
     v109: car.carId === 'rennsport' ? null : { model: car.carId, special: !!car.special } });
@@ -1012,13 +1012,15 @@ async function boot() {
       const tab = bayTab || categoryOf(c.id), listId = GARAGE[c.id].editionOf || c.id;
       const roster = Object.entries(GARAGE).filter(([id, item]) => !item.editionOf && categoryOf(id) === tab).map(([id, item]) => `<option value="${id}">${esc(item.name)}</option>`).join('');
       const tabs = CATEGORIES.map(([k, label]) => `<button type="button" role="tab" data-tab="${k}" aria-selected="${k === tab}">${label}</button>`).join('');
-      const hasEdition = c.id === 'rennsport' || c.id === 'porsche' || (edition && !e.noEdition), editionLabel = c.id === 'rennsport' || c.id === 'porsche' ? 'Rennsport' : e.editionName || edition?.name;
+      // v110.92: an entry with editionOf is its base vehicle's special edition (the Rennsport, the OneWheel, the pizza Vespa...)
+      const variant = variantOf(listId), hasEdition = !!variant || (edition && !e.noEdition);
+      const editionLabel = c.id === 'rennsport' || c.id === 'porsche' ? 'Rennsport' : variant ? GARAGE[listId].editionName || GARAGE[variant].name : e.editionName || edition?.name;
       const stages = k => UPGRADES[k].map((u, i) => [i, u.name]);
       el.innerHTML = `<header><small>YOUR CAR</small><b>${esc(e.name)}</b><span class="bay-saved" ${savedAt && performance.now() - savedAt < 2500 ? '' : 'hidden'}>Saved ✓</span></header>
         <div class="bay-columns"><div>
         <div class="bay-tabs" role="tablist" aria-label="Vehicle type">${tabs}</div>
         <label class="bay-row"><span>Car</span><select id="carSelect" data-car aria-label="Car">${categoryOf(c.id) === tab ? '' : '<option value="" selected>Choose…</option>'}${roster}</select></label>
-        ${hasEdition ? `<label class="bay-row"><span>${esc(editionLabel)}</span><input type="checkbox" data-edition ${c.special || c.id === 'rennsport' ? 'checked' : ''}></label>` : ''}
+        ${hasEdition ? `<label class="bay-row"><span>${esc(editionLabel)}</span><input type="checkbox" data-edition ${c.special || GARAGE[c.id].editionOf ? 'checked' : ''}></label>` : ''}
         ${paintable ? `<div class="bay-row"><span>Paint</span><div class="bay-chips swatches">${chips('paint', Object.entries(PAINTS).map(([k, v]) => [k, k[0].toUpperCase() + k.slice(1), v]), c.paint)}<label class="bay-custom" style="--sw:${paintHex(c.paint)}"><i></i>Custom<input type="color" data-custom value="${/^#/.test(paintHex(c.paint)) ? paintHex(c.paint) : '#c8d3d2'}" aria-label="Custom paint"></label></div></div>` : `<p class="bay-note">${c.id === 'rennsport' ? 'Rennsport: its race livery stays on.' : 'Special edition: its own finish.'}</p>`}
         <div class="bay-row"><span>Wheels</span><div class="bay-chips swatches">${chips('rims', Object.entries(RIMS).map(([k, r]) => [k, r.name, r.colors ? r.colors.spokeFace : '#454b52']), c.rims)}</div></div>
         ${looks ? `<div class="bay-row"><span>Trim</span><div class="bay-chips">${chips('trim', Object.entries(TRIMS).map(([k, t]) => [k, t.name]), c.trim)}</div></div>` : ''}
@@ -1042,8 +1044,8 @@ async function boot() {
     el.addEventListener('change', ev => {
       if (ev.target.matches('[data-car]')) { if (!ev.target.value) return; bayTab = null; pickSoon(ev.target.value); if (GARAGE[ev.target.value]) showBanner(GARAGE[ev.target.value].name, 'Getting it ready', 3); }
       else if (ev.target.matches('[data-edition]') && state.mode === 'garage' && state.place === 'garage') {
-        const id = player.choice.id;
-        if (id === 'porsche' && ev.target.checked) pickSoon('rennsport'); else if (id === 'rennsport' && !ev.target.checked) pickSoon('porsche');
+        const id = player.choice.id, base = GARAGE[id].editionOf || id, variant = variantOf(base);
+        if (variant) pickSoon(ev.target.checked ? variant : base);
         else swapCar(visualOf(id, mods, ev.target.checked));
       }
       else if (ev.target.matches('[data-custom]')) commitMods({ paint: ev.target.value.toLowerCase() });

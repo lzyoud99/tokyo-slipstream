@@ -18,7 +18,8 @@ export const ENGINE_SPEC = {
   f1: { type: 'v6', boost: 'single', cover: '#2a2c30' }, c6z06: { type: 'v8', cover: '#b5222b' }, g35: { type: 'v6', cover: '#3a4047' }, delorean: { type: 'v6', cover: '#6f777d' }, beetle: { type: 'flat4', cover: '#2b3035' }, camaro: { type: 'v8', cover: '#2b3035' },
   f150: { type: 'v6', boost: 'twin', cover: '#2b3035' }, towtruck: { type: 'v8', cover: '#2b3035' }, schoolbus: { type: 'v8', cover: '#2b3035' }, jeep: { type: 'v6', cover: '#2b3035' },
   hummerev: { type: 'ev', cover: '#d9dcdf' }, limo: { type: 'v8', cover: '#2b3035' }, paddywagon: { type: 'v8', cover: '#2b3035' }, coachcar: { type: 'v6', cover: '#2b3035' },
-  lowrider: { type: 'v8', cover: '#c9ced3' }, golfcart: { type: 'ev', cover: '#d9dcdf' }, tank: { type: 'v12', cover: '#3a4033' }
+  lowrider: { type: 'v8', cover: '#c9ced3' }, golfcart: { type: 'ev', cover: '#d9dcdf' }, tank: { type: 'v12', cover: '#3a4033' },
+  gokart: { type: 'i4', cover: '#5a6067' }, gokart_weighted: { type: 'i4', cover: '#5a6067' }, baller: { type: 'ev', cover: '#d9dcdf' }
 };
 /* per bank: cylinders drawn, bank angle from vertical (degrees), bank count, spacing (m) */
 const LAYOUT = { i4: [4, 0, 1, .1], i6: [6, 0, 1, .1], v6: [3, 30, 2, .11], v8: [4, 45, 2, .112], v12: [6, 30, 2, .1], w16: [4, 45, 2, .14], flat6: [3, 84, 2, .118], flat4: [2, 84, 2, .118] };

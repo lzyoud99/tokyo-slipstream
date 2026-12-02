@@ -2703,6 +2703,120 @@ FLEET.vespa=(paint,ed,detail)=>{
  m.bounds={min:[-.38,0,-.98],max:[.38,1.20,.98]};m.seat={y:.80,z:-.30};m.bar={y:top[1]+.03,z:top[2]-.04,x:.33};m.peg={y:.30,z:.20,x:.16};
  return m;};
 
+/* ------------------------------ Small vehicles (v110.92) ---------------------------------------------------------------
+ * An electric kick scooter (edition: a one-wheeled board), the Vespa's pizza-delivery edition, a go-kart (edition: a
+ * weighted kart with lead ballast) and a rolling cage ball (edition: a hamster wheel you run inside). All drawn for this
+ * game; sizes are typical, rounded. Units: metres, x right, y up, z forward, origin on the ground at the middle. */
+// a ring of tube segments in the plane of u and v about c (steering wheels, cages)
+function ringTubes(m,c,u,v,r,tr,n,mat,col){const p=k=>c.map((x,i)=>x+r*(u[i]*Math.cos(k/n*PI*2)+v[i]*Math.sin(k/n*PI*2)));for(let k=0;k<n;k++)tubeN(m,p(k),p(k+1),tr,6,mat,col);}
+C.scooter={name:'Electric scooter',l:1.12,w:.50,h:1.20,ax:[(.56-.41)/1.12,(.56+.41)/1.12],roof:[.2,.35,.6,.75],belt:.6,nose:.6,tail:.8,cabin:'ninja',bike:true};
+FLEET.scooter=(paint,ed,detail)=>{
+ const m={id:'scooter',variantId:'scooter',name:C.scooter.name,l:1.12,w:.50,h:1.20,paint,parts:[],bike:true};
+ const RN=detail===0?10:16,R=.127,zF=.41,zR=-.41,GRIP='#1a1b1d',METAL='#3a3f45';
+ // the deck with its grip tape, the rear fender (its brake) and the rear wheel's hub motor
+ hardLoft(m,[[-.44,.10,.15,.07],[-.38,.085,.165,.085],[.24,.085,.165,.085],[.32,.10,.18,.07]].map(([z,yb,yt,hw])=>bikeRing(z,yb,yt,hw,{n:RN,p:3,topW:.95,botW:.9})),'paint');const deck=m.parts.at(-1);deck.component='body';
+ box(m,0,.165,-.07,.14,.006,.60,'rubber',GRIP);
+ hardLoft(m,[[-.32,.24,.26,.045],[-.42,.265,.285,.05],[-.53,.20,.22,.045]].map(([z,yb,yt,hw])=>bikeRing(z,yb,yt,hw,{n:8,topW:.9,botW:.9})),'paint');
+ decal.rear(m,[[.04,.17],[-.04,.17],[-.04,.20],[.04,.20]],'tail',undefined,.004);
+ bikeWheel(m,zR,R,.07,.07,{spokes:5,discs:[-.04],discR:.06},detail);
+ // front: the stem from the fork to the bars (folding joint), the bars and grips, a lamp; the fork, fender and wheel
+ const top=[0,1.12,.33];const tag=(from,kind)=>{for(let i=from;i<m.parts.length;i++)m.parts[i].steer=kind;};let at=m.parts.length;
+ for(const s of [-1,1])tubeN(m,[s*.045,R,zF],[s*.03,.30,zF-.03],.012,6,'metal',METAL);hardLoft(m,[[zF+.08,.22,.24,.04],[zF-.02,.27,.29,.045],[zF-.10,.22,.24,.04]].map(([z,yb,yt,hw])=>bikeRing(z,yb,yt,hw,{n:8})),'paint');
+ tag(at,'lower');at=m.parts.length;
+ tubeN(m,[0,.28,zF-.03],[0,top[1],top[2]],.022,10,'metal',METAL);box(m,-.03,.42,zF-.06,.06,.06,.06,'metal','#2b2d30');
+ tubeN(m,[-.24,top[1],top[2]],[.24,top[1],top[2]],.013,8,'metal',METAL);for(const s of [-1,1])tubeN(m,[s*.16,top[1],top[2]],[s*.25,top[1],top[2]],.02,8,'rubber','#151618');
+ blob(m,[0,top[1]-.05,top[2]+.03],.035,.03,.02,RN,'head','#f4f8ff');box(m,-.05,top[1]+.01,top[2]-.02,.10,.02,.05,'trim','#16181b');
+ tag(at,'upper');
+ bikeWheel(m,zF,R,.07,.07,{spokes:5},detail);
+ m.fork={axle:[0,R,zF],top};
+ for(const p of m.parts)if(p.crease==null&&p.faces[0]?.material!=='rubber')p.crease=.9;
+ m.bounds={min:[-.27,0,-.56],max:[.27,1.16,.56]};m.seat={y:1.0,z:-.05};m.bar={y:top[1],z:top[2],x:.22};m.peg={y:.17,z:-.05,x:.08};m.exhausts=[];
+ return m;};
+// One-wheeled board: one big tyre through the middle of the deck. A second, slightly smaller tyre hides inside the first,
+// so the game's two-wheel bike rig (front and rear) stands on it; the garage entry sets a sensible wheelbase for handling.
+C.onewheel={name:'OneWheel board',l:.75,w:.30,h:.35,ax:[.4999,.5001],roof:[.2,.35,.6,.75],belt:.6,nose:.6,tail:.8,cabin:'ninja',bike:true};
+FLEET.onewheel=(paint,ed,detail)=>{
+ const m={id:'onewheel',variantId:'onewheel',name:C.onewheel.name,l:.75,w:.30,h:.35,paint,parts:[],bike:true};
+ const R=.145,GRIP='#1a1b1d';
+ for(const s of [-1,1]){box(m,s*.125,.10,0,.03,.12,.74,'trim','#2b2e33');box(m,0,.20,s*.235,.25,.025,.27,'paint');box(m,0,.225,s*.235,.23,.004,.25,'rubber',GRIP);}
+ hardLoft(m,[[-.17,.30,.32,.11],[0,.33,.35,.12],[.17,.30,.32,.11]].map(([z,yb,yt,hw])=>bikeRing(z,yb,yt,hw,{n:10,topW:.95,botW:.95})),'paint');m.parts.at(-1).component='body';
+ decal.front(m,[[.05,.16],[-.05,.16],[-.05,.18],[.05,.18]],'head','#f4f8ff',.004);decal.rear(m,[[.05,.16],[-.05,.16],[-.05,.18],[.05,.18]],'tail',undefined,.004);
+ bikeWheel(m,-.001,R-.002,.08,.15,{spokes:6},detail);
+ const at=m.parts.length;bikeWheel(m,.001,R,.08,.17,{spokes:6},detail);void at;
+ m.fork={axle:[0,R,.001],top:[0,.6,.0012]};
+ m.bounds={min:[-.16,0,-.38],max:[.16,.36,.38]};m.seat={y:.95,z:0};m.bar={y:1.0,z:.25,x:.25};m.peg={y:.23,z:0,x:.10};m.exhausts=[];
+ return m;};
+// the Vespa with a delivery box on its rack: an insulated red box with a white lid band and a light on top
+C.vespa_pizza={...C.vespa,name:'Vespa GTS 310 · pizza delivery'};
+FLEET.vespa_pizza=(paint,ed,detail)=>{const m=FLEET.vespa(paint,ed,detail);m.id='vespa_pizza';m.variantId='vespa_pizza';m.name=C.vespa_pizza.name;
+ box(m,0,.84,-.74,.46,.40,.44,'trim','#c3202b');box(m,0,1.20,-.74,.47,.05,.45,'trim','#f2f2f0');box(m,0,1.25,-.74,.22,.08,.10,'trim','#f2f2f0');box(m,0,1.25,-.74,.16,.07,.006,'tail','#ffcf3a');
+ for(const s of [-1,1])box(m,s*.232,.95,-.74,.004,.14,.30,'trim','#f2f2f0');
+ m.bounds.max[1]=Math.max(m.bounds.max[1],1.35);m.bounds.min[2]=Math.min(m.bounds.min[2],-.98);return m;};
+// Go-kart: a flat tube chassis, a bucket seat, the nose cone and side pods, a single-cylinder engine on the right and a driver
+C.gokart={name:'Go-kart',l:1.85,w:1.38,h:1.0,ax:[(.925-.62)/1.85,(.925+.42)/1.85],roof:[.3,.4,.6,.7],belt:.62,nose:.3,tail:.6,cabin:'f1'};
+FLEET.gokart=(paint,ed,detail)=>{
+ const m={id:'gokart',variantId:'gokart',name:C.gokart.name,l:1.85,w:1.38,h:1.0,paint,parts:[],cabin:'f1'};
+ const N=detail===0?8:14,FR='#8b949b',BLK='#16181b',SUIT='#22313f',zF=.62,zR=-.42;
+ // chassis: two rails, cross members, the floor tray, front and rear bumpers
+ for(const s of [-1,1])path(m,[[s*.20,.07,.80],[s*.30,.07,.50],[s*.32,.07,-.30],[s*.40,.07,-.62]],.016,8,'metal',FR);
+ for(const z of [.50,.05,-.30,-.55])tubeN(m,[-.34,.07,z],[.34,.07,z],.014,6,'metal',FR);tubeN(m,[-.62,.12,zR],[.62,.12,zR],.022,10,'metal','#c9ced2');
+ box(m,0,.055,.40,.40,.01,.50,'trim',BLK);for(const s of [-1,1])path(m,[[s*.30,.07,-.62],[s*.40,.18,-.85],[-s*.0,.18,-.88]],.016,8,'metal',FR);
+ // bodywork in the paint: the nose cone over the front bumper, the side pods between the wheels, the front fairing
+ hardLoft(m,[[.95,.06,.16,.30],[.86,.04,.20,.42],[.70,.04,.20,.44],[.62,.06,.17,.36]].map(([z,yb,yt,hw])=>bikeRing(z,yb,yt,hw,{n:N,p:3,topW:.8,botW:.95})),'paint');const nose=m.parts.at(-1);nose.component='body';
+ for(const s of [-1,1])hardLoft(m,[[.28,.06,.16,.08],[.10,.05,.22,.10],[-.22,.05,.20,.09]].map(([z,yb,yt,hw])=>bikeRing(z,yb,yt,hw,{n:N,p:3,dx:s*.50})),'paint');
+ hardLoft(m,[[.62,.10,.34,.20],[.52,.10,.40,.22],[.44,.10,.36,.18]].map(([z,yb,yt,hw])=>bikeRing(z,yb,yt,hw,{n:N,p:2.6,topW:.7})),'paint');
+ decal.front(m,roundRect(0,.10,.22,.07,.02),'plate','#f2f2f0',.004);
+ // seat, steering column and wheel, pedals; the engine, chain guard and exhaust at the back right
+ hardLoft(m,[[.02,.08,.30,.17],[-.10,.08,.50,.19],[-.24,.10,.62,.18],[-.30,.30,.64,.15]].map(([z,yb,yt,hw])=>bikeRing(z,yb,yt,hw,{n:N,p:2.4,topW:.9,botW:.8})),'trim');m.parts.at(-1).faces.forEach(f=>f.color=BLK);
+ tubeN(m,[0,.12,.62],[0,.46,.30],.015,8,'metal',FR);ringTubes(m,[0,.48,.28],[1,0,0],[0,.6,-.8],.14,.016,detail===0?8:14,'trim',BLK);tubeN(m,[-.13,.48,.28],[.13,.48,.28],.012,6,'trim',BLK);
+ for(const s of [-1,1])box(m,s*.10,.08,.66,.06,.08,.02,'metal','#c9ced2');
+ box(m,.36,.09,-.32,.20,.26,.24,'metal','#5a6067');tubeN(m,[.36,.36,-.30],[.36,.46,-.30],.07,N,'metal','#7d868d');for(let k=0;k<4;k++)box(m,.36,.30+k*.04,-.30,.22,.012,.22,'metal','#9aa3aa');
+ path(m,[[.40,.24,-.20],[.56,.30,-.40],[.56,.30,-.70]],.025,8,'metal','#b8bfc5');box(m,.30,.10,-.46,.06,.10,.22,'trim',BLK);
+ // the driver: suit, gloves on the wheel, helmet (component 'helmet'), a dark visor
+ const st=m.parts.length;blob(m,[0,.56,-.14],.20,.22,.13,N,'trim',SUIT);
+ for(const s of [-1,1]){path(m,[[s*.18,.70,-.12],[s*.20,.55,.08],[s*.12,.48,.26]],.04,8,'trim',SUIT);blob(m,[s*.12,.48,.27],.035,.035,.035,8,'trim',BLK);path(m,[[s*.10,.36,-.10],[s*.12,.34,.20],[s*.10,.16,.50]],.055,8,'trim',SUIT);}
+ for(const p of m.parts.slice(st))p.component='driver';const hs=m.parts.length;
+ blob(m,[0,.88,-.12],.13,.14,.15,N,'paint',undefined);decal.front(m,roundRect(0,.89,.18,.06,.02),'glass','#1a2630',.002);
+ for(const p of m.parts.slice(hs))p.component='helmet';
+ for(const s of [-1,1])for(const [z,w] of [[zF,.13],[zR,.21]])wheelSet(m,{...W10,spokes:6,spoke:'#c9cfd3',face:'#9aa1a6',caliper:'#4a5157',R:.14,width:w,rim:.0635,disc:.05,caliperA:-PI/2,side:s,x:s*(z>0?.58:.62),z,slick:true},detail);
+ m.bounds={min:[-.75,0,-.95],max:[.75,1.04,.97]};m.exhausts=[[.56,.30,-.72,.025]];m.eye=[0,.90,-.01];
+ return m;};
+C.gokart_weighted={...C.gokart,name:'Go-kart · weighted'};
+FLEET.gokart_weighted=(paint,ed,detail)=>{const m=FLEET.gokart(paint,ed,detail);m.id='gokart_weighted';m.variantId='gokart_weighted';m.name=C.gokart_weighted.name;
+ // lead ballast bolted to the seat sides and the floor tray, yellow tie-down straps
+ for(const s of [-1,1]){box(m,s*.22,.24,-.18,.05,.14,.16,'metal','#4a4f55');box(m,s*.22,.24,-.18,.055,.02,.17,'trim','#e8b020');}
+ for(const z of [.30,.45])box(m,0,.065,z,.30,.05,.10,'metal','#4a4f55');return m;};
+// Rolling cage ball: a 2 m sphere of tubes around a seat, rolling on four inner wheels (the game's chassis)
+C.baller={name:'Roll-cage ball',l:2.04,w:2.04,h:2.02,ax:[.28,.72],roof:[.3,.4,.6,.7],belt:.62,nose:.3,tail:.6,cabin:'f1'};
+FLEET.baller=(paint,ed,detail)=>{
+ const m={id:'baller',variantId:'baller',name:C.baller.name,l:2.04,w:2.04,h:2.02,paint,parts:[],cabin:'f1'};
+ const N=detail===0?12:24,c=[0,1.0,0],BLK='#16181b';
+ // the cage: six lines of longitude and four of latitude, in the paint
+ for(let k=0;k<6;k++){const a=k/6*PI;ringTubes(m,c,[Math.cos(a),0,Math.sin(a)],[0,1,0],1.0,.022,N,'paint',undefined);}
+ for(const y of [-.62,-.22,.22,.62]){const r=Math.sqrt(1-y*y);ringTubes(m,[0,1.0+y,0],[1,0,0],[0,0,1],r,.02,N,'paint',undefined);}
+ m.parts.slice(0).forEach(p=>p.component='body');
+ // inside: an axle frame, the seat, the driver's harness bar, a light at the front, tail lamps at the back
+ tubeN(m,[-.6,.40,0],[.6,.40,0],.04,10,'metal','#8b949b');tubeN(m,[0,.40,-.5],[0,.40,.5],.04,10,'metal','#8b949b');
+ hardLoft(m,[[.10,.40,.62,.24],[-.10,.40,.98,.26],[-.24,.50,1.30,.24]].map(([z,yb,yt,hw])=>bikeRing(z,yb,yt,hw,{n:12,p:2.4,topW:.9})),'trim');m.parts.at(-1).faces.forEach(f=>f.color=BLK);
+ ringTubes(m,[0,1.05,.15],[1,0,0],[0,.7,-.7],.26,.025,12,'trim','#e8b020');blob(m,[0,1.0,.97],.08,.06,.03,12,'head','#f4f8ff');for(const s of [-1,1])blob(m,[s*.20,1.0,-.97],.05,.04,.02,10,'tail',undefined);
+ for(const s of [-1,1])for(const z of [.45,-.45])wheelSet(m,{...W10,spokes:5,spoke:'#3a4047',face:'#4a5157',caliper:'#3a4047',R:.26,width:.20,rim:.15,disc:.1,caliperA:-PI/2,side:s,x:s*.42,z},detail);
+ m.bounds={min:[-1.03,0,-1.03],max:[1.03,2.03,1.03]};m.exhausts=[];m.eye=[0,1.30,.12];
+ return m;};
+// Hamster wheel: a 2 m ring with rungs that you run inside. Two tyres again (one hidden in the other) for the bike rig.
+C.hamster={name:'Hamster wheel',l:2.0,w:.80,h:2.0,ax:[.4999,.5001],roof:[.2,.35,.6,.75],belt:.6,nose:.6,tail:.8,cabin:'ninja',bike:true};
+FLEET.hamster=(paint,ed,detail)=>{
+ const m={id:'hamster',variantId:'hamster',name:C.hamster.name,l:2.0,w:.80,h:2.0,paint,parts:[],bike:true};
+ const n=detail===0?24:48,R=1.0;
+ revolve(m,0,R,-.001,[[-.36,.952],[-.36,.998],[.36,.998],[.36,.952]],n,'rubber','#2b2e33');
+ revolve(m,0,R,.001,[[-.38,.95],[-.38,1.0],[.38,1.0],[.38,.95]],n,'rubber','#2b2e33');
+ for(const s of [-1,1])revolve(m,s*.38,R,0,[[-.012,.90],[-.012,1.0],[.012,1.0],[.012,.90]],n,'paint',undefined);
+ for(let k=0;k<(detail===0?16:32);k++){const a=k/(detail===0?16:32)*PI*2,y=R+Math.sin(a)*.93,z=Math.cos(a)*.93;tubeN(m,[-.37,y,z],[.37,y,z],.014,6,'metal','#c9ced2');}
+ for(const s of [-1,1])for(let k=0;k<6;k++){const a=k/6*PI*2;tubeN(m,[s*.38,R,0],[s*.38,R+Math.sin(a)*.9,Math.cos(a)*.9],.016,6,'paint',undefined);}
+ tubeN(m,[-.40,R,0],[.40,R,0],.03,10,'metal','#8b949b');
+ m.fork={axle:[0,R,.001],top:[0,R+.6,.0012]};
+ m.bounds={min:[-.42,0,-1.02],max:[.42,2.02,1.02]};m.seat={y:1.55,z:0};m.bar={y:1.05,z:.30,x:.25};m.peg={y:.10,z:0,x:.12};m.exhausts=[];
+ return m;};
+
 /* ------------------------------ v110.84: a Formula One car (current rules, no team) ----------------------------------
  * 5.6 m long, 2.0 m wide, 0.95 m to the top of the airbox, 3.6 m wheelbase, 18 in wheels (0.72 m slicks, 305 mm front,
  * 405 mm rear). An original livery in the chosen paint with carbon: no team, sponsor, number or lettering. Built in
@@ -2796,7 +2910,11 @@ const RIDER_POSES={
  // forward) and the scooter (upright, knees bent, feet on the floor)
  superbike:{hip:[0,.94,-.26],shoulder:[0,1.27,-.02],head:[0,1.37,.06],elbow:[.27,1.05,.20],hand:[.30,.82,.355],knee:[.25,.76,-.05],ankle:[.21,.43,-.22]},
  cruiser:{hip:[0,.76,-.22],shoulder:[0,1.26,-.24],head:[0,1.42,-.21],elbow:[.36,1.02,-.02],hand:[.42,1.04,.37],knee:[.27,.68,.18],ankle:[.33,.33,.42]},
- scooter:{hip:[0,.88,-.32],shoulder:[0,1.36,-.26],head:[0,1.52,-.22],elbow:[.30,1.08,-.02],hand:[.34,1.08,.43],knee:[.20,.78,.12],ankle:[.17,.34,.20]}};
+ scooter:{hip:[0,.88,-.32],shoulder:[0,1.36,-.26],head:[0,1.52,-.22],elbow:[.30,1.08,-.02],hand:[.34,1.08,.43],knee:[.20,.78,.12],ankle:[.17,.34,.20]},
+ // v110.92: standing on a kick scooter's deck, on a one-wheeled board, and running inside a hamster wheel
+ stand:{hip:[0,1.0,-.06],shoulder:[0,1.47,-.02],head:[0,1.63,.01],elbow:[.27,1.22,.14],hand:[.22,1.13,.32],knee:[.12,.58,-.02],ankle:[.10,.18,-.08]},
+ board:{hip:[0,.98,0],shoulder:[0,1.44,.02],head:[0,1.60,.04],elbow:[.30,1.15,.06],hand:[.34,.92,.10],knee:[.16,.58,.04],ankle:[.14,.24,0]},
+ run:{hip:[0,.96,-.05],shoulder:[0,1.40,.10],head:[0,1.55,.16],elbow:[.28,1.15,.25],hand:[.22,1.20,.40],knee:[.14,.55,.18],ankle:[.12,.12,-.12]}};
 
 /* ===== END FLEET ===== */
 function build(id,paint='#b6c6ce',special=false,detail=2){

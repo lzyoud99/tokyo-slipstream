@@ -9,7 +9,7 @@ const VM = globalThis.VehicleModels;
 let fail = 0; const out = (ok, n, info) => { if (!ok) fail++; console.log((ok ? 'OK  ' : 'FAIL') + ' ' + n.padEnd(56) + ' ' + info); };
 // 1. every garage car splits into all ten panels, each where it belongs
 { const bad = [];
-  for (const id of Object.keys(V.GARAGE)) { const e = V.GARAGE[id]; if (e.bike || id === 'f1') continue;   // v110.84: an F1 car has no doors or lids to split into a road car's ten panels
+  for (const id of Object.keys(V.GARAGE)) { const e = V.GARAGE[id]; if (e.bike || id === 'f1' || e.noPanels) continue;   // v110.84: an F1 car has no doors or lids to split into a road car's ten panels
     const model = VM.get(e.model || id, id === 'rennsport' ? null : '#c8d3d2', id === 'rennsport', 2), F = P.panelFrame(model, id === 'rennsport' ? V.RENNSPORT.wheels : V.measureWheels(model), V.cockpitFit(model));
     const cen = {}; for (const f of VM.faces(model)) { if (!f.points || f.fixed) continue; const c = [0, 1, 2].map(k => f.points.reduce((s, p) => s + p[k], 0) / f.points.length * (k === 0 ? -1 : 1)), nn = f.normal || [0, 0, 0], p = P.panelOf(c, [-nn[0], nn[1], nn[2]], F); if (!p) continue; (cen[p] ??= [0, 0, 0, 0]); for (let k = 0; k < 3; k++) cen[p][k] += c[k]; cen[p][3]++; }
     const z = p => cen[p] ? cen[p][2] / cen[p][3] : NaN, x = p => cen[p] ? cen[p][0] / cen[p][3] : NaN;
