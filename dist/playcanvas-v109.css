@@ -189,6 +189,9 @@ select option:checked { background: #2a3170; color: #ffffff; }
 .mode-card:is(:hover, :focus-visible) { border-color: var(--lime); }
 .mode-card[aria-current="true"] { border-color: var(--lime); box-shadow: inset 3px 0 0 var(--lime); }
 .mode-card[hidden] { display: none; }
+.mode-row { display: flex; gap: 6px; margin-top: 4px; }
+.mode-row button { flex: 1; padding: 6px 4px; border: 1px solid #3a4272; border-radius: 4px; color: var(--white); font: 700 10px var(--font); letter-spacing: .08em; text-transform: uppercase; }
+.mode-row button:is(:hover, :focus-visible) { border-color: var(--lime); }
 #qModes { width: auto; padding: 0 10px; font: 700 10px var(--font); letter-spacing: .12em; }
 :is(#leaveActivity) {
   padding: 5px 8px;

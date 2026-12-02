@@ -2,6 +2,7 @@ import { installLookSensitivity } from './camera-look.mjs';
 import { compassHeading } from './grove-workshop.mjs';
 import { bikeCockpit } from './playcanvas-bikecockpit.mjs';
 import { f1Cockpit } from './f1-cockpit.mjs';
+import { buildTracks, trackSurface, TRACKS } from './f1-tracks.mjs';
 import { buildHeightMap } from './grove-flight.mjs';
 import { updateJets, airborne, JETS } from './roadster-jets.mjs';
 import { dev, installDevMenu } from './dev-menu.mjs';
@@ -470,6 +471,11 @@ async function boot() {
   const world = buildGroveWorld(app, data, design, raster, terrain, roadGraph.lights);
   const textCanvas = world.textCanvas;
   const highway = buildHighway(app, textCanvas);
+  // v110.84: the F1 circuits, each a place of its own (f1-tracks.mjs)
+  const tracks = buildTracks(app, { pc, Geometry, attach, material, asphaltMaterial });
+  const trackSurf = Object.fromEntries(Object.entries(tracks).map(([k, t]) => [k, trackSurface(t.track, SURFACE, S)]));
+  const LAP_KEY = 'slipstream-f1-laps', laps = (() => { try { return JSON.parse(localStorage.getItem(LAP_KEY)) || {}; } catch { return {}; } })();
+  const f1lap = { s: null, t: 0, armed: false, last: null };
   const showroom = buildShowroom(app, textCanvas);
   const loadMs = performance.now() - t0;
   // the drive surface: the raster plus the props it cannot hold (posts, poles, gantry legs: grove-colliders.mjs)
@@ -728,7 +734,7 @@ async function boot() {
   const garageSurface = (x, z) => showroom.solidAt(x, z) ? WALL : FLOOR;
   // v110.47 (QA): thin solids as exact shapes against the car's rectangle, in their height band (grove-colliders box())
   const obstacle = (x, z, h, B, L) => { const alt = state.jet ? state.jet.alt : 0; return world.props.box(x, z, h, B, L, alt, alt + (player.bounds?.max?.[1] || 1.35)); };
-  const vehicle = () => Object.assign(player, { world: { surfaceAt: state.place === 'highway' ? highwaySurface : state.place === 'garage' ? garageSurface : hasJets() ? jetSurfaceAt : surfaceAt,
+  const vehicle = () => Object.assign(player, { world: { surfaceAt: state.place === 'track' ? trackSurf[state.track] : state.place === 'highway' ? highwaySurface : state.place === 'garage' ? garageSurface : hasJets() ? jetSurfaceAt : surfaceAt,
     obstacle: state.place === 'roam' ? obstacle : state.place === 'highway' && state.jet ? (x, z, h, B, L) => highwayObstacle(x, z, h, B, L, state.jet.alt, state.jet.alt + (player.bounds?.max?.[1] || 1.35)) : null } });
   const RUN_KEY = 'tokyo-slipstream-grove-i95-run', GARAGE_HINT = byId('startHint').textContent;
   const run = { score: 0, combo: 0, comboT: 0, best: 0, distance: 0, startZ: 0 };
@@ -967,6 +973,7 @@ async function boot() {
     lap.current = null;
     state.place = name;
     world.setVisible(name === 'roam'); highway.setVisible(name === 'highway'); showroom.setVisible(name === 'garage');
+    for (const [k, t] of Object.entries(tracks)) t.setVisible(name === 'track' && state.track === k);   // v110.84
     if (phase2) phase2.interiorRoot.enabled = name === 'interior';
     // the residents' garage is indoors: no sun shadows (cascade acne blotched the paint at some showroom angles)
     sun.light.castShadows = name !== 'garage';
@@ -978,8 +985,8 @@ async function boot() {
     effects.clear(); dust.clear(); byId('banner').hidden = true; bannerT = 0;
     document.body.classList.toggle('in-garage', name === 'garage');      // in the room (driving or parked); in-bay: parked
     byId('minimap').hidden = name !== 'roam';
-    byId('placeName').textContent = name === 'garage' ? 'Garage' : name === 'highway' ? 'I-95 North' : name === 'interior' ? (phase2?.inside?.name || 'Inside') : 'The Grove';
-    app.scene.fog.end = name === 'highway' ? 900 : 640;
+    byId('placeName').textContent = name === 'track' ? (TRACKS[state.track]?.name || 'Circuit') : name === 'garage' ? 'Garage' : name === 'highway' ? 'I-95 North' : name === 'interior' ? (phase2?.inside?.name || 'Inside') : 'The Grove';
+    app.scene.fog.end = name === 'highway' ? 900 : name === 'track' ? 1100 : 640;
     chaseYaw = null;
     flash();
   }
@@ -1078,6 +1085,32 @@ async function boot() {
     player.cabin.setView(state.view === 'cockpit');
     audio.start(); audio.started = true;
   }
+  /* v110.84: an F1 circuit, in the car you have, from anywhere. Laps are timed from the start line; the best lap is kept */
+  function startTrack(id) {
+    if (state.place === 'interior' || !tracks[id]) return;
+    if (state.place === 'highway') endRun();
+    activities?.cancelRun(); phase2?.onGarage(); clearThrown(); player.root.enabled = true; playerShadow.enabled = true; bay.show(false);
+    state.mode = 'driving'; byId('startPanel').hidden = true;
+    state.track = id; place('track');
+    const sp = tracks[id].track.spawn(0); setPose(sp.x, sp.z, sp.heading, 0);
+    Object.assign(f1lap, { s: null, t: 0, armed: false, last: null });
+    player.cabin.setView(state.view === 'cockpit'); clearInput();
+    audio.start(); audio.started = true;
+    showBanner(TRACKS[id].name, 'Cross the line to start a lap · Esc for modes', 3);
+  }
+  function trackStep(dt) {
+    const T = tracks[state.track]; if (!T) return; T.update(state.x, state.z);
+    const q = T.track.progress(state.x, state.z); if (!q) return;
+    f1lap.t += dt;
+    if (q.s > T.track.L * .45 && q.s < T.track.L * .55) f1lap.armed = true;   // halfway round: the next line crossing is a lap
+    if (f1lap.s !== null && f1lap.s > T.track.L - 80 && q.s < 80) {
+      if (f1lap.armed && f1lap.started) { const time = f1lap.t; f1lap.last = time; const best = laps[state.track];
+        if (!best || time < best) { laps[state.track] = time; try { localStorage.setItem(LAP_KEY, JSON.stringify(laps)); } catch {} showBanner('Best lap', fmtLap(time), 3); } else showBanner('Lap', fmtLap(time), 2.5); }
+      f1lap.t = 0; f1lap.armed = false; f1lap.started = true;
+    }
+    f1lap.s = q.s;
+  }
+  const fmtLap = t => Math.floor(t / 60) + ':' + (t % 60).toFixed(2).padStart(5, '0');
   let garageCooldown = 0, highwayCooldown = 0, doorOpen = 0;
 
   // ---- I-95 traffic
@@ -1424,6 +1457,7 @@ async function boot() {
       if (spot) setPose(spot[0], spot[1], spot[2], 0); else { const e = design.garage.exit; setPose(e.x, e.z, e.heading); garageCooldown = 2.5; }
     }
     else if (state.place === 'highway') setPose(LANES[2], state.z, 0, 0);
+    else if (state.place === 'track') { const t = tracks[state.track].track, q = t.nearest(state.x, state.z); if (q) setPose(t.c[q.i][0], t.c[q.i][1], t.head[q.i], 0); }
     effects.clear(); dust.clear(); chaseYaw = null;
     if (state.place !== 'roam') player.repair?.();
   }
@@ -1468,10 +1502,10 @@ async function boot() {
     const C = T.center, n = C.length, a = C[n - 12], b = C[n - 10];   // just before the line, facing it
     if (startAt(a[0], a[1], Math.atan2(b[0] - a[0], b[1] - a[1]))) showBanner('Regatta Park dirt loop', 'Drift and set a lap time. The clock starts at the line.', 4);
   }
-  const inActivity = () => state.place === 'highway' || (state.place === 'roam' && (!!activities?.active || lap.on));
+  const inActivity = () => state.place === 'highway' || state.place === 'track' || (state.place === 'roam' && (!!activities?.active || lap.on));
   function leaveActivity() {
     if (!inActivity()) return;
-    const was = state.place === 'highway' ? 'Endless I-95' : activities?.active ? 'Bayshore Precision' : 'Dirt loop';
+    const was = state.place === 'track' ? TRACKS[state.track]?.name || 'Circuit' : state.place === 'highway' ? 'Endless I-95' : activities?.active ? 'Bayshore Precision' : 'Dirt loop';
     const e = design.garage.exit;
     if (startAt(e.x, e.z, e.heading)) showBanner('Free roam', was + ' ended', 2.5);
   }
@@ -1661,6 +1695,7 @@ async function boot() {
         if (state.z > REBASE_AT) rebaseHighway();
         highway.update(state.z);
       }
+      else if (state.place === 'track') { trackStep(dt); if (bannerT > 0) { bannerT -= dt; if (bannerT <= 0) byId('banner').hidden = true; } }
       else if (state.place === 'garage') garageTriggers(dt);
     } else if (state.mode === 'onfoot') {
       // v110.44 on foot (grove-phase2.mjs): the district keeps living round you
@@ -1775,6 +1810,9 @@ async function boot() {
         const e = exitOf(state.z + 200), toExit = Math.max(0, Math.round(e.z0 - state.z));
         hud.innerHTML = `I-95 RUN<br><b>${Math.round(run.score).toLocaleString('en-US')}</b> pts${run.combo > 1 ? ` · combo ×${run.combo}` : ''}<br>${(run.distance / 1000).toFixed(2)} km` +
           `<br>Next exit: ${e.type.title}${e.type.open ? '' : ' (soon)'} · ${toExit} m`;
+      } else if (state.place === 'track') {
+        hud.hidden = false; const best = laps[state.track];
+        hud.innerHTML = `${(TRACKS[state.track]?.name || '').toUpperCase()}<br>Lap <b>${f1lap.started ? fmtLap(f1lap.t) : 'cross the line'}</b><br>Last ${f1lap.last ? fmtLap(f1lap.last) : '—'} · Best ${best ? fmtLap(best) : '—'}`;
       } else if (state.place === 'roam' && (lap.on || lap.best !== null)) {
         hud.hidden = !lap.on && state.surface !== 'dirt';
         const cur = lap.current !== null && lap.on ? lap.current.toFixed(1) + ' s' : 'cross the line';
@@ -1796,6 +1834,7 @@ async function boot() {
       get trafficCount() { return trafficCount; },
       setAuto(v) { auto = v; }, input: () => input(), hitWalker, overlay, mouseLook,
       freeCam(x, y, z, yaw, pitch) { if (!free.enabled) byId('freeCamera').click(); free.position.set(x, y, z); free.yaw = yaw; free.pitch = pitch; }, ragdolls, heightMap, jetFloor, driveOut, enterGarage, enterHighway, enterGarageDriving, leaveBay, commitMods, pickCar, get mods() { return mods; }, get showroom() { return showroom; }, get doorOpen() { return doorOpen; }, returnToGrove, startEndless, swapCar, setPose,
+      startTrack, get tracks() { return tracks; }, f1lap,
       teleport(x, z, h, speed = 0) { setPose(x, z, h, speed); chaseYaw = null; },
       setView(v) { if (state.view !== v) changeCamera(); },
       look(x, y, z, tx, ty, tz) { if (!free.enabled) toggleFree(); free.position.set(x, y, z); const dx = tx - x, dy = ty - y, dz = tz - z; free.yaw = Math.atan2(dx, dz); free.pitch = Math.atan2(dy, Math.hypot(dx, dz)); },
@@ -1811,13 +1850,14 @@ async function boot() {
   const leaveButton = byId('leaveActivity');
   function syncActivities() {
     leaveButton.hidden = !inActivity();
-    for (const id of ['playRoam', 'playPrecision', 'playLoop', 'playEndless']) byId(id).removeAttribute('aria-current');
-    const now = !inActivity() ? 'playRoam' : state.place === 'highway' ? 'playEndless' : activities?.active ? 'playPrecision' : 'playLoop';
-    if (state.place === 'roam' || state.place === 'highway') byId(now)?.setAttribute('aria-current', 'true');
+    for (const id of ['playRoam', 'playPrecision', 'playLoop', 'playEndless', 'playTracks']) byId(id)?.removeAttribute('aria-current');
+    const now = !inActivity() ? 'playRoam' : state.place === 'track' ? 'playTracks' : state.place === 'highway' ? 'playEndless' : activities?.active ? 'playPrecision' : 'playLoop';
+    if (state.place === 'roam' || state.place === 'highway' || state.place === 'track') byId(now)?.setAttribute('aria-current', 'true');
   }
   const toRoam = () => { if (inActivity()) leaveActivity(); };
   for (const [id, go] of [['playRoam', toRoam], ['playGarage', () => tryGarage()], ['playPrecision', () => { toRoam(); beginPrecision(); }], ['playLoop', () => { toRoam(); beginLoop(); }], ['playEndless', () => { toRoam(); startEndless(); }], ['leaveActivity', leaveActivity]])
     byId(id).addEventListener('click', event => { event.currentTarget.blur(); if (paused) setPaused(false); else if (overlayOpen()) return; go(); syncActivities(); });
+  for (const b of document.querySelectorAll('[data-track]')) b.addEventListener('click', event => { event.currentTarget.blur(); if (paused) setPaused(false); startTrack(b.dataset.track); syncActivities(); });
   byId('qModes')?.addEventListener('click', event => { event.currentTarget.blur(); if (paused) setPaused(false); else { setPaused(true); syncActivities(); } });
   // Bayshore Precision, its panel and map layers, and the dressing round the garage and workshop
   activities = await installActivities({ pc, app, world, raster, S, terrain, design, state, phase2, slots, byId, showBanner, Geometry, attach, material,

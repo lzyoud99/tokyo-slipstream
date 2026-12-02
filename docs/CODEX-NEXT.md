@@ -1,3 +1,15 @@
+# For Codex: v110.88 (branch `v110-beta`)
+
+v110.88 adds three F1 circuits (Miami, Monaco, Spa) as places of their own, like the endless I-95, with timed laps. It has not been deployed by Claude. Confirm **V110.88 BETA** / **v110.88** (five labels).
+
+- **`f1-tracks.mjs`:** each circuit is a closed curve through hand-drawn points, scaled to the real lap length (5.412, 3.337 and 7.004 km). The layouts are drawn from the circuits' well-known shapes, not traced from a map, and they are flat (Spa's hills are not modelled). Width 14 / 10 / 14 m; run-off paved (Miami), street walls close in (Monaco, Armco 1.6 m beyond the kerb), grass and tyre walls far out (Spa). Kerbs on the corners, edge lines, a start line, ten grid boxes, a light gantry, grandstands and a pit building; buildings along Monaco's walls, a stadium in Miami's infield, a forest at Spa.
+- **Surface:** `trackSurface` gives road, kerb, run-off, or solid exactly beyond the drawn walls (by distance from the middle line). Walls are not drawn where an inside offset would fold back over the track.
+- **In the game:** Esc / MODES has an F1 circuits card with Miami, Monaco and Spa. `startTrack(id)` starts on the grid in the car you have; R resets to the middle line; Leave or Free roam goes back to free roam; G to the garage. The lap starts when you cross the line; the best lap per circuit is kept in `slipstream-f1-laps`.
+- **Tests:** `tracks-test.mjs` (added to the run list): lap length, no part of a circuit near another, every corner at least 6.5 m radius, road / kerb / wall where drawn, grid slots on the road, lap progress.
+- **Not done:** no other cars on the circuits; no elevation; lap timing was checked by reading the code, not in a played lap (the test browser was in the background); layouts are approximate.
+
+---
+
 # For Codex: v110.87 (branch `v110-beta`)
 
 v110.87 adds a Formula One car (no team) to the garage, with a one-seat cockpit view. It has not been deployed by Claude. Confirm **V110.87 BETA** / **v110.87** (five labels).
