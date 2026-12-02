@@ -237,7 +237,8 @@ const RIM_STYLES = {
   six: { n: 6, arms: [[[0, 0, .022], [.35, 0, .034], [.8, 0, .042], [1, 0, .05]]] }
 };
 const WHEEL_STYLE = { porsche: 'twin', mustang: 'multi', corvette: 'y', amg: 'twin', revuelto: 'y', gtr: 'mesh', supra: 'twin', civic: 'multi', rsq8: 'blade', g63: 'offroad',
-  raptor: 'offroad', chiron: 'blade', jesko: 'y', zonda: 'mesh', miata: 'blade', hellcat: 'multi', roadster: 'six', gt40: 'multi', batmobile: 'offroad', c6z06: 'six', g35: 'blade', delorean: 'multi', beetle: 'mesh', camaro: 'y' };
+  raptor: 'offroad', chiron: 'blade', jesko: 'y', zonda: 'mesh', miata: 'blade', hellcat: 'multi', roadster: 'six', gt40: 'multi', batmobile: 'offroad', c6z06: 'six', g35: 'blade', delorean: 'multi', beetle: 'mesh', camaro: 'y',
+  f150: 'offroad', towtruck: 'six', schoolbus: 'six', jeep: 'offroad', hummerev: 'offroad', limo: 'multi', paddywagon: 'six', coachcar: 'six', lowrider: 'mesh', golfcart: 'six', tank: 'offroad' };
 const TRAFFIC_WHEEL = { sedan: 'multi', hatch: 'blade', suv: 'twin', van: 'blade', kei: 'twin', pickup: 'offroad', sport: 'y' };
 
 /* one tapered, bevelled bar along a path; xAt(t) is the face's depth, so the rim can be dished toward the hub */
@@ -373,6 +374,14 @@ export function wheelGeometry(spec) {
       fixed.satin.polygon(q, col.caliper);
       fixed.satin.polygon([...q].reverse(), col.caliper);
     }
+  }
+  // v110.91: spiked lug nuts (the F-150): a chrome cone on each of six lugs and a long one on the hub, pointing out
+  if (spec.spikes) {
+    const cone = (cy, cz, r, len) => { const n = 10, x0 = X(hw * .9), tip = [X(hw * .9 + len), cy, cz];
+      for (let j = 0; j < n; j++) { const a = j / n * Math.PI * 2, b = (j + 1) / n * Math.PI * 2, p = t => [x0, cy + Math.sin(t) * r, cz + Math.cos(t) * r], tri = [p(a), p(b), tip];
+        spin.metal.polygon(tri, '#dfe3e6'); spin.metal.polygon([...tri].reverse(), '#dfe3e6'); } };
+    for (let k = 0; k < 6; k++) { const a = k / 6 * Math.PI * 2; cone(Math.sin(a) * .095, Math.cos(a) * .095, .022, .16); }
+    cone(0, 0, .05, .26);
   }
   return { spin: one ? { satin: one } : spin, fixed };
 }
@@ -584,13 +593,26 @@ export const GARAGE = {
   fatboy: { name: 'Harley-Davidson Fat Boy', mass: 400, power: 70000, traction: 7.2, brake: 9.4, top: 190, bike: true, noEdition: true, pose: 'cruiser', paint: 'black' },
   vespa: { name: 'Vespa GTS 310', mass: 250, power: 18000, traction: 5.6, brake: 8.0, top: 129, bike: true, noEdition: true, pose: 'scooter', paint: '#9cc9c2' },
   // Secret (v109): unlocked by typing "bat" three times in a row; the classic edition has no wheel parts.
-  batmobile: { name: 'Batmobile · The Batman (2022)', mass: 2000, power: 567000, traction: 8.6, brake: 11.4, top: 320, noEdition: true }
+  batmobile: { name: 'Batmobile · The Batman (2022)', mass: 2000, power: 567000, traction: 8.6, brake: 11.4, top: 320, noEdition: true },
+  // v110.91: utility vehicles (vehicle-models.js); built to size, so none of them is in vehicle-real.mjs
+  f150: { name: 'Ford F-150 (spiked rims)', mass: 2300, power: 298000, traction: 8.2, brake: 10, top: 180, noEdition: true, paint: 'black' },
+  towtruck: { name: 'Tow truck (motorcycle ramp)', mass: 4200, power: 261000, traction: 7, brake: 8.5, top: 150, noEdition: true, paint: '#e7e9ea' },
+  schoolbus: { name: 'School bus', mass: 6500, power: 224000, traction: 6.5, brake: 7.5, top: 120, paint: '#f4b320', editionName: 'Battle Bus' },
+  jeep: { name: 'Jeep Wrangler', mass: 1950, power: 213000, traction: 7.8, brake: 9.6, top: 170, paint: '#2c4a7a', editionName: 'Jurassic Park' },
+  hummerev: { name: 'GMC Hummer EV', mass: 4100, power: 745000, traction: 9.5, brake: 10, top: 170, paint: '#e7e9ea', editionName: 'Cybertruck' },
+  limo: { name: 'Presidential limousine', mass: 6000, power: 330000, traction: 7.5, brake: 9, top: 160, noEdition: true, paint: 'black' },
+  paddywagon: { name: 'Paddy wagon', mass: 3600, power: 260000, traction: 7.2, brake: 9, top: 150, noEdition: true, paint: '#e7e9ea' },
+  coachcar: { name: "Coach's car + TGS trailer", mass: 2300, power: 202000, traction: 8, brake: 10, top: 180, noEdition: true, paint: 'silver' },
+  lowrider: { name: "Lowrider ('64 hardtop)", mass: 1650, power: 224000, traction: 7.6, brake: 9.5, top: 190, noEdition: true, paint: '#6d1f9c' },
+  golfcart: { name: 'Golf cart', mass: 360, power: 3700, traction: 6, brake: 7, top: 32, noEdition: true, paint: '#e7e9ea' },
+  tank: { name: 'Battle tank', mass: 6500, power: 1100000, traction: 9, brake: 8, top: 70, noEdition: true, paint: '#5b6340' }
 };
 GARAGE.rennsport = { ...GARAGE.porsche, ...GARAGE.rennsport, noEdition: false, editionOf: 'porsche' };   // v110.84: the 911's special edition, not a car of its own in the list
 /* v110.84: the garage tabs */
-export const CATEGORY = { raptor: 'trucks', rsq8: 'suvs', g63: 'suvs', ninja: 'bikes', panigale: 'bikes', fatboy: 'bikes', vespa: 'bikes' };
+export const CATEGORY = { raptor: 'trucks', rsq8: 'suvs', g63: 'suvs', ninja: 'bikes', panigale: 'bikes', fatboy: 'bikes', vespa: 'bikes',
+  f150: 'trucks', hummerev: 'trucks', towtruck: 'utility', jeep: 'suvs', coachcar: 'suvs', schoolbus: 'utility', limo: 'utility', paddywagon: 'utility', tank: 'utility', golfcart: 'small' };
 export const categoryOf = id => CATEGORY[GARAGE[id]?.editionOf || id] || 'cars';
-export const CATEGORIES = [['cars', 'Cars'], ['trucks', 'Trucks'], ['suvs', 'SUVs'], ['bikes', 'Bikes']];
+export const CATEGORIES = [['cars', 'Cars'], ['trucks', 'Trucks'], ['suvs', 'SUVs'], ['bikes', 'Bikes'], ['utility', 'Utility'], ['small', 'Small'], ['fantasy', 'Fantasy']];
 export const PAINTS = { silver: '#c8d3d2', red: '#c8261d', blue: '#75a7c6', yellow: '#ffe476', lime: '#c4ef6a', purple: '#c09aef',
   black: '#0d0e10', navy: '#2c4a7a', pink: '#f06aa8' };
 
@@ -799,7 +821,7 @@ export function buildCar(app, { id = 'rennsport', paint = 'silver', special = fa
   // v110.41: the painted shell is cut into body panels (vehicle-panels.mjs): each face goes to the panel it sits on,
   // measured from this car's axles, wheels, beltline and glass; the shell keeps the rest (roof, pillars, sills, glass)
   const fitP = cockpitFit(model), wheelsP = rennsport ? RENNSPORT.wheels : measureWheels(model), PFR = panelFrame(model, wheelsP, fitP);
-  const panelKey = perFace(face => { const pts = face.points || [], n = face.normal || [0, 0, 0]; if (!pts.length) return null;
+  const panelKey = perFace(face => { const pts = face.points || [], n = face.normal || [0, 0, 0]; if (!pts.length || face.fixed) return null;   // v110.91: a towed trailer stays on
     // faces are in the model's own frame (+x = the car's right); the rig mirrors x (+x = left), and so do the panels
     const c = [0, 0, 0]; for (const q of pts) { c[0] -= q[0] / pts.length; c[1] += q[1] / pts.length; c[2] += q[2] / pts.length; }
     const own = panelOf(c, [-n[0], n[1], n[2]], PFR); if (own !== null || face.material === 'glass' || n[1] < .5) return own;
@@ -829,12 +851,12 @@ export function buildCar(app, { id = 'rennsport', paint = 'silver', special = fa
   const shellGroups = partsToGeometry(source, shown, skipPart, [0, 0, 0], face => glassCut(face) || deck(face), true, recolor);
   const shellOuter = geometryMeshes(app.graphicsDevice, shellGroups);
   const cockpitShell = shellOuter.meshes.map(([mesh]) => mesh);
-  const offroad = ['g63', 'raptor', 'rsq8'].includes(modelId), measured = rennsport ? RENNSPORT.wheels : measureWheels(model);
+  const offroad = ['g63', 'raptor', 'rsq8', 'f150', 'jeep', 'hummerev', 'tank'].includes(modelId), measured = rennsport ? RENNSPORT.wheels : measureWheels(model);
   const specs = measured.map(w => ({
     ...w,
     geometry: { R: w.R, width: w.width, rim: rennsport ? RENNSPORT.rim : w.R * (offroad ? .58 : .66), disc: w.disc,
       spokes: rennsport || modelId === 'porsche' ? 10 : offroad ? 6 : 5, side: w.side, detail: 2,
-      style: rennsport ? 'multi' : WHEEL_STYLE[modelId] || 'multi', tread: rennsport ? 'slick' : ['g63', 'raptor'].includes(modelId) ? 'offroad' : 'road',
+      style: rennsport ? 'multi' : WHEEL_STYLE[modelId] || 'multi', tread: rennsport ? 'slick' : ['g63', 'raptor', 'f150', 'jeep', 'hummerev'].includes(modelId) ? 'offroad' : 'road', spikes: modelId === 'f150',
       caliperA: w.front ? -2.05 : -2.15,
       colors: { ...(offroad ? { caliper: '#3a3f44', caliperFace: '#4d5359' } : { caliper: '#c4232f', caliperFace: '#de3a43' }), ...(rims || {}), ...(calipers || {}) } }
   }));

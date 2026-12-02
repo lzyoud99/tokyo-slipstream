@@ -26,7 +26,8 @@ export const CHASSIS = {
 };
 export const CLASS_OF = { rennsport: 'track', porsche: 'sport', corvette: 'sport', gtr: 'sport', supra: 'sport', amg: 'sport', revuelto: 'track', chiron: 'track',
   jesko: 'track', zonda: 'track', gt40: 'track', c6z06: 'sport', g35: 'road', delorean: 'road', beetle: 'road', camaro: 'muscle', roadster: 'sport', miata: 'sport', civic: 'road', mustang: 'muscle', hellcat: 'muscle', rsq8: 'suv', g63: 'suv', raptor: 'truck',
-  batmobile: 'heavy', ninja: 'bike' };
+  batmobile: 'heavy', ninja: 'bike',
+  f150: 'truck', towtruck: 'truck', schoolbus: 'truck', jeep: 'suv', hummerev: 'truck', limo: 'heavy', paddywagon: 'truck', coachcar: 'suv', lowrider: 'muscle', golfcart: 'road', tank: 'heavy' };
 
 /* corners: [[x, z], ...] wheel contact points in the body frame (FL, FR, RL, RR order is not required) */
 export function makeSuspension({ mass = 1400, corners, cls = 'road', overrides = {} }) {

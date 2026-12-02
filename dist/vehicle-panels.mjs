@@ -17,7 +17,7 @@
  * nearest the hit (steering pull, lost grip). Engine at 0 stalls the car: it coasts and brakes normally. A dead
  * engine smoulders; a further heavy hit, or a fire left burning, can end in a rare catastrophic explosion. */
 export const PANELS = ['bumperF', 'hood', 'fenderFL', 'fenderFR', 'doorL', 'doorR', 'fenderRL', 'fenderRR', 'lidR', 'bumperR'];
-export const ENGINE = { f1: 'mid', corvette: 'mid', porsche: 'rear', rennsport: 'rear', revuelto: 'mid', chiron: 'mid', jesko: 'mid', zonda: 'mid', gt40: 'mid', delorean: 'rear', beetle: 'rear', roadster: 'ev' };   // others: front
+export const ENGINE = { f1: 'mid', corvette: 'mid', porsche: 'rear', rennsport: 'rear', revuelto: 'mid', chiron: 'mid', jesko: 'mid', zonda: 'mid', gt40: 'mid', delorean: 'rear', beetle: 'rear', roadster: 'ev', hummerev: 'ev', golfcart: 'ev', tank: 'rear' };   // others: front
 /* v110.47: about 2.6x sturdier than before. Impulse j ~ mass x speed change: a 1.5 t car into a wall at 50 km/h is
  * ~21 kN s, which now dents the bumper (it used to leave it hanging); it takes a 100 km/h hit to work a panel loose and
  * repeated heavy hits (or one very big one) to tear it off. Doors hang on two hinges and a latch: the toughest. */

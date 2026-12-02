@@ -15,7 +15,10 @@ export const ENGINE_SPEC = {
   jesko: { type: 'v8', boost: 'twin', cover: '#3a3327' }, revuelto: { type: 'v12', cover: '#c8651f' }, zonda: { type: 'v12', cover: '#a9adb2' },
   chiron: { type: 'w16', boost: 'twin', cover: '#24303f' }, gtr: { type: 'v6', boost: 'twin', cover: '#a3262c' }, supra: { type: 'i6', boost: 'single', cover: '#26282c' },
   civic: { type: 'i4', boost: 'single', cover: '#a3262c' }, miata: { type: 'i4', cover: '#8f949a' }, roadster: { type: 'ev', cover: '#d9dcdf' }, gt40: { type: 'v8', cover: '#2a4f86' },
-  f1: { type: 'v6', boost: 'single', cover: '#2a2c30' }, c6z06: { type: 'v8', cover: '#b5222b' }, g35: { type: 'v6', cover: '#3a4047' }, delorean: { type: 'v6', cover: '#6f777d' }, beetle: { type: 'flat4', cover: '#2b3035' }, camaro: { type: 'v8', cover: '#2b3035' }
+  f1: { type: 'v6', boost: 'single', cover: '#2a2c30' }, c6z06: { type: 'v8', cover: '#b5222b' }, g35: { type: 'v6', cover: '#3a4047' }, delorean: { type: 'v6', cover: '#6f777d' }, beetle: { type: 'flat4', cover: '#2b3035' }, camaro: { type: 'v8', cover: '#2b3035' },
+  f150: { type: 'v6', boost: 'twin', cover: '#2b3035' }, towtruck: { type: 'v8', cover: '#2b3035' }, schoolbus: { type: 'v8', cover: '#2b3035' }, jeep: { type: 'v6', cover: '#2b3035' },
+  hummerev: { type: 'ev', cover: '#d9dcdf' }, limo: { type: 'v8', cover: '#2b3035' }, paddywagon: { type: 'v8', cover: '#2b3035' }, coachcar: { type: 'v6', cover: '#2b3035' },
+  lowrider: { type: 'v8', cover: '#c9ced3' }, golfcart: { type: 'ev', cover: '#d9dcdf' }, tank: { type: 'v12', cover: '#3a4033' }
 };
 /* per bank: cylinders drawn, bank angle from vertical (degrees), bank count, spacing (m) */
 const LAYOUT = { i4: [4, 0, 1, .1], i6: [6, 0, 1, .1], v6: [3, 30, 2, .11], v8: [4, 45, 2, .112], v12: [6, 30, 2, .1], w16: [4, 45, 2, .14], flat6: [3, 84, 2, .118], flat4: [2, 84, 2, .118] };

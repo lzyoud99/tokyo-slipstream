@@ -1,3 +1,14 @@
+# For Codex: v110.91 (branch `v110-beta`)
+
+v110.91 adds eleven utility vehicles. It has not been deployed by Claude. Confirm **V110.91 BETA** / **v110.91** (five labels).
+
+- **New vehicles (`vehicle-models.js`, "Utility vehicles (v110.91)"):** F-150 with spiked lug nuts (the Raptor's body; the spikes are on the 3D wheels, `wheelGeometry` `spec.spikes`), tow truck with a stowed motorcycle ramp and a rear boom, short school bus (edition: an armoured battle bus of this game's own design: plated windows, ram, roof rack), Jeep (edition: Jurassic Park livery), Hummer EV (edition: Cybertruck, its own model `cybertruck` through `editions.hummerev.model`), presidential limousine with flags, paddy wagon, coach's SUV towing a dinghy trailer (trailer faces carry `fixed: 'trailer'`, so they never become a loose panel), lowrider on wire wheels, golf cart and a tank (hidden corner wheels inside the tracks carry it). Built to size; none is in `vehicle-real.mjs`.
+- **Garage:** new tabs Utility, Small and Fantasy (`CATEGORIES`); GARAGE stats, wheel styles, borrowed engine sounds (`playcanvas-audio.mjs`), suspension classes, engine layouts and panel layouts for each.
+- **Tests:** all 26 pass; `damage-test` skips `fixed` faces like the game does.
+- **Not done:** not driven by hand; the tank's turret does not turn; the battle bus edition's balloon-free look is deliberate (no game's bus is copied). This is a private game: names would need renaming or permission before any public or paid release.
+
+---
+
 # For Codex: v110.90 (branch `v110-beta`)
 
 v110.90 opens Miami International for flying. It has not been deployed by Claude. Confirm **V110.90 BETA** / **v110.90** (five labels).
