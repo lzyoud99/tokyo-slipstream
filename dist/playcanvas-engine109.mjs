@@ -116,7 +116,8 @@ const ENGINES={
  ninja:{n:4,offs:EV(4),banks:ALT(4),pipes:[110,182],lp:.50,tone:.9,rasp:.3,sc:.03,scRatio:9.5,red:14000},       // H2: supercharged inline-four
  panigale:{n:4,offs:[0,90/720,290/720,380/720],banks:[0,0,1,1],pipes:[120,200],lp:.46,tone:1.0,rasp:.35,red:16000}, // Desmosedici V4 'Big Bang' twin-pulse
  fatboy:{n:2,offs:[0,315/720],banks:[0,1],pipes:[360,560],lp:.16,tone:1.3,rasp:.25,red:5500,amp:[1.15,1]},     // 45-degree V-twin potato-potato
- vespa:{n:1,offs:[0],banks:[0],pipes:[180,300],lp:.38,tone:.8,rasp:.3,red:8500}                                // 310 cc single
+ vespa:{n:1,offs:[0],banks:[0],pipes:[180,300],lp:.38,tone:.8,rasp:.3,red:8500},
+ f1:{n:6,offs:EV(6),banks:ALT(6),pipes:[120,210],lp:.46,tone:.92,rasp:.22,turbo:.4,red:13000}                   // v110.84: 1.6 V6 turbo hybrid, high revving                                // 310 cc single
 };
 const CARS={
  porsche:{name:'Porsche 911 Turbo S',caption:'PORSCHE 911',trim:'TURBO S / 992',length:544,mass:1640,power:478000,drag:.68,traction:10.65,brake:12,stockTop:330,idle:850,redline:7200,cylinders:6,sound:0,width:.29,short:'911',gears:[67,110,158,207,260,318,390,475]},
@@ -137,6 +138,7 @@ const CARS={
  panigale:{name:'Ducati Panigale V4 R',caption:'DUCATI PANIGALE',trim:'V4 R / DESMOSEDICI STRADALE',length:255,width:.112,mass:290,power:177000,drag:.36,traction:10.9,brake:11.8,stockTop:320,idle:1300,redline:16000,cylinders:4,sound:4,bike:true,style:'sport',short:'V4 R',gears:[120,165,210,252,290,335],art:true},
  fatboy:{name:'Harley-Davidson Fat Boy',caption:'HARLEY FAT BOY',trim:'MILWAUKEE-EIGHT 114 / CRUISER',length:288,width:.13,mass:410,power:70000,drag:.62,traction:6.5,brake:8.2,stockTop:180,idle:900,redline:5500,cylinders:8,sound:1,bike:true,style:'cruiser',short:'FAT BOY',gears:[55,85,112,138,162,185],art:true},
  vespa:{name:'Vespa GTS 310',caption:'VESPA GTS',trim:'SUPER SPORT 310 / SCOOTER',length:234,width:.11,mass:245,power:18000,drag:.45,traction:4.5,brake:7.5,stockTop:129,idle:1600,redline:8500,cylinders:4,sound:4,bike:true,style:'scooter',short:'VESPA',gears:[135],art:true},
+ f1:{name:'Formula One car',caption:'FORMULA ONE',trim:'1.6 V6 TURBO HYBRID',length:560,mass:798,power:740000,drag:.9,traction:17.5,brake:16,stockTop:345,idle:4000,redline:13000,cylinders:6,sound:0,width:.2,short:'F1',gears:[95,135,170,205,240,275,310,345]},
  jesko:{name:'Koenigsegg Jesko Absolut',caption:'KOENIGSEGG JESKO',trim:'ABSOLUT / 5.0 TWIN-TURBO V8 / 1,600 HP (E85)',length:552,width:.31,mass:1470,power:1193000,drag:.52,traction:12.5,brake:13.2,stockTop:531,idle:900,redline:8500,cylinders:8,sound:2,short:'JESKO',gears:[92,138,186,238,292,348,405,465,531],art:true},
  zonda:{name:'Pagani Zonda F',caption:'PAGANI ZONDA F',trim:'7.3 AMG V12 / 602 HP / 6-SPEED',length:532,width:.31,mass:1330,power:443000,drag:.74,traction:8.4,brake:12.8,stockTop:345,idle:900,redline:7500,cylinders:12,sound:6,short:'ZONDA',gears:[90,140,190,245,295,345],art:true},
  revuelto:{name:'Lamborghini Revuelto',caption:'LAMBORGHINI REVUELTO',trim:'V12 HYBRID / AWD',length:594,width:.305,mass:1870,power:747000,drag:.67,traction:12.1,brake:12.8,stockTop:355,idle:900,redline:9500,cylinders:12,sound:6,short:'REVUELTO',gears:[79,126,179,231,281,335,394,465]}

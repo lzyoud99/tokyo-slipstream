@@ -1,6 +1,7 @@
 import { installLookSensitivity } from './camera-look.mjs';
 import { compassHeading } from './grove-workshop.mjs';
 import { bikeCockpit } from './playcanvas-bikecockpit.mjs';
+import { f1Cockpit } from './f1-cockpit.mjs';
 import { buildHeightMap } from './grove-flight.mjs';
 import { updateJets, airborne, JETS } from './roadster-jets.mjs';
 import { dev, installDevMenu } from './dev-menu.mjs';
@@ -64,6 +65,7 @@ function bikeView(app, bike) { return bikeCockpit(app, bike); }   // playcanvas-
 function buildPlayer(app, skyLayer, choice) {
   const car = buildCar(app, { ...choice, detail: 2, rims: RIMS[choice.rims]?.colors || null, recolor: trimRecolor(choice.trim, paintHex(choice.paint)), calipers: caliperColors(choice.brakes || 0) });
   if (car.bike) return { ...car, choice, cabin: bikeView(app, car), wheelbase: Math.abs(car.wheels[0].center[2] - car.wheels[1].center[2]) };
+  if (car.carId === 'f1') { const ax = car.wheels.map(w => w.center[2]); return { ...car, choice, cabin: f1Cockpit(app, car), wheelbase: Math.max(...ax) - Math.min(...ax) }; }   // v110.84: one seat, no road-car cabin
   const cabin = buildCabin(app, car.body, skyLayer, { cockpitShell: car.cockpitShell, cockpitOuter: car.cockpitOuter, mirrorGlass: car.mirrorGlass,
     fit: car.carId === 'rennsport' ? null : car.fit, openTop: car.openTop,
     v109: car.carId === 'rennsport' ? null : { model: car.carId, special: !!car.special } });

@@ -2439,6 +2439,69 @@ FLEET.vespa=(paint,ed,detail)=>{
  m.bounds={min:[-.38,0,-.98],max:[.38,1.20,.98]};m.seat={y:.80,z:-.30};m.bar={y:top[1]+.03,z:top[2]-.04,x:.33};m.peg={y:.30,z:.20,x:.16};
  return m;};
 
+/* ------------------------------ v110.84: a Formula One car (current rules, no team) ----------------------------------
+ * 5.6 m long, 2.0 m wide, 0.95 m to the top of the airbox, 3.6 m wheelbase, 18 in wheels (0.72 m slicks, 305 mm front,
+ * 405 mm rear). An original livery in the chosen paint with carbon: no team, sponsor, number or lettering. Built in
+ * metres, z forward from the middle. The driver's helmet is its own part (component 'helmet') so the cockpit camera can
+ * hide it. There is no painted 'body' part, so nothing is dressed onto it as on a road car. */
+C.f1={name:'Formula One car',l:5.6,w:2.0,h:.97,ax:[(2.8-1.8)/5.6,(2.8+1.8)/5.6],roof:[.3,.4,.6,.7],belt:.62,nose:.3,tail:.6,cabin:'f1'};
+FLEET.f1=(paint,ed,detail)=>{
+ const m={id:'f1',variantId:'f1',name:C.f1.name,l:5.6,w:2.0,h:.97,paint,parts:[],cabin:'f1'};
+ const RN=detail===0?10:detail===1?14:22,CF='#15181c',CF2='#22262b',P=paint,ACC='#f2f2ee',zF=1.80,zR=-1.80,R=.36;
+ const ring=(z,yb,yt,hw,o={})=>bikeRing(z,yb,yt,hw,{n:RN,p:o.p||2.4,topW:o.topW??.8,botW:o.botW??.95,dx:o.dx||0});
+ // ---- the nose and the survival cell, the cockpit rim, the engine cover tapering to the gearbox
+ loft(m,[ring(2.62,.17,.23,.045),ring(2.45,.16,.30,.09),ring(2.15,.14,.40,.14),ring(1.80,.12,.50,.18),ring(1.45,.10,.58,.22),ring(1.05,.08,.63,.27,{topW:.7}),ring(.80,.08,.64,.30,{topW:.65})],'paint');
+ const nose=m.parts.at(-1);
+ // cockpit sides up to the shoulders, open on top round the driver
+ for(const s of [-1,1])loft(m,[[.80,.30],[.55,.31],[.20,.30],[-.10,.29]].map(([z,hw])=>[[s*hw,.08,z],[s*(hw+.02),.40,z],[s*(hw-.01),.62,z],[s*(hw-.07),.66,z],[s*(hw-.10),.60,z]]),'paint');
+ loft(m,[ring(-.10,.08,.70,.29,{topW:.55}),ring(-.35,.08,.82,.25,{topW:.5}),ring(-.70,.08,.80,.22,{topW:.45}),ring(-1.15,.10,.66,.17,{topW:.5}),ring(-1.60,.14,.50,.12),ring(-1.95,.18,.40,.08),ring(-2.15,.22,.34,.05)],'paint');
+ const cover=m.parts.at(-1);
+ loft(m,[[-.12,.80],[-.18,.92],[-.30,.95],[-.45,.93]].map(([z,y])=>ring(z,y-.14,y,.12,{topW:.85})),'paint');// the airbox over the driver's head
+ box(m,0,.92,-.13,.15,.08,.012,'grille','#07090b');// airbox intake
+ // shark fin to the rear wing, with an accent stripe
+ {const pts=[[-.45,.93],[-1.0,.88],[-1.6,.80],[-2.2,.78],[-2.2,.70],[-1.6,.62],[-1.0,.66],[-.45,.80]];const v=[];for(const x of [-.006,.006])for(const [z,y]of pts)v.push([x,y,z]);const n=pts.length;
+  const f=[Array.from({length:n},(_,i)=>i),Array.from({length:n},(_,i)=>2*n-1-i)];for(let i=0;i<n;i++)f.push([i,(i+1)%n,n+(i+1)%n,n+i]);solid(m,v,f,'paint',P);}
+ box(m,0,.80,-1.55,.016,.03,1.0,'accent',ACC);
+ // cockpit rim, headrest padding, the steering wheel and the driver (shoulders, helmet with its visor)
+ for(const s of [-1,1])tubeN(m,[s*.25,.645,.75],[s*.24,.66,-.10],.022,8,'trim',CF);tubeN(m,[-.25,.645,.75],[.25,.645,.75],.022,8,'trim',CF);
+ box(m,0,.52,-.16,.50,.18,.10,'trim','#2a2d31');
+ box(m,0,.50,.42,.26,.12,.05,'trim',CF2);for(const s of [-1,1])box(m,s*.10,.56,.40,.04,.04,.03,'trim','#c3202b');
+ blob(m,[0,.48,.15],.20,.08,.18,RN,'trim','#2a2f36');
+ const hs=m.parts.length;blob(m,[0,.73,.05],.12,.13,.14,RN,'paint',ACC);loft(m,[bikeRing(.165,.70,.77,.09,{n:8,topW:.7,botW:.8}),bikeRing(.12,.69,.79,.11,{n:8,topW:.7,botW:.8})],'glass');m.parts.at(-1).faces.forEach(f=>f.color='#101820');
+ for(let i=hs;i<m.parts.length;i++)m.parts[i].component='helmet';
+ // ---- the halo: a titanium hoop over the cockpit on a centre pillar ahead of the driver
+ {const hoop=[];for(let k=0;k<=10;k++){const a=Math.PI*(1+k/10),r=.30;hoop.push([Math.cos(a)*r,.84+Math.sin(a)*0,-.05+Math.sin(a)*-.26]);}
+  const H=[[-.30,.70,-.30],[-.30,.82,-.12],[-.22,.86,.10],[0,.88,.20],[.22,.86,.10],[.30,.82,-.12],[.30,.70,-.30]];path(m,H,.022,10,'trim',CF2);path(m,[[0,.88,.20],[0,.80,.48],[0,.66,.72]],.016,10,'trim',CF2);void hoop;}
+ // ---- sidepods with their inlets, mirrors on stalks
+ for(const s of [-1,1]){loft(m,[ring(.50,.10,.42,.06,{dx:s*.36}),ring(.38,.08,.52,.15,{dx:s*.45}),ring(.10,.08,.54,.17,{dx:s*.47,topW:.7}),ring(-.30,.08,.48,.15,{dx:s*.45}),ring(-.75,.08,.36,.11,{dx:s*.38}),ring(-1.20,.08,.24,.05,{dx:s*.28})],'paint');
+  box(m,s*.47,.22,.47,.20,.22,.02,'grille','#07090b');
+  tubeN(m,[s*.40,.52,.42],[s*.52,.66,.46],.012,6,'trim',CF);box(m,s*.56,.66,.47,.14,.06,.05,'trim',CF);box(m,s*.56,.66,.445,.12,.045,.004,'glass','#9fb4c4');}
+ // ---- floor, edge fins, the diffuser and the plank
+ loft(m,[[1.45,.36],[1.0,.62],[.4,.78],[-.8,.78],[-1.5,.62],[-1.9,.50]].map(([z,hw])=>[[-hw,.035,z],[-hw,.055,z],[hw,.055,z],[hw,.035,z]]),'trim');m.parts.at(-1).faces.forEach(f=>f.color=CF);
+ for(const s of [-1,1])box(m,s*.76,.055,-.30,.012,.06,1.4,'trim',CF);
+ for(let k=-3;k<=3;k++)panel(m,[[k*.10,.05,-1.85],[k*.10,.05,-2.45],[k*.10,.32,-2.45],[k*.10,.06,-1.85]],.012,'trim');
+ box(m,0,.05,-2.45,.84,.26,.02,'trim',CF2);box(m,0,.025,0,.30,.012,2.6,'trim','#7a5a3a');
+ // ---- front wing: four elements across the full width with end plates, an accent edge
+ for(const [j,y,z0,z1] of [[0,.075,2.58,2.80],[1,.105,2.50,2.62],[2,.135,2.44,2.53],[3,.165,2.40,2.46]]){box(m,0,y,(z0+z1)/2,1.88-j*.06,.018,z1-z0,j?'trim':'paint',j?CF:undefined);}
+ box(m,0,.09,2.795,1.86,.006,.01,'accent',ACC);
+ for(const s of [-1,1]){box(m,s*.96,.06,2.60,.014,.20,.42,'trim',CF);box(m,s*.96,.16,2.62,.016,.02,.40,'accent',ACC);}
+ for(const s of [-1,1])tubeN(m,[s*.06,.16,2.45],[s*.10,.12,2.50],.012,6,'trim',CF);// nose pylons
+ // ---- rear wing: main plane and flap between curved end plates, the beam wing, the swan-neck pylon, the rain light
+ for(const s of [-1,1]){box(m,s*.52,.42,-2.45,.014,.54,.42,'trim',CF);box(m,s*.52,.92,-2.45,.016,.04,.40,'accent',ACC);}
+ box(m,0,.79,-2.52,1.03,.025,.26,'paint');box(m,0,.88,-2.42,1.03,.018,.18,'trim',CF);box(m,0,.86,-2.37,1.03,.006,.03,'accent',ACC);
+ box(m,0,.42,-2.30,.98,.02,.16,'trim',CF);path(m,[[0,.40,-2.10],[0,.62,-2.30],[0,.80,-2.42]],.025,8,'trim',CF);
+ box(m,0,.30,-2.62,.10,.06,.03,'tail','#ff2020');
+ // ---- suspension: front and rear wishbones and push/pull rods to the uprights
+ for(const s of [-1,1])for(const [z,x] of [[zF,.70],[zR,.70]]){
+  for(const [y0,y1] of [[.30,.40],[.20,.16]]){tubeN(m,[s*.22,y0,z+.22],[s*x,y1,z],.012,6,'trim',CF);tubeN(m,[s*.22,y0,z-.22],[s*x,y1,z],.012,6,'trim',CF);}
+  tubeN(m,[s*.24,.18,z+.05],[s*x,.38,z],.010,6,'trim',CF);box(m,s*(x+.02),.28,z,.06,.24,.12,'trim','#2a2d31');}
+ // ---- wheels: 18 in rims, slick tyres
+ for(const s of [-1,1]){wheelSet(m,{...W10,spokes:10,spoke:'#1a1d21',face:'#2a2f35',barrel:'#16191c',caliper:'#2a2d31',lip:'#d9dde0',slick:true,side:s,x:s*.80,z:zF,R,width:.305,rim:.229,disc:.17,caliperA:-PI/2-.3},detail);
+  wheelSet(m,{...W10,spokes:10,spoke:'#1a1d21',face:'#2a2f35',barrel:'#16191c',caliper:'#2a2d31',lip:'#d9dde0',slick:true,side:s,x:s*.78,z:zR,R,width:.405,rim:.229,disc:.17,caliperA:PI/2+.3},detail);}
+ for(const p of m.parts)if(p.crease==null&&p.material==='paint')p.crease=.45;
+ m.bounds={min:[-1.0,0,-2.8],max:[1.0,.97,2.82]};m.seat={y:.40,z:.10};
+ return m;};
+
 /* Rider: tucked sport pose by default. Dimensions of an average adult in riding gear. */
 C.rider={name:'Rider',l:1,w:.6,h:1.6,ax:[.3,.7],roof:[.2,.35,.6,.75],belt:.6,nose:.6,tail:.8,cabin:'civic'};
 FLEET.rider=(paint,ed,detail,c)=>{const m={id:'rider',variantId:'rider',name:'Rider',l:1,w:.6,h:1.6,paint,parts:[]};const pose=c&&c.pose||RIDER_POSES.sport;

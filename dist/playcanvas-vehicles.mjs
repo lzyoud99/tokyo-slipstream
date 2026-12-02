@@ -575,6 +575,8 @@ export const GARAGE = {
   delorean: { name: 'DeLorean DMC-12', mass: 1290, power: 97000, traction: 7.9, brake: 10.2, top: 209, noEdition: true, paint: 'silver' },
   beetle: { name: 'Volkswagen Beetle', mass: 840, power: 40000, traction: 7.2, brake: 9.0, top: 135, paint: 'blue', editionName: 'Bumblebee' },
   camaro: { name: 'Chevrolet Camaro', mass: 1750, power: 318000, traction: 8.7, brake: 11.4, top: 285, paint: 'red', editionName: 'Bumblebee' },   // v110.84: Bumblebee is its special edition
+  // v110.84: a Formula One car (no team): high grip and downforce, light and very quick; stats are gameplay estimates
+  f1: { name: 'Formula One car', mass: 798, power: 740000, traction: 17.5, brake: 16, top: 345, noEdition: true, paint: '#c3202b' },
   // Bike: wheels found by geometry, a rider, and lean (playcanvas-physics leans it into turns).
   ninja: { name: 'Kawasaki Ninja H2', mass: 318, power: 179000, traction: 10.8, brake: 11.5, top: 330, bike: true, noEdition: true },
   // v110.84: back in the garage, finished as 3D bikes (vehicle-models.js); power, mass and top speed are gameplay estimates

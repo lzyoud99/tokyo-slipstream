@@ -1,3 +1,15 @@
+# For Codex: v110.87 (branch `v110-beta`)
+
+v110.87 adds a Formula One car (no team) to the garage, with a one-seat cockpit view. It has not been deployed by Claude. Confirm **V110.87 BETA** / **v110.87** (five labels).
+
+- **Model (`FLEET.f1` in `vehicle-models.js`):** 5.6 m long, 2.0 m wide, 3.6 m wheelbase, 18 in wheels on slicks (305 mm front, 405 mm rear). Nose and survival cell, cockpit rim, airbox, engine cover with a fin, halo, sidepods with inlets and mirrors, floor with edge fins, diffuser and plank, a four-element front wing and a rear wing with flap and beam wing, push/pull-rod suspension, a driver with a helmet. An original livery in the chosen paint with carbon: no team, sponsor, number or lettering. No painted `body` part, so `dressBody` leaves it alone.
+- **Garage:** `GARAGE.f1` (Cars tab): 798 kg, about 740 kW, grip 17.5, brakes 16, 345 km/h. Gameplay estimates, not tuned by hand.
+- **Cockpit (`f1-cockpit.mjs`):** the camera sits just ahead of the driver's visor, so the car's own 3D model is the view (wheel, halo pillar, nose, front tyres and wing). No road-car cabin is built for it (Grove and Bayshore).
+- **Sound and damage:** an F1 engine profile (1.6 V6 turbo, 13,000 rpm) and gearbox in `playcanvas-engine109.mjs`; a mid-mounted V6 under its cover (`vehicle-panels.mjs`, `vehicle-internals.mjs`). `damage-test.mjs` skips the road-car ten-panel check for it (no doors or lids).
+- **Not done:** the F1 tracks (Miami, Monaco, Spa) are next; the car has not been driven by hand.
+
+---
+
 # For Codex: v110.86 (branch `v110-beta`)
 
 v110.86 rebuilds the normal Bugatti Chiron and smooths the shading of the older cars' painted bodies. It has not been deployed by Claude. Confirm **V110.86 BETA** / **v110.86** (five labels).
