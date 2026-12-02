@@ -5,6 +5,7 @@ import { f1Cockpit } from './f1-cockpit.mjs';
 import { buildTracks, trackSurface, TRACKS } from './f1-tracks.mjs';
 import { BOATS, buildBoat, boatStep, fishPress, fishTick, WATER_Y } from './grove-boats.mjs';
 import { AIRCRAFT, buildAircraft, planeStep } from './grove-aircraft.mjs';
+import { craftAudio } from './grove-craft-audio.mjs';
 import { buildHeightMap } from './grove-flight.mjs';
 import { updateJets, airborne, JETS } from './roadster-jets.mjs';
 import { dev, installDevMenu } from './dev-menu.mjs';
@@ -496,13 +497,13 @@ async function boot() {
     boatCar = { x: state.x, z: state.z, heading: state.heading };
     const heading = Math.atan2(spot[0] - marinaAt.x, spot[1] - marinaAt.z);
     state.boat = { id, spec, e: boatEntity(id), b: { x: spot[0], z: spot[1], heading, u: 0, v: 0, yaw: 0, plane: 0, t: 0 } };
-    state.boat.e.enabled = true; fish.state = 'idle';
+    state.boat.e.enabled = true; fish.state = 'idle'; if (craft.kind !== 'boat') craft.start('boat');
     Object.assign(state, { x: spot[0], z: spot[1], heading, speed: 0 }); chaseYaw = null;
     if (state.view === 'cockpit') changeCamera();
     showBanner(spec.name, 'Space (stopped): fish · E: back to your car', 3.5);
   }
   function leaveBoat() {
-    if (!state.boat) return; state.boat.e.enabled = false; state.boat = null; fish.state = 'idle';
+    if (!state.boat) return; state.boat.e.enabled = false; state.boat = null; fish.state = 'idle'; craft.stop();
     if (boatCar) setPose(boatCar.x, boatCar.z, boatCar.heading, 0); chaseYaw = null; showBanner('Marina', 'Back in your car', 2);
   }
   function boatDrive(dt, inp) {
@@ -522,8 +523,12 @@ async function boot() {
   let planeCar = null, airportHinted = false;
   const nearAirport = () => !!airportAt && state.place === 'roam' && Math.hypot(state.x - airportAt.x, state.z - airportAt.z) < 45;
   const planeGround = (x, z, air) => gy(x, z) + (air ? heightMap.at(x, z) : 0);
+  const craft = craftAudio();   // v110.95: jet, propeller and outboard sounds (the car engine goes quiet meanwhile)
   function planeEntity(id) {
-    if (!planeMeshes.has(id)) { const made = buildAircraft(Geometry, AIRCRAFT[id]); const e = attach(app, 'Aircraft ' + id, [[made.geometry.mesh(app.graphicsDevice), material(.35)]], app.root); e.render.castShadows = true; e.enabled = false; planeMeshes.set(id, e); }
+    if (!planeMeshes.has(id)) { const made = buildAircraft(Geometry, AIRCRAFT[id]); const e = attach(app, 'Aircraft ' + id, [[made.geometry.mesh(app.graphicsDevice), material(.35)]], app.root); e.render.castShadows = true; e.enabled = false;
+      // v110.95: the landing gear hangs from its top, so scaling it down folds it into the aircraft
+      if (made.gear.indices?.length) { e.gear = attach(app, 'Gear ' + id, [[made.gear.mesh(app.graphicsDevice), material(.35)]], e); e.gear.setLocalPosition(0, made.gearH, 0); e.gear.render.castShadows = true; }
+      e.fixedGear = !!made.fixedGear; planeMeshes.set(id, e); }
     return planeMeshes.get(id);
   }
   function launchPlane(id) {
@@ -531,7 +536,8 @@ async function boot() {
     if (!state.plane) planeCar = { x: state.x, z: state.z, heading: state.heading };
     if (state.plane) state.plane.e.enabled = false;
     const dx = runway.to[0] - runway.from[0], dz = runway.to[1] - runway.from[1], l = Math.hypot(dx, dz), heading = Math.atan2(dx, dz), x = runway.from[0] + dx / l * 25, z = runway.from[1] + dz / l * 25;
-    state.plane = { id, spec: AIRCRAFT[id], e: planeEntity(id), p: { x, y: 0, z, heading, pitch: 0, roll: 0, v: 0, throttle: 0, onGround: true } };
+    state.plane = { id, spec: AIRCRAFT[id], e: planeEntity(id), gearT: 1, p: { x, y: 0, z, heading, pitch: 0, roll: 0, v: 0, throttle: 0, onGround: true } };
+    const sound = AIRCRAFT[id].type === 'cessna' ? 'prop' : AIRCRAFT[id].type === 'suit' ? 'suit' : 'jet'; if (craft.kind !== sound) craft.start(sound);
     state.plane.e.enabled = true; Object.assign(state, { x, z, heading, speed: 0 }); chaseYaw = null;
     if (state.view === 'cockpit') changeCamera();
     showBanner(AIRCRAFT[id].name, 'W/S throttle · A/D roll · Space pull up · Shift push down · E (stopped): back to your car', 5);
@@ -539,7 +545,7 @@ async function boot() {
   function leavePlane(force = false) {
     if (!state.plane) return false;
     if (!force && (!state.plane.p.onGround || state.plane.p.v > 5)) { showBanner('Flying', 'Land and stop first', 1.5); return false; }
-    state.plane.e.enabled = false; state.plane = null; state.jet = null;
+    state.plane.e.enabled = false; state.plane = null; state.jet = null; craft.stop();
     if (planeCar) setPose(planeCar.x, planeCar.z, planeCar.heading, 0); chaseYaw = null; showBanner('Miami International', 'Back in your car', 2); return true;
   }
   function planeDrive(dt, inp) {
@@ -548,6 +554,10 @@ async function boot() {
     if (r?.crash || wetHit) { audio.sfx?.('thump', 1); showBanner('Crashed', 'Into ' + (r?.crash || 'the water') + ' · back to the runway', 2.5); launchPlane(P.id); return; }
     state.x = p.x; state.z = p.z; state.heading = p.heading; state.speed = p.v; state.surface = p.onGround ? 'runway' : 'air';
     state.jet = { alt: p.y, floor: 0, roll: 0, fuel: 100, lift: false, plane: true };
+    // v110.95: the gear folds up once the aircraft is away (above 25 m, or fast), and comes down low and slow for landing
+    const down = p.onGround || p.y < 25 || (p.y < 80 && p.v < P.spec.rotate * 1.6);
+    P.gearT = Math.max(0, Math.min(1, P.gearT + (down ? 1 : -1) * dt / 1.6));
+    if (P.e.gear) { P.e.gear.enabled = P.gearT > .03; P.e.gear.setLocalScale(1, Math.max(.03, P.gearT), 1); }
   }
   function posePlane() {
     const P = state.plane, p = P.p;
@@ -1845,7 +1855,10 @@ async function boot() {
     if (now - lastBig > 250) { lastBig = now; phase2.drawBig(); syncActivities(); }
     const drivingAudio = state.mode === 'driving' && !free.enabled && !thrown;
     const pedals = drivingAudio ? input() : null;
-    audio.update(state, pedals?.gas ?? 0, drivingAudio, drivingAudio && state.view === 'cockpit', !!pedals?.handbrake);
+    const crafting = !!(state.plane || state.boat);   // v110.95: flying or sailing: the craft's own sound, the car engine quiet
+    audio.update(state, crafting ? 0 : pedals?.gas ?? 0, drivingAudio && !crafting, drivingAudio && !crafting && state.view === 'cockpit', !!pedals?.handbrake);
+    if (state.plane) craft.update(state.plane.p.throttle, state.plane.p.v / state.plane.spec.top, audio.muted || !drivingAudio);
+    else if (state.boat) craft.update(pedals?.gas ?? 0, Math.abs(state.boat.b.u) / state.boat.spec.top, audio.muted || !drivingAudio);
     // crash dents
     while (state.impacts?.length) {
       const hit = state.impacts.shift(), dx = hit.x - state.x, dz = hit.z - state.z, h = state.heading;
@@ -1922,7 +1935,7 @@ async function boot() {
           `<br>Next exit: ${e.type.title}${e.type.open ? '' : ' (soon)'} · ${toExit} m`;
       } else if (state.plane) {
         const p = state.plane.p; hud.hidden = false;
-        hud.innerHTML = `${state.plane.spec.name.toUpperCase()}<br>Alt <b>${Math.round(p.y)}</b> m · ${Math.round(p.v * 1.944)} kn<br>Throttle ${Math.round(p.throttle * 100)}%${p.onGround ? ' · on the ground' : ''}${p.v < state.plane.spec.stall && !p.onGround ? ' · <b>STALL</b>' : ''}`;
+        hud.innerHTML = `${state.plane.spec.name.toUpperCase()}<br>Alt <b>${Math.round(p.y)}</b> m · ${Math.round(p.v * 1.944)} kn<br>Throttle ${Math.round(p.throttle * 100)}%${p.onGround ? ' · on the ground' : ''}${p.v < state.plane.spec.stall && !p.onGround ? ' · <b>STALL</b>' : ''}${state.plane.e.gear ? (state.plane.gearT > .97 ? ' · gear down' : state.plane.gearT < .03 ? ' · gear up' : ' · gear moving') : ''}`;
       } else if (state.place === 'track') {
         hud.hidden = false; const best = laps[state.track];
         hud.innerHTML = `${(TRACKS[state.track]?.name || '').toUpperCase()}<br>Lap <b>${f1lap.started ? fmtLap(f1lap.t) : 'cross the line'}</b><br>Last ${f1lap.last ? fmtLap(f1lap.last) : '—'} · Best ${best ? fmtLap(best) : '—'}`;

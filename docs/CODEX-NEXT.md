@@ -1,3 +1,15 @@
+# For Codex: v110.95 (branch `v110-beta`)
+
+v110.95 finishes the airport's roster, folds the landing gear and gives aircraft and boats their own sound. Not deployed by Claude. Confirm **V110.95 BETA** / **v110.95** (five labels).
+
+- **Aircraft (`grove-aircraft.mjs`):** the 727 in the requested Epstein livery (`b727e`, white with a dark blue cheatline; no registration or lettering drawn), and a Fantasy group: Batwing (one scalloped bat wing, twin engines and fins), Starscream (the F-15 shape in grey with red intakes and wing bands, blue fins), Iron Man flight (a flying suit: a figure along the line of flight; takes off at 6 m/s, never stalls) and the T-Jet (a wide T bar with five canopies, the stem and engines behind). Look-alikes for a private game.
+- **Landing gear:** its own geometry (`gear`, hung from `gearH`); `planeDrive` folds it up above 25 m (or when fast) and lowers it low and slow; the HUD says gear up / down. The Cessna's gear is fixed; the suit has none.
+- **Sound (`grove-craft-audio.mjs`, new):** jet roar and turbine whine, a propeller engine's buzz, the flying suit's softer roar, and an outboard's burble with hull hiss for boats; the car engine is quiet meanwhile. Follows the mute.
+- **Tests:** all 26 pass; `aircraft-test` checks the new aircraft and the separate gear.
+- **Not done:** the sounds were not listened to (the browser pane was hidden); not flown by hand.
+
+---
+
 # For Codex: v110.94 (branch `v110-beta`)
 
 v110.94 adds the fantasy vehicles. Not deployed by Claude. Confirm **V110.94 BETA** / **v110.94** (five labels).

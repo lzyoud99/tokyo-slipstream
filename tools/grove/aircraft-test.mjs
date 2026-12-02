@@ -5,9 +5,11 @@
  *  - a gentle approach lands; below the stall speed the nose drops */
 import { AIRCRAFT, buildAircraft, planeStep } from '../../dist/grove-aircraft.mjs';
 let fail = 0; const out = (ok, n, info = '') => { if (!ok) fail++; console.log((ok ? 'OK  ' : 'FAIL') + ' ' + n.padEnd(60) + ' ' + info); };
-class G { constructor() { this.n = 0; this.bad = 0; } polygon(p) { this.n++; for (const q of p) if (!q.every(Number.isFinite)) this.bad++; } box(...a) { this.n += 6; if (!a.slice(0, 6).every(Number.isFinite)) this.bad++; } beam(a, b) { this.n += 8; if (![...a, ...b].every(Number.isFinite)) this.bad++; } }
+class G { constructor() { this.n = 0; this.bad = 0; this.indices = []; } polygon(p) { this.n++; for (const q of p) if (!q.every(Number.isFinite)) this.bad++; } box(...a) { this.n += 6; if (!a.slice(0, 6).every(Number.isFinite)) this.bad++; } beam(a, b) { this.n += 8; if (![...a, ...b].every(Number.isFinite)) this.bad++; } }
 { const rows = Object.entries(AIRCRAFT).map(([id, s]) => { const m = buildAircraft(G, s); return [id, m.geometry.n, m.geometry.bad]; });
-  out(rows.length >= 8 && rows.every(r => r[1] > 80 && !r[2]), 'every aircraft builds a model', rows.map(r => r[0] + ' ' + r[1]).join(', ')); }
+  out(rows.length >= 13 && rows.every(r => r[1] > 80 && !r[2]), 'every aircraft builds a model', rows.map(r => r[0] + ' ' + r[1]).join(', '));
+  const gears = Object.entries(AIRCRAFT).map(([id, s]) => [id, buildAircraft(G, s)]).filter(([, m]) => !m.fixedGear);
+  out(gears.every(([, m]) => m.gear.n > 20 && m.gearH > 0), 'retracting aircraft have their gear as its own part', gears.map(([id, m]) => id + ' ' + m.gear.n).join(', ')); }
 const flat = () => 0;
 for (const [id, s] of Object.entries(AIRCRAFT)) {
   const p = { x: 0, y: 0, z: 0, heading: 0, pitch: 0, roll: 0, v: 0, throttle: 0, onGround: true }; let lift = null;
