@@ -12,7 +12,8 @@ import { volume109 } from './settings109.mjs';
 export function engineFor(id, special) {
   const sound = { c6z06: 'mustang', g35: 'gtr', delorean: 'gtr', beetle: 'miata', camaro: 'corvette',
     f150: 'raptor', towtruck: 'raptor', schoolbus: 'raptor', jeep: 'g63', hummerev: 'roadster', limo: 'hellcat', paddywagon: 'raptor', coachcar: 'g63', lowrider: 'mustang', golfcart: 'roadster', tank: 'raptor',
-    scooter: 'roadster', onewheel: 'roadster', hamster: 'roadster', vespa_pizza: 'vespa', gokart: 'vespa', gokart_weighted: 'vespa', baller: 'roadster' }[id];   // v110.81: borrowed engine sounds
+    scooter: 'roadster', onewheel: 'roadster', hamster: 'roadster', vespa_pizza: 'vespa', gokart: 'vespa', gokart_weighted: 'vespa', baller: 'roadster',
+    prime: 'raptor', mcqueen: 'hellcat', parkedcar: 'gtr', mysterymachine: 'g63', tcar: 'jesko', ghostrider: 'fatboy' }[id];   // v110.81: borrowed engine sounds
   if (sound) return { model: sound, special: false };
   if (id === 'gt40') return { model: 'corvette', special: false };   // v110.74: a naturally aspirated V8, not recorded from this car
   return id === 'rennsport' ? { model: 'porsche', special: true } : { model: id, special: !!special };

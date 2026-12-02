@@ -1,3 +1,14 @@
+# For Codex: v110.94 (branch `v110-beta`)
+
+v110.94 adds the fantasy vehicles. Not deployed by Claude. Confirm **V110.94 BETA** / **v110.94** (five labels).
+
+- **New (`vehicle-models.js`, "Fantasy vehicles (v110.94)", and `ghostrider` after the Fat Boy):** an Optimus Prime-style long-nose tractor (red with flames over blue, chrome grille, stacks and tanks; 2.72 m so it clears the garage ceiling), Lightning McQueen (eyes for a windscreen, bolt, 95 in seven-segment decals), Peter Parkedcar (red over blue, web and spider on the hood, mask eyes), the Mystery Machine (flower van with roof rack and nose spare), the T-Car (white and blue wedge with a T on the hood and twin fins), and a Ghost Rider bike (black Fat Boy, glowing flames round both wheels and the exhaust, skull lamp). The Batmobile moves to the Fantasy tab.
+- **Eyes on the windscreen:** McQueen and Parkedcar drop their front glass (`noScreen`) so the eyes painted on the body show; their first-person view is from the nose (`m.eye`, the open-seat cockpit view).
+- **Rights:** look-alikes made by hand for a private game; names and looks belong to others and need renaming or permission before any public or paid release.
+- **Tests:** all 26 pass. Not driven by hand.
+
+---
+
 # For Codex: v110.93 (branch `v110-beta`)
 
 v110.93 makes the cage ball a glass ball (the owner: "make the baller a full glass sphere"). Not deployed by Claude. Confirm **V110.93 BETA** / **v110.93** (five labels).

@@ -1437,6 +1437,126 @@ function paintOr(ed,c){return ed?ed.accent:c;}
   // four hidden corner wheels inside the tracks: what the game's suspension and wheel measurement stand on
   for(const s of [-1,1])for(const z of [half-1.15,half-1.15-4.7])wheelSet(m,{...W10,spoke:dk,face:dk,caliper:dk,R:.42,width:.50,rim:.30,disc:.2,caliperA:-PI/2,side:s,x:s*(hw-.33),z},detail);
   m.bounds={min:[-hw-.05,0,-half-.05],max:[hw+.05,2.48,5.15]};m.exhausts=[[1.0,1.2,-half,.06],[-1.0,1.2,-half,.06]];return m;};
+
+ /* ------------------------------ Fantasy vehicles (v110.94) ----------------------------------------------------------
+  * Look-alikes of film and cartoon vehicles, drawn by hand for this private game (the owner: "this is a private game for
+  * me. if i go public, we can rename things"): a long-nose tractor in red and blue with flames, a red stock car with eyes on
+  * its windscreen and a lightning bolt, a red and blue coupe with a web on its hood and mask eyes, a flower-painted van, and
+  * a white and blue wedge with a T on its hood. Characters' eyes replace the windscreen, so these cars' first-person view
+  * is from the nose (m.eye: the open-seat cockpit view). */
+ // eyes painted where the windscreen was: the windscreen glass goes, and the eyes lie on the body under it
+ const noScreen=(m)=>{for(const p of m.parts){if(p.material!=='glass'&&!p.faces.some(f=>f.material==='glass'))continue;
+   p.faces=p.faces.filter(f=>{if(f.material!=='glass')return true;const q=f.i.map(i=>p.v[i]),n=cross(sub(q[1],q[0]),sub(q[2],q[0])),l=Math.hypot(...n)||1;const cz=q.reduce((a,v)=>a+v[2],0)/q.length;return !(Math.abs(n[2]/l)>.25&&cz>0);});}
+  m.parts=m.parts.filter(p=>p.faces.length);};
+ // a seven-segment number on each door (reads front to back on the left, back to front on the right)
+ const SEG={0:'abcdef',1:'bc',2:'abged',3:'abgcd',4:'fgbc',5:'afgcd',6:'afgedc',7:'abc',8:'abcdefg',9:'abcdfg'};
+ const number=(m,txt,zc,yc,h,col)=>{const w=h*.55,t=h*.14,gap=h*.2;
+  for(const s of [-1,1])[...txt].forEach((ch,k)=>{const u0=(k-(txt.length-1)/2)*(w+gap),Z=u=>zc-s*(u0+u),seg={a:[-w/2,h/2-t,w/2,h/2],g:[-w/2,-t/2,w/2,t/2],d:[-w/2,-h/2,w/2,-h/2+t],f:[-w/2,0,-w/2+t,h/2],b:[w/2-t,0,w/2,h/2],e:[-w/2,-h/2,-w/2+t,0],c:[w/2-t,-h/2,w/2,0]};
+   for(const c of SEG[ch]||''){const [u0_,v0,u1,v1]=seg[c];decal.side(m,s,[[Z(u0_),yc+v0],[Z(u1),yc+v0],[Z(u1),yc+v1],[Z(u0_),yc+v1]],'accent',col,.004);}});};
+
+ /* Long-nose tractor (Optimus Prime look): red cab and hood with flames over a blue lower body, chrome grille, tanks and stacks */
+ car('prime',{name:'Optimus Prime (truck)',w:2.50,cabin:'raptor',
+  D:boxyD({L:6.5,H:2.72,wb:4.2,Wf:1.10,Wr:1.16,floor:.50,sill:.60,noseBottom:.55,tailBottom:.75,yw:1.5,wheels:[{R:.52},{R:.52}],roof:.86,aBase:.84,cBase:.90,tipF:.84}),
+  PM:{fOH:.75,top:[[0,1.30],[.06,1.52],[.3,1.62],[1.2,1.74],[2.2,1.86],[2.3,1.98],[2.5,2.46],[2.62,2.62],[2.8,2.68],[3.75,2.72],[3.85,2.66],[3.9,1.50],[4.0,1.25],[6.4,1.22],[6.5,1.12]],
+   belt:[[2.3,2.0],[3.88,2.02]],shoulder:[[0,1.32],[.3,1.60],[2.3,1.95],[3.88,1.98],[4.0,1.22],[6.5,1.12]],ws:2.3,roofF:2.7,roofR:3.75,rw:3.88,...house(2.3,2.66,3.70,3.88,2.02,2.52,[3.05],.08)},
+  wheels:wheelPair(.52,.30,.52,.62,1.0,.92),style:{...W10,spokes:10,spoke:'#c9cfd3',face:'#d9dde1',caliper:'#3a4047'},
+  draw:c=>{const {m,half,zF,zR,S,detail}=c,zm=S.map.zm,blue='#1f4fa8',chrome='#d9dde1',blk='#14171a';
+   sides(m,[[half-.05,.62],[-half+.05,.62],[-half+.05,1.36],[half-.05,1.36]],'accent',blue,.0022);
+   // flames licking back along the hood sides: yellow tongues inside orange ones
+   for(const [col,k,off] of [['#ff7a1a',1,.003],['#ffd23a',.6,.0045]])for(let j=0;j<5;j++){const z0=zm(.15+j*.06),y0=1.25+j*.07,L=(1.3+j*.18)*k;
+    sides(m,[[z0,y0-.05*k],[z0-L*.55,y0-.02*k],[z0-L,y0+.06*k],[z0-L*.6,y0+.04*k],[z0-.05,y0+.06*k]],'accent',col,off);}
+   // the chrome grille and bumper, round lamps, a sun visor and horns, the stacks behind the cab, the fuel tanks and steps
+   decal.front(m,[[-.55,.78],[.55,.78],[.55,1.62],[-.55,1.62]],'metal',chrome,.0016);for(let k=0;k<(detail>0?11:5);k++){const x=-.48+k*(detail>0?.096:.24);decal.front(m,[[x-.02,.84],[x+.02,.84],[x+.02,1.56],[x-.02,1.56]],'grille','#101215',.003);}
+   for(const s of [-1,1]){decal.front(m,ellipse(s*.85,1.30,.12,.12,20),'metal',chrome,.003);decal.front(m,ellipse(s*.85,1.30,.10,.10,20),'head','#f4f8ff',.004);}
+   box(m,0,.62,half+.04,2.50,.32,.24,'metal',chrome);box(m,0,2.62,zm(2.62),2.0,.04,.30,'trim',blk);
+   for(const s of [-1,1]){tubeN(m,[s*.40,2.70,zm(3.0)],[s*.40,2.76,zm(2.55)],.05,10,'metal',chrome);
+    tubeN(m,[s*1.12,1.0,zm(4.02)],[s*1.12,2.86,zm(4.02)],.075,12,'metal',chrome);
+    tubeN(m,[s*1.0,.80,zm(2.55)],[s*1.0,.80,zm(3.75)],.28,detail===0?10:18,'metal',chrome);for(let k=0;k<2;k++)box(m,s*1.18,.48+k*.24,zm(2.4),.10,.03,.40,'metal','#aab1b7');
+    for(const z of [zR])flare(m,s*1.16,z,.52,blk,s);box(m,s*1.12,.12,zR-.70,.30,.50,.03,'rubber','#16181b');}
+   // the fifth-wheel plate on the deck, tail lamps
+   box(m,0,1.25,zm(5.3),1.2,.08,1.0,'metal','#5a6067');for(const s of [-1,1])decal.rear(m,roundRect(s*1.0,1.05,.16,.10,.02),'tail',undefined,.003);void zF;
+  }});
+
+ /* Red stock car with eyes (Lightning McQueen look): eyes for a windscreen, a lightning bolt and 95 on each side */
+ car('mcqueen',{name:'Lightning McQueen',w:1.95,cabin:'mustang',
+  D:{L:4.6,H:1.25,wb:2.70,Wf:.93,Wr:.93,waist:.04,roof:.56,aBase:.70,cBase:.58,beltIn:.16,crestIn:.06,hood:.72,floor:.12,sill:.16,noseBottom:.14,tailBottom:.24,yw:.58,fr:.40,rr:.30,tipF:.76,tipR:.84,wheels:[{R:.33},{R:.33}],archGap:.05},
+  PM:{fOH:.95,top:[[0,.48],[.05,.60],[.3,.70],[.95,.78],[1.5,.86],[1.62,.88],[2.0,1.12],[2.3,1.25],[2.85,1.24],[3.25,1.06],[3.55,.95],[3.8,.94],[4.5,.93],[4.6,.84]],
+   belt:[[1.62,.89],[3.55,.95]],shoulder:[[0,.50],[.3,.68],[.95,.76],[1.62,.86],[2.6,.88],[3.55,.93],[4.6,.84]],ws:1.62,roofF:2.25,roofR:2.90,rw:3.55,...house(1.62,2.25,2.88,3.58,.93,1.19,[2.75])},
+  wheels:wheelPair(.33,.26,.33,.28,.82),style:{...W5,twin:false,spokes:5,spoke:'#d9dde1',face:'#c3202b',caliper:'#3a4047'},
+  draw:c=>{const {m,sec,half,zF,zR,S,detail}=c,zm=S.map.zm,yel='#ffd23a',org='#ff7a1a';
+   stdBody(c,{cuts:[zm(1.85),zm(3.0)],cutTop:1.16,sillTop:.20,mirror:[zm(1.75),.98,.10,.12,.08]});
+   // the eyes where the windscreen was: a pale screen, two big whites, blue irises, black pupils, a red brow over each
+   const z0=zm(1.66),z1=zm(2.22);decal.top(m,[[-.70,z0],[.70,z0],[.58,z1],[-.58,z1]],'accent','#2a3138',.003);
+   for(const s of [-1,1]){const cz=(z0+z1)/2;decal.top(m,ellipse(s*.30,cz,.26,.25,24).map(([x,z])=>[x,z]),'accent','#f4f6f8',.0045);decal.top(m,ellipse(s*.26,cz-.02,.13,.15,20),'accent','#3a7bd5',.006);decal.top(m,ellipse(s*.25,cz-.03,.06,.07,14),'accent','#0b0d10',.0075);decal.top(m,ellipse(s*.22,cz+.03,.025,.025,8),'accent','#ffffff',.009);
+    decal.top(m,[[s*.06,z1+.02],[s*.56,z1+.02],[s*.56,z1-.06],[s*.06,z1-.02]],'paint',undefined,.0085);}
+   // a grin in the grille, the lightning bolt, the number, sponsors-free tail
+   decal.front(m,[[-.55,.30],[.55,.30],[.42,.20],[-.42,.20]],'grille','#0b0d10',.002);decal.front(m,[[-.40,.235],[.40,.235],[.36,.215],[-.36,.215]],'accent','#f4f6f8',.003);
+   // the bolt runs back along the doors from the front wing: an orange zig-zag with a yellow one inside it
+   for(const s of [-1,1]){const bolt=k=>[[0,.80],[.55,.68],[.42,.68],[1.15,.46],[.80,.60],[.92,.60],[.30,.75],[.42,.75]].map(([u,y])=>[zm(1.70+u*k),.63+(y-.63)*k]);
+    decal.side(m,s,bolt(1),'accent',org,.003);decal.side(m,s,bolt(.8),'accent',yel,.0045);}
+   number(m,'95',zm(2.75),.62,.22,yel);
+   for(const s of [-1,1]){decal.front(m,roundRect(s*.62,.56,.24,.10,.03),'head','#f4f8ff',.003);decal.rear(m,roundRect(s*.66,.76,.22,.10,.03),'tail',undefined,.003);}
+   rearWing(m,{span:.78,z0:-half+.03,z1:-half+.22,y:1.0,t:.02,col:'#c3202b',posts:[-.6,.6],base:(x,z)=>topY(sec,z,x),plate:'#c3202b'});void zF;void zR;void detail;
+  },
+  after:(m)=>{noScreen(m);m.eye=[0,.96,m.bounds.max[2]-.95];}});
+
+ /* Peter Parkedcar: a red coupe with a blue lower body, a black web over the hood and roof, a spider on the hood, mask eyes */
+ car('parkedcar',{name:'Peter Parkedcar',w:1.82,cabin:'gtr',
+  D:{L:4.5,H:1.36,wb:2.70,Wf:.89,Wr:.90,waist:.03,roof:.54,aBase:.70,cBase:.56,beltIn:.17,crestIn:.07,hood:.64,floor:.14,sill:.17,noseBottom:.16,tailBottom:.27,yw:.55,fr:.45,rr:.36,tipF:.66,tipR:.78,wheels:[{R:.32},{R:.325}],archGap:.04},
+  PM:{fOH:.82,top:[[0,.52],[.05,.63],[.3,.74],[.82,.84],[1.3,.91],[1.42,.94],[1.8,1.18],[2.15,1.33],[2.55,1.36],[2.95,1.33],[3.3,1.23],[3.7,1.10],[4.0,1.05],[4.38,1.03],[4.5,.92]],
+   belt:[[1.42,.95],[2.4,.97],[3.25,1.0],[3.85,1.05]],shoulder:[[0,.54],[.3,.72],[.82,.83],[1.5,.87],[2.6,.89],[3.4,.93],[4.0,.97],[4.5,.90]],ws:1.42,roofF:2.15,roofR:3.0,rw:3.85,...house(1.42,2.15,3.0,3.86,.97,1.29,[2.82])},
+  wheels:wheelPair(.32,.235,.325,.255,.75),style:{...W5,twin:false,spokes:5,spoke:'#1f4fa8',face:'#c3202b',caliper:'#3a4047'},
+  draw:c=>{const {m,half,zF,zR,S,detail}=c,zm=S.map.zm,blue='#1f4fa8',blk='#0b0d10';
+   stdBody(c,{cuts:[zm(1.62),zm(2.82)],cutTop:1.24,sillTop:.22,handle:[zm(2.7),.86],mirror:[zm(1.55),.97,.12,.16,.09]});
+   sides(m,[[half-.05,.18],[-half+.05,.18],[-half+.05,.62],[half-.05,.62]],'accent',blue,.0022);
+   // the web: lines out from a point on the hood, crossed by sagging threads
+   if(detail>0){const cz=zm(.70),R=[.3,.55,.8];for(let k=0;k<9;k++){const a=-PI*.9+k/8*PI*.8,dx=Math.cos(a),dz=Math.sin(a);decal.top(m,[[-.006*dz,cz],[dx*.85-.006*dz,cz+dz*.85],[dx*.85+.006*dz,cz+dz*.85],[.006*dz,cz]].map(([x,z])=>[x,z]),'accent',blk,.0035);}
+    for(const r of R)for(let k=0;k<8;k++){const a0=-PI*.9+k/8*PI*.8,a1=a0+PI*.1,p=a=>[Math.cos(a)*r,cz+Math.sin(a)*r];const [x0,z0]=p(a0),[x1,z1]=p(a1);decal.top(m,[[x0,z0],[x1,z1],[x1,z1+.012],[x0,z0+.012]],'accent',blk,.0036);}}
+   // the spider on the hood
+   {const cz=zm(.70);decal.top(m,ellipse(0,cz,.06,.12,14),'accent',blk,.005);decal.top(m,ellipse(0,cz+.14,.04,.05,10),'accent',blk,.005);
+    for(const s of [-1,1])for(let k=0;k<4;k++){const z=cz+.06-k*.05,a=(k-1.5)*.35;decal.top(m,[[s*.04,z],[s*.22,z+Math.sin(a)*.16+.04],[s*.22,z+Math.sin(a)*.16+.02],[s*.04,z-.015]],'accent',blk,.0055);}}
+   // mask eyes where the windscreen was: two big white teardrops with black rims
+   const z0=zm(1.46),z1=zm(2.10);decal.top(m,[[-.70,z0],[.70,z0],[.56,z1],[-.56,z1]],'paint',undefined,.003);
+   for(const s of [-1,1]){const eye=[[s*.08,z0+.10],[s*.30,z1-.02],[s*.62,z1+.02],[s*.58,z0+.30]];decal.top(m,eye.map(([x,z])=>[x*1.06,z]),'accent',blk,.0045);decal.top(m,eye,'accent','#f4f6f8',.006);}
+   for(const s of [-1,1]){decal.front(m,roundRect(s*.62,.66,.24,.08,.03),'head','#f4f8ff',.003);decal.rear(m,roundRect(s*.64,.84,.22,.10,.03),'tail',undefined,.003);}
+   decal.front(m,[[-.42,.26],[.42,.26],[.46,.42],[-.46,.42]],'grille',blk,.002);void zF;void zR;
+  },
+  after:(m)=>{noScreen(m);m.eye=[0,1.0,m.bounds.max[2]-.85];}});
+
+ /* Flower van (Mystery Machine look): a rounded 1960s van, blue-green over green, orange flowers, a roof rack, a spare on the nose */
+ car('mysterymachine',{name:'Mystery Machine',w:1.95,cabin:'g63',
+  D:boxyD({L:4.75,H:2.0,wb:2.85,Wf:.92,Wr:.92,floor:.26,sill:.30,noseBottom:.30,tailBottom:.36,yw:1.1,wheels:[{R:.36},{R:.36}],roof:.86,aBase:.88,cBase:.90,fr:.20,rr:.16,endRound:.10,endRoundRear:.08,tipF:.90}),
+  PM:{fOH:.55,top:[[0,.60],[.04,.82],[.12,1.05],[.25,1.15],[.40,1.30],[.55,1.62],[.70,1.88],[.95,2.0],[4.55,2.0],[4.70,1.90],[4.75,.70]],
+   belt:[[.30,1.20],[4.7,1.24]],shoulder:[[0,.62],[.2,1.10],[.4,1.20],[4.7,1.22],[4.75,.70]],ws:.32,roofF:.86,roofR:4.50,rw:4.66,...house(.32,.82,4.45,4.68,1.24,1.82,[1.55,2.55,3.55])},
+  wheels:wheelPair(.36,.22,.36,.22,.80),style:{...W10,spokes:5,spoke:'#d9dde1',face:'#e3e6e9',caliper:'#3a4047'},
+  draw:c=>{const {m,half,S,detail}=c,zm=S.map.zm,green='#3f8a3a',orange='#ff8a1a';
+   sides(m,[[half-.05,.30],[-half+.05,.30],[-half+.05,1.0],[half-.05,1.0]],'accent',green,.0022);sides(m,[[half-.05,1.0],[-half+.05,1.0],[-half+.05,1.06],[half-.05,1.06]],'accent',orange,.003);
+   // flowers: five petals round an orange centre, scattered over the green
+   const flower=(s,z,y,r)=>{for(let k=0;k<5;k++){const a=k/5*PI*2;decal.side(m,s,ellipse(z+Math.cos(a)*r*.9,y+Math.sin(a)*r*.9,r*.6,r*.6,12),'accent','#f2a33a',.0035);}decal.side(m,s,ellipse(z,y,r*.45,r*.45,12),'accent',orange,.005);};
+   for(const s of [-1,1])for(const [d,y,r] of [[1.4,.70,.16],[2.2,.55,.11],[3.0,.75,.14],[3.8,.55,.12],[4.3,.78,.10]])flower(s,zm(d),y,r);
+   // roof rack, the spare on the nose, round lamps, chrome bumpers
+   for(const s of [-1,1])box(m,s*.80,2.0,zm(2.6),.04,.10,3.0,'metal','#c9ced2');for(let k=0;k<5;k++)box(m,0,2.06,zm(1.4+k*.6),1.64,.03,.04,'metal','#c9ced2');
+   for(const s of [-1,1]){decal.front(m,ellipse(s*.70,.82,.09,.09,18),'head','#f4f8ff',.004);decal.rear(m,roundRect(s*.78,.90,.10,.18,.03),'tail',undefined,.003);}
+   {const p=revolve(m,0,0,0,[[-.10,.20],[-.10,.32],[.10,.32],[.10,.20]],detail===0?10:20,'rubber','#16191b');for(const v of p.v){const X=v[0];v[0]=v[2];v[2]=half+.08+X;v[1]=.95+v[1];}orientSolid(p);}
+   box(m,0,.42,half+.02,1.9,.12,.10,'metal','#d9dde1');box(m,0,.44,-half-.02,1.9,.12,.10,'metal','#d9dde1');
+  }});
+
+ /* T-Car look: a low white and blue wedge with a big T on its hood, blue windows trim, twin fins */
+ car('tcar',{name:'T-Car',w:2.0,cabin:'corvette',
+  D:{L:4.6,H:1.16,wb:2.70,Wf:.98,Wr:1.0,waist:.06,roof:.50,aBase:.72,cBase:.56,beltIn:.20,crestIn:.09,hood:.60,floor:.11,sill:.14,noseBottom:.12,tailBottom:.26,yw:.50,fr:.50,rr:.30,tipF:.58,tipR:.86,wheels:[{R:.33},{R:.35}],archGap:.04},
+  PM:{fOH:1.0,top:[[0,.40],[.05,.50],[.4,.64],[1.0,.76],[1.55,.86],[1.70,.88],[2.05,1.06],[2.35,1.16],[2.8,1.15],[3.2,1.06],[3.6,.98],[4.0,.96],[4.45,.95],[4.6,.84]],
+   belt:[[1.70,.89],[2.5,.91],[3.3,.95],[3.8,.98]],shoulder:[[0,.42],[.4,.62],[1.0,.78],[1.7,.84],[2.5,.85],[3.3,.90],[4.2,.94],[4.6,.84]],ws:1.70,roofF:2.30,roofR:2.85,rw:3.75,...house(1.70,2.30,2.85,3.78,.91,1.12,[2.72])},
+  wheels:wheelPair(.33,.27,.35,.32,.82,.82),style:{...W10,spokes:6,spoke:'#1f4fa8',face:'#d9dde1',caliper:'#1f4fa8'},
+  draw:c=>{const {m,sec,half,zF,zR,S,detail}=c,zm=S.map.zm,blue='#1f4fa8',blk='#14171a';
+   stdBody(c,{cuts:[zm(1.9),zm(3.0)],cutTop:1.10,sillTop:.18,mirror:[zm(1.8),.95,.11,.14,.08],mirrorCol:blue});
+   sides(m,[[half-.1,.16],[-half+.1,.16],[-half+.1,.44],[half-.1,.44]],'accent',blue,.0022);sides(m,[[zF-.4,.72],[zR+.4,.78],[zR+.4,.80],[zF-.4,.74]],'accent',blue,.003);
+   // the T on the hood: a bar across and a stem down the middle, blue with a black edge
+   const zt=zm(.55);decal.top(m,[[-.40,zt+.10],[.40,zt+.10],[.40,zt-.06],[-.40,zt-.06]],'accent',blk,.004);decal.top(m,[[-.08,zt-.04],[.08,zt-.04],[.08,zt-.72],[-.08,zt-.72]],'accent',blk,.004);
+   decal.top(m,[[-.37,zt+.07],[.37,zt+.07],[.37,zt-.03],[-.37,zt-.03]],'accent',blue,.0055);decal.top(m,[[-.05,zt-.03],[.05,zt-.03],[.05,zt-.69],[-.05,zt-.69]],'accent',blue,.0055);
+   for(const s of [-1,1]){decal.front(m,[[s*.40,.50],[s*.86,.46],[s*.84,.54],[s*.42,.56]],'head','#cfe8ff',.003);decal.rear(m,[[s*.30,.80],[s*.90,.78],[s*.90,.86],[s*.30,.86]],'tail',undefined,.003);
+    prism8(m,[[s*.62,topY(sec,-half+.45,s*.62),-half+.45],[s*.66,topY(sec,-half+.45,s*.66),-half+.45],[s*.66,1.20,-half+.12],[s*.62,1.20,-half+.12],[s*.62,topY(sec,-half+.95,s*.62),-half+.95],[s*.66,topY(sec,-half+.95,s*.66),-half+.95],[s*.66,1.22,-half+.30],[s*.62,1.22,-half+.30]],'paint',blue);}
+   decal.front(m,[[-.30,.18],[.30,.18],[.36,.34],[-.36,.34]],'grille',blk,.002);for(const x of [-.25,.25])exhaustTip(m,x,.30,-half+.01,.05,.10,detail);
+  }});
 }
 /* ------------------------------ Ford GT40 Mk II (v110.74) -------------
  * The film project's own body (its control points were measured from a photo), re-sampled for the game by a script from a
@@ -2703,6 +2823,18 @@ FLEET.vespa=(paint,ed,detail)=>{
  m.bounds={min:[-.38,0,-.98],max:[.38,1.20,.98]};m.seat={y:.80,z:-.30};m.bar={y:top[1]+.03,z:top[2]-.04,x:.33};m.peg={y:.30,z:.20,x:.16};
  return m;};
 
+// v110.94: Ghost Rider look: the Fat Boy in black and chrome, both wheels and the exhaust wreathed in fire (glowing tongues
+// of orange and yellow; they stand outside the tyres, so they stay still while the wheels turn), a skull lamp
+C.ghostrider={...C.fatboy,name:'Ghost Rider'};
+FLEET.ghostrider=(paint,ed,detail)=>{const m=FLEET.fatboy(paint,ed,detail);m.id='ghostrider';m.variantId='ghostrider';m.name=C.ghostrider.name;
+ const n=detail===0?10:18;
+ for(const [z,R] of [[.83,.33],[-.835,.335]])for(let k=0;k<n;k++){const a=k/n*PI*2,len=(.22+.14*((k*7)%5)/4)*(Math.sin(a)>0?1.3:.7),r0=R-.02,
+   base=[0,R+Math.sin(a)*r0,z+Math.cos(a)*r0],tip=[0,R+Math.sin(a)*(r0+len)+len*.5,z+Math.cos(a)*(r0+len)-len*.6];
+  for(const [w,col,mat] of [[.16,'#ff5a14','tail'],[.08,'#ffd23a','head']]){const half=w/2,v=[[-half,base[1],base[2]],[half,base[1],base[2]],[0,tip[1],tip[2]],[0,base[1]+(tip[1]-base[1])*.4+.03,base[2]+(tip[2]-base[2])*.4]];
+   patch(m,[v[0],v[1],v[2]],mat,col);patch(m,[v[0],v[3],v[1]],mat,col);}}
+ for(let k=0;k<5;k++)patch(m,[[.22,.42,-.95-k*.0],[.26,.42,-.95],[.24,.52+k*.05,-1.15-k*.06]],k%2?'head':'tail',k%2?'#ffd23a':'#ff5a14');
+ blob(m,[0,.98,1.02],.07,.07,.05,10,'trim','#e8e2d0');for(const s of [-1,1])blob(m,[s*.03,1.0,1.06],.018,.02,.01,8,'tail','#ff5a14');
+ return m;};
 /* ------------------------------ Small vehicles (v110.92) ---------------------------------------------------------------
  * An electric kick scooter (edition: a one-wheeled board), the Vespa's pizza-delivery edition, a go-kart (edition: a
  * weighted kart with lead ballast) and a rolling cage ball (edition: a hamster wheel you run inside). All drawn for this

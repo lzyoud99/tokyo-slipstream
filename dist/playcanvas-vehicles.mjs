@@ -240,7 +240,7 @@ const RIM_STYLES = {
 };
 const WHEEL_STYLE = { porsche: 'twin', mustang: 'multi', corvette: 'y', amg: 'twin', revuelto: 'y', gtr: 'mesh', supra: 'twin', civic: 'multi', rsq8: 'blade', g63: 'offroad',
   raptor: 'offroad', chiron: 'blade', jesko: 'y', zonda: 'mesh', miata: 'blade', hellcat: 'multi', roadster: 'six', gt40: 'multi', batmobile: 'offroad', c6z06: 'six', g35: 'blade', delorean: 'multi', beetle: 'mesh', camaro: 'y',
-  f150: 'offroad', towtruck: 'six', schoolbus: 'six', jeep: 'offroad', hummerev: 'offroad', limo: 'multi', paddywagon: 'six', coachcar: 'six', lowrider: 'mesh', golfcart: 'six', tank: 'offroad', gokart: 'six', gokart_weighted: 'six', baller: 'six' };
+  f150: 'offroad', towtruck: 'six', schoolbus: 'six', jeep: 'offroad', hummerev: 'offroad', limo: 'multi', paddywagon: 'six', coachcar: 'six', lowrider: 'mesh', golfcart: 'six', tank: 'offroad', gokart: 'six', gokart_weighted: 'six', baller: 'six', prime: 'six', mcqueen: 'blade', parkedcar: 'y', mysterymachine: 'six', tcar: 'blade' };
 const TRAFFIC_WHEEL = { sedan: 'multi', hatch: 'blade', suv: 'twin', van: 'blade', kei: 'twin', pickup: 'offroad', sport: 'y' };
 
 /* one tapered, bevelled bar along a path; xAt(t) is the face's depth, so the rim can be dished toward the hub */
@@ -616,6 +616,13 @@ export const GARAGE = {
   gokart: { name: 'Go-kart', mass: 165, power: 11000, traction: 9.5, brake: 9, top: 95, noEdition: true, paint: '#c3202b', noPanels: true, editionName: 'Weighted' },
   gokart_weighted: { name: 'Go-kart · weighted', mass: 240, power: 11000, traction: 10.5, brake: 9, top: 90, noEdition: true, paint: '#c3202b', noPanels: true, editionOf: 'gokart' },
   baller: { name: 'Glass ball', mass: 420, power: 60000, traction: 8, brake: 8, top: 110, noEdition: true, paint: '#ffb020', noPanels: true, editionName: 'Hamster wheel' },
+  // v110.94: fantasy vehicles (look-alikes for this private game; to be renamed before any public release)
+  prime: { name: 'Optimus Prime (truck)', mass: 8500, power: 450000, traction: 7, brake: 8, top: 160, noEdition: true, paint: '#c3202b' },
+  mcqueen: { name: 'Lightning McQueen', mass: 1500, power: 560000, traction: 10, brake: 11, top: 320, noEdition: true, paint: '#d0141c' },
+  parkedcar: { name: 'Peter Parkedcar', mass: 1550, power: 300000, traction: 9, brake: 11, top: 260, noEdition: true, paint: '#c3202b' },
+  mysterymachine: { name: 'Mystery Machine', mass: 2100, power: 110000, traction: 7, brake: 8.5, top: 150, noEdition: true, paint: '#3fb7a8' },
+  ghostrider: { name: 'Ghost Rider', mass: 380, power: 90000, traction: 8, brake: 9.5, top: 230, bike: true, noEdition: true, pose: 'cruiser', paint: 'black' },
+  tcar: { name: 'T-Car', mass: 1500, power: 520000, traction: 11, brake: 12, top: 330, noEdition: true, paint: '#eef1f4' },
   hamster: { name: 'Hamster wheel', mass: 120, power: 2500, traction: 6, brake: 6, top: 28, bike: true, noEdition: true, pose: 'run', paint: '#ffb020', editionOf: 'baller', wheelbase: 1.4 }
 };
 GARAGE.rennsport = { ...GARAGE.porsche, ...GARAGE.rennsport, noEdition: false, editionOf: 'porsche' };
@@ -623,7 +630,8 @@ GARAGE.vespa.editionName = 'Pizza delivery';   // v110.92: its edition is the ve
 export const variantOf = base => Object.keys(GARAGE).find(k => GARAGE[k].editionOf === base);   // v110.84: the 911's special edition, not a car of its own in the list
 /* v110.84: the garage tabs */
 export const CATEGORY = { raptor: 'trucks', rsq8: 'suvs', g63: 'suvs', ninja: 'bikes', panigale: 'bikes', fatboy: 'bikes', vespa: 'bikes',
-  f150: 'trucks', hummerev: 'trucks', towtruck: 'utility', jeep: 'suvs', coachcar: 'suvs', schoolbus: 'utility', limo: 'utility', paddywagon: 'utility', tank: 'utility', golfcart: 'small', scooter: 'small', gokart: 'small', baller: 'small' };
+  f150: 'trucks', hummerev: 'trucks', towtruck: 'utility', jeep: 'suvs', coachcar: 'suvs', schoolbus: 'utility', limo: 'utility', paddywagon: 'utility', tank: 'utility', golfcart: 'small', scooter: 'small', gokart: 'small', baller: 'small',
+  batmobile: 'fantasy', prime: 'fantasy', mcqueen: 'fantasy', parkedcar: 'fantasy', mysterymachine: 'fantasy', tcar: 'fantasy', ghostrider: 'fantasy' };
 export const categoryOf = id => CATEGORY[GARAGE[id]?.editionOf || id] || 'cars';
 export const CATEGORIES = [['cars', 'Cars'], ['trucks', 'Trucks'], ['suvs', 'SUVs'], ['bikes', 'Bikes'], ['utility', 'Utility'], ['small', 'Small'], ['fantasy', 'Fantasy']];
 export const PAINTS = { silver: '#c8d3d2', red: '#c8261d', blue: '#75a7c6', yellow: '#ffe476', lime: '#c4ef6a', purple: '#c09aef',
