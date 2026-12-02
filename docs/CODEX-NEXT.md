@@ -1,3 +1,15 @@
+# For Codex: v110.90 (branch `v110-beta`)
+
+v110.90 opens Miami International for flying. It has not been deployed by Claude. Confirm **V110.90 BETA** / **v110.90** (five labels).
+
+- **`grove-aircraft.mjs`:** F/A-18 Hornet, F-16, F-15, F-22, F-35, A-10 Warthog, a Boeing 727 in a plain private livery, and a Cessna stand-in (the exact model is still to be picked). Hand-drawn 3D models at the published sizes (fuselage, canopy or windows, swept wings, single or twin tails, intakes, engines, the A-10's pods and gun, the 727's T-tail and three rear engines, the Cessna's high wing and propeller, landing gear). No markings, roundels or lettering.
+- **Flight (`planeStep`):** arcade. W / S throttle, A / D roll (nose-wheel steering on the ground), Space pulls up, Shift pushes down; a bank turns it (quick at speed). Lift-off past each aircraft's rotate speed, a stall drops the nose, a landing harder than 5 m/s or a wing on the ground, flying into the ground, a roof or the water puts it back on the runway (R does the same). Ground and roofs come from the terrain and the building height map.
+- **In the game:** near the airport a banner says "Press E to pick an aircraft"; E opens the list; the aircraft waits at the start of the longest runway (09/27, 573 m). The run HUD shows altitude, speed and throttle (and STALL). E on the ground and stopped takes you back to your car; G as well. The chase camera follows the altitude (`state.jet.alt`, with `state.jet.plane`).
+- **Tests:** `aircraft-test.mjs` (added): models build; each aircraft lifts off inside the runway, climbs and turns; a dive crashes; a gentle approach lands; a stall drops the nose.
+- **Not done:** the requested "Epstein" 727 variant was not made (it would name a real person; it needs the owner's decision); the fantasy aircraft (Batwing, Starscream, Iron Man flight, T-Jet) are characters owned by others and were not made; gear does not retract; aircraft use the car's engine sound; not flown by hand.
+
+---
+
 # For Codex: v110.89 (branch `v110-beta`)
 
 v110.89 opens Dinner Key Marina: drive there, press E, pick a boat, and fish from it. It has not been deployed by Claude. Confirm **V110.89 BETA** / **v110.89** (five labels).

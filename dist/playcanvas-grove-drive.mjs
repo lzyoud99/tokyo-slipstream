@@ -4,6 +4,7 @@ import { bikeCockpit } from './playcanvas-bikecockpit.mjs';
 import { f1Cockpit } from './f1-cockpit.mjs';
 import { buildTracks, trackSurface, TRACKS } from './f1-tracks.mjs';
 import { BOATS, buildBoat, boatStep, fishPress, fishTick, WATER_Y } from './grove-boats.mjs';
+import { AIRCRAFT, buildAircraft, planeStep } from './grove-aircraft.mjs';
 import { buildHeightMap } from './grove-flight.mjs';
 import { updateJets, airborne, JETS } from './roadster-jets.mjs';
 import { dev, installDevMenu } from './dev-menu.mjs';
@@ -514,6 +515,51 @@ async function boot() {
     const B = state.boat, b = B.b, bob = Math.sin(b.t * 1.3) * .045 * (1 - b.plane * .6), lift = b.plane * Math.min(.25, B.spec.L * .012);
     B.e.setPosition(b.x, WATER_Y + bob + lift, b.z);
     B.e.setEulerAngles(-(b.plane * (1 - b.plane) * 9 + b.plane * 2.5) + Math.sin(b.t * 1.1) * 1.2, b.heading * degrees, -b.yaw * 14 + Math.sin(b.t * .9) * 1.5);
+  }
+  // v110.89: aircraft at Miami International (grove-aircraft.mjs)
+  const airportAt = design.markers.find(m => m.id === 'airport'), planeMeshes = new Map(), qa1 = new pc.Quat(), qa2 = new pc.Quat(), qa3 = new pc.Quat();
+  const runway = [...data.layout.airport.runways].sort((a, b) => Math.hypot(b.to[0] - b.from[0], b.to[1] - b.from[1]) - Math.hypot(a.to[0] - a.from[0], a.to[1] - a.from[1]))[0];
+  let planeCar = null, airportHinted = false;
+  const nearAirport = () => !!airportAt && state.place === 'roam' && Math.hypot(state.x - airportAt.x, state.z - airportAt.z) < 45;
+  const planeGround = (x, z, air) => gy(x, z) + (air ? heightMap.at(x, z) : 0);
+  function planeEntity(id) {
+    if (!planeMeshes.has(id)) { const made = buildAircraft(Geometry, AIRCRAFT[id]); const e = attach(app, 'Aircraft ' + id, [[made.geometry.mesh(app.graphicsDevice), material(.35)]], app.root); e.render.castShadows = true; e.enabled = false; planeMeshes.set(id, e); }
+    return planeMeshes.get(id);
+  }
+  function launchPlane(id) {
+    if (!AIRCRAFT[id]) return;
+    if (!state.plane) planeCar = { x: state.x, z: state.z, heading: state.heading };
+    if (state.plane) state.plane.e.enabled = false;
+    const dx = runway.to[0] - runway.from[0], dz = runway.to[1] - runway.from[1], l = Math.hypot(dx, dz), heading = Math.atan2(dx, dz), x = runway.from[0] + dx / l * 25, z = runway.from[1] + dz / l * 25;
+    state.plane = { id, spec: AIRCRAFT[id], e: planeEntity(id), p: { x, y: 0, z, heading, pitch: 0, roll: 0, v: 0, throttle: 0, onGround: true } };
+    state.plane.e.enabled = true; Object.assign(state, { x, z, heading, speed: 0 }); chaseYaw = null;
+    if (state.view === 'cockpit') changeCamera();
+    showBanner(AIRCRAFT[id].name, 'W/S throttle · A/D roll · Space pull up · Shift push down · E (stopped): back to your car', 5);
+  }
+  function leavePlane(force = false) {
+    if (!state.plane) return false;
+    if (!force && (!state.plane.p.onGround || state.plane.p.v > 5)) { showBanner('Flying', 'Land and stop first', 1.5); return false; }
+    state.plane.e.enabled = false; state.plane = null; state.jet = null;
+    if (planeCar) setPose(planeCar.x, planeCar.z, planeCar.heading, 0); chaseYaw = null; showBanner('Miami International', 'Back in your car', 2); return true;
+  }
+  function planeDrive(dt, inp) {
+    const P = state.plane, p = P.p, r = planeStep(p, P.spec, { ...inp, up: isPressed('lift'), down: isPressed('handbrake') }, dt, planeGround);
+    const wetHit = p.onGround && raster.at(p.x, p.z) === S.WATER && p.v > 1;
+    if (r?.crash || wetHit) { audio.sfx?.('thump', 1); showBanner('Crashed', 'Into ' + (r?.crash || 'the water') + ' · back to the runway', 2.5); launchPlane(P.id); return; }
+    state.x = p.x; state.z = p.z; state.heading = p.heading; state.speed = p.v; state.surface = p.onGround ? 'runway' : 'air';
+    state.jet = { alt: p.y, floor: 0, roll: 0, fuel: 100, lift: false, plane: true };
+  }
+  function posePlane() {
+    const P = state.plane, p = P.p;
+    P.e.setPosition(p.x, gy(p.x, p.z) + p.y, p.z);
+    qa1.setFromEulerAngles(0, p.heading * degrees, 0); qa2.setFromEulerAngles(-p.pitch * degrees, 0, 0); qa3.setFromEulerAngles(0, 0, -p.roll * degrees);
+    qa1.mul(qa2).mul(qa3); P.e.setRotation(qa1);
+  }
+  function openHangar() {
+    const list = byId('marinaList'); if (!list) return;
+    const groups = {}; for (const [id, s] of Object.entries(AIRCRAFT)) (groups[s.group] ||= []).push([id, s]);
+    list.innerHTML = '<span class="mode-head">MIAMI INTERNATIONAL · PICK AN AIRCRAFT</span>' + Object.entries(groups).map(([g, items]) => `<div class="mode-card mode-tracks" role="group" aria-label="${g}"><b>${g}</b><span class="mode-row wrap">${items.map(([id, s]) => `<button type="button" data-plane="${id}">${s.name}</button>`).join('')}</span></div>`).join('');
+    list.hidden = false; setPaused(true);
   }
   function openMarina() {
     const list = byId('marinaList'); if (!list) return;
@@ -1368,8 +1414,9 @@ async function boot() {
   }
   function placeScene(dt) {
     const showPlayerCar = state.place !== 'interior' && (state.mode !== 'onfoot' || phase2?.lastCar?.obj === player);
-    player.root.enabled = playerShadow.enabled = showPlayerCar && !state.boat;
+    player.root.enabled = playerShadow.enabled = showPlayerCar && !state.boat && !state.plane;
     if (state.boat) poseBoat();
+    if (state.plane) posePlane();
     if (state.jet && (state.jet.alt > 0 || Math.abs(state.jet.roll) > .001)) {
       // up on the jets: height and the jets' roll about the car's length (the rig's own body roll stays off)
       qa.setFromEulerAngles(0, state.heading * degrees, 0); qb.setFromEulerAngles(0, 0, state.jet.roll * degrees); qa.mul(qb);
@@ -1488,12 +1535,15 @@ async function boot() {
   function interact() {
     if (thrown || free.enabled) return;
     if (state.boat) return leaveBoat();   // v110.88
+    if (state.plane) return leavePlane();   // v110.89
+    if (nearAirport() && state.mode === 'driving') return openHangar();
     if (nearMarina() && state.mode === 'driving') return openMarina();
     phase2.interact();
   }
   function reset() {
     // Recovery sets the car upright. The Grove keeps damage until a garage repair.
     if (state.boat) { Object.assign(state.boat.b, { u: 0, v: 0, yaw: 0 }); return; }   // v110.88: a boat just stops
+    if (state.plane) { launchPlane(state.plane.id); return; }   // v110.89: back to the runway
     activities?.cancelRun();
     if (state.mode === 'onfoot') return;
     if (free.enabled) toggleFree();
@@ -1518,6 +1568,7 @@ async function boot() {
   // paint, no reload. Leaving I-95 this way ends the run and keeps its result (best is saved across visits).
   function tryGarage() {
     if (state.boat) leaveBoat();   // v110.88
+    if (state.plane) leavePlane(true);
     activities?.cancelRun();
     if (state.place === 'garage') { if (state.mode === 'driving' || state.mode === 'leaving') enterGarage(); return; }
     if (state.mode !== 'driving' && state.mode !== 'onfoot') return;
@@ -1735,9 +1786,10 @@ async function boot() {
       const inp = thrown ? { steer: 0, gas: 0, reverse: 0, handbrake: false } : { ...input() }, rocket = hasJets() && state.place !== 'garage';   // nobody on the bike
       inp.boost = boostStep(state, inp.boostReq && inp.gas > 0 && !inp.handbrake && state.place !== 'garage', dt, rocket); inp.rocket = rocket;
       state.grade = state.place === 'roam' && !airborne(state) ? terrain.grade(state.x, state.z, state.heading) : 0;   // hills
-      if (state.boat) boatDrive(dt, inp); else advanceVehicle(state, inp, vehicle(), active, dt, sceneryNear);
-      if (hasJets() && state.place !== 'garage') jetStep(dt, inp.boost); else if (state.jet) state.jet = null;
+      if (state.plane) planeDrive(dt, inp); else if (state.boat) boatDrive(dt, inp); else advanceVehicle(state, inp, vehicle(), active, dt, sceneryNear);
+      if (hasJets() && state.place !== 'garage' && !state.plane) jetStep(dt, inp.boost); else if (state.jet && !state.plane) state.jet = null;
       if (state.place === 'roam') roamTriggers(dt);
+      if (!state.plane && nearAirport() !== airportHinted) { airportHinted = !airportHinted; if (airportHinted) showBanner('Miami International', 'Press E to pick an aircraft', 3); }
       if (!state.boat && nearMarina() !== marinaHinted) { marinaHinted = !marinaHinted; if (marinaHinted) showBanner('Dinner Key Marina', 'Press E to pick a boat', 3); }
       if (state.place === 'roam') {
         trackLaps(dtRaw);
@@ -1866,6 +1918,9 @@ async function boot() {
         const e = exitOf(state.z + 200), toExit = Math.max(0, Math.round(e.z0 - state.z));
         hud.innerHTML = `I-95 RUN<br><b>${Math.round(run.score).toLocaleString('en-US')}</b> pts${run.combo > 1 ? ` · combo ×${run.combo}` : ''}<br>${(run.distance / 1000).toFixed(2)} km` +
           `<br>Next exit: ${e.type.title}${e.type.open ? '' : ' (soon)'} · ${toExit} m`;
+      } else if (state.plane) {
+        const p = state.plane.p; hud.hidden = false;
+        hud.innerHTML = `${state.plane.spec.name.toUpperCase()}<br>Alt <b>${Math.round(p.y)}</b> m · ${Math.round(p.v * 1.944)} kn<br>Throttle ${Math.round(p.throttle * 100)}%${p.onGround ? ' · on the ground' : ''}${p.v < state.plane.spec.stall && !p.onGround ? ' · <b>STALL</b>' : ''}`;
       } else if (state.place === 'track') {
         hud.hidden = false; const best = laps[state.track];
         hud.innerHTML = `${(TRACKS[state.track]?.name || '').toUpperCase()}<br>Lap <b>${f1lap.started ? fmtLap(f1lap.t) : 'cross the line'}</b><br>Last ${f1lap.last ? fmtLap(f1lap.last) : '—'} · Best ${best ? fmtLap(best) : '—'}`;
@@ -1890,7 +1945,7 @@ async function boot() {
       get trafficCount() { return trafficCount; },
       setAuto(v) { auto = v; }, input: () => input(), hitWalker, overlay, mouseLook,
       freeCam(x, y, z, yaw, pitch) { if (!free.enabled) byId('freeCamera').click(); free.position.set(x, y, z); free.yaw = yaw; free.pitch = pitch; }, ragdolls, heightMap, jetFloor, driveOut, enterGarage, enterHighway, enterGarageDriving, leaveBay, commitMods, pickCar, get mods() { return mods; }, get showroom() { return showroom; }, get doorOpen() { return doorOpen; }, returnToGrove, startEndless, swapCar, setPose,
-      startTrack, get tracks() { return tracks; }, f1lap, launchBoat, leaveBoat, openMarina, get marina() { return marinaAt; }, fish,
+      startTrack, get tracks() { return tracks; }, f1lap, launchPlane, leavePlane, openHangar, get airport() { return airportAt; }, launchBoat, leaveBoat, openMarina, get marina() { return marinaAt; }, fish,
       teleport(x, z, h, speed = 0) { setPose(x, z, h, speed); chaseYaw = null; },
       setView(v) { if (state.view !== v) changeCamera(); },
       look(x, y, z, tx, ty, tz) { if (!free.enabled) toggleFree(); free.position.set(x, y, z); const dx = tx - x, dy = ty - y, dz = tz - z; free.yaw = Math.atan2(dx, dz); free.pitch = Math.atan2(dy, Math.hypot(dx, dz)); },
@@ -1913,7 +1968,7 @@ async function boot() {
   const toRoam = () => { if (inActivity()) leaveActivity(); };
   for (const [id, go] of [['playRoam', toRoam], ['playGarage', () => tryGarage()], ['playPrecision', () => { toRoam(); beginPrecision(); }], ['playLoop', () => { toRoam(); beginLoop(); }], ['playEndless', () => { toRoam(); startEndless(); }], ['leaveActivity', leaveActivity]])
     byId(id).addEventListener('click', event => { event.currentTarget.blur(); if (paused) setPaused(false); else if (overlayOpen()) return; go(); syncActivities(); });
-  byId('marinaList')?.addEventListener('click', ev => { const b = ev.target.closest('[data-boat]'); if (!b) return; b.blur(); setPaused(false); launchBoat(b.dataset.boat); });
+  byId('marinaList')?.addEventListener('click', ev => { const b = ev.target.closest('[data-boat], [data-plane]'); if (!b) return; b.blur(); setPaused(false); if (b.dataset.boat) launchBoat(b.dataset.boat); else launchPlane(b.dataset.plane); });
   for (const b of document.querySelectorAll('[data-track]')) b.addEventListener('click', event => { event.currentTarget.blur(); if (paused) setPaused(false); startTrack(b.dataset.track); syncActivities(); });
   byId('qModes')?.addEventListener('click', event => { event.currentTarget.blur(); if (paused) setPaused(false); else { setPaused(true); syncActivities(); } });
   // Bayshore Precision, its panel and map layers, and the dressing round the garage and workshop
