@@ -9,7 +9,7 @@ const ground = () => ({ x: 0, y: 0, z: 0, heading: 0, pitch: 0, roll: 0, v: 0, t
 const air = (v, o = {}) => ({ x: 0, y: 600, z: 0, heading: 0, pitch: .03, roll: 0, v, throttle: .6, onGround: false, flap: 0, gearDown: false, ...o });
 const run = (p, s, secs, inp, dt = 1 / 60) => { let r = null; for (let t = 0; t < secs && !r?.crash; t += dt) r = planeStep(p, s, typeof inp === 'function' ? inp(p, t) : inp, dt, W); return r; };
 const ROLL = { cessna: [200, 420], f16: [300, 900], fa18: [300, 900], f15: [300, 900], f22: [250, 900], f35: [300, 950], a10: [350, 1100], b727: [700, 1600] };
-for (const id of Object.keys(ROLL)) {
+for (const id of [...Object.keys(ROLL), 'batwing', 'tjet', 'starscream']) {
   const s = AIRCRAFT[id], d = DATA[id], vs = stallSpeed(d, .5) * 1.02, vr = vs * 1.1;
   // rest on the wheels
   const r0 = ground(); run(r0, s, 4, {});
@@ -17,7 +17,7 @@ for (const id of Object.keys(ROLL)) {
   // takeoff: full power, rotate at 1.1 stall, hold about 10 degrees
   const p = ground(); let off = null, crash = null;
   for (let t = 0; t < 90 && off === null && !crash; t += 1 / 60) { const pitch = p.v > vr ? clamp((.17 - p.pitch) * 4, -.3, 1) : 0; const r = planeStep(p, s, { gas: 1, pitch, steer: clamp(p.heading * 3, -1, 1), assist: false }, 1 / 60, W); crash = r?.crash; if (!p.onGround && p.y > .5) off = p.z; }
-  out(off !== null && !crash && off >= ROLL[id][0] && off <= ROLL[id][1], `${s.name}: takeoff run`, `${off?.toFixed(0) ?? crash} m, off at ${kt(p.v)} kn (stall ${kt(vs)})`);
+  out(off !== null && !crash && off >= (ROLL[id]?.[0] ?? 100) && off <= (ROLL[id]?.[1] ?? 1200), `${s.name}: takeoff run`, `${off?.toFixed(0) ?? crash} m, off at ${kt(p.v)} kn (stall ${kt(vs)})`);
   // climb out and settle
   const y0 = p.y; crash = run(p, s, 25, (q) => { if (q.y > 30) { q.gearDown = false; q.flap = 0; } return { gas: 1, pitch: clamp((.14 - q.pitch) * 3, -.5, .8), roll: clamp(q.roll * 2, -1, 1) }; })?.crash;
   out(!crash && p.y > y0 + 35 && p.v > vs * 1.15, `${s.name}: climbs away`, `${p.y.toFixed(0)} m after 25 s at ${kt(p.v)} kn ${crash || ''}`);
@@ -27,6 +27,9 @@ for (const id of Object.keys(ROLL)) {
   // hands off from level flight, slow and descending a little: the assist must not pull it into a stall
   { const q = air(stallSpeed(d, .5) * 1.35, { y: 300, pitch: 0, flap: .5, gearDown: true, throttle: .7 }); let stalled = false, maxA = 0; run(q, s, 12, x => { stalled ||= x.stalled; maxA = Math.max(maxA, x.alpha || 0); return {}; });
     out(!stalled && q.y > 100, `${s.name}: the assist never stalls it`, `max α ${deg(maxA)}°, alt ${q.y.toFixed(0)}`); }
+  // full stick back all the way through the takeoff, assist on (a held key or a thumb): no tail strike, no stall, it climbs
+  { const q = ground(); let r = null, scraped = false, stalled = false; for (let t = 0; t < 70 && !r?.crash; t += 1 / 60) { r = planeStep(q, s, { gas: 1, pitch: q.v > vr ? 1 : 0, steer: clamp(q.heading * 3, -1, 1) }, 1 / 60, W); scraped ||= q.scrape; stalled ||= q.stalled; if (q.y > 120) break; }
+    out(!r?.crash && !scraped && !stalled && q.y > 100, `${s.name}: a held full pull at takeoff stays safe`, `${q.y.toFixed(0)} m, pitch ${deg(q.pitch)}° ${r?.crash || ''}${scraped ? ' tail strike' : ''}${stalled ? ' stalled' : ''}`); }
   // roll and turn
   const b = air(stallSpeed(d, 0) * 2); let maxRate = 0, last = 0; run(b, s, .7, (q, t) => { if (t > .1) maxRate = Math.max(maxRate, Math.abs(Math.atan2(Math.sin(q.roll - last), Math.cos(q.roll - last))) * 60); last = q.roll; return { roll: 1 }; });
   const c = air(stallSpeed(d, 0) * 2); run(c, s, 12, q => ({ roll: clamp((q.roll + .7) * 2.5, -1, 1), pitch: clamp((600 - q.y) * .01 + .25 + (q.sink || 0) * .05, -.3, .8), gas: 1 }));

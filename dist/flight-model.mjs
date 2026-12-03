@@ -151,6 +151,12 @@ function controls(f, d, c, dt, onGround) {
     // and it will not pull towards the stall: near it the nose goes down instead
     const near = liftCoef(d, alpha, f.flap).aS - 6 * DEG; if (alpha > near) pitch = Math.min(pitch, -(alpha - near) * (d.fbw ? 1.5 : 5) - Q * 1.5);
   }
+  // with the assist on, the pilot's own pull is held short of a tail strike (near the ground) and of the stall
+  if (c.assist && pitch > 0) {
+    const low = -f.pos[2] < d.cgH * 2.5, nose = (d.tail - 2.5) * DEG, near = liftCoef(d, alpha, f.flap).aS - 5 * DEG;
+    if (low) pitch = Math.min(pitch, (nose - e.pitch) * 4 - Q * 1.8);
+    if (V > 12 && !onGround) pitch = Math.min(pitch, (near - alpha) * (d.fbw ? 1.5 : 5) - Q * 1.2 + (d.fbw ? .1 : .25));
+  }
   let de, da;
   if (d.fbw && !onGround) {
     const n = 1 + (pitch >= 0 ? pitch * (d.nMax - 1) : pitch * 3), level = Math.cos(e.pitch) * Math.cos(e.bank);

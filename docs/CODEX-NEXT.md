@@ -12,6 +12,8 @@
 
 **Looks.** Paint, glass, metal and rubber use the cars' materials; navigation and landing lights; a cockpit in the pilot view.
 
+**Assist protection.** With the assist on, a held full pull is kept short of a tail strike and of the stall.
+
 **Not done.** Ailerons, elevators, rudders and flaps do not move. No gear-strut compression or spinning wheels. No pilot figure. The Batwing, T-Jet and flying suit keep their older models.
 
 ---

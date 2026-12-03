@@ -1248,7 +1248,12 @@ async function boot() {
     const hud = byId('flightHud'); if (hud) hud.hidden = true; document.body.classList.remove('on-water', 'in-air');
     player.root.enabled = playerShadow.enabled = true; wake.hide(); endBuoys(); challenge = null; viewForFlight(false); player.cabin.setView(state.view === 'cockpit' && name !== 'garage');
   }
-  function viewForFlight(on) { camera.camera.farClip = on ? 6000 : 1100; if (on) { app.scene.fog.start = 900; app.scene.fog.end = 4200; } else { app.scene.fog.start = 160; app.scene.fog.end = 640; } if (world) world.viewRadius = on ? 3200 : 0; }
+  let groundFog = null;   // the weather's own fog, put back after flying; in the air it is only pushed further out
+  function viewForFlight(on) {
+    const fog = app.scene.fog; camera.camera.farClip = on ? 6000 : 1100; if (world) world.viewRadius = on ? 2200 : 0;
+    if (on) { groundFog ||= { start: fog.start, end: fog.end }; fog.start = groundFog.start * 5; fog.end = groundFog.end * 6.5; }
+    else if (groundFog) { fog.start = groundFog.start; fog.end = groundFog.end; groundFog = null; }
+  }
   function place(name) {
     if (paused) setPaused(false);
     endCraft(name);

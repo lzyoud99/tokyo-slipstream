@@ -156,10 +156,13 @@ export function buildGroveWorld(app, data, design, raster, terrain = null, light
   // footpaths, car parks; the bay and inland water are cut out (the water shader shows through)
   const groundCanvas = document.createElement('canvas');
   {
-    const gw = raster.W, gh = raster.H;
+    /* v110.101: the painted ground covers the district's own bounds (1 m a texel, as before); the long runway's strip
+     * beyond them is a plain grass sheet, so the town's streets stay as sharp as they were */
+    const own = [...data.outline, ...data.layout.airport.siteRing, ...data.layout.highway], gx0 = Math.floor(Math.min(...own.map(p => p[0])) - 40), gz0 = Math.floor(Math.min(...own.map(p => p[1])) - 40);
+    const gw = Math.ceil(Math.max(...own.map(p => p[0])) + 40) - gx0, gh = Math.ceil(Math.max(...own.map(p => p[1])) + 40) - gz0;
     const gk = Math.min(1, 4096 / Math.max(gw, gh)); groundCanvas.width = Math.round(gw * gk); groundCanvas.height = Math.round(gh * gk);
     const g = groundCanvas.getContext('2d');
-    g.setTransform(gk, 0, 0, gk, -raster.x0 * gk, -raster.z0 * gk);
+    g.setTransform(gk, 0, 0, gk, -gx0 * gk, -gz0 * gk);
     const path = rings => { g.beginPath(); for (const r of rings) { if (!r || r.length < 2) continue; g.moveTo(r[0][0], r[0][1]); for (let i = 1; i < r.length; i++) g.lineTo(r[i][0], r[i][1]); g.closePath(); } };
     const line = (pts, w, col, cap = 'round') => { if (pts.length < 2) return; g.beginPath(); g.moveTo(pts[0][0], pts[0][1]); for (let i = 1; i < pts.length; i++) g.lineTo(pts[i][0], pts[i][1]); g.lineWidth = w; g.strokeStyle = col; g.lineCap = cap; g.lineJoin = 'round'; g.stroke(); };
     // land (mainland and islands), the relocated airport site
@@ -200,7 +203,9 @@ export function buildGroveWorld(app, data, design, raster, terrain = null, light
     const m = new pc.StandardMaterial(); m.diffuseMap = tex; m.opacityMap = tex; m.opacityMapChannel = 'a'; m.alphaTest = .5;
     m.diffuseDetailMap = canvasTexture(device, grain, 'Ground grain'); m.diffuseDetailMapTiling = new pc.Vec2(gw / 3, gh / 3); m.diffuseDetailMode = 'overlay';
     m.gloss = .1; m.specular.set(.03, .03, .03); m.useSkybox = false; m.update();
-    const geo = new Geometry(), X0 = raster.x0, Z0 = raster.z0, X1 = X0 + gw, Z1 = Z0 + gh, N = 24;
+    const geo = new Geometry(), X0 = gx0, Z0 = gz0, X1 = X0 + gw, Z1 = Z0 + gh, N = 24;
+    if (data.layout.airport.extension) { const q = new Geometry(), pts = data.layout.airport.extension.map(([x, z]) => [x, -.03, z]), up = pts.map(() => [0, 1, 0]); q.polygon(pts, '#5d8a49', up); q.polygon([...pts].reverse(), '#5d8a49', up);
+      attach(app, 'Runway strip ground', [[q.mesh(device), material(.05)]], root).render.receiveShadows = true; }
     for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
       const ax = X0 + (X1 - X0) * i / N, bx = X0 + (X1 - X0) * (i + 1) / N, az = Z0 + (Z1 - Z0) * j / N, bz = Z0 + (Z1 - Z0) * (j + 1) / N;
       geo.polygon([[ax, 0, az], [ax, 0, bz], [bx, 0, bz], [bx, 0, az]], '#ffffff', [[0, 1, 0], [0, 1, 0], [0, 1, 0], [0, 1, 0]]);
