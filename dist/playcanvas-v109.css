@@ -131,7 +131,7 @@ body.in-bay .hero h1, body.in-bay .hero > p:not(.start-hint):not(#failure) { dis
 @media (pointer: coarse) { body.on-foot .touch { display: flex; } body.on-foot .desktop-controls { display: none; } }
 body.on-foot .touch-pedals [data-drive="reverse"] { display: none; }
 body.on-foot .touch-pedals [data-drive="boost"] { display: inline-block; }
-body.on-foot .touch-pedals [data-drive="lift"] { display: inline-block; }
+body.on-foot .touch-pedals [data-drive="lift"], body.vm-plane .touch-pedals [data-drive="lift"], body.vm-wake .touch-pedals [data-drive="lift"] { display: inline-block; }   /* v110.100: Nose up / Hop */
 /* v110.47: quick controls at the top of the game (fullscreen, garage, sound); a slimmer place name without badges */
 .game-top .quick-btns { display: flex; gap: 8px; margin-left: 14px; pointer-events: auto; }
 .game-top .quick-btns button { width: 38px; height: 38px; border-radius: 50%; border: 1px solid #ffffff3a; background: #0b0f27b8; color: #fff; font: 700 15px var(--font); display: grid; place-items: center; cursor: pointer; }
@@ -226,3 +226,12 @@ body.career-game #minimap { width: clamp(170px, 17vw, 222px); height: clamp(170p
   body.career-game #prompt { top: 154px; left: 12px; transform: none; max-width: calc(100% - 152px); text-align: left; }
   body.career-game #minimap { top: 181px; }
 }
+
+/* v110.100: aircraft, boats and the F1 circuits have their own key strip and touch labels (grove-craft-ui.mjs) */
+.vm-craft .bottom-hud .desktop-controls:not(.mode-controls), .vm-f1 .bottom-hud .desktop-controls:not(.mode-controls) { display: none; }
+.mode-controls[hidden], .touch-pedals [data-drive][hidden] { display: none !important; }
+.touch-pedals [data-drive="fish"] { color: #101328; background: #5ff0d2; border-color: #5ff0d2; }
+#runHud .pb { color: #b26bff; } #runHud .slow { color: #ffd166; } #runHud .dim { color: #7680c6; } #runHud .warn, #flightHud .warn { color: #ff5f7a; }
+#runHud .arrow { display: inline-block; font-style: normal; color: var(--lime); width: 1.1em; text-align: center; }
+body #f1Map { position: fixed; inset: 96px 24px auto auto; width: 180px; height: 180px; z-index: 3; pointer-events: none; background: #0b0f2799; border: 1px solid #323967; border-radius: 4px; }
+@media (max-width: 760px) { body #f1Map { width: 110px; height: 110px; inset: 70px 10px auto auto; } }

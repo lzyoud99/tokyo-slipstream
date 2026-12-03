@@ -2,11 +2,14 @@ import { installLookSensitivity } from './camera-look.mjs';
 import { compassHeading } from './grove-workshop.mjs';
 import { bikeCockpit } from './playcanvas-bikecockpit.mjs';
 import { f1Cockpit } from './f1-cockpit.mjs';
-import { buildTracks, trackSurface, TRACKS } from './f1-tracks.mjs';
+import { buildTracks, trackSurface, TRACKS, KERB } from './f1-tracks.mjs';
+import { lapTimer, loadLaps, ghostAt, LAP_KEY } from './f1-lap.mjs';   // v110.100
+import { speedProfile, brakingZones, makeField, aiStep, standings, drawCircuitMap, RACE_LAPS } from './f1-race.mjs';
+import { modeUI, landingGrade, approachGuide, buoyMarks, buoyStep, buildWake, buildBuoys } from './grove-craft-ui.mjs';
 import { buildRobot, ROBOT_TOP } from './grove-robot.mjs';
 import { buildPark, parkSurface, PARK_SPAWN, COASTER, MINE, rideStep, dinoStep, DINO_TIME } from './grove-park.mjs';
-import { BOATS, buildBoat, boatStep, fishPress, fishTick, WATER_Y } from './grove-boats.mjs';
-import { AIRCRAFT, buildAircraft, planeStep } from './grove-aircraft.mjs';
+import { BOATS, buildBoat, boatStep, fishPress, fishTick, WATER_Y, WIND, sailState } from './grove-boats.mjs';
+import { AIRCRAFT, buildAircraft, planeStep, flightClass } from './grove-aircraft.mjs';
 import { craftAudio } from './grove-craft-audio.mjs';
 import { WAKEBOARD, ROPE, buildDolphin, dolphinPose, buildWakeboarder, towTarget, wakeStep } from './grove-water-fun.mjs';
 import { buildHeightMap } from './grove-flight.mjs';
@@ -481,8 +484,31 @@ async function boot() {
   const tracks = buildTracks(app, { pc, Geometry, attach, material, asphaltMaterial });
   const trackSurf = Object.fromEntries(Object.entries(tracks).map(([k, t]) => [k, trackSurface(t.track, SURFACE, S)]));
   const park = buildPark(app, { pc, Geometry, attach, material }), parkSurf = parkSurface(SURFACE, S);   // v110.97
-  const LAP_KEY = 'slipstream-f1-laps', laps = (() => { try { return JSON.parse(localStorage.getItem(LAP_KEY)) || {}; } catch { return {}; } })();
-  const f1lap = { s: null, t: 0, armed: false, last: null };
+  /* v110.100: laps are validated (f1-lap.mjs); the old timer's records are dropped. The best lap's trace is the ghost. */
+  const store = (() => { try { return localStorage; } catch { return null; } })();
+  const laps = loadLaps(store, Object.fromEntries(Object.entries(tracks).map(([k, t]) => [k, t.track])));
+  const GHOST_KEY = id => 'slipstream-f1-ghost-' + id;
+  const ghostOf = id => { try { const g = JSON.parse(store?.getItem(GHOST_KEY(id)) || 'null'); return g && laps[id] && Math.abs(g.time - laps[id]) < .01 ? g : null; } catch { return null; } };
+  const f1lap = { timer: null, last: null, ghost: null, bestSplits: null };
+  // braking boards (150 / 100 / 50 m: three, two and one bars) before each big stop, on the outside of the corner
+  const profiles = {};
+  for (const [id, T] of Object.entries(tracks)) {
+    const tr = T.track, prof = profiles[id] = speedProfile(tr), g = new Geometry();
+    for (const z of brakingZones(tr, prof)) { let d = tr.head[(z.apex + 20) % tr.n] - tr.head[z.apex]; d = Math.atan2(Math.sin(d), Math.cos(d)); const side = d > 0 ? -1 : 1;
+      z.boards.forEach((i, k) => { const h = tr.head[i], lx = Math.cos(h), lz = -Math.sin(h), off = side * (tr.hw + KERB + 1.6), x = tr.c[i][0] + lx * off, zz = tr.c[i][1] + lz * off, fx = Math.sin(h), fz = Math.cos(h);
+        const y0 = tr.heightAt(x, zz) - .1; g.box(x, y0, zz, .12, 1.7, .12, '#2a2d31'); g.box(x - fx * .05, y0 + 1.7, zz - fz * .05, Math.abs(fz) * 1.3 + .06, 1.1, Math.abs(fx) * 1.3 + .06, '#f2f2ee');
+        for (let b = 0; b < 3 - k; b++) g.box(x - fx * .09, y0 + 1.85 + b * .3, zz - fz * .09, Math.abs(fz) * 1.0 + .04, .14, Math.abs(fx) * 1.0 + .04, '#101214'); }); }
+    attach(app, 'Braking boards ' + id, [[g.mesh(app.graphicsDevice), material(.2)]], T.root);
+  }
+  // the ghost: a see-through blue F1 shape on the best lap's line
+  const ghost = (() => { const g = new Geometry(); g.box(0, .12, .2, .9, .45, 4.6, '#5ab0ff'); g.box(0, .1, 2.6, 1.8, .08, .45, '#5ab0ff'); g.box(0, .75, -2.2, 1.0, .1, .45, '#5ab0ff'); g.box(0, .5, -.3, .5, .35, .9, '#5ab0ff');
+    for (const [x, z] of [[.85, 1.75], [-.85, 1.75], [.85, -1.85], [-.85, -1.85]]) g.box(x, 0, z, .4, .68, .68, '#5ab0ff');
+    const m = new pc.StandardMaterial(); m.diffuse.set(.35, .7, 1); m.emissive.set(.1, .3, .6); m.opacity = .38; m.blendType = pc.BLEND_NORMAL; m.depthWrite = false; m.update();
+    const e = attach(app, 'Ghost', [[g.mesh(app.graphicsDevice), m]], app.root); e.enabled = false; return e; })();
+  // the race: AI cars in the garage's F1 shape, in five team colours (built on the first race)
+  const AI_PAINTS = ['#1e5bc6', '#e8e8e8', '#ff8a00', '#0a7a5a', '#d6c21a'];
+  let aiCars = null, race = null;
+  const mapCanvas = (() => { const c = document.createElement('canvas'); c.id = 'f1Map'; c.width = 180; c.height = 180; c.hidden = true; document.body.appendChild(c); return c; })();
   // v110.88: boats at Dinner Key Marina (grove-boats.mjs)
   const marinaAt = design.markers.find(m => m.id === 'marina'), boatMeshes = new Map(), fish = { state: 'idle' };
   // v110.96: three launch points: Dinner Key Marina (every boat), the US Sailing Center (the sailboats and the coach boat) and
@@ -493,7 +519,9 @@ async function boot() {
   const nearMarina = () => !!nearPort();
   const wet = (x, z) => raster.at(x, z) === S.WATER;
   function boatEntity(id) {
-    if (!boatMeshes.has(id)) { const made = buildBoat(Geometry, BOATS[id]); const e = attach(app, 'Boat ' + id, [[made.geometry.mesh(app.graphicsDevice), material(.3)]], app.root); e.render.castShadows = true; e.enabled = false; boatMeshes.set(id, e); }
+    if (!boatMeshes.has(id)) { const made = buildBoat(Geometry, BOATS[id]); const e = attach(app, 'Boat ' + id, [[made.geometry.mesh(app.graphicsDevice), material(.3)]], app.root); e.render.castShadows = true; e.enabled = false; e.eye = made.eye;
+      if (made.sail) { e.sail = attach(app, 'Sail ' + id, [[made.sail.mesh(app.graphicsDevice), material(.3)]], e); e.sail.setLocalPosition(...made.sailAt); e.sail.render.castShadows = true; }   // v110.100
+      boatMeshes.set(id, e); }
     return boatMeshes.get(id);
   }
   function launchBoat(id) {
@@ -505,19 +533,33 @@ async function boot() {
     boatCar = { x: state.x, z: state.z, heading: state.heading };
     const heading = Math.atan2(spot[0] - marinaAt.x, spot[1] - marinaAt.z);
     state.boat = { id, spec, e: boatEntity(id), b: { x: spot[0], z: spot[1], heading, u: 0, v: 0, yaw: 0, plane: 0, t: 0 } };
-    state.boat.e.enabled = true; fish.state = 'idle'; if (craft.kind !== 'boat') craft.start('boat');
+    state.boat.e.enabled = true; fish.state = 'idle'; cam.yaw = null; if (craft.kind !== 'boat') craft.start('boat');
     Object.assign(state, { x: spot[0], z: spot[1], heading, speed: 0 }); chaseYaw = null;
-    if (state.view === 'cockpit') changeCamera();
+    player.cabin.setView(false);   // v110.100: aircraft and boats have their own views (C: chase / pilot)
     showBanner(spec.name, 'Space (stopped): fish · E: back to your car', 3.5);
   }
   function leaveBoat() {
     if (!state.boat) return; state.boat.e.enabled = false; state.boat = null; fish.state = 'idle'; craft.stop(); endTow();
     if (boatCar) setPose(boatCar.x, boatCar.z, boatCar.heading, 0); chaseYaw = null; showBanner(wakeEnd || 'Marina', 'Back in your car', 2); wakeEnd = null; dolphins.hide();
+    wake.hide(); endBuoys(); player.cabin.setView(state.view === 'cockpit');
   }
+  const wake = buildWake(app, { pc, Geometry, attach });
+  let buoys = null;
+  function startBuoys() {
+    const B = state.boat; if (!B) return; endBuoys();
+    const marks = buoyMarks({ x: B.b.x, z: B.b.z }, WIND.from, wet);
+    if (marks.length < 3) { showBanner('Buoy course', 'Not enough open water here', 2.5); return; }
+    buoys = { marks, i: 0, t: 0, done: false, root: buildBuoys(app, { pc, Geometry, attach, material }, marks, WATER_Y) };
+    showBanner('Buoy course', 'Round the orange mark upwind (zig-zag: you cannot sail straight into the wind), then the next, then back through the gate', 6);
+  }
+  function endBuoys() { if (buoys) { buoys.root.destroy(); buoys = null; } }
   function boatDrive(dt, inp) {
     if (state.boat.wake) return wakeDrive(dt, inp);
     const B = state.boat, hit = boatStep(B.b, B.spec, inp, dt, wet);
     dolphins.step(dt, B);
+    if (buoys && !buoys.done) { const e = buoyStep(buoys, B.b.x, B.b.z, dt); if (e?.type === 'mark') { showBanner(`Mark ${e.n} of ${e.of - 1}`, e.n === e.of - 1 ? 'Now back through the start gate' : 'On to the next mark', 2); audio.sfx?.('thump', .3); }
+      if (e?.type === 'finish') showBanner('Course complete', fmtLap(e.time) + ' · E: back to your car', 6); }
+    if (B.spec.type === 'sail') { const st = sailState(B.b); if (st.irons !== B.irons) { B.irons = st.irons; if (st.irons) showBanner('In irons', 'Too close to the wind: steer away from it to fill the sail', 2.5); } }
     state.x = B.b.x; state.z = B.b.z; state.heading = B.b.heading; state.speed = B.b.u; state.surface = 'water';
     if (hit > 2.5) audio.sfx?.('thump', Math.min(1, hit / 10));
     if (Math.abs(B.b.u) < 1.2) { const m = fishTick(fish, dt); if (m) showBanner('Fishing', m, 2); } else if (fish.state !== 'idle') { fish.state = 'idle'; showBanner('Fishing', 'Line in: the boat is moving', 1.5); }
@@ -564,7 +606,7 @@ async function boot() {
     boatCar = { x: state.x, z: state.z, heading: state.heading };
     state.boat = { id: 'wakeboard', wake: true, spec: WAKEBOARD, e: tow.rider, b: { x: tow.x, z: tow.z, heading: tow.heading, u: u * 1.05, v: 0, yaw: 0, plane: 0, t: 0 } };
     Object.assign(state, { x: tow.x, z: tow.z, heading: tow.heading, speed: u }); chaseYaw = null;
-    if (state.view === 'cockpit') changeCamera();
+    player.cabin.setView(false);   // v110.100: aircraft and boats have their own views (C: chase / pilot)
     showBanner('Rope off', 'Ride on · A/D carve · Space hop', 3);
   }
   function wakeDrive(dt, inp) {
@@ -576,41 +618,61 @@ async function boot() {
     if (state.boat.wake) { const b = state.boat.b; state.boat.e.setPosition(b.x, WATER_Y + .02 + (b.hop || 0), b.z); state.boat.e.setEulerAngles(0, b.heading * degrees, Math.sin(b.t * 1.4) * 8); return; }
     const B = state.boat, b = B.b, bob = Math.sin(b.t * 1.3) * .045 * (1 - b.plane * .6), lift = b.plane * Math.min(.25, B.spec.L * .012);
     B.e.setPosition(b.x, WATER_Y + bob + lift, b.z);
-    B.e.setEulerAngles(-(b.plane * (1 - b.plane) * 9 + b.plane * 2.5) + Math.sin(b.t * 1.1) * 1.2, b.heading * degrees, -b.yaw * 14 + Math.sin(b.t * .9) * 1.5);
+    B.e.setEulerAngles(-(b.plane * (1 - b.plane) * 9 + b.plane * 2.5) + Math.sin(b.t * 1.1) * 1.2, b.heading * degrees, -b.yaw * 14 + Math.sin(b.t * .9) * 1.5 + (b.heel || 0) * 14);   // v110.100: a sailboat heels with the wind
+    wake.update(B, WATER_Y, b.t);
+    if (B.e.sail) { const st = sailState(b), want = st.side * (.1 + (b.sheet ?? .5) * 1.3) * (st.irons ? .3 : 1); B.boom = (B.boom ?? want) + (want - (B.boom ?? want)) * .08; B.e.sail.setLocalEulerAngles(0, B.boom * degrees, st.irons ? Math.sin(b.t * 9) * 4 : 0); }   // the boom swings to leeward; in irons the sail flogs
   }
   // v110.89: aircraft at Miami International (grove-aircraft.mjs)
   const airportAt = design.markers.find(m => m.id === 'airport'), planeMeshes = new Map(), qa1 = new pc.Quat(), qa2 = new pc.Quat(), qa3 = new pc.Quat();
   const runway = [...data.layout.airport.runways].sort((a, b) => Math.hypot(b.to[0] - b.from[0], b.to[1] - b.from[1]) - Math.hypot(a.to[0] - a.from[0], a.to[1] - a.from[1]))[0];
   let planeCar = null, airportHinted = false;
   const nearAirport = () => !!airportAt && state.place === 'roam' && Math.hypot(state.x - airportAt.x, state.z - airportAt.z) < 45;
-  const planeGround = (x, z, air) => gy(x, z) + (air ? heightMap.at(x, z) : 0);
+  /* v110.100: what an aircraft touches: the terrain; buildings and posts (a roof is never a landing); grass drags */
+  const planeWorld = { ground: () => 0, top:   // p.y is the height above the local terrain (posePlane adds the terrain)
+    (x, z) => Math.max(heightMap.at(x, z), world.props.hit(x, z, 0) ? 4 : 0),
+    rough: (x, z) => { const c = raster.at(x, z); return c === S.RUNWAY || c === S.ROAD ? 1 : 3; } };
+  let challenge = null, flightAssist = true;
+  const RW = { from: runway.from, to: runway.to };
   const craft = craftAudio();   // v110.95: jet, propeller and outboard sounds (the car engine goes quiet meanwhile)
   function planeEntity(id) {
     if (!planeMeshes.has(id)) { const made = buildAircraft(Geometry, AIRCRAFT[id]); const e = attach(app, 'Aircraft ' + id, [[made.geometry.mesh(app.graphicsDevice), material(.35)]], app.root); e.render.castShadows = true; e.enabled = false;
       // v110.95: the landing gear hangs from its top, so scaling it down folds it into the aircraft
       if (made.gear.indices?.length) { e.gear = attach(app, 'Gear ' + id, [[made.gear.mesh(app.graphicsDevice), material(.35)]], e); e.gear.setLocalPosition(0, made.gearH, 0); e.gear.render.castShadows = true; }
+      // v110.100: the propeller turns: blades while it idles, a faint disc once it spins up
+      if (made.prop) { e.prop = attach(app, 'Propeller ' + id, [[made.prop.mesh(app.graphicsDevice), material(.3)]], e); e.prop.setLocalPosition(...made.propAt);
+        const dm = new pc.StandardMaterial(); dm.diffuse.set(.15, .16, .18); dm.opacity = .22; dm.blendType = pc.BLEND_NORMAL; dm.depthWrite = false; dm.cull = pc.CULLFACE_NONE; dm.update();
+        const dg = new Geometry(); const n = 24, pts = Array.from({ length: n }, (_, k) => [Math.cos(k / n * Math.PI * 2) * made.propR, Math.sin(k / n * Math.PI * 2) * made.propR, 0]); dg.polygon(pts, '#202326', pts.map(() => [0, 0, 1]));
+        e.disc = attach(app, 'Propeller disc ' + id, [[dg.mesh(app.graphicsDevice), dm]], e); e.disc.setLocalPosition(...made.propAt); e.propA = 0; }
       e.fixedGear = !!made.fixedGear; planeMeshes.set(id, e); }
     return planeMeshes.get(id);
   }
-  function launchPlane(id) {
+  function launchPlane(id, chal = challenge ? 'again' : null) {
     if (!AIRCRAFT[id]) return;
+    challenge = chal ? { phase: 'takeoff', best: challenge?.best ?? null } : null;
     if (!state.plane) planeCar = { x: state.x, z: state.z, heading: state.heading };
     if (state.plane) state.plane.e.enabled = false;
     const dx = runway.to[0] - runway.from[0], dz = runway.to[1] - runway.from[1], l = Math.hypot(dx, dz), heading = Math.atan2(dx, dz), x = runway.from[0] + dx / l * 25, z = runway.from[1] + dz / l * 25;
-    state.plane = { id, spec: AIRCRAFT[id], e: planeEntity(id), gearT: 1, p: { x, y: 0, z, heading, pitch: 0, roll: 0, v: 0, throttle: 0, onGround: true } };
+    state.plane = { id, spec: AIRCRAFT[id], e: planeEntity(id), gearT: 1, p: { x, y: 0, z, heading, pitch: 0, roll: 0, v: 0, throttle: 0, onGround: true, assist: flightAssist } };
     const sound = AIRCRAFT[id].type === 'cessna' ? 'prop' : AIRCRAFT[id].type === 'suit' ? 'suit' : 'jet'; if (craft.kind !== sound) craft.start(sound);
-    state.plane.e.enabled = true; Object.assign(state, { x, z, heading, speed: 0 }); chaseYaw = null;
-    if (state.view === 'cockpit') changeCamera();
-    showBanner(AIRCRAFT[id].name, 'W/S throttle · A/D roll · Space pull up · Shift push down · E (stopped): back to your car', 5);
+    state.plane.e.enabled = true; Object.assign(state, { x, z, heading, speed: 0 }); chaseYaw = null; cam.yaw = null;
+    player.cabin.setView(false);   // v110.100: aircraft and boats have their own views (C: chase / pilot)
+    showBanner(challenge ? 'Takeoff and landing' : AIRCRAFT[id].name, challenge ? 'Take off, climb past 150 m, then land back on this runway' : 'W/S throttle · A/D roll · Space nose up · Shift nose down · L level assist · E (stopped): exit', 5);
   }
   function leavePlane(force = false) {
     if (!state.plane) return false;
+    if (force) challenge = null;
     if (!force && (!state.plane.p.onGround || state.plane.p.v > 5)) { showBanner('Flying', 'Land and stop first', 1.5); return false; }
     state.plane.e.enabled = false; state.plane = null; state.jet = null; craft.stop();
-    if (planeCar) setPose(planeCar.x, planeCar.z, planeCar.heading, 0); chaseYaw = null; showBanner('Miami International', 'Back in your car', 2); return true;
+    if (planeCar) setPose(planeCar.x, planeCar.z, planeCar.heading, 0); chaseYaw = null; showBanner('Miami International', 'Back in your car', 2); challenge = null; player.cabin.setView(state.view === 'cockpit'); return true;
   }
   function planeDrive(dt, inp) {
-    const P = state.plane, p = P.p, r = planeStep(p, P.spec, { ...inp, up: isPressed('lift'), down: isPressed('handbrake') }, dt, planeGround);
+    const P = state.plane, p = P.p, keysSteer = Number(isPressed('right') || isPressed('arrowRight')) - Number(isPressed('left') || isPressed('arrowLeft'));
+    const pin = auto ? inp : { gas: isPressed('gas') ? 1 : 0, reverse: isPressed('reverse') ? 1 : 0, steer: clamp(keysSteer + stick.x, -1, 1), pitch: stick.id !== null ? stick.y : 0 };
+    const r = planeStep(p, P.spec, { ...pin, up: isPressed('lift') || auto?.up, down: isPressed('handbrake') || auto?.down }, dt, planeWorld);
+    if (r?.hit) { audio.sfx?.('thump', Math.min(1, r.speed / 10)); if (r.hit === 'crash') { showBanner('Crashed', 'Taxied into a building · back to the runway', 2.5); launchPlane(P.id); return; } showBanner('Stopped', 'Something is in the way · turn away from it', 1.5); }
+    if (r?.landed) flightLanded(r.landed);
+    if (challenge && challenge.phase === 'takeoff' && !p.onGround) challenge.phase = 'climb';
+    if (challenge && challenge.phase === 'climb' && p.y > 150) { challenge.phase = 'land'; showBanner('Now land', 'Line up with the runway · the HUD guides you down', 4); }
     const wetHit = p.onGround && raster.at(p.x, p.z) === S.WATER && p.v > 1;
     if (r?.crash || wetHit) { audio.sfx?.('thump', 1); showBanner('Crashed', 'Into ' + (r?.crash || 'the water') + ' · back to the runway', 2.5); launchPlane(P.id); return; }
     state.x = p.x; state.z = p.z; state.heading = p.heading; state.speed = p.v; state.surface = p.onGround ? 'runway' : 'air';
@@ -620,23 +682,35 @@ async function boot() {
     P.gearT = Math.max(0, Math.min(1, P.gearT + (down ? 1 : -1) * dt / 1.6));
     if (P.e.gear) { P.e.gear.enabled = P.gearT > .03; P.e.gear.setLocalScale(1, Math.max(.03, P.gearT), 1); }
   }
+  function flightLanded(l) {
+    const P = state.plane; if (!P) return; const g = approachGuide(RW, P.p.x, P.p.z, 0), opp = approachGuide({ from: RW.to, to: RW.from }, P.p.x, P.p.z, 0);
+    const use = Math.abs(Math.atan2(Math.sin(P.p.heading - g.heading), Math.cos(P.p.heading - g.heading))) < Math.PI / 2 ? g : opp;
+    const angle = Math.atan2(Math.sin(P.p.heading - use.heading), Math.cos(P.p.heading - use.heading)), mark = landingGrade({ side: use.side, angle, speed: l.speed, sink: l.sink, onRunway: use.onRunway }, P.spec);
+    audio.sfx?.('thump', Math.min(1, l.sink / 4));
+    if (!challenge || challenge.phase !== 'land') { showBanner('Touchdown', mark.notes.slice(-1)[0], 2); return; }
+    challenge.phase = 'done'; challenge.best = Math.max(challenge.best ?? 0, mark.score);
+    showBanner(`${mark.grade} · ${mark.score}/100`, mark.notes.join(' · ') + ` · best ${challenge.best}`, 7);
+  }
   function posePlane() {
     const P = state.plane, p = P.p;
     P.e.setPosition(p.x, gy(p.x, p.z) + p.y, p.z);
     qa1.setFromEulerAngles(0, p.heading * degrees, 0); qa2.setFromEulerAngles(-p.pitch * degrees, 0, 0); qa3.setFromEulerAngles(0, 0, -p.roll * degrees);
     qa1.mul(qa2).mul(qa3); P.e.setRotation(qa1);
+    if (P.e.prop) { const rpm = .15 + p.throttle * .85; P.e.propA = (P.e.propA + rpm * 40 * (1 / 60)) % (Math.PI * 2); const fast = rpm > .3; P.e.prop.enabled = !fast; P.e.disc.enabled = fast; P.e.prop.setLocalEulerAngles(0, 0, P.e.propA * degrees); }
   }
   function openHangar() {
     const list = byId('marinaList'); if (!list) return;
     const groups = {}; for (const [id, s] of Object.entries(AIRCRAFT)) (groups[s.group] ||= []).push([id, s]);
-    list.innerHTML = '<span class="mode-head">MIAMI INTERNATIONAL · PICK AN AIRCRAFT</span>' + Object.entries(groups).map(([g, items]) => `<div class="mode-card mode-tracks" role="group" aria-label="${g}"><b>${g}</b><span class="mode-row wrap">${items.map(([id, s]) => `<button type="button" data-plane="${id}">${s.name}</button>`).join('')}</span></div>`).join('');
+    list.innerHTML = '<span class="mode-head">MIAMI INTERNATIONAL · PICK AN AIRCRAFT</span>' + Object.entries(groups).map(([g, items]) => `<div class="mode-card mode-tracks" role="group" aria-label="${g}"><b>${g}</b><span class="mode-row wrap">${items.map(([id, s]) => `<button type="button" data-plane="${id}">${s.name}</button>`).join('')}</span></div>`).join('') +
+      `<div class="mode-card mode-tracks" role="group" aria-label="Takeoff and landing challenge"><b>Takeoff and landing challenge</b><small>Take off, climb past 150 m, land back on the runway: graded on alignment, speed and smoothness</small><span class="mode-row wrap">${['cessna', 'b727', 'f16'].map(id => `<button type="button" data-plane="${id}" data-challenge="1">${AIRCRAFT[id].name.replace(/ \(.*\)/, '')}</button>`).join('')}</span></div>`;
     list.hidden = false; setPaused(true);
   }
   function openMarina() {
     const list = byId('marinaList'); if (!list) return;
     const port = nearPort() || ports[0]; portAt = port.m;
     const groups = {}; for (const [id, s] of Object.entries(BOATS)) if (!port.groups || port.groups.includes(s.group)) (groups[s.group] ||= []).push([id, s]);
-    list.innerHTML = `<span class="mode-head">${String(port.m.name || 'Marina').toUpperCase()} · PICK A BOAT</span>` + Object.entries(groups).map(([g, items]) => `<div class="mode-card mode-tracks" role="group" aria-label="${g}"><b>${g}</b><span class="mode-row wrap">${items.map(([id, s]) => `<button type="button" data-boat="${id}">${s.name}</button>`).join('')}</span></div>`).join('');
+    list.innerHTML = `<span class="mode-head">${String(port.m.name || 'Marina').toUpperCase()} · PICK A BOAT</span>` + Object.entries(groups).map(([g, items]) => `<div class="mode-card mode-tracks" role="group" aria-label="${g}"><b>${g}</b><span class="mode-row wrap">${items.map(([id, s]) => `<button type="button" data-boat="${id}">${s.name}</button>`).join('')}</span></div>`).join('') +
+      `<div class="mode-card mode-tracks" role="group" aria-label="Buoy course"><b>Buoy course</b><small>Learn to sail: an upwind mark, a reach, and back through the start</small><span class="mode-row wrap">${['laser', 'c420', 'melges24'].map(id => `<button type="button" data-boat="${id}" data-course="1">${BOATS[id].name}</button>`).join('')}</span></div>`;
     list.hidden = false; setPaused(true);
   }
   const showroom = buildShowroom(app, textCanvas);
@@ -662,7 +736,7 @@ async function boot() {
 
   // ---- player (rebuilt live in the garage)
   let player = buildPlayer(app, atmosphere.layer, chosenCar());
-  const hud109 = installHud109(); let lastThrusters = null;
+  const hud109 = installHud109(); let lastThrusters = null; const ui = modeUI(); let lastMap = 0;
   const playerCache = new Map([[JSON.stringify(player.choice), player]]);
   const setCameraLayers = () => { camera.camera.layers = [atmosphere.layer.id, pc.LAYERID_WORLD, player.cabin.layer.id]; };
   setCameraLayers();
@@ -870,10 +944,11 @@ async function boot() {
   let phase2 = null, activities = null;   // activities: grove-activities-page.mjs (Claude activity slice)   // on foot, map, buildings (grove-phase2.mjs), installed once everything it uses exists
   // v110.43 elevation: the ground height in the free-roam district (0 in the garage room and on the endless I-95); things
   // on the ground sit on it and tilt with its slope (pitch along the heading, roll across it)
-  const gy = (x, z) => state.place === 'roam' ? terrain.at(x, z) : 0;
+  const gy = (x, z) => state.place === 'roam' ? terrain.at(x, z) : state.place === 'track' ? tracks[state.track]?.track.heightAt(x, z) || 0 : 0;   // v110.100: Spa's hills
   function onGround(e, x, z, heading, y0 = .018) {
     e.setPosition(x, gy(x, z) + y0, z); e.setEulerAngles(0, heading * degrees, 0);
     if (state.place === 'roam') e.rotateLocal(-Math.atan(terrain.grade(x, z, heading)) * degrees, 0, -Math.atan(terrain.bank(x, z, heading)) * degrees);
+    else if (state.place === 'track' && tracks[state.track]?.track.elev) { const t = tracks[state.track].track; e.rotateLocal(-Math.atan(t.grade(x, z, heading)) * degrees, 0, -Math.atan(t.bank(x, z, heading)) * degrees); }
   }
   // parked in your bay (or being turned to face the ramp): showroom orbit camera, bay panel, no driving controls
   const inBay = () => state.place === 'garage' && (state.mode === 'garage' || state.mode === 'leaving');
@@ -1130,8 +1205,22 @@ async function boot() {
   // ---- places
   const fade = byId('fade');
   function flash() { fade.style.transition = 'none'; fade.style.opacity = '1'; requestAnimationFrame(() => { fade.style.transition = ''; fade.style.opacity = '0'; }); }
+  /* v110.100: one way out of every vehicle mode. Any change of place (a circuit, the park, I-95, the garage, free roam) first
+   * puts away the boat, aircraft, tow, robot, ride and dinosaur run, stops their sounds, drops held keys and the touch stick,
+   * and clears their HUD, so the road car you had is the one that appears. */
+  function endCraft(name = state.place) {
+    if (state.boat) { state.boat.e.enabled = false; state.boat = null; }
+    if (state.plane) { state.plane.e.enabled = false; state.plane = null; }
+    fish.state = 'idle'; craft.stop(); if (tow.on) endTow(); dolphins.hide(); wakeEnd = null; cam.yaw = null;
+    if (bot.t > 0 || bot.dir) robotFolded();
+    if (state.ride) endRide(true); if (state.dino) stopDino();
+    state.jet = null; showFlightUI(false); clearInput(); chaseYaw = null;
+    const hud = byId('flightHud'); if (hud) hud.hidden = true; document.body.classList.remove('on-water', 'in-air');
+    player.root.enabled = playerShadow.enabled = true; wake.hide(); endBuoys(); challenge = null; player.cabin.setView(state.view === 'cockpit' && name !== 'garage');
+  }
   function place(name) {
     if (paused) setPaused(false);
+    endCraft(name);
     if (free.enabled) toggleFree();
     if (!bigMap.hidden) phase2?.toggleMap(false);
     lap.on = false;
@@ -1139,7 +1228,8 @@ async function boot() {
     state.place = name;
     world.setVisible(name === 'roam'); highway.setVisible(name === 'highway'); showroom.setVisible(name === 'garage');
     for (const [k, t] of Object.entries(tracks)) t.setVisible(name === 'track' && state.track === k);   // v110.84
-    park.setVisible(name === 'park'); if (name !== 'park') { if (state.ride) endRide(true); if (state.dino) stopDino(); }   // v110.97
+    park.setVisible(name === 'park');   // v110.97 (rides and the dinosaur run end in endCraft)
+    if (name !== 'track') { endRace(); f1lap.timer = null; } ghost.enabled = false; mapCanvas.hidden = name !== 'track';
     if (phase2) phase2.interiorRoot.enabled = name === 'interior';
     // the residents' garage is indoors: no sun shadows (cascade acne blotched the paint at some showroom angles)
     sun.light.castShadows = name !== 'garage';
@@ -1252,30 +1342,66 @@ async function boot() {
     audio.start(); audio.started = true;
   }
   /* v110.84: an F1 circuit, in the car you have, from anywhere. Laps are timed from the start line; the best lap is kept */
-  function startTrack(id) {
+  function startTrack(id, racing = false) {
     if (state.place === 'interior' || !tracks[id]) return;
     if (state.place === 'highway') endRun();
     activities?.cancelRun(); phase2?.onGarage(); clearThrown(); player.root.enabled = true; playerShadow.enabled = true; bay.show(false);
     state.mode = 'driving'; byId('startPanel').hidden = true;
-    state.track = id; place('track');
-    const sp = tracks[id].track.spawn(0); setPose(sp.x, sp.z, sp.heading, 0);
-    Object.assign(f1lap, { s: null, t: 0, armed: false, last: null });
+    endRace(); state.track = id; place('track');
+    const tr = tracks[id].track, sp = tr.spawn(racing ? AI_PAINTS.length : 0); setPose(sp.x, sp.z, sp.heading, 0);
+    f1lap.ghost = ghostOf(id); f1lap.timer = lapTimer(tr, f1lap.ghost); f1lap.last = null; f1lap.bestSplits = f1lap.ghost?.splits || null;
+    if (racing) startRace(id);
     player.cabin.setView(state.view === 'cockpit'); clearInput();
     audio.start(); audio.started = true;
-    showBanner(TRACKS[id].name, 'Cross the line to start a lap · Esc for modes', 3);
+    showBanner(TRACKS[id].name, racing ? `${RACE_LAPS}-lap race against ${AI_PAINTS.length} · lights out in 3 s` : 'Practice · cross the line to start a timed lap · Esc for modes', 3);
   }
+  /* a lap counts only when it is complete, in order and on the circuit (f1-lap.mjs); a reset voids it */
   function trackStep(dt) {
     const T = tracks[state.track]; if (!T) return; T.update(state.x, state.z);
-    const q = T.track.progress(state.x, state.z); if (!q) return;
-    f1lap.t += dt;
-    if (q.s > T.track.L * .45 && q.s < T.track.L * .55) f1lap.armed = true;   // halfway round: the next line crossing is a lap
-    if (f1lap.s !== null && f1lap.s > T.track.L - 80 && q.s < 80) {
-      if (f1lap.armed && f1lap.started) { const time = f1lap.t; f1lap.last = time; const best = laps[state.track];
-        if (!best || time < best) { laps[state.track] = time; try { localStorage.setItem(LAP_KEY, JSON.stringify(laps)); } catch {} showBanner('Best lap', fmtLap(time), 3); } else showBanner('Lap', fmtLap(time), 2.5); }
-      f1lap.t = 0; f1lap.armed = false; f1lap.started = true;
-    }
-    f1lap.s = q.s;
+    const L = f1lap.timer; if (!L) return;
+    if (race && race.t < 0) return raceStep(dt, null);
+    const e = L.step(dt, state.x, state.z, state.heading);
+    if (e?.type === 'invalid') showBanner('Lap invalid', e.reason, 2.5);
+    if (e?.type === 'sector') { const b = f1lap.bestSplits?.[e.sector - 1]; showBanner(`Sector ${e.sector}`, fmtLap(e.split) + (b ? `  (${e.split - b >= 0 ? '+' : '−'}${Math.abs(e.split - b).toFixed(2)})` : ''), 1.8); }
+    if (e?.type === 'lap') {
+      if (e.invalid) { f1lap.last = null; showBanner('Lap not counted', e.reason || 'invalid', 2.5); }
+      else { const time = e.time, best = laps[state.track]; f1lap.last = time;
+        if (!best || time < best) { laps[state.track] = time; f1lap.ghost = { time, splits: e.splits, trace: e.trace }; f1lap.bestSplits = e.splits; L.st.best = f1lap.ghost;
+          try { store?.setItem(LAP_KEY, JSON.stringify(laps)); store?.setItem(GHOST_KEY(state.track), JSON.stringify(f1lap.ghost)); } catch {}
+          showBanner('Personal best', fmtLap(time), 3); } else showBanner('Lap', fmtLap(time) + `  (+${(time - best).toFixed(2)})`, 2.5); } }
+    // the ghost runs the best lap alongside the current one (not in a race)
+    const g = L.st.running && f1lap.ghost && !race ? ghostAt(f1lap.ghost.trace, L.st.t) : null;
+    ghost.enabled = !!g; if (g) { ghost.setPosition(g[0], gy(g[0], g[1]) + .02, g[1]); ghost.setEulerAngles(0, g[2] * degrees, 0); }
+    if (race) raceStep(dt, e);
   }
+  function startRace(id) {
+    aiCars ||= AI_PAINTS.map(paint => { const c = buildCar(app, { id: 'f1', paint, detail: 1 }); c.root.enabled = false; return c; });
+    const tr = tracks[id].track; race = { id, t: -3, field: makeField(tr, aiCars.length), done: null, myLaps: -1, me: { id: 'me', lane: 0, laps: -1, s: 0, v: 0 } };
+    race.field.forEach((a, k) => { a.obj = aiCars[k]; a.width = aiCars[k].width || 1; a.length = aiCars[k].length || 5.6; aiStep(a, tr, profiles[id], 0, [], false); a.obj.root.enabled = true; });
+  }
+  function endRace() { if (!race) return; for (const a of race.field) a.obj.root.enabled = false; race = null; }
+  /* me in the AI's terms: s counts from the start of the race (one lap length per line crossing) */
+  function me() {
+    const tr = tracks[race.id].track, L = f1lap.timer?.st, q = tr.nearest(state.x, state.z), m = race.me;
+    m.laps = race.myLaps; m.v = Math.abs(state.speed); m.done = race.done; m.x = state.x; m.z = state.z;
+    m.s = L?.running ? (race.myLaps + 1) * tr.L + L.prog : (q ? q.s : 0);
+    if (q) { const c = tr.c[q.i], h = tr.head[q.i]; m.lane = -(state.x - c[0]) * Math.cos(h) + (state.z - c[1]) * Math.sin(h); }
+    return m;
+  }
+  const position = () => race ? standings([...race.field, me()]).indexOf(race.me) + 1 : null;
+  function raceStep(dt, e) {
+    const tr = tracks[race.id].track, prof = profiles[race.id], before = race.t; race.t += dt;
+    if (race.t < 0) { state.speed = 0; state.vLat = 0; state.yawRate = 0; const n = Math.ceil(-race.t); if (Math.ceil(-before) !== n) { showBanner(String(n), 'Lights', .9); audio.sfx?.('thump', .3); } }
+    else if (before < 0) { showBanner('GO!', '', 1); audio.sfx?.('thump', .8); }
+    const field = [...race.field, me()];
+    for (const a of race.field) { aiStep(a, tr, prof, race.t >= 0 ? dt : 0, field, race.t >= 0); if (a.laps >= RACE_LAPS && a.done == null) a.done = race.t;
+      onGround(a.obj.root, a.x, a.z, a.heading); poseRig(a.obj, { spin: a.obj.wheels.map(w => (a.s / w.radius) % (Math.PI * 2)) }); }
+    if (e?.type === 'lap' || e?.type === 'start') race.myLaps++;
+    if (race.myLaps >= RACE_LAPS && race.done == null) { race.done = race.t; const pos = position();
+      showBanner(pos === 1 ? 'You win!' : `Finished P${pos}`, `${RACE_LAPS} laps in ${fmtLap(race.t)} · Esc for modes`, 6); }
+  }
+  // the AI cars are solid to you (you bounce off them like parked cars; they hold back behind you)
+  const raceScenery = () => race ? race.field.map(a => ({ x: a.x, z: a.z, heading: a.heading, width: a.width, length: a.length })) : [];
   const fmtLap = t => Math.floor(t / 60) + ':' + (t % 60).toFixed(2).padStart(5, '0');
   /* v110.98: the Bumblebee transformation (grove-robot.mjs): T in the Camaro's or the Beetle's Bumblebee edition */
   const robots = {}, bot = { dir: 0, t: 0, w: 0, hinted: false };
@@ -1308,7 +1434,6 @@ async function boot() {
     if (state.place === 'interior') return;
     if (state.place === 'highway') endRun();
     activities?.cancelRun(); phase2?.onGarage(); clearThrown(); player.root.enabled = true; playerShadow.enabled = true; bay.show(false);
-    if (state.boat) leaveBoat(); if (state.plane) leavePlane(true); if (state.ride) endRide(true); if (state.dino) stopDino();
     state.mode = 'driving'; byId('startPanel').hidden = true; place('park');
     const sp = what === 'dino' ? PARK_SPAWN.jungle : RIDES[what]?.spawn || PARK_SPAWN.plaza; setPose(sp.x, sp.z, sp.heading, 0);
     player.cabin.setView(state.view === 'cockpit'); clearInput(); audio.start(); audio.started = true;
@@ -1327,6 +1452,36 @@ async function boot() {
     const R = state.ride, done = rideStep(R.r, R.rail, R.spec, dt); park.poseCars(R.cars, R.rail, R.r.s, R.gap);
     const q = R.rail.at(R.r.s); state.x = q.p[0]; state.z = q.p[2]; state.heading = Math.atan2(q.T[0], q.T[2]); state.speed = R.r.v; state.surface = 'ride';
     if (done) endRide();
+  }
+  /* v110.100: the aircraft and boat camera. Chase: behind and above, at a distance from the craft's size (a Cessna, a 727
+   * and a Laser all fill about the same share of the view); it follows the heading smoothly and the nose's pitch a little.
+   * Pilot / helm: at the pilot's eye over the nose (an exterior seat: no road-car cockpit layer). */
+  const cam = { yaw: null, pitch: 0 }, cv1 = new pc.Vec3();
+  const EYE = { cessna: [.12, .74], airliner: [.45, .5], suit: [-.2, 1.4], batwing: [.15, .85] };
+  function craftCamera(dt) {
+    const P = state.plane, B = state.boat, k = 1 - Math.exp(-3 * dt);
+    let x, y, z, h, pitch = 0, roll = 0, L, span, H;
+    if (P) { const p = P.p; x = p.x; z = p.z; y = gy(x, z) + p.y; h = p.heading; pitch = p.pitch; roll = p.roll; L = P.spec.L; span = P.spec.span; H = P.spec.H; }
+    else { const b = B.b; x = b.x; z = b.z; y = WATER_Y; h = b.heading; L = B.spec.L; span = B.spec.B; H = B.wake ? 1.8 : B.spec.mast ? 2.2 : 2.6; }
+    const f = [Math.sin(h) * Math.cos(pitch), Math.sin(pitch), Math.cos(h) * Math.cos(pitch)];
+    if (state.craftView === 'pilot') {
+      camera.camera.fov = 70; camera.camera.nearClip = .1;
+      const [ez, ey] = P ? (EYE[P.spec.type] || EYE[flightClass(P.spec)] || [.3, .68]) : [0, 0];
+      const up = [-Math.sin(pitch) * Math.sin(h), Math.cos(pitch), -Math.sin(pitch) * Math.cos(h)];
+      if (P) cv1.set(x + f[0] * L * ez + up[0] * H * ey, y + f[1] * L * ez + up[1] * H * ey, z + f[2] * L * ez + up[2] * H * ey);
+      else { const e = B.e.eye || [0, 1.8, 0], sx = B.spec.type === 'sail' ? sailState(B.b).side * .55 : e[0], r = [Math.cos(h), -Math.sin(h)];   // the helm; a dinghy sailor sits out on the windward side
+        cv1.set(x + r[0] * sx + Math.sin(h) * e[2], y + e[1], z + r[1] * sx + Math.cos(h) * e[2]); }
+      camera.setPosition(cv1);
+      camera.lookAt(cv1.x + f[0] * 60, cv1.y + f[1] * 60 - 2, cv1.z + f[2] * 60); camera.rotateLocal(0, 0, -roll * degrees * .8);
+      if (mouseLook.yaw || mouseLook.pitch) { camera.rotateLocal(0, mouseLook.yaw * degrees, 0); camera.rotateLocal(mouseLook.pitch * degrees, 0, 0); }
+      return;
+    }
+    const size = Math.max(L, span * .85), dist = (size * 1.55 + 5) * chaseDistance / 7.9, rise = H * .45 + size * .3;
+    if (cam.yaw === null) cam.yaw = h; let dy = Math.atan2(Math.sin(h - cam.yaw), Math.cos(h - cam.yaw)); cam.yaw += dy * k; cam.pitch += (pitch * .6 - cam.pitch) * k;
+    const yaw = cam.yaw + mouseLook.yaw, el = cam.pitch - mouseLook.pitch * .8;
+    cv1.set(x - Math.sin(yaw) * Math.cos(el) * dist, y + rise - Math.sin(el) * dist, z - Math.cos(yaw) * Math.cos(el) * dist);
+    cv1.y = Math.max(cv1.y, gy(cv1.x, cv1.z) + (state.place === 'roam' ? heightMap.at(cv1.x, cv1.z) : 0) + 1.2, P ? -1e9 : WATER_Y + 1);
+    camera.camera.fov = 58; camera.camera.nearClip = .3; camera.setPosition(cv1); camera.lookAt(x + f[0] * size * .3, y + H * .35 + f[1] * size * .3, z + f[2] * size * .3);
   }
   const rv1 = new pc.Vec3();
   function rideCamera() {
@@ -1602,7 +1757,7 @@ async function boot() {
       camera.setPosition(free.position);
       const d = Math.cos(free.pitch);
       camera.lookAt(free.position.x + Math.sin(free.yaw) * d, free.position.y + Math.sin(free.pitch), free.position.z + Math.cos(free.yaw) * d);
-    } else if (state.view === 'cockpit') {
+    } else if (state.view === 'cockpit' && !state.plane && !state.boat) {
       camera.camera.fov = cockpitFov;
       player.cabin.update({ ...state, speed: Math.abs(state.speed), gas: isPressed('gas'), brake: isPressed('reverse') });
       v1.copy(player.cabin.eye); player.body.getWorldTransform().transformPoint(v1, v1); camera.setPosition(v1);
@@ -1644,6 +1799,7 @@ async function boot() {
 
     }
     if (state.ride && !free.enabled) rideCamera();   // v110.97: on the rails
+    if ((state.plane || state.boat) && !free.enabled && state.mode === 'driving') craftCamera(dt);   // v110.100
     if (bot.t > 0 && !free.enabled && state.mode === 'driving') {   // v110.98: the robot's own camera: from its head, or higher and further back
       const k = bot.t * bot.t * (3 - 2 * bot.t), h = state.heading, g0 = gy(state.x, state.z), c0 = camera.getPosition(), first = state.view === 'cockpit';
       const eye = first ? [state.x + Math.sin(h) * .45, g0 + 3.78, state.z + Math.cos(h) * .45] : [state.x - Math.sin(h) * 9.5, g0 + 5.6, state.z - Math.cos(h) * 9.5];
@@ -1666,8 +1822,10 @@ async function boot() {
   }
 
   // ---- keyboard, touch, mouse
+  function toggleAssist() { flightAssist = !flightAssist; if (state.plane) state.plane.p.assist = flightAssist; showBanner('Level assist ' + (flightAssist ? 'on' : 'off'), flightAssist ? 'Let go and the nose and wings come back level' : 'The aircraft holds its attitude (trim)', 2); }
   function changeCamera() {
     if (inBay()) return;
+    if (state.plane || state.boat) { state.craftView = state.craftView === 'pilot' ? 'chase' : 'pilot'; byId('camera').textContent = (state.craftView === 'pilot' ? (state.plane ? 'Pilot' : 'Helm') : 'Chase') + ' · C'; return; }
     state.view = state.view === 'chase' ? 'cockpit' : 'chase';
     byId('camera').textContent = (state.view === 'chase' ? 'Chase' : 'Cockpit') + ' · C';
     player.cabin.setView(state.view === 'cockpit');
@@ -1729,15 +1887,13 @@ async function boot() {
       if (spot) setPose(spot[0], spot[1], spot[2], 0); else { const e = design.garage.exit; setPose(e.x, e.z, e.heading); garageCooldown = 2.5; }
     }
     else if (state.place === 'highway') setPose(LANES[2], state.z, 0, 0);
-    else if (state.place === 'track') { const t = tracks[state.track].track, q = t.nearest(state.x, state.z); if (q) setPose(t.c[q.i][0], t.c[q.i][1], t.head[q.i], 0); }
+    else if (state.place === 'track') { const t = tracks[state.track].track, q = t.nearest(state.x, state.z); if (q) setPose(t.c[q.i][0], t.c[q.i][1], t.head[q.i], 0); if (f1lap.timer?.reset()) showBanner('Lap void', 'A reset does not count', 2); }
     effects.clear(); dust.clear(); chaseYaw = null;
     if (state.place !== 'roam') player.repair?.();
   }
   // Garage button / G: straight to the Grand Bay garage from anywhere (free roam or the endless I-95), same car and
   // paint, no reload. Leaving I-95 this way ends the run and keeps its result (best is saved across visits).
   function tryGarage() {
-    if (state.boat) leaveBoat();   // v110.88
-    if (state.plane) leavePlane(true);
     activities?.cancelRun();
     if (state.place === 'garage') { if (state.mode === 'driving' || state.mode === 'leaving') enterGarage(); return; }
     if (state.mode !== 'driving' && state.mode !== 'onfoot') return;
@@ -1820,6 +1976,7 @@ async function boot() {
     if (e.code === 'Space' && state.boat && Math.abs(state.boat.b.u) < 1.2) { const m = fishPress(fish); if (m) showBanner('Fishing', m, 2.5); }   // v110.88
     if (e.code === 'KeyG') tryGarage();
     if (e.code === 'KeyT' && !e.repeat && !free.enabled) transform();   // v110.98
+    if (e.code === 'KeyL' && state.plane) toggleAssist();   // v110.100
     if (e.code === 'Enter' && !free.enabled && !e.target.closest?.('button, a')) {
       if (state.place === 'garage') driveOut();
       else if (state.place === 'roam' || state.place === 'interior') interact();
@@ -1836,6 +1993,8 @@ async function boot() {
     const b = e.target.closest('[data-drive]'); if (paused || overlayOpen() || (!b && !joystick.contains(e.target)) || (state.mode !== 'driving' && state.mode !== 'onfoot')) return;
     e.preventDefault();
     if (b && b.dataset.drive === 'use') { interact(); return; }
+    if (b && b.dataset.drive === 'fish') { if (state.boat && Math.abs(state.boat.b.u) < 1.2) { const m = fishPress(fish); if (m) showBanner('Fishing', m, 2.5); } else if (state.boat) showBanner('Fishing', 'Stop the boat first', 1.5); return; }   // v110.100
+    if (b && b.dataset.drive === 'boost' && state.plane) { toggleAssist(); return; }
     for (const t of e.changedTouches) { if (b) touches.set(t.identifier, b.dataset.drive); else if (stick.id === null) { stick.id = t.identifier; readStick(t); } }
   }, { passive: false });
   for (const type of ['touchmove', 'touchend', 'touchcancel']) addEventListener(type, e => {
@@ -1952,10 +2111,10 @@ async function boot() {
       const active = state.place === 'roam' || state.place === 'highway' ? traffic.slice(0, trafficCount) : [];   // v110.97: no district traffic on the circuits or in the park
       if (state.place === 'highway') driveTraffic(dt);
       else if (state.place === 'roam') driveDistrict(dt, now / 1000);
-      const sceneryNear = state.place === 'roam' ? parked.filter(c => c.slot && !c.taken && Math.abs(c.x - state.x) < 30 && Math.abs(c.z - state.z) < 30) : [];
+      const sceneryNear = state.place === 'roam' ? parked.filter(c => c.slot && !c.taken && Math.abs(c.x - state.x) < 30 && Math.abs(c.z - state.z) < 30) : state.place === 'track' ? raceScenery() : [];
       const inp = thrown ? { steer: 0, gas: 0, reverse: 0, handbrake: false } : { ...input() }, rocket = hasJets() && state.place !== 'garage';   // nobody on the bike
-      inp.boost = boostStep(state, inp.boostReq && inp.gas > 0 && !inp.handbrake && state.place !== 'garage', dt, rocket); inp.rocket = rocket;
-      state.grade = state.place === 'roam' && !airborne(state) ? terrain.grade(state.x, state.z, state.heading) : 0;   // hills
+      inp.boost = boostStep(state, inp.boostReq && inp.gas > 0 && !inp.handbrake && state.place !== 'garage' && state.place !== 'track', dt, rocket); inp.rocket = rocket;
+      state.grade = state.place === 'roam' && !airborne(state) ? terrain.grade(state.x, state.z, state.heading) : state.place === 'track' && tracks[state.track]?.track.elev ? tracks[state.track].track.grade(state.x, state.z, state.heading) : 0;   // hills (and Spa's)
       if (state.ride) rideDrive(dt); else if (state.plane) planeDrive(dt, inp); else if (state.boat) boatDrive(dt, inp); else advanceVehicle(state, inp, vehicle(), active, dt, sceneryNear);
       if (state.dino) dinoUpdate(dt);
       robotStep(dt);
@@ -2080,11 +2239,19 @@ async function boot() {
     if ((dev.hitboxes || overlay.on) && state.place === 'roam') overlay.draw({ state, player, cars: traffic.slice(0, trafficCount), parked: parked.filter(c => c.slot), force: dev.hitboxes });
     { // the v109 HUD: speed, gear, revs, boost (or the Roadster's jet tank)
       const on = state.mode === 'driving' && !free.enabled; hud109.setDriving(on);
-      if (on) { const kmh = Math.abs(state.speed) * 3.6, g = audio.gauge ? audio.gauge(kmh) : { gear: 1, rev: 0 }, j = state.jet, rocket = hasJets();
+      ui.apply(state.plane ? 'plane' : state.boat ? (state.boat.wake ? 'wake' : state.boat.spec.type === 'sail' ? 'sail' : 'boat') : state.place === 'track' && state.mode === 'driving' ? 'f1' : 'car');
+      if (on && state.plane) { const p = state.plane.p; hud109.update({ value: Math.round(p.v * 1.944), unit: 'KN', gearText: p.onGround ? 'G' : state.plane.gearT > .5 ? '▼' : '▲', rev: p.throttle, boost: p.throttle * 100, label: 'THROTTLE', text: `ALT ${Math.round(p.y)} M · ${p.onGround ? 'ON THE GROUND' : p.v < state.plane.spec.stall ? 'STALL' : 'FLYING'} · ASSIST ${p.assist === false ? 'OFF' : 'ON'}` }); }
+      else if (on && state.boat) { const b = state.boat.b, sail = state.boat.spec.type === 'sail', st = sail ? sailState(b) : null;
+        hud109.update({ value: Math.round(Math.abs(b.u) * (state.boat.wake ? 3.6 : 1.944)), unit: state.boat.wake ? 'KM/H' : 'KN', gearText: b.u < -.2 ? 'R' : sail ? '⛵' : 'F', rev: Math.min(1, Math.abs(b.u) / state.boat.spec.top), boost: sail ? st.drive * 100 : Math.min(100, Math.abs(b.u) / state.boat.spec.top * 100), label: sail ? 'SAIL DRIVE' : 'SPEED', text: sail ? `${st.point.toUpperCase()} · ${st.trim.toUpperCase()}` : fish.state !== 'idle' ? 'LINE OUT' : Math.abs(b.u) < 1.2 ? 'STOPPED · FISH WITH SPACE' : 'UNDER WAY' }); }
+      else if (on && state.place === 'track') { const kmh = Math.abs(state.speed) * 3.6, g = audio.gauge ? audio.gauge(kmh) : { gear: 1, rev: 0 }, L = f1lap.timer?.st, d = f1lap.timer?.delta();
+        hud109.update({ kmh, reverse: state.speed < -.15, gear: g.gear, rev: g.rev, boost: L?.running ? Math.min(100, L.prog / tracks[state.track].track.L * 100) : 0, label: race ? `P${position()} · LAP ${Math.max(1, Math.min(RACE_LAPS, race.myLaps + 1))}/${RACE_LAPS}` : 'LAP', text: !L?.running ? 'CROSS THE LINE TO START' : !L.valid ? 'INVALID LAP · ' + (L.reason || '').toUpperCase() : d != null ? `DELTA ${d <= 0 ? '−' : '+'}${Math.abs(d).toFixed(2)} S` : 'TIMED LAP' }); }
+      else if (on) { const kmh = Math.abs(state.speed) * 3.6, g = audio.gauge ? audio.gauge(kmh) : { gear: 1, rev: 0 }, j = state.jet, rocket = hasJets();
         hud109.update({ kmh, reverse: state.speed < -.15, gear: g.gear, rev: g.rev, boost: rocket ? (j ? j.fuel : 100) : state.boostTank ?? 100, lit: !!state.boostLit, label: rocket ? 'THRUST' : 'OVERBOOST',
           text: rocket ? (j && j.thrust ? 'COLD-GAS THRUST' : j && j.lift ? 'LIFT JETS' : j && j.turn ? 'TURN JETS' : airborne(state) ? 'DESCENDING / JETS OFF' : 'B THRUST / SPACE LIFT / Q E ROLL') : '' }); }
     }
     if (state.place === 'roam' && now - lastMini > 100) { lastMini = now; drawMinimap(); }
+    if (state.place === 'track' && now - lastMap > 120 && !mapCanvas.hidden) { lastMap = now; const g = ghost.enabled ? ghost.getPosition() : null;   // v110.100: the circuit map
+      drawCircuitMap(mapCanvas, tracks[state.track].track, [g && { x: g.x, z: g.z, col: '#5ab0ff', r: 3.5 }, ...(race ? race.field.map(a => ({ x: a.x, z: a.z, col: '#f2f2ee', r: 3.5 })) : []), { x: state.x, z: state.z, col: '#d4ff3a', r: 5, ring: true }]); }
     if (now - lastHud > 250) {
       lastHud = now;
       byId('speed').value = (state.speed < -.15 ? 'R ' : '') + Math.round(Math.abs(state.speed) * 3.6);
@@ -2097,14 +2264,31 @@ async function boot() {
           `<br>Next exit: ${e.type.title}${e.type.open ? '' : ' (soon)'} · ${toExit} m`;
       } else if (state.plane) {
         const p = state.plane.p; hud.hidden = false;
-        hud.innerHTML = `${state.plane.spec.name.toUpperCase()}<br>Alt <b>${Math.round(p.y)}</b> m · ${Math.round(p.v * 1.944)} kn<br>Throttle ${Math.round(p.throttle * 100)}%${p.onGround ? ' · on the ground' : ''}${p.v < state.plane.spec.stall && !p.onGround ? ' · <b>STALL</b>' : ''}${state.plane.e.gear ? (state.plane.gearT > .97 ? ' · gear down' : state.plane.gearT < .03 ? ' · gear up' : ' · gear moving') : ''}`;
+        let guide = '';
+        if (challenge) { const g = approachGuide(RW, p.x, p.z, p.y), o = approachGuide({ from: RW.to, to: RW.from }, p.x, p.z, p.y), u = g.toGo > o.toGo && o.toGo > -200 ? o : g;
+          guide = challenge.phase === 'takeoff' ? '<br><b>CHALLENGE</b> · take off' : challenge.phase === 'climb' ? `<br><b>CHALLENGE</b> · climb past 150 m (${Math.round(p.y)})` : challenge.phase === 'land'
+            ? `<br><b>LAND</b> · runway ${u.toGo > 0 ? (u.toGo / 1000).toFixed(1) + ' km' : 'below'} · ${Math.abs(u.side) < 4 ? 'on the centre line' : Math.round(Math.abs(u.side)) + ' m ' + (u.side > 0 ? 'left' : 'right')} · ${u.toGo > 0 ? (Math.abs(u.slopeErr) < 8 ? 'on the glide path' : Math.round(Math.abs(u.slopeErr)) + ' m ' + (u.slopeErr > 0 ? 'high' : 'low')) : ''}` : '<br>Challenge done · E (stopped) to exit, or pick it again'; }
+        hud.innerHTML = `${state.plane.spec.name.toUpperCase()}<br>Alt <b>${Math.round(p.y)}</b> m · ${Math.round(p.v * 1.944)} kn · climb ${(-(p.sink || 0)).toFixed(1)} m/s<br>Throttle ${Math.round(p.throttle * 100)}%${p.onGround ? ' · on the ground' : ''}${p.v < state.plane.spec.stall && !p.onGround ? ' · <b class="warn">STALL</b>' : ''}${state.plane.e.gear && !state.plane.e.fixedGear ? (state.plane.gearT > .97 ? ' · gear down' : state.plane.gearT < .03 ? ' · gear up' : ' · gear moving') : ''}${guide}`;
+      } else if (state.boat && !state.boat.wake) {
+        const B = state.boat, b = B.b; hud.hidden = false; const arrow = (rel, txt) => `<i class="arrow" style="transform:rotate(${(-rel * degrees).toFixed(0)}deg)">↑</i>${txt}`;
+        let rows = `${B.spec.name.toUpperCase()}<br><b>${(Math.abs(b.u) * 1.944).toFixed(1)}</b> kn`;
+        if (B.spec.type === 'sail') { const st = sailState(b), rel = Math.atan2(Math.sin(WIND.from - b.heading + Math.PI), Math.cos(WIND.from - b.heading + Math.PI));
+          rows += ` · ${st.tack}<br>${arrow(rel, ` wind ${(WIND.speed * 1.944).toFixed(0)} kn from ${st.side > 0 ? 'the left' : 'the right'}, ${Math.round(st.deg)}° off the bow`)}<br>${st.irons ? '<b class="warn">' + st.point + '</b>' : st.point} · sail ${st.trim}`; }
+        else rows += fish.state === 'cast' ? ' · line out' : fish.state === 'bite' ? ' · <b class="warn">FISH ON</b>' : Math.abs(b.u) < 1.2 ? ' · stopped: Space / Fish to cast' : '';
+        if (buoys) { if (buoys.done) rows += '<br>Course complete'; else { const m = buoys.marks[buoys.i], rel = Math.atan2(Math.sin(Math.atan2(m[0] - b.x, m[1] - b.z) - b.heading), Math.cos(Math.atan2(m[0] - b.x, m[1] - b.z) - b.heading));
+          rows += `<br>${arrow(rel, ` ${buoys.i === buoys.marks.length - 1 ? 'Finish gate' : 'Mark ' + (buoys.i + 1)} · ${Math.round(Math.hypot(m[0] - b.x, m[1] - b.z))} m · ${fmtLap(buoys.t)}`)}`; } }
+        hud.innerHTML = rows;
       } else if (state.ride) {
         hud.hidden = false; hud.innerHTML = `${state.ride.spec.name.toUpperCase()}<br><b>${Math.round(state.ride.r.v * 3.6)}</b> km/h · ${Math.round(state.ride.rail.at(state.ride.r.s).p[1])} m up`;
       } else if (state.dino) {
         const d = state.dino; hud.hidden = false; hud.innerHTML = `DINOSAUR RUN<br><b>${Math.max(0, DINO_TIME - d.t).toFixed(0)}</b> s to go · T. rex <b>${Math.round(Math.hypot(state.x - d.x, state.z - d.z))}</b> m behind`;
       } else if (state.place === 'track') {
-        hud.hidden = false; const best = laps[state.track];
-        hud.innerHTML = `${(TRACKS[state.track]?.name || '').toUpperCase()}<br>Lap <b>${f1lap.started ? fmtLap(f1lap.t) : 'cross the line'}</b><br>Last ${f1lap.last ? fmtLap(f1lap.last) : '—'} · Best ${best ? fmtLap(best) : '—'}`;
+        hud.hidden = false; const best = laps[state.track], L = f1lap.timer?.st, d = f1lap.timer?.delta(), bs = f1lap.bestSplits;
+        const secs = [0, 1, 2].map(k => { const v = L?.running ? L.splits[k] : null; if (v == null) return `S${k + 1} <span class="dim">—</span>`; const b = bs?.[k]; return `S${k + 1} <b class="${b == null ? '' : v <= b ? 'pb' : 'slow'}">${v.toFixed(2)}</b>`; }).join(' · ');
+        const pos = position();
+        hud.innerHTML = `${(TRACKS[state.track]?.name || '').toUpperCase()}${race ? ` · RACE · <b>P${pos}</b>/${race.field.length + 1} · LAP ${Math.max(1, Math.min(RACE_LAPS, race.myLaps + 1))}/${RACE_LAPS}` : ' · PRACTICE'}` +
+          `<br>Lap <b>${L?.running ? fmtLap(L.t) : 'cross the line'}</b>${L?.running && !L.valid ? ' <b class="warn">INVALID</b>' : ''}${d != null && L?.valid ? ` · <b class="${d <= 0 ? 'pb' : 'slow'}">${d <= 0 ? '−' : '+'}${Math.abs(d).toFixed(2)}</b>` : ''}` +
+          `<br>${secs}<br>Last ${f1lap.last ? fmtLap(f1lap.last) : '—'} · Best ${best ? fmtLap(best) : '—'}`;
       } else if (state.place === 'roam' && (lap.on || lap.best !== null)) {
         hud.hidden = !lap.on && state.surface !== 'dirt';
         const cur = lap.current !== null && lap.on ? lap.current.toFixed(1) + ' s' : 'cross the line';
@@ -2126,7 +2310,7 @@ async function boot() {
       get trafficCount() { return trafficCount; },
       setAuto(v) { auto = v; }, input: () => input(), hitWalker, overlay, mouseLook,
       freeCam(x, y, z, yaw, pitch) { if (!free.enabled) byId('freeCamera').click(); free.position.set(x, y, z); free.yaw = yaw; free.pitch = pitch; }, ragdolls, heightMap, jetFloor, driveOut, enterGarage, enterHighway, enterGarageDriving, leaveBay, commitMods, pickCar, get mods() { return mods; }, get showroom() { return showroom; }, get doorOpen() { return doorOpen; }, returnToGrove, startEndless, swapCar, setPose,
-      startTrack, get tracks() { return tracks; }, startPark, startRide, park, get ride() { return state.ride; }, transform, bot, f1lap, launchPlane, leavePlane, openHangar, get airport() { return airportAt; }, launchBoat, leaveBoat, openMarina, get marina() { return marinaAt; }, fish, get ports() { return ports; }, setPort(i) { portAt = ports[i].m; }, startTow, letGo, tow, waterSide,
+      startTrack, get tracks() { return tracks; }, get race() { return race; }, get challenge() { return challenge; }, get buoys() { return buoys; }, startBuoys, toggleAssist, changeCamera, ui, startPark, startRide, park, get ride() { return state.ride; }, transform, bot, f1lap, launchPlane, leavePlane, openHangar, get airport() { return airportAt; }, launchBoat, leaveBoat, openMarina, get marina() { return marinaAt; }, fish, get ports() { return ports; }, setPort(i) { portAt = ports[i].m; }, startTow, letGo, tow, waterSide,
       teleport(x, z, h, speed = 0) { setPose(x, z, h, speed); chaseYaw = null; },
       setView(v) { if (state.view !== v) changeCamera(); },
       look(x, y, z, tx, ty, tz) { if (!free.enabled) toggleFree(); free.position.set(x, y, z); const dx = tx - x, dy = ty - y, dz = tz - z; free.yaw = Math.atan2(dx, dz); free.pitch = Math.atan2(dy, Math.hypot(dx, dz)); },
@@ -2149,9 +2333,9 @@ async function boot() {
   const toRoam = () => { if (inActivity()) leaveActivity(); };
   for (const [id, go] of [['playRoam', toRoam], ['playGarage', () => tryGarage()], ['playPrecision', () => { toRoam(); beginPrecision(); }], ['playLoop', () => { toRoam(); beginLoop(); }], ['playEndless', () => { toRoam(); startEndless(); }], ['leaveActivity', leaveActivity]])
     byId(id).addEventListener('click', event => { event.currentTarget.blur(); if (paused) setPaused(false); else if (overlayOpen()) return; go(); syncActivities(); });
-  byId('marinaList')?.addEventListener('click', ev => { const b = ev.target.closest('[data-boat], [data-plane]'); if (!b) return; b.blur(); setPaused(false); if (b.dataset.boat) launchBoat(b.dataset.boat); else launchPlane(b.dataset.plane); });
+  byId('marinaList')?.addEventListener('click', ev => { const b = ev.target.closest('[data-boat], [data-plane]'); if (!b) return; b.blur(); setPaused(false); if (b.dataset.boat) { launchBoat(b.dataset.boat); if (b.dataset.course) startBuoys(); } else launchPlane(b.dataset.plane, b.dataset.challenge ? 'new' : null); });
   for (const b of document.querySelectorAll('[data-park]')) b.addEventListener('click', event => { event.currentTarget.blur(); if (paused) setPaused(false); startPark(b.dataset.park); syncActivities(); });   // v110.97
-  for (const b of document.querySelectorAll('[data-track]')) b.addEventListener('click', event => { event.currentTarget.blur(); if (paused) setPaused(false); startTrack(b.dataset.track); syncActivities(); });
+  for (const b of document.querySelectorAll('[data-track], [data-race]')) b.addEventListener('click', event => { event.currentTarget.blur(); if (paused) setPaused(false); startTrack(b.dataset.track || b.dataset.race, !!b.dataset.race); syncActivities(); });
   byId('qModes')?.addEventListener('click', event => { event.currentTarget.blur(); if (paused) setPaused(false); else { setPaused(true); syncActivities(); } });
   // Bayshore Precision, its panel and map layers, and the dressing round the garage and workshop
   activities = await installActivities({ pc, app, world, raster, S, terrain, design, state, phase2, slots, byId, showBanner, Geometry, attach, material,

@@ -1,3 +1,51 @@
+## v110.100 — aircraft, F1 and boating as finished modes; nine older cars redrawn
+
+From the QA pass on v110.90 (5904fb7), reproduced on v110.99 (a7492ed).
+
+**Mode switching.** Cessna → Modes → Miami and Laser → Modes → Spa left the aircraft or boat active. Every change of place now goes through one exit (`endCraft` in `place()`): the boat, aircraft, tow, robot, ride and dinosaur run are put away, their sounds stop, held keys and the touch stick clear, the flight HUD hides, and the road car comes back. Checked from an aircraft and from a boat into the garage (button and G), I-95, the park and each circuit.
+
+**F1.**
+- Laps are validated (`f1-lap.mjs`). A lap counts only when it starts across the line, every sector is driven in order and forward, nothing jumps more than 30 m, and the car stays within the kerbs. Resets void the lap. The old timer's records (as low as 0.6 s) are dropped on load.
+- Practice shows sector splits, a delta to your best, a best-lap ghost, braking boards (three, two and one bars) and a circuit map. On the circuits the overboost meter becomes a lap meter, and overboost is off.
+- Races are three laps against five AI F1 cars (`f1-race.mjs`), with a countdown and positions. The AI cars are solid.
+- Spa has its hills: Eau Rouge, Raidillon, Les Combes, the drop to Stavelot and the climb back through Blanchimont, plus a conifer forest.
+- Monaco has a tunnel, a harbour with moored yachts and the Casino.
+- Miami has the stadium bowl and canopy, the marina, the overpass and palms.
+
+**Aircraft.**
+- New shaped models (`grove-aircraft-models.mjs`) for the Cessna, F/A-18, F-16, F-15, F-22, F-35, A-10 and 727: lofted fuselages, airfoil wings and tails from their real planforms, bubble canopies, ducted intakes and flush windows.
+- The Cessna is the **172S Skyhawk** (8.28 m long, 11.0 m span); its propeller spins.
+- Each class handles differently (light, airliner, jet). A levelling assist (L, or Level on touch) brings the nose and wings back when you let go.
+- Roofs and buildings are crashes, not landings, and taxiing stops at buildings.
+- The camera scales with the aircraft, and C switches between chase and a pilot view. The road-car cockpit is never used.
+- The takeoff-and-landing challenge (in the hangar list) gives runway guidance and grades the touchdown on alignment, speed and sink.
+
+**Boats.**
+- Sailboats sail by the wind: W/S sheet in and out, there is a no-go zone (in irons), you tack, and the HUD shows wind, point of sail and trim. The sail swings to leeward, and the hull heels.
+- The buoy course is in the marina list.
+- Motorboats have a wake and bow spray.
+- The Regulator 41 is rebuilt (console, glass, leaning post, T-top with radar, cushions, bow rail, outboard cowls); you see over the console from the helm.
+- The HUD and touch labels are the boat's, and there is a touch Fish button.
+
+**Cars.** The Mustang GT500, AMG GT 63, GT-R Nismo, Supra, Civic Type R, RS Q8, Jesko Absolut, Zonda F and Challenger Hellcat are redrawn on the smooth body builder, to published sizes. Their editions keep their own models.
+
+**Checks.**
+- Played in the real game (headless Chrome on the GPU, driven by script):
+  - a full timed lap on each circuit; a 400 m shortcut and a reset (neither saved)
+  - old records dropped on reload; Spa lap with the hills
+  - the Cessna challenge (takeoff, a 46° pull and release, a circuit and a landing: graded 100); every aircraft airborne in the pilot and chase views
+  - both boats under way; fishing by touch in portrait and landscape; the aircraft's touch throttle and Level
+  - 60 fps while the camera turns in roam, Spa and Monaco; the garage panel; bike cockpits the same as v110.99
+- Automated: 29 Node tests, including the new f1-lap-test and f1-race-test.
+- Not played by hand.
+
+**Still open.**
+- The 727 and a jet have not flown the full landing challenge in the game; only the Cessna has, and the jets are covered by the flight tests.
+- Only the Regulator 41 and the Laser got the detailed rebuild; the other 12 boats have the new wake and controls only.
+- AI cars do not react to being hit.
+
+---
+
 # For Codex: v110.99 (branch `v110-beta`)
 
 v110.99 redraws the C8 Corvette and the Revuelto and fixes Bayshore's car list. Not deployed by Claude. Confirm **V110.99 BETA** / **v110.99** (five labels).

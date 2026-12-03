@@ -16,7 +16,7 @@ export const AIRCRAFT = {
   f35: { name: 'F-35', group: 'Military', L: 15.7, span: 10.7, H: 4.4, type: 'stealth', tails: 2, engines: 1, top: 290, rotate: 70, stall: 56, col: '#6f767c' },
   a10: { name: 'A-10 Warthog', group: 'Military', L: 16.3, span: 17.5, H: 4.5, type: 'a10', tails: 2, engines: 2, top: 190, rotate: 55, stall: 42, col: '#6b736f' },
   b727: { name: 'Boeing 727 (private)', group: 'Civilian', L: 40.6, span: 32.9, H: 10.4, type: 'airliner', tails: 1, engines: 3, top: 250, rotate: 72, stall: 60, col: '#eef0f2', stripe: '#2c4a7a' },
-  cessna: { name: 'Cessna (model to be picked)', group: 'Civilian', L: 8.3, span: 11.0, H: 2.7, type: 'cessna', tails: 1, engines: 1, top: 65, rotate: 28, stall: 24, col: '#f4f5f2', stripe: '#c3202b' },
+  cessna: { name: 'Cessna 172S Skyhawk', group: 'Civilian', L: 8.3, span: 11.0, H: 2.7, type: 'cessna', tails: 1, engines: 1, top: 65, rotate: 28, stall: 24, col: '#f4f5f2', stripe: '#c3202b' },
   b727e: { name: 'Boeing 727 · Epstein jet', group: 'Civilian', L: 40.6, span: 32.9, H: 10.4, type: 'airliner', tails: 1, engines: 3, top: 250, rotate: 72, stall: 60, col: '#f4f5f6', stripe: '#1b2a4a', stripe2: '#8a9bb0' },
   batwing: { name: 'Batwing', group: 'Fantasy', L: 11.0, span: 16.0, H: 3.0, type: 'batwing', engines: 2, top: 330, rotate: 60, stall: 45, col: '#17191d' },
   starscream: { name: 'Starscream', group: 'Fantasy', L: 19.4, span: 13.0, H: 5.6, type: 'fighter', tails: 2, engines: 2, top: 340, rotate: 72, stall: 55, col: '#a7aeb5', accent: '#c3202b', accent2: '#2b4fa8' },
@@ -24,12 +24,15 @@ export const AIRCRAFT = {
   tjet: { name: 'T-Jet', group: 'Fantasy', L: 14, span: 15, H: 4, type: 'tjet', engines: 2, top: 300, rotate: 65, stall: 50, col: '#eef1f4', accent: '#1f4fa8' }
 };
 
+import { buildShaped } from './grove-aircraft-models.mjs';   // v110.100: the shaped models
+for (const [id, s] of Object.entries(AIRCRAFT)) s.model ||= id === 'starscream' ? 'f15' : id === 'b727e' ? 'b727' : id;
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const norm = a => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
 /* the aircraft's model, in its own frame (+z forward, y up from the ground under the wheels) */
 export function buildAircraft(Geometry, s) {
   const g = new Geometry(), gr = new Geometry(), L = s.L, half = L / 2, airliner = s.type === 'airliner', cessna = s.type === 'cessna';
   if (s.type === 'suit') return flyingSuit(g, gr, s);
+  const shaped = buildShaped(Geometry, s); if (shaped) return shaped;
   const R = airliner ? 1.9 : cessna ? .6 : s.type === 'a10' ? .85 : s.type === 'batwing' ? .7 : .75, gearH = airliner ? 2.4 : cessna ? .9 : s.type === 'batwing' ? 1.2 : 1.6, cy = gearH + R;
   const poly = (pts, c) => { const n = norm(cross(sub(pts[1], pts[0]), sub(pts[2], pts[0]))); g.polygon(pts, c, pts.map(() => n)); g.polygon([...pts].reverse(), c, pts.map(() => n.map(v => -v))); };
   // fuselage: rings from the tail to the nose
@@ -114,33 +117,60 @@ function flyingSuit(g, gr, s) {
 /* one arcade flight step. p = { x, y (wheels above the ground), z, heading, pitch, roll, v, throttle, onGround };
  * inp = { gas, reverse, steer, up, down }; groundAt(x, z): the solid height below (ground, roofs; water counts as ground).
  * Returns null, or { crash: reason }. */
-export function planeStep(p, s, inp, dt, groundAt) {
+/* v110.100: three handling classes. Light aircraft are gentle and stable, airliners slow to pitch and roll and bank only
+ * moderately, jets are quick. With the levelling assist (on unless p.assist === false) letting go of pitch brings the nose
+ * back toward level and letting go of roll levels the wings; with it off the aircraft holds its attitude (trim) apart from
+ * a little natural stability. */
+export const FLIGHT = {
+  light: { pitch: .55, roll: 1.3, rollMax: 1.0, level: 1.1, hold: .12, rollBack: 1.6, throttle: .5, sink: 3.0 },
+  airliner: { pitch: .32, roll: .75, rollMax: .6, level: .8, hold: .1, rollBack: 1.0, throttle: .3, sink: 2.6 },
+  jet: { pitch: .95, roll: 2.6, rollMax: 1.4, level: .6, hold: .05, rollBack: 1.4, throttle: .8, sink: 3.6 },
+  suit: { pitch: 1.2, roll: 2.8, rollMax: 1.3, level: 1.0, hold: .2, rollBack: 2.2, throttle: 1, sink: 6 } };
+export const flightClass = s => s.type === 'cessna' ? 'light' : s.type === 'airliner' ? 'airliner' : s.type === 'suit' ? 'suit' : 'jet';
+/* world: either groundAt(x, z) (flat tests) or { ground(x, z): the terrain, top(x, z): how tall whatever stands there is
+ * (buildings; 0 for open ground), rough(x, z): rolling resistance (1 on the runway, more on grass) }.
+ * Returns null, { crash }, { hit } (taxied into something: stopped) or { landed: { sink, speed, roll } } on touchdown. */
+export function planeStep(p, s, inp, dt, world) {
+  const W = typeof world === 'function' ? { ground: world, top: () => 0, rough: () => 1 } : world;
+  const C = FLIGHT[flightClass(s)], assist = p.assist !== false;
   const g = 9.81, T = 4 + s.top * .03, k = T / (s.top * s.top);   // full thrust about 1.3 g for a fighter, 0.6 g for the Cessna
-  p.throttle = Math.max(0, Math.min(1, p.throttle + ((inp.gas || 0) - (inp.reverse || 0)) * dt * .6));
-  const ground = groundAt(p.x, p.z, !p.onGround);
+  p.throttle = Math.max(0, Math.min(1, p.throttle + ((inp.gas || 0) - (inp.reverse || 0)) * dt * C.throttle));
+  const ground = W.ground(p.x, p.z);
   if (p.onGround) {
-    const brake = (inp.reverse || 0) * (p.throttle < .05 ? 6 : 0);
-    p.v += (p.throttle * T - k * p.v * p.v - .4 - brake * Math.sign(p.v)) * dt; if (p.v < 0) p.v = 0;
+    const brake = (inp.reverse || 0) * (p.throttle < .05 ? 6 : 0), rough = W.rough(p.x, p.z);
+    p.v += (p.throttle * T - k * p.v * p.v - .4 * rough - brake * Math.sign(p.v)) * dt; if (p.v < 0) p.v = 0;
     p.heading += -(inp.steer || 0) * .5 * Math.min(1, p.v / 8) / (1 + p.v / 25) * dt;
     p.roll = 0; const want = p.v > s.rotate ? (inp.up ? .18 : 0) : 0; p.pitch += (want - p.pitch) * Math.min(1, dt * 2);
+    // taxiing: the nose and the wing tips stop at buildings, walls and parked aircraft taller than they clear
+    const f = [Math.sin(p.heading), Math.cos(p.heading)], r = [Math.cos(p.heading), -Math.sin(p.heading)], ahead = p.v * dt + .3;
+    const probes = [[0, s.L / 2 + ahead, .4], [s.span / 2, ahead, s.H * .3], [-s.span / 2, ahead, s.H * .3]];
+    if (probes.some(([a, b, clear]) => W.top(p.x + r[0] * a + f[0] * b, p.z + r[1] * a + f[1] * b) > clear)) { const hit = p.v; p.v = 0; p.y = ground; return { hit: hit > 12 ? 'crash' : 'bump', speed: hit }; }
     if (p.v > s.rotate && inp.up) { p.onGround = false; }
     p.y = ground;
   } else {
-    // roll from A / D, pitch from Space / Shift; a bank turns the aircraft; below the stall speed the nose drops
-    p.roll += (-(inp.steer || 0) * 1.6 - p.roll * (inp.steer ? 0 : 1.2)) * dt; p.roll = Math.max(-1.3, Math.min(1.3, p.roll));
-    const stall = p.v < s.stall;
-    p.pitch += (((inp.up ? 1 : 0) - (inp.down ? 1 : 0)) * .7 * Math.cos(p.roll) - (stall ? .6 : 0)) * dt; p.pitch = Math.max(-1.2, Math.min(1.1, p.pitch));
+    // roll from A / D (the stick), pitch from Space / Shift; a bank turns the aircraft; below the stall speed the nose drops
+    const steer = inp.steer || 0, pin = (inp.up ? 1 : 0) - (inp.down ? 1 : 0) + (inp.pitch || 0);
+    p.roll += (-steer * C.roll - (steer ? 0 : p.roll * (assist ? C.rollBack : .3))) * dt; p.roll = Math.max(-C.rollMax, Math.min(C.rollMax, p.roll));
+    const stall = s.stall > 0 && p.v < s.stall;
+    const settle = pin ? 0 : -p.pitch * (assist ? C.level : C.hold);
+    p.pitch += (Math.max(-1, Math.min(1, pin)) * C.pitch * Math.cos(p.roll) + settle - (stall ? .6 : 0)) * dt; p.pitch = Math.max(-1.2, Math.min(1.1, p.pitch));
     p.heading += g * Math.tan(p.roll) / Math.max(20, Math.min(p.v, 55)) * dt;   // arcade: turns stay quick at high speed
     p.v += (p.throttle * T - k * p.v * p.v - g * Math.sin(p.pitch)) * dt; p.v = Math.max(0, p.v);
     const climb = p.v * Math.sin(p.pitch) - (stall ? (s.stall - p.v) * .5 : 0);
-    p.y += climb * dt;
-    if (p.y <= ground) {
-      if (climb < -5 || Math.abs(p.roll) > .35 || p.pitch < -.2) return { crash: climb < -5 ? 'a hard landing' : 'a wing on the ground' };
+    p.y += climb * dt; p.sink = -climb;
+    const top = W.top(p.x, p.z);
+    if (p.y <= ground + top) {
+      // roofs, walls and trees are not somewhere to land: anything standing over 1 m is a crash
+      if (top > 1) return { crash: 'a building' };
+      if (climb < -C.sink * 1.8 || Math.abs(p.roll) > .35 || p.pitch < -.2) return { crash: climb < -C.sink * 1.8 ? 'a hard landing' : 'a wing on the ground' };
+      const landed = { sink: -climb, speed: p.v, roll: p.roll };
       p.y = ground; p.onGround = true; p.pitch = 0; p.roll = 0;
+      const f = [Math.sin(p.heading), Math.cos(p.heading)]; p.x += f[0] * p.v * dt; p.z += f[1] * p.v * dt;
+      return { landed };
     }
   }
   const f = [Math.sin(p.heading) * Math.cos(p.pitch), Math.cos(p.heading) * Math.cos(p.pitch)];
   p.x += f[0] * p.v * dt; p.z += f[1] * p.v * dt;
-  if (!p.onGround && p.y < groundAt(p.x, p.z, true) - .3) return { crash: 'the ground' };
+  if (!p.onGround && p.y < W.ground(p.x, p.z) + W.top(p.x, p.z) - .3) return { crash: W.top(p.x, p.z) > 1 ? 'a building' : 'the ground' };
   return null;
 }

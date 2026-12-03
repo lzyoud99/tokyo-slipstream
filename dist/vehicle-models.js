@@ -1603,7 +1603,145 @@ function paintOr(ed,c){return ed?ed.accent:c;}
    rearWing(m,{span:.84,z0:-half+.06,z1:-half+.20,y:topY(sec,-half+.13,0)+.04,t:.016,col:acc,posts:[-.5,.5],base:(x,z)=>topY(sec,z,x),plate:acc});
   }});
  // the older C8 and Revuelto builders further down this file would replace these: keep them aside, applied at END FLEET
- FLEET.__redrawn={corvette:FLEET.corvette,revuelto:FLEET.revuelto,C:{corvette:C.corvette,revuelto:C.revuelto}};
+ // a body-coloured lip spoiler (a ducktail): the rear wing's shape in the paint
+ const plate=(c,y,half=.22)=>decal.rear(c.m,[[-half,y],[half,y],[half,y+.12],[-half,y+.12]],'plate','#e2e3dc',.0018);
+ const duck=(m,o)=>{const st=m.parts.length;rearWing(m,o);for(const q of m.parts.slice(st)){q.material='paint';for(const f of q.faces){f.material='paint';delete f.color;}}};
+
+ /* ------------------------------ nine older cars, redrawn (v110.100) ---------------------------------------------------
+  * The owner's list: "smooth redesigns of the old cars". The Mustang GT500, AMG GT 63, GT-R Nismo, Supra, Civic Type R,
+  * RS Q8, Jesko Absolut, Zonda F and Challenger Hellcat on the same smooth body builder as the C8 and the Revuelto: one
+  * lofted shell from published sizes (length, width, height, wheelbase, tyres), with each car's own lamps, grille, vents
+  * and aero lying on it. Their special editions (Carbon Widebody, R34, Charger, Jesko Attack, Zonda Roadster) keep their
+  * own models. No badges or lettering. */
+ car('mustang',{name:'Mustang GT500 (cammed)',w:1.928,cabin:'mustang',
+  D:{L:4.818,H:1.379,wb:2.72,Wf:.95,Wr:.96,waist:.05,roof:.54,aBase:.70,cBase:.58,beltIn:.17,crestIn:.06,hood:.72,floor:.14,sill:.18,noseBottom:.15,tailBottom:.30,yw:.55,fr:.36,rr:.24,tipF:.80,tipR:.86,wheels:[{R:.3455},{R:.361}],archGap:.045},
+  PM:{fOH:.89,top:[[0,.60],[.05,.74],[.3,.82],[.9,.90],[1.6,.97],[1.75,.99],[2.05,1.18],[2.35,1.33],[2.65,1.379],[3.0,1.36],[3.45,1.24],[3.95,1.10],[4.3,1.07],[4.7,1.06],[4.818,.94]],
+   belt:[[1.75,.99],[2.6,1.0],[3.4,1.04],[3.95,1.07]],shoulder:[[0,.62],[.3,.80],[.9,.88],[1.75,.92],[2.6,.93],[3.2,.97],[3.7,1.0],[4.4,1.0],[4.818,.93]],ws:1.75,roofF:2.38,roofR:3.05,rw:3.95,...house(1.75,2.40,3.05,3.95,1.0,1.31,[3.0])},
+  wheels:wheelPair(.3455,.305,.361,.315,.81,.82,.254),style:{...W5,spoke:'#1b1e22',face:'#2c3137',caliper:'#c3202b'},
+  draw:c=>{const {m,sec,S,half,dark,frame,carbon,detail}=c,zm=S.map.zm,black='#101316';
+   stdBody(c,{cuts:[zm(1.82),zm(3.0)],handle:[zm(2.85),.92],mirror:[zm(1.85),1.0,.13,.19,.10],sill:[zm(.55),zm(4.2),.12,.2]});
+   // the wide mouth, slim headlamps over it, a splitter; the hood's heat extractor; three bars in each tail lamp; quad tips
+   decal.front(m,[[-.70,.26],[.70,.26],[.76,.58],[-.76,.58]],'grille',dark,.002);pairF(m,[[.50,.64],[.86,.62],[.84,.70],[.56,.71]],'trim',frame,.0016);pairF(m,[[.53,.645],[.83,.63],[.81,.685],[.58,.69]],'head','#f2f8ff',.0028);
+   decal.front(m,[[-.86,.13],[.86,.13],[.84,.18],[-.84,.18]],'trim',carbon,.0016);decal.top(m,[[-.28,zm(.75)],[.28,zm(.75)],[.24,zm(1.15)],[-.24,zm(1.15)]],'grille',black,.004);
+   for(const s of [-1,1])for(const k of [0,1,2])decal.rear(m,roundRect(s*(.52+k*.12),.92,.08,.16,.02),'tail',undefined,.003);decal.rear(m,[[-.88,.84],[.88,.84],[.86,1.0],[-.86,1.0]],'trim',black,.0014);
+   decal.rear(m,[[-.86,.22],[.86,.22],[.83,.44],[-.83,.44]],'trim',carbon,.0014);plate(c,.56);for(const x of [-.64,-.50,.50,.64])exhaustTip(m,x,.33,-half+.01,.045,.09,detail);
+   if(detail>0)sides(m,[[zm(1.05),.80],[zm(1.35),.80],[zm(1.32),.70],[zm(1.08),.70]],'grille',dark,.0018);
+   rearWing(m,{span:.76,z0:-half+.02,z1:-half+.14,y:1.10,t:.02,col:black,posts:[-.55,.55],base:(x,z)=>topY(sec,z,x),plate:black});}});
+ car('amg',{name:'Mercedes-AMG GT 63 PRO',w:1.984,cabin:'amg',
+  D:{L:4.728,H:1.354,wb:2.70,Wf:.96,Wr:.965,waist:.05,roof:.56,aBase:.72,cBase:.60,beltIn:.17,crestIn:.07,hood:.70,floor:.14,sill:.18,noseBottom:.15,tailBottom:.32,yw:.56,fr:.36,rr:.26,tipF:.82,tipR:.86,wheels:[{R:.36},{R:.355}],archGap:.045},
+  PM:{fOH:.93,top:[[0,0.58],[0.047,0.711],[0.327,0.795],[0.935,0.87],[1.45,0.917],[1.59,0.936],[1.918,1.142],[2.245,1.31],[2.619,1.354],[3.087,1.329],[3.555,1.216],[4.023,1.057],[4.303,1.001],[4.631,0.983],[4.728,0.889]],
+   belt:[[1.59,0.936],[2.526,0.964],[3.368,1.001],[4.023,1.029]],shoulder:[[0,0.599],[0.327,0.777],[0.935,0.842],[1.59,0.88],[2.526,0.898],[3.368,0.936],[3.929,0.964],[4.49,0.954],[4.728,0.889]],ws:1.59,roofF:2.29,roofR:3.23,rw:4.02,...house(1.59,2.31,3.18,4.02,.96,1.31,[2.95])},
+  wheels:wheelPair(.36,.265,.355,.295,.81,.82,.2667),style:{...W10,spoke:'#1b1e22',face:'#2c3137',caliper:'#c3202b'},
+  draw:c=>{const {m,sec,S,half,dark,frame,carbon,detail,ed}=c,zm=S.map.zm,acc=ed?.accent||carbon;
+   stdBody(c,{cuts:[zm(1.68),zm(2.95)],handle:[zm(2.6),.89],mirror:[zm(1.72),.96,.13,.19,.10],sill:[zm(.6),zm(4.1),.12,.2],sillCol:acc});
+   // the tall grille with its vertical slats, the slim lamps, three big intakes; a full-width light strip, four trapezoid tips
+   decal.front(m,[[-.36,0.356],[.36,0.356],[.40,0.655],[-.40,0.655]],'grille',dark,.002);if(detail>0)for(let k=-7;k<=7;k++)decal.front(m,[[k*.048-.006,0.374],[k*.048+.006,0.374],[k*.052+.006,0.636],[k*.052-.006,0.636]],'metal','#9aa3aa',.003);
+   pairF(m,[[.50,0.655],[.88,0.618],[.86,0.683],[.54,0.711]],'trim',frame,.0016);pairF(m,[[.53,0.66],[.85,0.627],[.83,0.674],[.56,0.697]],'head','#f2f8ff',.0028);
+   decal.front(m,[[-.40,0.15],[.40,0.15],[.44,0.318],[-.44,0.318]],'grille',dark,.002);pairF(m,[[.58,0.15],[.86,0.187],[.84,0.374],[.60,0.356]],'grille',dark,.002);decal.front(m,[[-.9,0.103],[.9,0.103],[.88,0.14],[-.88,0.14]],'trim',acc,.0016);
+   decal.rear(m,[[-.86,.80],[.86,.80],[.85,.835],[-.85,.835]],'tail',undefined,.003);for(const s of [-1,1])decal.rear(m,[[s*.62,.77],[s*.86,.77],[s*.85,.835],[s*.64,.835]],'tail',undefined,.0032);
+   decal.rear(m,[[-.88,0.206],[.88,0.206],[.85,0.412],[-.85,0.412]],'trim',carbon,.0014);plate(c,.54);for(const x of [-.66,-.50,.50,.66])decal.rear(m,[[x-.065,0.281],[x+.065,0.281],[x+.055,0.346],[x-.055,0.346]],'metal','#9aa3aa',.003);
+   rearWing(m,{span:.80,z0:-half+.05,z1:-half+.22,y:topY(sec,-half+.13,0)+.05,t:.018,col:acc,posts:[-.55,.55],base:(x,z)=>topY(sec,z,x),plate:acc});}});
+ car('gtr',{name:'Nissan GT-R Nismo',w:1.895,cabin:'gtr',
+  D:{L:4.69,H:1.37,wb:2.78,Wf:.94,Wr:.945,waist:.06,roof:.56,aBase:.72,cBase:.62,beltIn:.17,crestIn:.07,hood:.70,floor:.14,sill:.17,noseBottom:.14,tailBottom:.32,yw:.56,fr:.34,rr:.26,tipF:.82,tipR:.88,angular:true,wheels:[{R:.356},{R:.354}],archGap:.045},
+  PM:{fOH:.90,top:[[0,.60],[.05,.74],[.3,.82],[.9,.89],[1.45,.96],[1.6,.98],[1.95,1.20],[2.25,1.34],[2.6,1.37],[3.0,1.35],[3.35,1.27],[3.7,1.14],[4.05,1.09],[4.6,1.08],[4.69,.97]],
+   belt:[[1.6,.98],[2.5,1.0],[3.2,1.05],[3.7,1.09]],shoulder:[[0,.62],[.3,.80],[.9,.88],[1.6,.92],[2.5,.94],[3.1,.99],[3.6,1.03],[4.4,1.03],[4.69,.96]],ws:1.6,roofF:2.30,roofR:3.0,rw:3.7,...house(1.6,2.32,3.0,3.7,1.0,1.32,[2.92])},
+  wheels:wheelPair(.356,.255,.354,.285,.80,.81,.254),style:{...W10,spokes:6,spoke:'#1b1e22',face:'#2c3137',caliper:'#c3202b'},
+  draw:c=>{const {m,sec,S,half,dark,frame,carbon,detail}=c,zm=S.map.zm,red='#c3202b';
+   stdBody(c,{cuts:[zm(1.68),zm(2.92)],handle:[zm(2.7),.93],mirror:[zm(1.7),1.0,.13,.19,.10],sill:[zm(.55),zm(4.0),.12,.2]});
+   // the V-shaped grille, boomerang headlamps, the gills behind the front wheels, the kinked C-pillar; four round tail lamps; the big carbon wing
+   decal.front(m,[[-.44,.30],[.44,.30],[.30,.60],[-.30,.60]],'grille',dark,.002);pairF(m,[[.42,.62],[.86,.60],[.84,.70],[.66,.70],[.50,.66]],'trim',frame,.0016);pairF(m,[[.45,.625],[.83,.61],[.81,.68],[.66,.68],[.52,.655]],'head','#f2f8ff',.0028);
+   pairF(m,[[.58,.18],[.86,.22],[.84,.44],[.60,.40]],'grille',dark,.002);decal.front(m,[[-.88,.11],[.88,.11],[.86,.16],[-.86,.16]],'trim',carbon,.0016);
+   if(detail>0)for(let k=0;k<3;k++)sides(m,[[zm(1.30)-k*.07,.84],[zm(1.25)-k*.07,.84],[zm(1.25)-k*.07,.62],[zm(1.30)-k*.07,.62]],'grille',dark,.0018);
+   sides(m,[[zm(3.15),1.05],[zm(3.55),1.13],[zm(3.55),1.10],[zm(3.2),1.03]],'trim',carbon,.002);
+   for(const s of [-1,1])for(const x of [.48,.72]){decal.rear(m,ellipse(s*x,.90,.085,.085,24),'trim',frame,.0016);decal.rear(m,ellipse(s*x,.90,.07,.07,24),'tail',undefined,.003);decal.rear(m,ellipse(s*x,.90,.03,.03,16),'tail','#ff8a8a',.0036);}
+   decal.rear(m,[[-.88,.22],[.88,.22],[.85,.46],[-.85,.46]],'trim',carbon,.0014);plate(c,.58);for(const x of [-.62,-.50,.50,.62])exhaustTip(m,x,.32,-half+.01,.048,.1,detail);
+   rearWing(m,{span:.90,z0:-half+.06,z1:-half+.30,y:1.22,t:.022,col:carbon,posts:[-.48,.48],base:(x,z)=>topY(sec,z,x),plate:carbon});void red;}});
+ car('supra',{name:'Toyota GR Supra A90 Final Edition',w:1.865,cabin:'supra',
+  D:{L:4.379,H:1.292,wb:2.47,Wf:.925,Wr:.93,waist:.07,roof:.50,aBase:.70,cBase:.56,beltIn:.18,crestIn:.08,hood:.66,floor:.13,sill:.16,noseBottom:.13,tailBottom:.32,yw:.52,fr:.42,rr:.32,tipF:.78,tipR:.84,wheels:[{R:.3306},{R:.3376}],archGap:.04},
+  PM:{fOH:.86,top:[[0,.56],[.05,.70],[.3,.79],[.85,.87],[1.35,.93],[1.5,.95],[1.85,1.16],[2.15,1.27],[2.45,1.292],[2.8,1.27],[3.1,1.18],[3.45,1.08],[3.85,1.03],[4.25,1.04],[4.379,.94]],
+   belt:[[1.5,.95],[2.3,.97],[2.9,1.0],[3.4,1.04]],shoulder:[[0,.58],[.3,.76],[.85,.85],[1.5,.88],[2.3,.89],[2.9,.96],[3.4,1.0],[4.0,.99],[4.379,.93]],ws:1.5,roofF:2.18,roofR:2.75,rw:3.42,...house(1.5,2.2,2.75,3.42,.97,1.25,[])},
+  wheels:wheelPair(.3306,.255,.3376,.275,.78,.79,.2413),style:{...W10,spokes:5,twin:true,twinGap:.08,twinSpread:.04,spoke:'#1b1e22',face:'#2c3137',caliper:'#c3202b'},
+  draw:c=>{const {m,sec,S,half,dark,frame,carbon,detail,ed}=c,zm=S.map.zm,acc=ed?.accent||carbon;
+   stdBody(c,{cuts:[zm(1.58)],handle:[zm(2.45),.89],mirror:[zm(1.6),.96,.12,.18,.09],sill:[zm(.5),zm(3.6),.11,.18],sillCol:acc});
+   // the double-bubble roof, the big lower mouth, six-eye headlamps, the side vents and the ducktail; slim tail lamps
+   for(const s of [-1,1])decal.top(m,[[s*.05,zm(2.2)],[s*.30,zm(2.2)],[s*.30,zm(2.75)],[s*.05,zm(2.75)]],'trim',undefined,.0015);
+   decal.front(m,[[-.58,.16],[.58,.16],[.64,.44],[-.64,.44]],'grille',dark,.002);pairF(m,[[.66,.22],[.86,.28],[.84,.46],[.68,.42]],'grille',dark,.002);decal.front(m,[[-.86,.11],[.86,.11],[.84,.15],[-.84,.15]],'trim',acc,.0016);
+   for(const s of [-1,1]){decal.front(m,[[s*.48,.58],[s*.86,.56],[s*.84,.66],[s*.52,.68]],'trim',frame,.0016);for(const k of [0,1,2])decal.front(m,ellipse(s*(.58+k*.09),.62,.03,.03,16),'head','#f2f8ff',.0034);}
+   sides(m,[[zm(1.05),.80],[zm(1.35),.80],[zm(1.30),.66],[zm(1.08),.66]],'grille',dark,.0018);sides(m,[[zm(2.85),.82],[zm(3.10),.86],[zm(3.10),.78],[zm(2.88),.76]],'grille',dark,.0018);
+   for(const s of [-1,1]){decal.rear(m,[[s*.46,.86],[s*.86,.84],[s*.85,.92],[s*.50,.93]],'trim',frame,.0016);decal.rear(m,[[s*.49,.865],[s*.83,.85],[s*.82,.905],[s*.52,.915]],'tail',undefined,.003);}
+   decal.rear(m,[[-.86,.22],[.86,.22],[.82,.44],[-.82,.44]],'trim',carbon,.0014);plate(c,.54);for(const x of [-.46,.46])exhaustTip(m,x,.30,-half+.01,.06,.1,detail);
+   duck(m,{span:.86,z0:-half+.01,z1:-half+.10,y:topY(sec,-half+.05,0)+.01,t:.03,col:'#888',posts:[],base:(x,z)=>topY(sec,z,x)});}});
+ car('civic',{name:'Honda Civic Type R',w:1.89,cabin:'civic',
+  D:{L:4.594,H:1.407,wb:2.735,Wf:.94,Wr:.945,waist:.05,roof:.62,aBase:.70,cBase:.72,beltIn:.14,crestIn:.05,hood:.74,floor:.15,sill:.19,noseBottom:.15,tailBottom:.36,yw:.60,fr:.30,rr:.20,tipF:.82,tipR:.90,wheels:[{R:.321},{R:.321}],archGap:.05},
+  PM:{fOH:.95,top:[[0,.62],[.05,.76],[.35,.85],[.95,.92],[1.4,.98],[1.55,1.0],[1.9,1.22],[2.2,1.37],[2.6,1.407],[3.2,1.39],[3.6,1.30],[4.05,1.15],[4.35,1.10],[4.55,1.06],[4.594,.96]],
+   belt:[[1.55,1.0],[2.5,1.02],[3.3,1.06],[4.0,1.10]],shoulder:[[0,.64],[.35,.83],[.95,.89],[1.55,.93],[2.5,.95],[3.3,1.0],[3.9,1.04],[4.4,1.03],[4.594,.96]],ws:1.55,roofF:2.25,roofR:3.30,rw:4.05,...house(1.55,2.27,3.28,4.05,1.02,1.36,[2.85,3.55])},
+  wheels:wheelPair(.321,.265,.321,.265,.80,.80,.2413),style:{...W10,spokes:6,spoke:'#1b1e22',face:'#202326',caliper:'#c3202b'},
+  draw:c=>{const {m,sec,S,half,dark,frame,carbon,detail,ed}=c,zm=S.map.zm,red=ed?.second||'#c3202b';
+   stdBody(c,{cuts:[zm(1.62),zm(2.85),zm(3.55)],handle:[zm(2.7),.94],mirror:[zm(1.65),1.02,.13,.19,.10],sill:[zm(.6),zm(3.9),.12,.2],sillCol:red});
+   // the honeycomb mouth, a red lip, the hood scoop; the tall wing on two stalks and the three tailpipes in the middle
+   decal.front(m,[[-.62,.18],[.62,.18],[.66,.50],[-.66,.50]],'grille',dark,.002);decal.front(m,[[-.86,.12],[.86,.12],[.84,.16],[-.84,.16]],'trim',red,.0016);
+   pairF(m,[[.44,.62],[.86,.60],[.84,.70],[.48,.72]],'trim',frame,.0016);pairF(m,[[.47,.63],[.83,.61],[.81,.685],[.50,.705]],'head','#f2f8ff',.0028);
+   decal.top(m,[[-.16,zm(.75)],[.16,zm(.75)],[.14,zm(1.0)],[-.14,zm(1.0)]],'grille',dark,.004);
+   for(const s of [-1,1]){decal.rear(m,[[s*.50,.92],[s*.88,.90],[s*.86,.98],[s*.54,1.0]],'tail',undefined,.003);}decal.rear(m,[[-.86,.22],[.86,.22],[.83,.44],[-.83,.44]],'trim',carbon,.0014);plate(c,.62);
+   for(const x of [-.13,0,.13])exhaustTip(m,x,.32,-half+.01,x?.045:.035,.09,detail);
+   rearWing(m,{span:.86,z0:-half+.04,z1:-half+.26,y:topY(sec,-half+.15,0)+.16,t:.02,col:'#101316',posts:[-.32,.32],base:(x,z)=>topY(sec,z,x),plate:'#101316'});}});
+ car('rsq8',{name:'Audi RS Q8',w:1.998,cabin:'audi',
+  D:{L:5.012,H:1.694,wb:2.995,Wf:.98,Wr:.98,waist:.04,roof:.62,aBase:.70,cBase:.64,beltIn:.14,crestIn:.05,hood:.76,floor:.24,sill:.28,noseBottom:.26,tailBottom:.42,yw:.62,fr:.30,rr:.22,tipF:.84,tipR:.90,wheels:[{R:.395},{R:.395}],archGap:.05},
+  PM:{fOH:.98,top:[[0,.76],[.05,.92],[.35,1.02],[1.0,1.10],[1.55,1.16],[1.7,1.18],[2.05,1.45],[2.45,1.66],[2.9,1.694],[3.6,1.66],[4.1,1.55],[4.5,1.40],[4.8,1.32],[4.95,1.28],[5.012,1.15]],
+   belt:[[1.7,1.18],[2.7,1.21],[3.6,1.26],[4.4,1.32]],shoulder:[[0,.78],[.35,1.0],[1.0,1.07],[1.7,1.11],[2.7,1.13],[3.6,1.18],[4.3,1.22],[4.8,1.21],[5.012,1.14]],ws:1.7,roofF:2.5,roofR:3.75,rw:4.42,...house(1.7,2.52,3.72,4.42,1.21,1.63,[3.0,3.95])},
+  wheels:wheelPair(.395,.295,.395,.295,.83,.83,.2921),style:{...W10,spokes:5,spoke:'#1b1e22',face:'#24262a',caliper:'#c3202b'},
+  draw:c=>{const {m,sec,S,half,dark,frame,carbon,detail,ed}=c,zm=S.map.zm,acc=ed?.accent||'#22262b';
+   stdBody(c,{cuts:[zm(1.8),zm(3.0),zm(3.95)],handle:[zm(2.8),1.12],mirror:[zm(1.85),1.22,.14,.20,.11],sill:[zm(.7),zm(4.3),.18,.28],sillCol:acc});
+   // the eight-sided black grille with its honeycomb, sharp lamps, the big side intakes; the light bar across the tail, two oval tips
+   decal.front(m,[[-.46,.30],[.46,.30],[.56,.44],[.52,.78],[-.52,.78],[-.56,.44]],'grille',dark,.002);if(detail>0)for(let y=.36;y<.76;y+=.07)decal.front(m,[[-.46,y],[.46,y],[.46,y+.012],[-.46,y+.012]],'trim','#2a2f35',.003);
+   pairF(m,[[.56,.80],[.92,.76],[.90,.86],[.60,.88]],'trim',frame,.0016);pairF(m,[[.59,.81],[.89,.77],[.87,.84],[.62,.865]],'head','#f2f8ff',.0028);pairF(m,[[.64,.28],[.92,.32],[.90,.58],[.66,.52]],'grille',dark,.002);
+   decal.front(m,[[-.92,.22],[.92,.22],[.90,.27],[-.90,.27]],'trim',acc,.0016);
+   decal.rear(m,[[-.90,1.14],[.90,1.14],[.89,1.18],[-.89,1.18]],'tail',undefined,.003);for(const s of [-1,1])decal.rear(m,[[s*.60,1.08],[s*.92,1.08],[s*.91,1.18],[s*.62,1.18]],'tail',undefined,.0032);
+   decal.rear(m,[[-.92,.34],[.92,.34],[.88,.56],[-.88,.56]],'trim',carbon,.0014);plate(c,.70);for(const s of [-1,1]){decal.rear(m,ellipse(s*.66,.44,.10,.055,20),'metal','#9aa3aa',.003);decal.rear(m,ellipse(s*.66,.44,.08,.04,20),'grille','#0b0d10',.0045);}
+   duck(m,{span:.86,z0:-half+.25,z1:-half+.45,y:topY(sec,-half+.35,0)+.01,t:.02,col:'#888',posts:[],base:(x,z)=>topY(sec,z,x)});}});
+ car('jesko',{name:'Koenigsegg Jesko Absolut',w:2.03,cabin:'jesko',
+  D:{L:4.61,H:1.21,wb:2.70,Wf:1.0,Wr:1.01,waist:.07,roof:.46,aBase:.70,cBase:.50,beltIn:.22,crestIn:.10,hood:.58,floor:.11,sill:.13,noseBottom:.11,tailBottom:.30,yw:.48,fr:.46,rr:.30,tipF:.62,tipR:.80,wheels:[{R:.347},{R:.364}],archGap:.04},
+  PM:{fOH:.96,top:[[0,.38],[.04,.48],[.35,.58],[.9,.68],[1.35,.76],[1.5,.79],[1.85,1.02],[2.15,1.17],[2.45,1.21],[2.8,1.19],[3.2,1.10],[3.65,1.02],[4.1,.98],[4.5,.96],[4.61,.88]],
+   belt:[[1.5,.80],[2.3,.84],[3.0,.92],[3.5,.96]],shoulder:[[0,.40],[.35,.57],[.96,.66],[1.5,.72],[2.3,.76],[3.0,.86],[3.6,.94],[4.3,.95],[4.61,.88]],ws:1.5,roofF:2.15,roofR:2.75,rw:3.3,...house(1.5,2.17,2.72,3.3,.84,1.15,[])},
+  wheels:wheelPair(.347,.265,.364,.325,.86,.87,.254),style:{...W10,spokes:7,spoke:'#1b1e22',face:'#2c3137',caliper:'#c3202b'},
+  draw:c=>{const {m,sec,S,half,dark,frame,carbon,detail,ed}=c,zm=S.map.zm,acc=ed?.accent||carbon;
+   stdBody(c,{cuts:[zm(1.58)],cutTop:1.12,sillTop:.16,mirror:[zm(1.6),.86,.12,.15,.08],sill:[zm(.5),zm(4.1),.10,.16],sillCol:acc});
+   // the teardrop canopy, the wide mouth and splitter, the big intakes in the doors; the long tail with its two fins and a mesh rear
+   decal.front(m,[[-.62,.14],[.62,.14],[.70,.36],[-.70,.36]],'grille',dark,.002);pairF(m,[[.52,.48],[.88,.44],[.86,.52],[.56,.55]],'trim',frame,.0016);pairF(m,[[.55,.485],[.85,.45],[.83,.505],[.58,.53]],'head','#f2f8ff',.0028);
+   decal.front(m,[[-.96,.09],[.96,.09],[.94,.13],[-.94,.13]],'trim',acc,.0016);sides(m,[[zm(2.75),.78],[zm(3.3),.86],[zm(3.4),.40],[zm(2.95),.36]],'grille',dark,.0018);
+   for(const s of [-1,1]){surfaceLine(m,[[s*.5,topY(sec,zm(3.3),.5)+.01,zm(3.3)],[s*.5,topY(sec,zm(4.4),.5)+.20,zm(4.4)],[s*.5,topY(sec,zm(4.55),.5)+.22,zm(4.55)]],.012,'trim',acc,0,.001);}
+   decal.rear(m,[[-.92,.30],[.92,.30],[.90,.74],[-.90,.74]],'grille',dark,.0016);for(const s of [-1,1])decal.rear(m,[[s*.40,.78],[s*.92,.76],[s*.90,.80],[s*.44,.82]],'tail',undefined,.003);
+   exhaustTip(m,0,.66,-half+.01,.07,.1,detail);decal.rear(m,[[-.94,.18],[.94,.18],[.9,.28],[-.9,.28]],'trim',carbon,.0014);}});
+ car('zonda',{name:'Pagani Zonda F',w:2.055,cabin:'zonda',
+  D:{L:4.443,H:1.141,wb:2.73,Wf:1.01,Wr:1.02,waist:.07,roof:.44,aBase:.66,cBase:.48,beltIn:.22,crestIn:.10,hood:.56,floor:.10,sill:.12,noseBottom:.10,tailBottom:.30,yw:.46,fr:.48,rr:.34,tipF:.60,tipR:.84,wheels:[{R:.330},{R:.355}],archGap:.04},
+  PM:{fOH:.98,top:[[0,.36],[.04,.46],[.35,.56],[.9,.66],[1.3,.74],[1.45,.77],[1.75,.98],[2.05,1.11],[2.35,1.141],[2.65,1.12],[3.0,1.02],[3.4,.96],[3.9,.94],[4.35,.95],[4.443,.86]],
+   belt:[[1.45,.78],[2.2,.82],[2.85,.88],[3.3,.92]],shoulder:[[0,.38],[.35,.55],[.98,.64],[1.45,.70],[2.2,.73],[2.85,.82],[3.4,.90],[4.2,.92],[4.443,.86]],ws:1.45,roofF:2.05,roofR:2.6,rw:3.15,...house(1.45,2.07,2.6,3.15,.82,1.10,[])},
+  wheels:wheelPair(.330,.255,.355,.335,.86,.87,.2413),style:{...W5,spoke:'#1b1e22',face:'#2c3137',caliper:'#c3202b'},
+  draw:c=>{const {m,sec,S,half,dark,frame,carbon,detail,ed}=c,zm=S.map.zm,acc=ed?.second||carbon;
+   stdBody(c,{cuts:[zm(1.52)],cutTop:1.06,sillTop:.15,mirror:[zm(1.55),.82,.12,.15,.08],sill:[zm(.5),zm(3.9),.10,.16],sillCol:carbon});
+   // round lamp clusters in the nose, the roof scoop, the big side intakes; the four exhausts in a circle in the middle of the tail, the wing
+   for(const s of [-1,1])for(const [x,y,r] of [[.62,.50,.07],[.76,.46,.05],[.50,.46,.045]]){decal.front(m,ellipse(s*x,y,r+.012,r+.012,20),'trim',frame,.0016);decal.front(m,ellipse(s*x,y,r,r,20),'head','#f2f8ff',.003);}
+   decal.front(m,[[-.48,.14],[.48,.14],[.56,.34],[-.56,.34]],'grille',dark,.002);pairF(m,[[.62,.14],[.92,.18],[.90,.36],[.64,.32]],'grille',dark,.002);
+   decal.top(m,[[-.16,zm(2.35)],[.16,zm(2.35)],[.14,zm(2.75)],[-.14,zm(2.75)]],'grille',dark,.004);sides(m,[[zm(2.8),.74],[zm(3.3),.80],[zm(3.35),.38],[zm(2.95),.34]],'grille',dark,.0018);
+   for(const s of [-1,1]){decal.rear(m,ellipse(s*.62,.76,.075,.075,20),'tail',undefined,.003);decal.rear(m,ellipse(s*.80,.74,.06,.06,20),'tail',undefined,.003);}
+   decal.rear(m,ellipse(0,.52,.17,.17,28),'trim',carbon,.002);for(let k=0;k<4;k++){const a=k/4*PI*2+PI/4;decal.rear(m,ellipse(Math.cos(a)*.085,.52+Math.sin(a)*.085,.05,.05,18),'metal','#b8bfc5',.003);decal.rear(m,ellipse(Math.cos(a)*.085,.52+Math.sin(a)*.085,.035,.035,18),'grille','#0b0d10',.0045);}
+   rearWing(m,{span:.88,z0:-half+.06,z1:-half+.26,y:topY(sec,-half+.16,0)+.14,t:.018,col:acc,posts:[-.5,.5],base:(x,z)=>topY(sec,z,x),plate:acc});}});
+ car('hellcat',{name:'Dodge Challenger SRT Hellcat',w:1.923,cabin:'hellcat',
+  D:{L:5.027,H:1.46,wb:2.946,Wf:.955,Wr:.96,waist:.04,roof:.60,aBase:.72,cBase:.66,beltIn:.12,crestIn:.04,hood:.78,floor:.15,sill:.19,noseBottom:.17,tailBottom:.34,yw:.62,fr:.20,rr:.14,tipF:.90,tipR:.92,wheels:[{R:.364},{R:.364}],archGap:.05},
+  PM:{fOH:1.0,top:[[0,.70],[.05,.88],[.3,.95],[1.0,1.0],[1.6,1.03],[1.8,1.04],[2.15,1.27],[2.45,1.43],[2.85,1.46],[3.35,1.44],[3.65,1.33],[3.95,1.17],[4.3,1.12],[4.95,1.12],[5.027,1.04]],
+   belt:[[1.8,1.04],[2.7,1.05],[3.4,1.08],[3.9,1.12]],shoulder:[[0,.72],[.3,.92],[1.0,.98],[1.8,1.0],[2.7,1.01],[3.4,1.05],[3.9,1.08],[4.8,1.09],[5.027,1.03]],ws:1.8,roofF:2.5,roofR:3.4,rw:3.92,...house(1.8,2.52,3.38,3.92,1.05,1.40,[3.1])},
+  wheels:wheelPair(.364,.275,.364,.275,.81,.81,.254),style:{...W5,spoke:'#1b1e22',face:'#2c3137',caliper:'#d8a51e'},
+  draw:c=>{const {m,sec,S,half,dark,frame,carbon,detail}=c,zm=S.map.zm,black='#101316';
+   stdBody(c,{cuts:[zm(1.88),zm(3.1)],handle:[zm(2.9),.98],mirror:[zm(1.9),1.06,.13,.20,.11],sill:[zm(.6),zm(4.3),.13,.22]});
+   // the full-width grille with four round lamps (one inner lamp is an air intake), the hood scoop; the racetrack tail lamp, two big tips, the ducktail
+   decal.front(m,[[-.88,.56],[.88,.56],[.86,.84],[-.86,.84]],'grille',dark,.002);
+   for(const s of [-1,1]){decal.front(m,ellipse(s*.72,.70,.09,.09,24),'trim',frame,.0018);decal.front(m,ellipse(s*.72,.70,.075,.075,24),'head','#f2f8ff',.0032);decal.front(m,ellipse(s*.52,.70,.08,.08,24),'trim',frame,.0018);decal.front(m,ellipse(s*.52,.70,.065,.065,24),s<0?'grille':'head',s<0?'#0b0d10':'#f2f8ff',.0032);}
+   decal.front(m,[[-.70,.22],[.70,.22],[.74,.44],[-.74,.44]],'grille',dark,.002);decal.front(m,[[-.90,.16],[.90,.16],[.88,.21],[-.88,.21]],'trim',carbon,.0016);
+   decal.top(m,[[-.22,zm(.65)],[.22,zm(.65)],[.18,zm(1.15)],[-.18,zm(1.15)]],'grille',black,.004);if(detail>0)for(const s of [-1,1])decal.top(m,[[s*.42,zm(.9)],[s*.54,zm(.9)],[s*.52,zm(1.2)],[s*.44,zm(1.2)]],'grille',black,.004);
+   decal.rear(m,[[-.88,.86],[.88,.86],[.86,1.03],[-.86,1.03]],'trim',frame,.0014);decal.rear(m,[[-.85,.88],[.85,.88],[.83,1.01],[-.83,1.01]],'tail',undefined,.0028);decal.rear(m,[[-.20,.905],[.20,.905],[.20,.985],[-.20,.985]],'trim',black,.0036);
+   decal.rear(m,[[-.88,.26],[.88,.26],[.85,.48],[-.85,.48]],'trim',carbon,.0014);plate(c,.60);for(const x of [-.60,.60])exhaustTip(m,x,.34,-half+.01,.065,.11,detail);
+   rearWing(m,{span:.86,z0:-half+.01,z1:-half+.10,y:topY(sec,-half+.05,0)+.01,t:.03,col:black,posts:[],base:(x,z)=>topY(sec,z,x)});}});
+ FLEET.__redrawn={corvette:FLEET.corvette,revuelto:FLEET.revuelto,mustang:FLEET.mustang,amg:FLEET.amg,gtr:FLEET.gtr,supra:FLEET.supra,civic:FLEET.civic,rsq8:FLEET.rsq8,jesko:FLEET.jesko,zonda:FLEET.zonda,hellcat:FLEET.hellcat,C:{corvette:C.corvette,revuelto:C.revuelto,mustang:C.mustang,amg:C.amg,gtr:C.gtr,supra:C.supra,civic:C.civic,rsq8:C.rsq8,jesko:C.jesko,zonda:C.zonda,hellcat:C.hellcat}};
 }
 /* ------------------------------ Ford GT40 Mk II (v110.74) -------------
  * The film project's own body (its control points were measured from a photo), re-sampled for the game by a script from a
@@ -3098,14 +3236,14 @@ const RIDER_POSES={
  board:{hip:[0,.98,0],shoulder:[0,1.44,.02],head:[0,1.60,.04],elbow:[.30,1.15,.06],hand:[.34,.92,.10],knee:[.16,.58,.04],ankle:[.14,.24,0]},
  run:{hip:[0,.96,-.05],shoulder:[0,1.40,.10],head:[0,1.55,.16],elbow:[.28,1.15,.25],hand:[.22,1.20,.40],knee:[.14,.55,.18],ankle:[.12,.12,-.12]}};
 
-{const R=FLEET.__redrawn;if(R){FLEET.corvette=R.corvette;FLEET.revuelto=R.revuelto;Object.assign(C,R.C);delete FLEET.__redrawn;}}   // v110.99: the redrawn C8 and Revuelto
+{const R=FLEET.__redrawn;if(R){const {C:RC,...cars}=R;Object.assign(FLEET,cars);for(const [k,v] of Object.entries(RC))C[k]={...v,...(C[k]?.graphics?{graphics:C[k].graphics}:{})};delete FLEET.__redrawn;}}   // v110.99 / v110.100: the redrawn cars
 /* ===== END FLEET ===== */
 function build(id,paint='#b6c6ce',special=false,detail=2){
  const original=C[id];if(!original)return null;
  const ed=special?(special==='clean'?{...editions[id],clean:true}:editions[id]):null,c={...original,...ed?.model};/* special 'clean': the edition with no lettering (v110 player car) */c.ax=c.ax.slice();c.roof=c.roof.slice();
  if(id==='porsche'&&!ed)return buildTurboS(paint,detail);
  if(id==='porsche'&&ed)return buildRennsport(ed,detail);
- if(id==='mustang')return buildGT500(paint,ed,detail);
+ if(id==='mustang'&&ed)return buildGT500(paint,ed,detail);   // v110.100: the base Mustang is redrawn; the Carbon Widebody keeps its own model
  if(FLEET[c.id||id])return FLEET[c.id||id](paint,ed,detail,c);
  if(id==='corvette')return buildC8(paint,ed,detail);
  if(id==='amg')return buildAMG(paint,ed,detail);

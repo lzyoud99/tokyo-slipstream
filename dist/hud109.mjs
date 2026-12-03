@@ -14,15 +14,15 @@ export function installHud109() {
       shell?.classList.toggle('playing', on); document.body.classList.toggle('is-driving', on);
       if (!on) { shell?.classList.remove('boosting'); document.body.classList.remove('boosting'); }
     },
-    update({ kmh = 0, reverse = false, gear: g = 1, rev = 0, boost = 100, lit = false, label = 'OVERBOOST', text = '' }) {
+    update({ kmh = 0, reverse = false, gear: g = 1, rev = 0, boost = 100, lit = false, label = 'OVERBOOST', text = '', value = null, unit: unitText = null, gearText = null }) {   // v110.100: value / unit / gearText for aircraft and boats
       const mph = display109.units === 'mph';
-      const velocity = Math.round(kmh * (mph ? .621371 : 1));
-      const key = [velocity, mph, reverse, g, Math.round(rev * 20), Math.round(boost), lit, label, text].join();
+      const velocity = value ?? Math.round(kmh * (mph ? .621371 : 1));
+      const key = [velocity, mph, reverse, g, Math.round(rev * 20), Math.round(boost), lit, label, text, unitText, gearText].join();
       if (key === last) return; last = key;
       if (speed) speed.textContent = String(velocity).padStart(3, '0');
-      if (unit) unit.textContent = mph ? 'MPH' : 'KM/H';
-      if (gear) gear.textContent = reverse ? 'R' : String(g);
-      revs.forEach((r, i) => r.classList.toggle('lit', kmh > 0 && i < rev * 20));
+      if (unit) unit.textContent = unitText || (mph ? 'MPH' : 'KM/H');
+      if (gear) gear.textContent = gearText ?? (reverse ? 'R' : String(g));
+      revs.forEach((r, i) => r.classList.toggle('lit', (kmh > 0 || value > 0 || rev > 0) && i < rev * 20));
       if (name) name.textContent = label;
       if (pct) pct.textContent = Math.round(boost) + '%';
       if (fill) fill.style.width = boost + '%';
