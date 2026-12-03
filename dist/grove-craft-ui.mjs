@@ -10,8 +10,8 @@
 const K = k => `<kbd>${k}</kbd>`;
 export const MODE_UI = {
   car: null,
-  plane: { speed: 'AIRSPEED', unit: 'KN', keys: [`${K('W')}${K('S')} THROTTLE`, `${K('A')}${K('D')} ROLL`, `${K('SPACE')} NOSE UP`, `${K('SHIFT')} NOSE DOWN`, `${K('L')} LEVEL ASSIST`, `${K('C')} VIEW`, `${K('E')} EXIT (STOPPED)`],
-    touch: { gas: 'Throttle +', reverse: 'Throttle −', lift: 'Nose up', handbrake: 'Nose down', boost: 'Level', use: 'Exit', fish: null }, stick: 'roll / pitch' },
+  plane: { speed: 'AIRSPEED', unit: 'KN', keys: [`${K('W')}${K('S')} THROTTLE`, `${K('SPACE')} PULL ${K('SHIFT')} PUSH`, `${K('A')}${K('D')} ROLL`, `${K('Z')}${K('X')} RUDDER`, `${K('V')} FLAPS`, `${K('K')} GEAR`, `${K('B')} BRAKES`, `${K('L')} ASSIST`, `${K('C')} VIEW`],
+    touch: { gas: 'Throttle +', reverse: 'Throttle −', lift: 'Flaps', handbrake: 'Brakes', boost: 'Assist', use: 'Exit', fish: null }, stick: 'pull down: nose up' },
   boat: { speed: 'SPEED', unit: 'KN', keys: [`${K('W')} THROTTLE`, `${K('S')} ASTERN`, `${K('A')}${K('D')} HELM`, `${K('SPACE')} FISH (STOPPED)`, `${K('C')} VIEW`, `${K('E')} BACK TO THE CAR`],
     touch: { gas: 'Throttle', reverse: 'Astern', lift: null, handbrake: null, boost: null, use: 'Exit', fish: 'Fish' }, stick: 'helm' },
   sail: { speed: 'SPEED', unit: 'KN', keys: [`${K('W')} SHEET IN`, `${K('S')} EASE OUT`, `${K('A')}${K('D')} HELM`, `${K('SPACE')} FISH (STOPPED)`, `${K('C')} VIEW`, `${K('E')} BACK TO THE CAR`],

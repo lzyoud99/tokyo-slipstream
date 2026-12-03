@@ -157,9 +157,9 @@ export function buildGroveWorld(app, data, design, raster, terrain = null, light
   const groundCanvas = document.createElement('canvas');
   {
     const gw = raster.W, gh = raster.H;
-    groundCanvas.width = gw; groundCanvas.height = gh;
+    const gk = Math.min(1, 4096 / Math.max(gw, gh)); groundCanvas.width = Math.round(gw * gk); groundCanvas.height = Math.round(gh * gk);
     const g = groundCanvas.getContext('2d');
-    g.setTransform(1, 0, 0, 1, -raster.x0, -raster.z0);
+    g.setTransform(gk, 0, 0, gk, -raster.x0 * gk, -raster.z0 * gk);
     const path = rings => { g.beginPath(); for (const r of rings) { if (!r || r.length < 2) continue; g.moveTo(r[0][0], r[0][1]); for (let i = 1; i < r.length; i++) g.lineTo(r[i][0], r[i][1]); g.closePath(); } };
     const line = (pts, w, col, cap = 'round') => { if (pts.length < 2) return; g.beginPath(); g.moveTo(pts[0][0], pts[0][1]); for (let i = 1; i < pts.length; i++) g.lineTo(pts[i][0], pts[i][1]); g.lineWidth = w; g.strokeStyle = col; g.lineCap = cap; g.lineJoin = 'round'; g.stroke(); };
     // land (mainland and islands), the relocated airport site
@@ -189,6 +189,7 @@ export function buildGroveWorld(app, data, design, raster, terrain = null, light
     for (const w of data.water) { path([w.p]); g.fill(); }
     g.globalCompositeOperation = 'source-over';
     g.fillStyle = '#5d8a49'; path([data.layout.airport.siteRing]); g.fill();
+    if (data.layout.airport.extension) { path([data.layout.airport.extension]); g.fill(); }
     const tex = canvasTexture(device, groundCanvas, 'Grove ground', { clamp: true, anisotropy: 8 });
     // tiled grain (blades, grit, stains) blended over the painted ground so it is sharp up close
     const grain = document.createElement('canvas'); grain.width = grain.height = 256;
@@ -945,12 +946,13 @@ export function buildGroveWorld(app, data, design, raster, terrain = null, light
       frame++;
       const p = camera.getPosition();
       // distant chunks off (the fog ends at 580 m)
-      if (frame % 10 === 0) { for (const c of chunkEntities) c.e.enabled = Math.hypot(c.x - p.x, c.z - p.z) < 760; for (const t of treeRegions) { const d = Math.hypot(t.x - p.x, t.z - p.z); t.near.enabled = d < 300; t.far.enabled = d >= 300 && d < 900; } }
+      if (frame % 10 === 0) { for (const c of chunkEntities) c.e.enabled = Math.hypot(c.x - p.x, c.z - p.z) < (root.viewRadius || 760); for (const t of treeRegions) { const d = Math.hypot(t.x - p.x, t.z - p.z); t.near.enabled = d < 300; t.far.enabled = d >= 300 && d < 900; } }
       // billboards turn to face the camera
       if (frame % 3 === 0) for (const b of billboards) { const d = Math.hypot(p.x - b.x, p.z - b.z); b.e.enabled = d < 700; if (d < 700) b.e.setEulerAngles(0, Math.atan2(p.x - b.x, p.z - b.z) * 180 / Math.PI, 0); }
       for (const b of beacons) { b.mat.opacity = .16 + .08 * Math.sin(phase * 2 + b.m.x); b.mat.update(); }
       water.setParameter('phase', phase);
     },
-    setVisible(v) { root.enabled = v; }
+    setVisible(v) { root.enabled = v; },
+    set viewRadius(v) { root.viewRadius = v; }
   };
 }

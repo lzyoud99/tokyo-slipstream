@@ -1,3 +1,21 @@
+## v110.101 — circuits set aside; the planes made to fly like aircraft
+
+**Circuits.** The F1 circuits are out of the game for now (`CIRCUITS = false` in `playcanvas-grove-drive.mjs`). Their code and tests stay; the F1 car is still in the garage.
+
+**Runway.** Miami International's 09/27 runway is now 2.6 km, extended east past the old map edge (`grove-runway.mjs`). The owner chose this over flying light on 573 m.
+
+**Flight model** (`flight-model.mjs`): a six-degree-of-freedom rigid body for every aircraft except the flying suit: lift with a stall, drag, thrust with spool-up, flaps, gear, three sprung wheels, tail strikes. The F-16, F/A-18, F-15, F-22, F-35, Starscream and Batwing are fly-by-wire. The assist (L) is an autopilot that moves the controls. Sources are listed in the file; maximum lift, drag, stability derivatives, the 727's wing area and the F-22's dry thrust are estimates.
+
+**Controls.** Space / Down pull, Shift / Up push, A/D roll, Z/X rudder and nosewheel, W/S throttle, B brakes, V flaps, K gear (automatic until used), comma / full stop trim, L assist, C view. Touch: pull the stick down for nose up; Flaps, Brakes, Assist buttons. A gamepad also works (untested).
+
+**Instruments.** Knots, feet, feet per minute, heading, pitch and bank, flaps, gear, trim, angle of attack, g, stall warning and horn.
+
+**Looks.** Paint, glass, metal and rubber use the cars' materials; navigation and landing lights; a cockpit in the pilot view.
+
+**Not done.** Ailerons, elevators, rudders and flaps do not move. No gear-strut compression or spinning wheels. No pilot figure. The Batwing, T-Jet and flying suit keep their older models.
+
+---
+
 ## v110.100 — aircraft, F1 and boating as finished modes; nine older cars redrawn
 
 From the QA pass on v110.90 (5904fb7), reproduced on v110.99 (a7492ed).

@@ -63,7 +63,7 @@ function reflects(m, base) {
 }
 
 const materialCache = new Map();
-function surface(kind, twoSided = false) {
+export function surface(kind, twoSided = false) {
   const key = kind + (twoSided ? '|2' : '');
   if (materialCache.has(key)) return materialCache.get(key);
   const m = new pc.StandardMaterial();

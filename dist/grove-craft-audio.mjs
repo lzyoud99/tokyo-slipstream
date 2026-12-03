@@ -49,6 +49,12 @@ export function craftAudio() {
       set(n.roarF.frequency, 500 + sp * 1800); set(n.roarG.gain, .01 + sp * .12);
     }
   }
+  /* v110.101: the stall warning horn */
+  function horn(on) {
+    if (!ctx || !n) return;
+    if (!n.horn) { const o = ctx.createOscillator(), g = ctx.createGain(); o.type = 'square'; o.frequency.value = 480; g.gain.value = 0; o.connect(g).connect(ctx.destination); o.start(); n.horn = g; }
+    n.horn.gain.setTargetAtTime(on ? .035 : 0, ctx.currentTime, .02);
+  }
   function stop() { if (ctx) { try { ctx.close(); } catch {} } ctx = null; n = null; kind = null; }
-  return { start, update, stop, get kind() { return kind; } };
+  return { start, update, stop, horn, get kind() { return kind; } };
 }

@@ -1,6 +1,7 @@
 /* Coconut Grove game design on top of the mapped world (pure JS: shared by the renderer, the drive-surface
  * raster and the Node tests). Coordinates: world X/Z (see tools/grove/build-grove.mjs); M(x, y) converts the
  * map package's local metres (x east, y south) to world space. Heading convention: forward = (sin h, cos h). */
+import { extendRunway, openForRunway } from './grove-runway.mjs';
 import { buildMouths } from './grove-mouths.mjs';
 export const M = (x, y) => [-x, -y];
 export function pointInPolygon(poly, [x, y]) {
@@ -32,6 +33,7 @@ export function spline(points, closed = true, step = 2) {
 }
 
 export function buildDesign(data) {
+  extendRunway(data);   // v110.101: the long runway
   const L = data.layout;
   /* ---- Regatta Park dirt loop (owner's brief): inside the park's open lawn between its inner footpaths, clear of
    * the waterfront path and the oval path; entered from Pan American Drive. A short straight down the east side
@@ -188,5 +190,6 @@ export function buildDesign(data) {
     const s = hw.at(-1), h = headingOf(hw.at(-2), s), nx = Math.cos(h), nz = -Math.sin(h);
     barriers.push([[s[0] - nx * 13, s[1] - nz * 13], [s[0] + nx * 13, s[1] + nz * 13]]);
   }
+  openForRunway(barriers, L.airport);   // v110.101: the long runway crosses the old map edge, and the wall that ran there
   return { track, garage, i95, markers, landmarks, barriers, jets, spawn: garage.exit };
 }

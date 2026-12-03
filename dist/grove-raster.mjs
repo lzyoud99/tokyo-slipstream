@@ -20,7 +20,7 @@ export const SURFACE = [
 
 export function buildRaster(data, design, cell = 1) {
   // bounds: the district, the airport and the full I-95 line, with a margin
-  const all = [...data.outline, ...data.layout.airport.siteRing, ...data.layout.highway];
+  const all = [...data.outline, ...data.layout.airport.siteRing, ...data.layout.highway, ...(data.layout.airport.extension || [])];
   const x0 = Math.floor(Math.min(...all.map(p => p[0])) - 40), x1 = Math.ceil(Math.max(...all.map(p => p[0])) + 40);
   const z0 = Math.floor(Math.min(...all.map(p => p[1])) - 40), z1 = Math.ceil(Math.max(...all.map(p => p[1])) + 40);
   const W = Math.ceil((x1 - x0) / cell), H = Math.ceil((z1 - z0) / cell);
@@ -156,6 +156,7 @@ export function buildRaster(data, design, cell = 1) {
     for (const b of data.buildings) { if (b.skip) continue; const g = groundOutline(b, id => byId.get(id) && openRing(byId.get(id).p)); if (!g) continue;
       fill([b.p], S.PAVE, c => c === S.BUILDING); fill([g], S.BUILDING, c => c !== S.OUT && c !== S.WATER); b.solidRing = [...g, g[0]]; } }
   // airport: site grass, aprons, runways, taxiways, roads, buildings
+  if (A.extension) fill([A.extension], S.GRASS);   // v110.101: the ground under the long runway
   fill([A.apron], S.PAVE); fill([A.cargoApron], S.PAVE); fill([A.parking], S.PAVE);
   for (const r of A.runways) stroke([r.from, r.to], r.width + 6, S.RUNWAY, () => true);
   for (const t of A.taxiways) stroke(t, 9, S.RUNWAY, () => true);

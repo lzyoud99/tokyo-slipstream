@@ -11,6 +11,7 @@ import { buildPark, parkSurface, PARK_SPAWN, COASTER, MINE, rideStep, dinoStep, 
 import { BOATS, buildBoat, boatStep, fishPress, fishTick, WATER_Y, WIND, sailState } from './grove-boats.mjs';
 import { AIRCRAFT, buildAircraft, planeStep, flightClass } from './grove-aircraft.mjs';
 import { craftAudio } from './grove-craft-audio.mjs';
+import { sorted, navLights, buildCockpit } from './grove-aircraft-dress.mjs';   // v110.101
 import { WAKEBOARD, ROPE, buildDolphin, dolphinPose, buildWakeboarder, towTarget, wakeStep } from './grove-water-fun.mjs';
 import { buildHeightMap } from './grove-flight.mjs';
 import { updateJets, airborne, JETS } from './roadster-jets.mjs';
@@ -38,7 +39,7 @@ import { trafficDamage } from './grove-contact.mjs';
 import { signalLamp, signalStand } from './grove-fixtures.mjs';
 import { farBlock, roadLamp, roadPalm, truss } from './grove-roadside.mjs';
 import { buildAudio, engineFor } from './playcanvas-audio.mjs';
-import { GARAGE, PAINTS, buildCar, modelTrafficStyle, poseRig, trafficRig, performance as perfOf, categoryOf, CATEGORIES, variantOf } from './playcanvas-vehicles.mjs';
+import { GARAGE, PAINTS, buildCar, modelTrafficStyle, poseRig, trafficRig, performance as perfOf, categoryOf, CATEGORIES, variantOf, surface as carSurface } from './playcanvas-vehicles.mjs';
 import { TRAFFIC_COLORS } from './playcanvas-traffic.mjs';
 import { buildBoxTruck } from './playcanvas-truck.mjs';
 import { furnishGarage, GARAGE_BENCH } from './grove-interiors.mjs';
@@ -481,7 +482,11 @@ async function boot() {
   const textCanvas = world.textCanvas;
   const highway = buildHighway(app, textCanvas);
   // v110.84: the F1 circuits, each a place of its own (f1-tracks.mjs)
-  const tracks = buildTracks(app, { pc, Geometry, attach, material, asphaltMaterial });
+  /* v110.101: the owner took the F1 circuits out for now. The code and its tests stay: set CIRCUITS to true to bring back
+   * the Modes card, the three circuits, practice and the race. Saved best laps are left in storage. */
+  const CIRCUITS = false;
+  if (!CIRCUITS) byId('playTracks')?.remove();
+  const tracks = CIRCUITS ? buildTracks(app, { pc, Geometry, attach, material, asphaltMaterial }) : {};
   const trackSurf = Object.fromEntries(Object.entries(tracks).map(([k, t]) => [k, trackSurface(t.track, SURFACE, S)]));
   const park = buildPark(app, { pc, Geometry, attach, material }), parkSurf = parkSurface(SURFACE, S);   // v110.97
   /* v110.100: laps are validated (f1-lap.mjs); the old timer's records are dropped. The best lap's trace is the ghost. */
@@ -635,11 +640,14 @@ async function boot() {
   const RW = { from: runway.from, to: runway.to };
   const craft = craftAudio();   // v110.95: jet, propeller and outboard sounds (the car engine goes quiet meanwhile)
   function planeEntity(id) {
-    if (!planeMeshes.has(id)) { const made = buildAircraft(Geometry, AIRCRAFT[id]); const e = attach(app, 'Aircraft ' + id, [[made.geometry.mesh(app.graphicsDevice), material(.35)]], app.root); e.render.castShadows = true; e.enabled = false;
+    if (!planeMeshes.has(id)) { const made = buildAircraft(sorted(Geometry), AIRCRAFT[id]); navLights(made.geometry, AIRCRAFT[id]);
+      const meshes = G => G.parts().map(([kind, g]) => [g.mesh(app.graphicsDevice), carSurface(kind)]);
+      const e = attach(app, 'Aircraft ' + id, meshes(made.geometry), app.root); e.render.castShadows = true; e.enabled = false;
+      e.cockpit = attach(app, 'Cockpit ' + id, [[buildCockpit(Geometry, AIRCRAFT[id]).mesh(app.graphicsDevice), material(.25)]], e); e.cockpit.enabled = false;
       // v110.95: the landing gear hangs from its top, so scaling it down folds it into the aircraft
-      if (made.gear.indices?.length) { e.gear = attach(app, 'Gear ' + id, [[made.gear.mesh(app.graphicsDevice), material(.35)]], e); e.gear.setLocalPosition(0, made.gearH, 0); e.gear.render.castShadows = true; }
+      if (made.gear.indices?.length) { e.gear = attach(app, 'Gear ' + id, meshes(made.gear), e); e.gear.setLocalPosition(0, made.gearH, 0); e.gear.render.castShadows = true; }
       // v110.100: the propeller turns: blades while it idles, a faint disc once it spins up
-      if (made.prop) { e.prop = attach(app, 'Propeller ' + id, [[made.prop.mesh(app.graphicsDevice), material(.3)]], e); e.prop.setLocalPosition(...made.propAt);
+      if (made.prop) { e.prop = attach(app, 'Propeller ' + id, meshes(made.prop), e); e.prop.setLocalPosition(...made.propAt);
         const dm = new pc.StandardMaterial(); dm.diffuse.set(.15, .16, .18); dm.opacity = .22; dm.blendType = pc.BLEND_NORMAL; dm.depthWrite = false; dm.cull = pc.CULLFACE_NONE; dm.update();
         const dg = new Geometry(); const n = 24, pts = Array.from({ length: n }, (_, k) => [Math.cos(k / n * Math.PI * 2) * made.propR, Math.sin(k / n * Math.PI * 2) * made.propR, 0]); dg.polygon(pts, '#202326', pts.map(() => [0, 0, 1]));
         e.disc = attach(app, 'Propeller disc ' + id, [[dg.mesh(app.graphicsDevice), dm]], e); e.disc.setLocalPosition(...made.propAt); e.propA = 0; }
@@ -652,34 +660,56 @@ async function boot() {
     if (!state.plane) planeCar = { x: state.x, z: state.z, heading: state.heading };
     if (state.plane) state.plane.e.enabled = false;
     const dx = runway.to[0] - runway.from[0], dz = runway.to[1] - runway.from[1], l = Math.hypot(dx, dz), heading = Math.atan2(dx, dz), x = runway.from[0] + dx / l * 25, z = runway.from[1] + dz / l * 25;
-    state.plane = { id, spec: AIRCRAFT[id], e: planeEntity(id), gearT: 1, p: { x, y: 0, z, heading, pitch: 0, roll: 0, v: 0, throttle: 0, onGround: true, assist: flightAssist } };
+    state.plane = { id, spec: AIRCRAFT[id], e: planeEntity(id), gearT: 1, p: { x, y: 0, z, heading, pitch: 0, roll: 0, v: 0, throttle: 0, onGround: true, assist: flightAssist, flap: .5, gearDown: true } };
+    joy.pitch = joy.roll = joy.yaw = 0;
     const sound = AIRCRAFT[id].type === 'cessna' ? 'prop' : AIRCRAFT[id].type === 'suit' ? 'suit' : 'jet'; if (craft.kind !== sound) craft.start(sound);
-    state.plane.e.enabled = true; Object.assign(state, { x, z, heading, speed: 0 }); chaseYaw = null; cam.yaw = null;
+    state.plane.e.enabled = true; viewForFlight(true); Object.assign(state, { x, z, heading, speed: 0 }); chaseYaw = null; cam.yaw = null;
     player.cabin.setView(false);   // v110.100: aircraft and boats have their own views (C: chase / pilot)
-    showBanner(challenge ? 'Takeoff and landing' : AIRCRAFT[id].name, challenge ? 'Take off, climb past 150 m, then land back on this runway' : 'W/S throttle · A/D roll · Space nose up · Shift nose down · L level assist · E (stopped): exit', 5);
+    showBanner(challenge ? 'Takeoff and landing' : AIRCRAFT[id].name, challenge ? 'Take off, climb past 500 ft, then land back on this runway' : 'W/S throttle · Space pull / Shift push · A/D roll · Z/X rudder · V flaps · B brakes · L assist', 6);
   }
   function leavePlane(force = false) {
     if (!state.plane) return false;
     if (force) challenge = null;
     if (!force && (!state.plane.p.onGround || state.plane.p.v > 5)) { showBanner('Flying', 'Land and stop first', 1.5); return false; }
-    state.plane.e.enabled = false; state.plane = null; state.jet = null; craft.stop();
+    state.plane.e.enabled = false; state.plane = null; state.jet = null; craft.stop(); viewForFlight(false);
     if (planeCar) setPose(planeCar.x, planeCar.z, planeCar.heading, 0); chaseYaw = null; showBanner('Miami International', 'Back in your car', 2); challenge = null; player.cabin.setView(state.view === 'cockpit'); return true;
   }
+  /* v110.101: flying controls. The stick moves like a stick: Space / Down arrow pull (nose up), Shift / Up arrow push,
+   * A / D (or the side arrows) roll, Z / X rudder and nosewheel, W / S throttle, B wheel brakes, V flaps (up, take-off,
+   * full), K gear, comma / full stop pitch trim, L assist. A held key moves the stick over a moment and it springs back.
+   * The touch stick is the stick (pull down for nose up); a gamepad's left stick, right stick x and triggers work too. */
+  const joy = { pitch: 0, roll: 0, yaw: 0 }, held = new Set();
+  addEventListener('keydown', e => { held.add(e.code); }, true); addEventListener('keyup', e => { held.delete(e.code); }, true); addEventListener('blur', () => held.clear());
+  function flightInput(dt) {
+    const k = c => (held.has(c) ? 1 : 0), want = { pitch: clamp(k('Space') + k('ArrowDown') - k('ShiftLeft') - k('ShiftRight') - k('ArrowUp'), -1, 1), roll: clamp(k('KeyD') + k('ArrowRight') - k('KeyA') - k('ArrowLeft'), -1, 1), yaw: k('KeyX') - k('KeyZ') };
+    if (isPressed('lift')) want.pitch = 1;
+    for (const a of ['pitch', 'roll', 'yaw']) { const rate = want[a] ? 2.8 : 5; joy[a] += clamp(want[a] - joy[a], -rate * dt, rate * dt); }
+    const out = { pitch: joy.pitch, roll: joy.roll, yaw: joy.yaw, gas: k('KeyW') || (isPressed('gas') && !k('ArrowUp') ? 1 : 0), reverse: k('KeyS') || (isPressed('reverse') && !k('ArrowDown') ? 1 : 0), brake: k('KeyB') || isPressed('handbrake') && !k('ShiftLeft') && !k('ShiftRight') ? 1 : 0, trim: k('Period') - k('Comma') };
+    if (stick.id !== null) { out.roll = stick.x; out.pitch = -stick.y; }
+    const pad = navigator.getGamepads?.()?.find(g => g && g.connected);
+    if (pad) { const dz = v => Math.abs(v || 0) < .08 ? 0 : v; out.roll = dz(pad.axes[0]) || out.roll; out.pitch = dz(pad.axes[1]) || out.pitch; out.yaw = dz(pad.axes[2]) || out.yaw; out.gas = (pad.buttons[7]?.value > .1 ? 1 : 0) || out.gas; out.reverse = (pad.buttons[6]?.value > .1 ? 1 : 0) || out.reverse; }
+    out.steer = clamp(out.yaw + out.roll, -1, 1);
+    return out;
+  }
+  function cycleFlaps() { const p = state.plane?.p; if (!p) return; p.flap = p.flap >= 1 ? 0 : p.flap >= .5 ? 1 : .5; showBanner('Flaps', p.flap === 0 ? 'Up' : p.flap < 1 ? 'Take-off' : 'Landing', 1.2); }
+  function toggleGear() { const P = state.plane; if (!P || P.spec.type === 'cessna' || P.spec.type === 'suit') { if (P) showBanner('Gear', 'Fixed gear', 1.2); return; } if (P.p.onGround) return; P.manualGear = true; P.p.gearDown = P.p.gearDown === false; showBanner('Gear', P.p.gearDown ? 'Down' : 'Up', 1.2); }
   function planeDrive(dt, inp) {
-    const P = state.plane, p = P.p, keysSteer = Number(isPressed('right') || isPressed('arrowRight')) - Number(isPressed('left') || isPressed('arrowLeft'));
-    const pin = auto ? inp : { gas: isPressed('gas') ? 1 : 0, reverse: isPressed('reverse') ? 1 : 0, steer: clamp(keysSteer + stick.x, -1, 1), pitch: stick.id !== null ? stick.y : 0 };
-    const r = planeStep(p, P.spec, { ...pin, up: isPressed('lift') || auto?.up, down: isPressed('handbrake') || auto?.down }, dt, planeWorld);
+    const P = state.plane, p = P.p, suit = P.spec.type === 'suit';
+    const pin = auto || flightInput(dt);
+    // the gear: automatic (down when low and slow) until you use K
+    if (!P.manualGear && !p.onGround) p.gearDown = p.y < 25 || (p.y < 90 && p.v < P.spec.rotate * 1.5 && p.sink > .5);
+    if (!P.manualGear && !p.onGround && p.sink < -1 && p.y > 8) p.gearDown = false;
+    const r = planeStep(p, P.spec, suit ? { gas: pin.gas, reverse: pin.reverse, steer: pin.roll, up: pin.pitch > .3, down: pin.pitch < -.3 } : pin, dt, planeWorld);
     if (r?.hit) { audio.sfx?.('thump', Math.min(1, r.speed / 10)); if (r.hit === 'crash') { showBanner('Crashed', 'Taxied into a building · back to the runway', 2.5); launchPlane(P.id); return; } showBanner('Stopped', 'Something is in the way · turn away from it', 1.5); }
     if (r?.landed) flightLanded(r.landed);
     if (challenge && challenge.phase === 'takeoff' && !p.onGround) challenge.phase = 'climb';
-    if (challenge && challenge.phase === 'climb' && p.y > 150) { challenge.phase = 'land'; showBanner('Now land', 'Line up with the runway · the HUD guides you down', 4); }
+    if (challenge && challenge.phase === 'climb' && p.y > 152) { challenge.phase = 'land'; showBanner('Now land', 'Line up with the runway · the HUD guides you down', 4); }
     const wetHit = p.onGround && raster.at(p.x, p.z) === S.WATER && p.v > 1;
     if (r?.crash || wetHit) { audio.sfx?.('thump', 1); showBanner('Crashed', 'Into ' + (r?.crash || 'the water') + ' · back to the runway', 2.5); launchPlane(P.id); return; }
     state.x = p.x; state.z = p.z; state.heading = p.heading; state.speed = p.v; state.surface = p.onGround ? 'runway' : 'air';
     state.jet = { alt: p.y, floor: 0, roll: 0, fuel: 100, lift: false, plane: true };
-    // v110.95: the gear folds up once the aircraft is away (above 25 m, or fast), and comes down low and slow for landing
-    const down = p.onGround || p.y < 25 || (p.y < 80 && p.v < P.spec.rotate * 1.6);
-    P.gearT = Math.max(0, Math.min(1, P.gearT + (down ? 1 : -1) * dt / 1.6));
+    P.gearT = suit ? 0 : p.gearPos ?? 1;
+    if (p.scrape && !P.scraped) { P.scraped = true; audio.sfx?.('thump', .8); showBanner('Tail strike', 'Rotate more gently', 2); } else if (!p.scrape) P.scraped = false;
     if (P.e.gear) { P.e.gear.enabled = P.gearT > .03; P.e.gear.setLocalScale(1, Math.max(.03, P.gearT), 1); }
   }
   function flightLanded(l) {
@@ -1216,8 +1246,9 @@ async function boot() {
     if (state.ride) endRide(true); if (state.dino) stopDino();
     state.jet = null; showFlightUI(false); clearInput(); chaseYaw = null;
     const hud = byId('flightHud'); if (hud) hud.hidden = true; document.body.classList.remove('on-water', 'in-air');
-    player.root.enabled = playerShadow.enabled = true; wake.hide(); endBuoys(); challenge = null; player.cabin.setView(state.view === 'cockpit' && name !== 'garage');
+    player.root.enabled = playerShadow.enabled = true; wake.hide(); endBuoys(); challenge = null; viewForFlight(false); player.cabin.setView(state.view === 'cockpit' && name !== 'garage');
   }
+  function viewForFlight(on) { camera.camera.farClip = on ? 6000 : 1100; if (on) { app.scene.fog.start = 900; app.scene.fog.end = 4200; } else { app.scene.fog.start = 160; app.scene.fog.end = 640; } if (world) world.viewRadius = on ? 3200 : 0; }
   function place(name) {
     if (paused) setPaused(false);
     endCraft(name);
@@ -1469,10 +1500,12 @@ async function boot() {
       const [ez, ey] = P ? (EYE[P.spec.type] || EYE[flightClass(P.spec)] || [.3, .68]) : [0, 0];
       const up = [-Math.sin(pitch) * Math.sin(h), Math.cos(pitch), -Math.sin(pitch) * Math.cos(h)];
       if (P) cv1.set(x + f[0] * L * ez + up[0] * H * ey, y + f[1] * L * ez + up[1] * H * ey, z + f[2] * L * ez + up[2] * H * ey);
+      if (P && P.e.cockpit && P.spec.type !== 'suit') { P.e.cockpit.setLocalPosition(0, H * ey, L * ez); }
       else { const e = B.e.eye || [0, 1.8, 0], sx = B.spec.type === 'sail' ? sailState(B.b).side * .55 : e[0], r = [Math.cos(h), -Math.sin(h)];   // the helm; a dinghy sailor sits out on the windward side
         cv1.set(x + r[0] * sx + Math.sin(h) * e[2], y + e[1], z + r[1] * sx + Math.cos(h) * e[2]); }
       camera.setPosition(cv1);
-      camera.lookAt(cv1.x + f[0] * 60, cv1.y + f[1] * 60 - 2, cv1.z + f[2] * 60); camera.rotateLocal(0, 0, -roll * degrees * .8);
+      camera.lookAt(cv1.x + f[0] * 60, cv1.y + f[1] * 60 - 2, cv1.z + f[2] * 60); camera.rotateLocal(0, 0, -roll * degrees);
+      if (P) camera.camera.nearClip = .08;
       if (mouseLook.yaw || mouseLook.pitch) { camera.rotateLocal(0, mouseLook.yaw * degrees, 0); camera.rotateLocal(mouseLook.pitch * degrees, 0, 0); }
       return;
     }
@@ -1800,6 +1833,7 @@ async function boot() {
     }
     if (state.ride && !free.enabled) rideCamera();   // v110.97: on the rails
     if ((state.plane || state.boat) && !free.enabled && state.mode === 'driving') craftCamera(dt);   // v110.100
+    if (state.plane?.e.cockpit) { const inside = state.craftView === 'pilot' && !free.enabled && state.plane.spec.type !== 'suit'; state.plane.e.cockpit.enabled = inside; state.plane.e.render.enabled = !inside; if (state.plane.e.prop) state.plane.e.prop.enabled = state.plane.e.prop.enabled && !inside; if (state.plane.e.gear && inside) state.plane.e.gear.enabled = false; }   // v110.101: the pilot sits in the cockpit
     if (bot.t > 0 && !free.enabled && state.mode === 'driving') {   // v110.98: the robot's own camera: from its head, or higher and further back
       const k = bot.t * bot.t * (3 - 2 * bot.t), h = state.heading, g0 = gy(state.x, state.z), c0 = camera.getPosition(), first = state.view === 'cockpit';
       const eye = first ? [state.x + Math.sin(h) * .45, g0 + 3.78, state.z + Math.cos(h) * .45] : [state.x - Math.sin(h) * 9.5, g0 + 5.6, state.z - Math.cos(h) * 9.5];
@@ -1977,6 +2011,8 @@ async function boot() {
     if (e.code === 'KeyG') tryGarage();
     if (e.code === 'KeyT' && !e.repeat && !free.enabled) transform();   // v110.98
     if (e.code === 'KeyL' && state.plane) toggleAssist();   // v110.100
+    if (e.code === 'KeyV' && state.plane && !e.repeat) cycleFlaps();   // v110.101
+    if (e.code === 'KeyK' && state.plane && !e.repeat) toggleGear();
     if (e.code === 'Enter' && !free.enabled && !e.target.closest?.('button, a')) {
       if (state.place === 'garage') driveOut();
       else if (state.place === 'roam' || state.place === 'interior') interact();
@@ -1995,6 +2031,7 @@ async function boot() {
     if (b && b.dataset.drive === 'use') { interact(); return; }
     if (b && b.dataset.drive === 'fish') { if (state.boat && Math.abs(state.boat.b.u) < 1.2) { const m = fishPress(fish); if (m) showBanner('Fishing', m, 2.5); } else if (state.boat) showBanner('Fishing', 'Stop the boat first', 1.5); return; }   // v110.100
     if (b && b.dataset.drive === 'boost' && state.plane) { toggleAssist(); return; }
+    if (b && b.dataset.drive === 'lift' && state.plane) { cycleFlaps(); return; }   // v110.101: Flaps
     for (const t of e.changedTouches) { if (b) touches.set(t.identifier, b.dataset.drive); else if (stick.id === null) { stick.id = t.identifier; readStick(t); } }
   }, { passive: false });
   for (const type of ['touchmove', 'touchend', 'touchcancel']) addEventListener(type, e => {
@@ -2178,7 +2215,7 @@ async function boot() {
     const pedals = drivingAudio ? input() : null;
     const crafting = !!(state.plane || state.boat);   // v110.95: flying or sailing: the craft's own sound, the car engine quiet
     audio.update(state, crafting ? 0 : pedals?.gas ?? 0, drivingAudio && !crafting, drivingAudio && !crafting && state.view === 'cockpit', !!pedals?.handbrake);
-    if (state.plane) craft.update(state.plane.p.throttle, state.plane.p.v / state.plane.spec.top, audio.muted || !drivingAudio);
+    if (state.plane) { const p = state.plane.p; craft.update(p.spool ?? p.throttle, p.v / state.plane.spec.top, audio.muted || !drivingAudio); craft.horn(!!(p.warn || p.stalled) && !audio.muted && drivingAudio); }
     else if (state.boat) craft.update(pedals?.gas ?? 0, Math.abs(state.boat.b.u) / state.boat.spec.top, audio.muted || !drivingAudio);
     // crash dents
     while (state.impacts?.length) {
@@ -2240,7 +2277,7 @@ async function boot() {
     { // the v109 HUD: speed, gear, revs, boost (or the Roadster's jet tank)
       const on = state.mode === 'driving' && !free.enabled; hud109.setDriving(on);
       ui.apply(state.plane ? 'plane' : state.boat ? (state.boat.wake ? 'wake' : state.boat.spec.type === 'sail' ? 'sail' : 'boat') : state.place === 'track' && state.mode === 'driving' ? 'f1' : 'car');
-      if (on && state.plane) { const p = state.plane.p; hud109.update({ value: Math.round(p.v * 1.944), unit: 'KN', gearText: p.onGround ? 'G' : state.plane.gearT > .5 ? '▼' : '▲', rev: p.throttle, boost: p.throttle * 100, label: 'THROTTLE', text: `ALT ${Math.round(p.y)} M · ${p.onGround ? 'ON THE GROUND' : p.v < state.plane.spec.stall ? 'STALL' : 'FLYING'} · ASSIST ${p.assist === false ? 'OFF' : 'ON'}` }); }
+      if (on && state.plane) { const p = state.plane.p; hud109.update({ value: Math.round(p.v * 1.944), unit: 'KN', gearText: p.onGround ? 'G' : state.plane.gearT > .5 ? '▼' : '▲', rev: p.spool ?? p.throttle, boost: p.throttle * 100, label: 'THROTTLE', text: `ALT ${Math.round(p.y * 3.281)} FT · ${p.onGround ? 'ON THE GROUND' : p.stalled ? 'STALL' : p.warn ? 'STALL WARNING' : 'FLYING'} · ASSIST ${p.assist === false ? 'OFF' : 'ON'}` }); }
       else if (on && state.boat) { const b = state.boat.b, sail = state.boat.spec.type === 'sail', st = sail ? sailState(b) : null;
         hud109.update({ value: Math.round(Math.abs(b.u) * (state.boat.wake ? 3.6 : 1.944)), unit: state.boat.wake ? 'KM/H' : 'KN', gearText: b.u < -.2 ? 'R' : sail ? '⛵' : 'F', rev: Math.min(1, Math.abs(b.u) / state.boat.spec.top), boost: sail ? st.drive * 100 : Math.min(100, Math.abs(b.u) / state.boat.spec.top * 100), label: sail ? 'SAIL DRIVE' : 'SPEED', text: sail ? `${st.point.toUpperCase()} · ${st.trim.toUpperCase()}` : fish.state !== 'idle' ? 'LINE OUT' : Math.abs(b.u) < 1.2 ? 'STOPPED · FISH WITH SPACE' : 'UNDER WAY' }); }
       else if (on && state.place === 'track') { const kmh = Math.abs(state.speed) * 3.6, g = audio.gauge ? audio.gauge(kmh) : { gear: 1, rev: 0 }, L = f1lap.timer?.st, d = f1lap.timer?.delta();
@@ -2268,7 +2305,11 @@ async function boot() {
         if (challenge) { const g = approachGuide(RW, p.x, p.z, p.y), o = approachGuide({ from: RW.to, to: RW.from }, p.x, p.z, p.y), u = g.toGo > o.toGo && o.toGo > -200 ? o : g;
           guide = challenge.phase === 'takeoff' ? '<br><b>CHALLENGE</b> · take off' : challenge.phase === 'climb' ? `<br><b>CHALLENGE</b> · climb past 150 m (${Math.round(p.y)})` : challenge.phase === 'land'
             ? `<br><b>LAND</b> · runway ${u.toGo > 0 ? (u.toGo / 1000).toFixed(1) + ' km' : 'below'} · ${Math.abs(u.side) < 4 ? 'on the centre line' : Math.round(Math.abs(u.side)) + ' m ' + (u.side > 0 ? 'left' : 'right')} · ${u.toGo > 0 ? (Math.abs(u.slopeErr) < 8 ? 'on the glide path' : Math.round(Math.abs(u.slopeErr)) + ' m ' + (u.slopeErr > 0 ? 'high' : 'low')) : ''}` : '<br>Challenge done · E (stopped) to exit, or pick it again'; }
-        hud.innerHTML = `${state.plane.spec.name.toUpperCase()}<br>Alt <b>${Math.round(p.y)}</b> m · ${Math.round(p.v * 1.944)} kn · climb ${(-(p.sink || 0)).toFixed(1)} m/s<br>Throttle ${Math.round(p.throttle * 100)}%${p.onGround ? ' · on the ground' : ''}${p.v < state.plane.spec.stall && !p.onGround ? ' · <b class="warn">STALL</b>' : ''}${state.plane.e.gear && !state.plane.e.fixedGear ? (state.plane.gearT > .97 ? ' · gear down' : state.plane.gearT < .03 ? ' · gear up' : ' · gear moving') : ''}${guide}`;
+        const arrow = state.plane.spec.type === 'suit', hdg = String(Math.round(((-p.heading * degrees) % 360 + 360) % 360)).padStart(3, '0');
+        hud.innerHTML = `${state.plane.spec.name.toUpperCase()}<br>IAS <b>${Math.round(p.v * 1.944)}</b> kn · ALT <b>${Math.round(p.y * 3.281)}</b> ft · V/S ${Math.round(-(p.sink || 0) * 196.85 / 10) * 10} fpm` +
+          `<br>HDG ${hdg}° · pitch ${Math.round(p.pitch * degrees)}° · bank ${Math.round(Math.abs(p.roll) * degrees)}°${p.roll < -.02 ? ' R' : p.roll > .02 ? ' L' : ''}` +
+          (arrow ? '' : `<br>Flaps ${p.flap === 0 ? 'up' : p.flap < 1 ? 'T/O' : 'LDG'} · ${state.plane.spec.type === 'cessna' ? 'fixed gear' : 'gear ' + (state.plane.gearT > .97 ? 'down' : state.plane.gearT < .03 ? 'up' : '…')} · trim ${((p.trim || 0) * 100).toFixed(0)} · α ${Math.round((p.alpha || 0) * degrees)}° · ${(p.nz ?? 1).toFixed(1)} g`) +
+          `${p.stalled ? '<br><b class="warn">STALL · lower the nose, add power</b>' : p.warn ? '<br><b class="warn">STALL WARNING</b>' : ''}${guide}`;
       } else if (state.boat && !state.boat.wake) {
         const B = state.boat, b = B.b; hud.hidden = false; const arrow = (rel, txt) => `<i class="arrow" style="transform:rotate(${(-rel * degrees).toFixed(0)}deg)">↑</i>${txt}`;
         let rows = `${B.spec.name.toUpperCase()}<br><b>${(Math.abs(b.u) * 1.944).toFixed(1)}</b> kn`;
@@ -2310,7 +2351,7 @@ async function boot() {
       get trafficCount() { return trafficCount; },
       setAuto(v) { auto = v; }, input: () => input(), hitWalker, overlay, mouseLook,
       freeCam(x, y, z, yaw, pitch) { if (!free.enabled) byId('freeCamera').click(); free.position.set(x, y, z); free.yaw = yaw; free.pitch = pitch; }, ragdolls, heightMap, jetFloor, driveOut, enterGarage, enterHighway, enterGarageDriving, leaveBay, commitMods, pickCar, get mods() { return mods; }, get showroom() { return showroom; }, get doorOpen() { return doorOpen; }, returnToGrove, startEndless, swapCar, setPose,
-      startTrack, get tracks() { return tracks; }, get race() { return race; }, get challenge() { return challenge; }, get buoys() { return buoys; }, startBuoys, toggleAssist, changeCamera, ui, startPark, startRide, park, get ride() { return state.ride; }, transform, bot, f1lap, launchPlane, leavePlane, openHangar, get airport() { return airportAt; }, launchBoat, leaveBoat, openMarina, get marina() { return marinaAt; }, fish, get ports() { return ports; }, setPort(i) { portAt = ports[i].m; }, startTow, letGo, tow, waterSide,
+      startTrack, get tracks() { return tracks; }, get race() { return race; }, get challenge() { return challenge; }, get buoys() { return buoys; }, startBuoys, toggleAssist, changeCamera, ui, startPark, startRide, park, get ride() { return state.ride; }, transform, bot, f1lap, launchPlane, leavePlane, openHangar, get airport() { return airportAt; }, launchBoat, leaveBoat, cycleFlaps, toggleGear, openMarina, get marina() { return marinaAt; }, fish, get ports() { return ports; }, setPort(i) { portAt = ports[i].m; }, startTow, letGo, tow, waterSide,
       teleport(x, z, h, speed = 0) { setPose(x, z, h, speed); chaseYaw = null; },
       setView(v) { if (state.view !== v) changeCamera(); },
       look(x, y, z, tx, ty, tz) { if (!free.enabled) toggleFree(); free.position.set(x, y, z); const dx = tx - x, dy = ty - y, dz = tz - z; free.yaw = Math.atan2(dx, dz); free.pitch = Math.atan2(dy, Math.hypot(dx, dz)); },

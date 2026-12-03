@@ -24,7 +24,9 @@ export const AIRCRAFT = {
   tjet: { name: 'T-Jet', group: 'Fantasy', L: 14, span: 15, H: 4, type: 'tjet', engines: 2, top: 300, rotate: 65, stall: 50, col: '#eef1f4', accent: '#1f4fa8' }
 };
 
+import { fly, DATA } from './flight-model.mjs';
 import { buildShaped } from './grove-aircraft-models.mjs';   // v110.100: the shaped models
+for (const [id, s] of Object.entries(AIRCRAFT)) s.id = id;
 for (const [id, s] of Object.entries(AIRCRAFT)) s.model ||= id === 'starscream' ? 'f15' : id === 'b727e' ? 'b727' : id;
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const norm = a => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
@@ -132,6 +134,7 @@ export const flightClass = s => s.type === 'cessna' ? 'light' : s.type === 'airl
  * Returns null, { crash }, { hit } (taxied into something: stopped) or { landed: { sink, speed, roll } } on touchdown. */
 export function planeStep(p, s, inp, dt, world) {
   const W = typeof world === 'function' ? { ground: world, top: () => 0, rough: () => 1 } : world;
+  const d = DATA[s.id]; if (d) return fly(p, s, d, inp, dt, W);   // v110.101: the rigid-body model (flight-model.mjs); only the flying suit keeps this arcade step
   const C = FLIGHT[flightClass(s)], assist = p.assist !== false;
   const g = 9.81, T = 4 + s.top * .03, k = T / (s.top * s.top);   // full thrust about 1.3 g for a fighter, 0.6 g for the Cessna
   p.throttle = Math.max(0, Math.min(1, p.throttle + ((inp.gas || 0) - (inp.reverse || 0)) * dt * C.throttle));
