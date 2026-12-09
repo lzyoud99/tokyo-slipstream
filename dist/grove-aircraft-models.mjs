@@ -167,12 +167,18 @@ export function buildShaped(Geometry, s) {
     }
     case 'a10': {
       const f = loft(g, [[0, 1.5, .12, .12, 2, 2], [.05, 1.5, .45, .45, 2.4, 2.4], [.14, 1.6, .7, .7, 2.6, 2.6], [.24, 1.66, .75, .75, 2.8, 2.6], [.46, 1.62, .74, .74, 2.6, 2.4], [.7, 1.7, .5, .55, 2.4, 2.4], [.9, 1.85, .3, .35, 2.2, 2.2], [1, 1.9, .2, .25, 2, 2]], z0, z1, col);
-      canopy(.11, .27, 2.3, .46, .46); void f;
+      // v110.105: original A-10 look: two-tone gray (lighter fuselage, darker wings, tails and nacelles), dark radome, tinted canopy with a frame
+      const hx = parseInt(col.slice(1), 16), tone = k => '#' + [16, 8, 0].map(sh => Math.round(((hx >> sh) & 255) * k).toString(16).padStart(2, '0')).join('');
+      const deep = tone(.62), mid = tone(.82);
+      loft(g, [[0, 1.5, .12, .12, 2, 2], [.4, 1.5, .3, .3, 2.4, 2.4], [1, 1.5, .45, .45, 2.4, 2.4]], z0, Z(.05), deep, { N: 16, capTail: null });   // the radome, a darker nose cone
+      canopy(.11, .27, 2.3, .46, .46, '#2b4254'); void f;
+      for (const sd of [1, -1]) g.beam([sd * .43, 2.0, Z(.125)], [sd * .45, 2.0, Z(.255)], .03, dark, 6);   // canopy sill
+      g.beam([0, 2.3, Z(.19)], [0, 2.78, Z(.19)], .03, dark, 6);   // canopy bow
       g.beam([0, 1.42, z0 - .1], [0, 1.42, z0 + 1.0], .09, '#2a2d31', 10);   // the gun
-      surface(g, [{ p: [.6, 1.15, Z(.37)], c: 3.2, t: .16, up: H }, { p: [3.0, 1.15, Z(.37) - .15], c: 2.9, t: .15, up: H }, { p: [8.76, 1.6, Z(.37) - .5], c: 1.6, t: .12, up: H }], col);   // straight thick wing, dihedral outboard
-      for (const sd of [1, -1]) { loft(g, [[0, 2.62, .55, .55, 2, 2], [.2, 2.62, .64, .64, 2, 2], [.8, 2.62, .6, .6, 2, 2], [1, 2.62, .42, .42, 2, 2]], Z(.5), Z(.78), '#5b625f', { N: 16, x: sd * 1.35, capNose: '#0b0d10', capTail: '#202326' }); g.beam([sd * .9, 2.1, Z(.62)], [sd * 1.15, 2.4, Z(.62)], .12, col, 6); }
-      surface(g, [{ p: [0, 2.25, Z(.86)], c: 1.9, t: .08, up: H }, { p: [2.8, 2.25, Z(.86) - .2], c: 1.6, t: .08, up: H }], col);
-      for (const sd of [1, -1]) surface(g, [{ p: [sd * 2.8, 1.5, Z(.84)], c: 2.0, t: .07, up: [sd, 0, 0] }, { p: [sd * 2.8, 4.25, Z(.84) - .3], c: 1.7, t: .07, up: [sd, 0, 0] }], col, { one: true });
+      surface(g, [{ p: [.6, 1.15, Z(.37)], c: 3.2, t: .16, up: H }, { p: [3.0, 1.15, Z(.37) - .15], c: 2.9, t: .15, up: H }, { p: [8.76, 1.6, Z(.37) - .5], c: 1.6, t: .12, up: H }], mid);   // straight thick wing, dihedral outboard
+      for (const sd of [1, -1]) { loft(g, [[0, 2.62, .55, .55, 2, 2], [.2, 2.62, .64, .64, 2, 2], [.8, 2.62, .6, .6, 2, 2], [1, 2.62, .42, .42, 2, 2]], Z(.5), Z(.78), deep, { N: 16, x: sd * 1.35, capNose: '#0b0d10', capTail: '#202326' }); g.beam([sd * .9, 2.1, Z(.62)], [sd * 1.15, 2.4, Z(.62)], .12, mid, 6); }
+      surface(g, [{ p: [0, 2.25, Z(.86)], c: 1.9, t: .08, up: H }, { p: [2.8, 2.25, Z(.86) - .2], c: 1.6, t: .08, up: H }], mid);   // the tailplane
+      for (const sd of [1, -1]) surface(g, [{ p: [sd * 2.8, 1.5, Z(.84)], c: 2.0, t: .07, up: [sd, 0, 0] }, { p: [sd * 2.8, 4.25, Z(.84) - .3], c: 1.7, t: .07, up: [sd, 0, 0] }], mid, { one: true });   // the twin fins
       for (const sd of [1, -1]) loft(g, [[0, .95, .25, .3, 2, 4], [.3, .9, .32, .38, 2, 4], [1, .95, .2, .25, 2, 4]], Z(.33), Z(.5), col, { N: 12, x: sd * 2.4 });   // the main gear pods
       gearH = 1.2; gear = [[.35, Z(.1), .32, .95, .22], [2.4, Z(.42), .4, .7, .3], [-2.4, Z(.42), .4, .7, .3]];
       break;
