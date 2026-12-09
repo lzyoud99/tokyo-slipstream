@@ -111,12 +111,22 @@ export function buildShaped(Geometry, s) {
       break;
     }
     case 'fa18': {
-      loft(g, [[0, 2.0, .02, .02, 2, 2], [.07, 1.98, .32, .32, 2, 2], [.16, 2.0, .5, .5, 2.2, 2.2], [.24, 2.05, .58, .55, 2.5, 2.4], [.36, 2.0, .78, .55, 3, 2.5], [.52, 1.96, 1.05, .55, 4.5, 3], [.76, 1.96, 1.0, .52, 4.5, 3], [.92, 1.96, .82, .48, 3, 2.6], [1, 1.96, .72, .44, 2.4, 2.2]], z0, z1, col, { capTail: '#2a2d31' });
-      intake(.38, .56, 1.02, 1.55, .32, .4, 2.6, 6);   // D-shaped intakes under the LERX
-      canopy(.13, .36, 2.52, .4, .46);
+      const f = loft(g, [[0, 2.0, .02, .02, 2, 2], [.07, 1.98, .32, .32, 2, 2], [.16, 2.0, .5, .5, 2.2, 2.2], [.24, 2.05, .58, .55, 2.5, 2.4], [.36, 2.0, .78, .55, 3, 2.5], [.52, 1.96, 1.05, .55, 4.5, 3], [.76, 1.96, 1.0, .52, 4.5, 3], [.92, 1.96, .82, .48, 3, 2.6], [1, 1.96, .72, .44, 2.4, 2.2]], z0, z1, col, { capTail: '#2a2d31' });
+      // v110.104: original Hornet look: two-tone light gray (darker fins and stabilators), dark radome, tinted canopy with a frame, dorsal spine, trim and panel accents
+      const hx = parseInt(col.slice(1), 16), tone = k => '#' + [16, 8, 0].map(sh => Math.round(((hx >> sh) & 255) * k).toString(16).padStart(2, '0')).join('');
+      const deep = tone(.6), mid = tone(.8);
+      loft(g, [[0, 2.0, .02, .02, 2, 2], [.35, 2.0, .2, .2, 2, 2], [1, 2.0, .35, .35, 2, 2]], z0, Z(.1), deep, { N: 16, capTail: null });   // the radome, a darker nose cone
+      intake(.38, .56, 1.02, 1.55, .32, .4, 2.6, 6, mid);   // D-shaped intakes under the LERX, darker lips
+      canopy(.13, .36, 2.52, .4, .46, '#16222c');
+      for (const sd of [1, -1]) g.beam([sd * .41, 2.2, Z(.16)], [sd * .43, 2.2, Z(.35)], .03, dark, 6);   // canopy sill
+      g.beam([0, 2.52, Z(.245)], [0, 2.78, Z(.245)], .03, dark, 6);   // canopy bow
+      loft(g, [[0, 2.45, .14, .1, 2, 2], [.2, 2.48, .32, .18, 2.4, 2], [.7, 2.46, .34, .18, 2.4, 2], [1, 2.28, .14, .1, 2, 2]], Z(.36), Z(.9), mid, { N: 14, capNose: null });   // the dorsal spine behind the canopy
+      for (const sd of [1, -1]) g.beam([sd * .62, 1.5, Z(.4)], [sd * .78, 1.5, Z(.55)], .02, dark, 6);   // intake splitter trim
+      const topY = (t, x) => { const q = f.at(t); return q[1] + q[3] * Math.max(0, 1 - (Math.abs(x) / q[2]) ** q[4]) ** (1 / q[4]); };
+      for (const sd of [1, -1]) for (const [t0, t1, x0, x1] of [[.2, .34, .5, .6], [.4, .54, .66, .76]]) decal(g, [[sd * x0, topY(t0, x0), Z(t0)], [sd * x1, topY(t0, x1), Z(t0)], [sd * x1, topY(t1, x1), Z(t1)], [sd * x0, topY(t1, x0), Z(t1)]], mid, [sd * .15, 1, 0]);   // shoulder panel accents
       surface(g, [{ p: [.5, 2.0, Z(.2)], c: Z(.2) - Z(.6), t: .02, up: H }, { p: [1.25, 2.0, Z(.46)], c: 3.6, t: .045, up: H }, { p: [6.15, 2.05, Z(.46) - 1.85], c: 1.6, t: .04, up: H }], col);   // LERX into a trapezoid wing
-      surface(g, [{ p: [1.0, 1.95, Z(.83)], c: 2.4, t: .05, up: H }, { p: [3.45, 1.78, Z(.83) - 1.4], c: 1.0, t: .05, up: H }], col);
-      const c = 20 * RAD; for (const sd of [1, -1]) surface(g, [{ p: [sd * .85, 2.4, Z(.6)], c: 3.0, t: .05, up: [Math.cos(c) * sd, -Math.sin(c), 0] }, { p: [sd * (.85 + 2.7 * Math.sin(c)), 2.4 + 2.7 * Math.cos(c), Z(.6) - 2.0], c: 1.2, t: .05, up: [Math.cos(c) * sd, -Math.sin(c), 0] }], accent, { one: true });
+      surface(g, [{ p: [1.0, 1.95, Z(.83)], c: 2.4, t: .05, up: H }, { p: [3.45, 1.78, Z(.83) - 1.4], c: 1.0, t: .05, up: H }], mid);   // the stabilators
+      const c = 20 * RAD; for (const sd of [1, -1]) surface(g, [{ p: [sd * .85, 2.4, Z(.6)], c: 3.0, t: .05, up: [Math.cos(c) * sd, -Math.sin(c), 0] }, { p: [sd * (.85 + 2.7 * Math.sin(c)), 2.4 + 2.7 * Math.cos(c), Z(.6) - 2.0], c: 1.2, t: .05, up: [Math.cos(c) * sd, -Math.sin(c), 0] }], s.accent || mid, { one: true });   // the canted twin tails
       nozzle(.45, 1.96, Z(1), .42, .6);
       gearH = 1.6; gear = [[0, Z(.21), .3, 1.1, .22], [1.6, Z(.58), .38, 1.45, .28], [-1.6, Z(.58), .38, 1.45, .28]];
       break;
