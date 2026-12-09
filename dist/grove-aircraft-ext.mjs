@@ -23,30 +23,37 @@ export function decodeAam(u8) {
     for (let i = 0; i < p.ni; i++) idx[i] = p.idx32 ? dv.getUint32(base + p.idx + i * 4, true) : dv.getUint16(base + p.idx + i * 2, true);
     parts[p.name] = { pos, nrm, uv, idx, color: p.color };
   }
-  const m = H.meta, flip = a => [-a[0], a[1] + up, -a[2]];
-  return { parts, box, meta: { len: m.realLen, gear: m.gear.map(g => ({ ...g, x: -g.x, z: -g.z })), nozzles: m.nozzles.map(z => { const [x, y, zz] = flip([z.x, z.y, z.z]); return { x, y, z: zz, r: z.r }; }) } };
+  const m = H.meta, flip = a => [-a[0], a[1] + up, -a[2]], top = box.min[1] + .25;   // the gear hangs from the belly: its geometry is relative to y = top
+  if (parts.gear) for (let i = 1; i < parts.gear.pos.length; i += 3) parts.gear.pos[i] -= top;
+  return { parts, box, top, meta: { len: m.realLen, gear: (m.gear || []).map(g => ({ ...g, x: -g.x, z: -g.z })), nozzles: (m.nozzles || []).map(z => { const [x, y, zz] = flip([z.x, z.y, z.z]); return { x, y, z: zz, r: z.r }; }) } };
 }
 
+/* game aircraft id -> model pack (the F-16's is the small one with its own paint, roughness and pilot maps; the others are colour + normal + orm, roughness in g and metalness in b) */
+export const EXT_PACKS = { f16: 'f16', fa18: 'f18n', f15: 'f15n', f22: 'f22', f35: 'f35', a10: 'a10' };
 /* one plane's meshes: [mesh, material] pairs for the body, glass and pilot, and the wheels as a vertex-coloured Geometry */
 export async function loadExt(pc, device, Geometry, base, id = 'f16') {
+  const pack = EXT_PACKS[id], small = pack === 'f16';
   const get = async f => { const r = await fetch(base + f); if (!r.ok) throw new Error(f + ' ' + r.status); return r; };
-  const D = decodeAam(new Uint8Array(await (await get(id + '.aam')).arrayBuffer()));
+  const D = decodeAam(new Uint8Array(await (await get(pack + '.aam')).arrayBuffer()));
   const tex = async (f, srgb) => { const blob = await (await get(f)).blob(), img = await createImageBitmap(blob, { imageOrientation: 'none' });   // three's loader flips; so do we
     const t = new pc.Texture(device, { name: f, format: srgb ? pc.PIXELFORMAT_SRGBA8 : pc.PIXELFORMAT_RGBA8, mipmaps: true, minFilter: pc.FILTER_LINEAR_MIPMAP_LINEAR, magFilter: pc.FILTER_LINEAR, anisotropy: 8, flipY: true });
     t.setSource(img); return t; };
-  const [paint, nrmT, rough, pilotT] = await Promise.all([tex(id + '_paint.jpg', true), tex(id + '_normal.jpg', false), tex(id + '_rough.jpg', false), tex(id + '_pilot.jpg', true)]);
-  const skin = new pc.StandardMaterial(); skin.diffuse.set(1, 1, 1); skin.diffuseMap = paint; skin.normalMap = nrmT; skin.bumpiness = 1; skin.useMetalness = true; skin.metalness = .3; skin.glossMap = rough; skin.glossInvert = true; skin.gloss = 1; skin.useSkybox = false; skin.update();
-  const pilotM = new pc.StandardMaterial(); pilotM.diffuseMap = pilotT; pilotM.useMetalness = true; pilotM.metalness = 0; pilotM.gloss = .3; pilotM.useSkybox = false; pilotM.update();
+  const [paint, nrmT, rough, pilotT] = await Promise.all(small ? [tex('f16_paint.jpg', true), tex('f16_normal.jpg', false), tex('f16_rough.jpg', false), tex('f16_pilot.jpg', true)] : [tex(pack + '_color.jpg', true), tex(pack + '_normal.jpg', false), tex(pack + '_orm.jpg', false), null]);
+  const skin = new pc.StandardMaterial(); skin.diffuse.set(1, 1, 1); skin.diffuseMap = paint; skin.normalMap = nrmT; skin.bumpiness = 1; skin.useMetalness = true; skin.metalness = small ? .3 : 1; skin.glossMap = rough; skin.glossMapChannel = small ? 'r' : 'g'; skin.glossInvert = true; skin.gloss = 1; skin.useSkybox = false;
+  if (!small) { skin.metalnessMap = rough; skin.metalnessMapChannel = 'b'; skin.metalness = .35; }   // painted aircraft: metal under the coat, so the packed metalness is scaled down
+  skin.update();
+  const pilotM = new pc.StandardMaterial(); if (pilotT) pilotM.diffuseMap = pilotT; pilotM.useMetalness = true; pilotM.metalness = 0; pilotM.gloss = .3; pilotM.useSkybox = false; pilotM.update();
   const dark = new pc.StandardMaterial(); dark.diffuse.set(.07, .07, .08); dark.useMetalness = true; dark.metalness = 0; dark.gloss = .4; dark.useSkybox = false; dark.update();
   const glass = new pc.StandardMaterial(); glass.diffuse.set(.16, .13, .05); glass.useMetalness = true; glass.metalness = .6; glass.gloss = .92; glass.opacity = .5; glass.blendType = pc.BLEND_NORMAL; glass.depthWrite = false; glass.cull = pc.CULLFACE_NONE; glass.useSkybox = false; glass.update();
   const mat = { glass, pilot: pilotM, seat: dark };
-  const meshes = Object.entries(D.parts).map(([name, p]) => {
+  const all = Object.entries(D.parts).filter(([n]) => n !== 'gearUp').map(([name, p]) => {
     const m = new pc.Mesh(device); m.setPositions(p.pos); m.setNormals(p.nrm); if (p.uv) { m.setUvs(0, p.uv); m.setVertexStream(pc.SEMANTIC_TANGENT, pc.calculateTangents(Array.from(p.pos), Array.from(p.nrm), Array.from(p.uv), Array.from(p.idx)), 4); }
-    m.setIndices(p.idx); m.update(pc.PRIMITIVE_TRIANGLES); return [m, mat[name] || skin]; });
+    m.setIndices(p.idx); m.update(pc.PRIMITIVE_TRIANGLES); return [name, m, mat[name] || skin]; });
+  const meshes = all.filter(([n]) => n !== 'gear').map(([, m, s]) => [m, s]), gm = all.find(([n]) => n === 'gear');
   // the pack has no landing gear: legs and wheels from its measurements, hanging from the belly (y = top) so scaling folds them
-  const top = D.box.min[1] + .25, G = new Geometry(), Y = y => y - top;   // the gear entity sits at y = top, so its geometry is relative to it
-  for (const w of D.meta.gear) { const x = w.x, z = w.z, tx = x * .55;   // the leg runs from just inside the wheel up into the belly
+  const top = D.top, G = gm ? null : new Geometry(), Y = y => y - top;   // the gear entity sits at y = top, so its geometry is relative to it
+  if (!gm) for (const w of D.meta.gear) { const x = w.x, z = w.z, tx = x * .55;   // the leg runs from just inside the wheel up into the belly
     G.beam([tx, 0, z], [x, Y(w.r), z], .045, '#9aa0a6', 8);
     G.beam([x - w.w / 2, Y(w.r), z], [x + w.w / 2, Y(w.r), z], w.r, '#16181b', 14); G.beam([x - w.w / 2 - .01, Y(w.r), z], [x + w.w / 2 + .01, Y(w.r), z], w.r * .55, '#b9bec3', 10); }
-  return { meshes, gear: G, top, meta: D.meta, box: D.box };
+  return { meshes, gear: G, gearMesh: gm ? [gm[1], gm[2]] : null, top, meta: D.meta, box: D.box };
 }

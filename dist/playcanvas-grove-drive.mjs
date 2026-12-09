@@ -12,7 +12,7 @@ import { BOATS, buildBoat, boatStep, fishPress, fishTick, WATER_Y, WIND, sailSta
 import { AIRCRAFT, buildAircraft, planeStep, flightClass } from './grove-aircraft.mjs';
 import { craftAudio } from './grove-craft-audio.mjs';
 import { sorted, navLights, buildCockpit } from './grove-aircraft-dress.mjs';   // v110.101
-import { loadExt } from './grove-aircraft-ext.mjs';   // v110.103
+import { loadExt, EXT_PACKS } from './grove-aircraft-ext.mjs';   // v110.104
 import { WAKEBOARD, ROPE, buildDolphin, dolphinPose, buildWakeboarder, towTarget, wakeStep } from './grove-water-fun.mjs';
 import { buildHeightMap } from './grove-flight.mjs';
 import { updateJets, airborne, JETS } from './roadster-jets.mjs';
@@ -663,9 +663,9 @@ async function boot() {
     // assigning meshInstances destroys the old ones (and their meshes), so hold the lamps' meshes and make new instances of them
     const lamps = e.render.meshInstances.filter((_, i) => e.kinds[i] === 'light').map(mi => { mi.mesh.incRefCount(); return [mi.mesh, mi.material]; });
     e.render.meshInstances = [...lamps, ...X.meshes].map(([m, s]) => new pc.MeshInstance(m, s)); e.render.castShadows = true;
-    if (e.gear) { e.gear.render.meshInstances = [new pc.MeshInstance(X.gear.mesh(app.graphicsDevice), material(.25))]; e.gear.setLocalPosition(0, X.top, 0); e.gear.render.castShadows = true; }
+    if (e.gear) { e.gear.render.meshInstances = [new pc.MeshInstance(...(X.gearMesh || [X.gear.mesh(app.graphicsDevice), material(.25)]))]; e.gear.setLocalPosition(0, X.top, 0); e.gear.render.castShadows = true; }
   }
-  loadExt(pc, app.graphicsDevice, Geometry, './models/', 'f16').then(X => { extModels.f16 = X; for (const [id, e] of planeMeshes) applyExt(e, id); }, err => console.warn('F-16 model not loaded, the shaped one stays:', err.message));
+  for (const id of Object.keys(EXT_PACKS)) loadExt(pc, app.graphicsDevice, Geometry, './models/', id).then(X => { extModels[id] = X; const e = planeMeshes.get(id); if (e) applyExt(e, id); }, err => console.warn(id + ' model not loaded, the shaped one stays:', err.message));
   function launchPlane(id, chal = challenge ? 'again' : null) {
     if (!AIRCRAFT[id]) return;
     challenge = chal ? { phase: 'takeoff', best: challenge?.best ?? null } : null;

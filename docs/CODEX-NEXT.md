@@ -1,3 +1,9 @@
+## v110.104 — the F/A-18, F-15, F-22, F-35 and A-10 use the Atoll Aces models too (personal use only)
+
+Same loader as v110.103 (`EXT_PACKS` in `grove-aircraft-ext.mjs` maps game id to pack: fa18→f18n, f15→f15n, f22, f35, a10). These packs are colour + normal + orm textures (roughness in g, metalness in b, metalness scaled down for painted aircraft) and carry their own landing gear mesh, which hangs from the belly like the shaped gear. About 14 MB in `dist/models/`. `tools/grove/aircraft-ext-test.mjs` checks every pack (length matches the game's `L`, nose at +z, indices in range, winding). Rights stay with the models' authors: `docs/CREDITS-MODELS.md`.
+- Left shaped: Starscream, Batwing, T-Jet, the airliners, the Cessna, the Zero (all originals or characters).
+- Not done: control surfaces, the packs' `gearUp` door meshes, exhaust flames and pylons are not used; gear retraction in the air was not checked with the new wheels; headless runway fps 47-50 for the F-22/A-10 (the shaped models were 43-52).
+
 ## v110.103 — the F-16 is the Atoll Aces model (personal use only)
 
 The F-16's shaped body is replaced by the model pack from the Atoll Aces artifact (a third-party model, rights with its authors; see `docs/CREDITS-MODELS.md`; remove before any public release). Files: `dist/models/f16.aam` + four textures (about 0.7 MB). `dist/grove-aircraft-ext.mjs` decodes the pack (`decodeAam`, pure, tested by `tools/grove/aircraft-ext-test.mjs`) into the game's frame (a half turn about y: +z nose, metres, ground at y = 0) and builds PlayCanvas meshes with paint, normal and roughness maps; the pack has no landing gear, so legs and wheels are made from its measurements.
