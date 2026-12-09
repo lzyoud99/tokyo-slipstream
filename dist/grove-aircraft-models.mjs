@@ -91,8 +91,17 @@ export function buildShaped(Geometry, s) {
     }
     case 'f16': {
       const f = loft(g, [[0, 1.95, .02, .02, 2, 2], [.06, 1.95, .28, .28, 2, 2], [.15, 2.0, .45, .45, 2.2, 2.2], [.22, 2.06, .55, .5, 2.5, 2.4], [.32, 2.0, .66, .55, 3, 2.5], [.45, 1.98, .82, .52, 4, 2.6], [.66, 1.98, .82, .52, 4, 2.6], [.86, 1.98, .6, .5, 3, 2.4], [.95, 1.98, .48, .48, 2, 2], [1, 1.98, .45, .45, 2, 2]], z0, z1, col, { capTail: '#2a2d31' });
+      // v110.103: original F-16 look: dark radome, gold bubble canopy with a frame, dorsal spine, blended strakes, tip pods, burner ring
+      const hx = parseInt(col.slice(1), 16), tone = k => '#' + [16, 8, 0].map(sh => Math.round(((hx >> sh) & 255) * k).toString(16).padStart(2, '0')).join('');
+      const deep = tone(.62), mid = tone(.82);
+      loft(g, [[0, 1.95, .02, .02, 2, 2], [.35, 1.95, .17, .17, 2, 2], [1, 1.95, .29, .29, 2, 2]], z0, Z(.09), deep, { N: 16, capTail: null });   // the radome, a darker nose cone
       intake(.27, .55, 0, 1.28, .46, .38, 2.4, 2.6);   // the chin intake
-      canopy(.12, .34, 2.52, .38, .44);
+      loft(g, [[0, 2.4, .12, .1, 2, 2], [.2, 2.42, .3, .2, 2.4, 2], [.7, 2.38, .32, .2, 2.4, 2], [1, 2.2, .12, .12, 2, 2]], Z(.3), Z(.88), mid, { N: 14, capNose: null });   // the dorsal spine behind the canopy
+      canopy(.12, .34, 2.52, .38, .44, '#6a5a2e');
+      for (const sd of [1, -1]) g.beam([sd * .37, 2.2, Z(.13)], [sd * .39, 2.2, Z(.34)], .03, dark, 6);   // canopy sill
+      g.beam([0, 2.52, Z(.235)], [0, 2.76, Z(.235)], .03, dark, 6);   // canopy bow
+      for (const sd of [1, -1]) loft(g, [[0, 1.98, .02, .02, 2, 2], [.2, 1.98, .13, .12, 2, 2], [.8, 1.98, .13, .12, 2, 2], [1, 1.98, .03, .03, 2, 2]], Z(.42) - 1.4, Z(.42) - 3.7, mid, { N: 10, x: sd * 4.84 });   // plain wingtip pods
+      g.beam([0, 1.98, Z(1) + .04], [0, 1.98, Z(1) - .42], .5, mid, 16);   // the burner ring
       surface(g, [{ p: [.5, 1.98, Z(.26)], c: Z(.26) - Z(.62), t: .03, up: H }, { p: [.85, 1.98, Z(.42)], c: 4.6, t: .04, up: H }, { p: [4.7, 1.98, Z(.42) - 3.3], c: 1.1, t: .035, up: H }], col);
       surface(g, [{ p: [.7, 1.98, Z(.82)], c: 2.0, t: .05, up: H }, { p: [2.75, 1.9, Z(.82) - 1.65], c: .8, t: .05, up: H }], col);
       surface(g, [{ p: [0, 2.45, Z(.66)], c: 3.4, t: .06, up: [1, 0, 0] }, { p: [0, 4.85, Z(.66) - 2.6], c: 1.2, t: .05, up: [1, 0, 0] }], col, { one: true });
