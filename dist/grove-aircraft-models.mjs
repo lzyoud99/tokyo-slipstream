@@ -162,11 +162,18 @@ export function buildShaped(Geometry, s) {
     }
     case 'f35': {
       loft(g, [[0, 1.85, .02, .02, 2, 2], [.07, 1.85, .38, .3, 1.8, 1.8], [.15, 1.9, .6, .5, 2, 2], [.24, 1.95, .72, .6, 2.2, 2], [.4, 1.9, 1.25, .65, 2.8, 2.2], [.66, 1.9, 1.2, .65, 3, 2.4], [.86, 1.9, .85, .6, 2.6, 2.2], [.95, 1.85, .6, .55, 2, 2], [1, 1.85, .55, .5, 2, 2]], z0, z1, col, { capTail: '#2a2d31' });
-      intake(.3, .45, 1.06, 1.76, .4, .5, 1.7, 1.7);   // DSI intakes
-      canopy(.13, .33, 2.47, .4, .42, '#4a4a3a');
-      surface(g, [{ p: [1.3, 1.95, Z(.45)], c: 5.0, t: .04, up: H }, { p: [5.35, 1.95, Z(.45) - 2.73], c: 1.7, t: .035, up: H }], col);
-      surface(g, [{ p: [1.2, 1.9, Z(.87)], c: 2.4, t: .04, up: H }, { p: [3.3, 1.9, Z(.87) - 1.4], c: 1.0, t: .04, up: H }], col);
-      const c = 25 * RAD; for (const sd of [1, -1]) surface(g, [{ p: [sd * 1.0, 2.45, Z(.74)], c: 2.6, t: .045, up: [Math.cos(c) * sd, -Math.sin(c), 0] }, { p: [sd * (1.0 + 2.1 * Math.sin(c)), 2.45 + 2.1 * Math.cos(c), Z(.74) - 1.9], c: 1.0, t: .04, up: [Math.cos(c) * sd, -Math.sin(c), 0] }], col, { one: true });
+      // v110.107: original F-35A look: subdued two-tone slate (darker radome, tails and stabilators), a readable tinted canopy with a frame, a dorsal spine and dark intake lips
+      const hx = parseInt(col.slice(1), 16), tone = k => '#' + [16, 8, 0].map(sh => Math.round(((hx >> sh) & 255) * k).toString(16).padStart(2, '0')).join('');
+      const deep = tone(.66), mid = tone(.84);
+      loft(g, [[0, 1.85, .02, .02, 2, 2], [.35, 1.85, .2, .17, 1.8, 1.8], [1, 1.85, .34, .28, 1.8, 1.8]], z0, Z(.1), deep, { N: 16, capTail: null });   // the radome, a darker nose cone
+      intake(.3, .45, 1.06, 1.76, .4, .5, 1.7, 1.7, deep);   // DSI intakes, darker lips
+      canopy(.13, .33, 2.47, .4, .42, '#16222c');
+      for (const sd of [1, -1]) g.beam([sd * .39, 2.16, Z(.14)], [sd * .41, 2.16, Z(.33)], .03, dark, 6);   // canopy sill
+      g.beam([0, 2.47, Z(.23)], [0, 2.72, Z(.23)], .03, dark, 6);   // canopy bow
+      loft(g, [[0, 2.38, .1, .08, 2, 2], [.25, 2.4, .3, .17, 2.4, 2], [.7, 2.34, .32, .17, 2.4, 2], [1, 2.15, .12, .1, 2, 2]], Z(.33), Z(.86), mid, { N: 14, capNose: null });   // the dorsal spine behind the canopy
+      surface(g, [{ p: [1.3, 1.95, Z(.45)], c: 5.0, t: .04, up: H }, { p: [5.35, 1.95, Z(.45) - 2.73], c: 1.7, t: .035, up: H }], mid);
+      surface(g, [{ p: [1.2, 1.9, Z(.87)], c: 2.4, t: .04, up: H }, { p: [3.3, 1.9, Z(.87) - 1.4], c: 1.0, t: .04, up: H }], deep);
+      const c = 25 * RAD; for (const sd of [1, -1]) surface(g, [{ p: [sd * 1.0, 2.45, Z(.74)], c: 2.6, t: .045, up: [Math.cos(c) * sd, -Math.sin(c), 0] }, { p: [sd * (1.0 + 2.1 * Math.sin(c)), 2.45 + 2.1 * Math.cos(c), Z(.74) - 1.9], c: 1.0, t: .04, up: [Math.cos(c) * sd, -Math.sin(c), 0] }], deep, { one: true });
       nozzle(0, 1.85, Z(1), .55, .8);
       gearH = 1.5; gear = [[0, Z(.2), .3, 1.1, .22], [1.4, Z(.55), .38, 1.3, .28], [-1.4, Z(.55), .38, 1.3, .28]];
       break;
