@@ -132,12 +132,18 @@ export function buildShaped(Geometry, s) {
       break;
     }
     case 'f15': {
-      loft(g, [[0, 2.1, .02, .02, 2, 2], [.06, 2.1, .35, .35, 2, 2], [.14, 2.15, .5, .5, 2.2, 2.2], [.22, 2.2, .56, .55, 2.5, 2.4], [.3, 2.15, .62, .55, 3, 2.5], [.46, 2.1, 1.5, .55, 6, 4], [.72, 2.1, 1.38, .5, 6, 4], [.9, 2.1, .95, .5, 4, 3], [1, 2.1, .85, .45, 3, 2.6]], z0, z1, col, { capTail: '#2a2d31' });
-      intake(.27, .5, 1.18, 1.95, .52, .66, 8, 8);   // the big box intakes beside the cockpit
-      canopy(.14, .42, 2.68, .43, .5);
-      surface(g, [{ p: [1.3, 2.25, Z(.45)], c: 5.6, t: .05, up: H }, { p: [6.52, 2.2, Z(.45) - 5.1], c: 1.5, t: .04, up: H }], col);
-      surface(g, [{ p: [1.5, 2.1, Z(.84)], c: 2.7, t: .05, up: H }, { p: [4.3, 2.1, Z(.84) - 1.8], c: 1.1, t: .05, up: H }], col);
-      for (const sd of [1, -1]) surface(g, [{ p: [sd * 1.35, 2.55, Z(.7)], c: 3.3, t: .05, up: [sd, 0, 0] }, { p: [sd * 1.4, 5.55, Z(.7) - 2.4], c: 1.3, t: .05, up: [sd, 0, 0] }], accent, { one: true });
+      // v110.106: F-15E cues for the F-15 only (Starscream shares this model and keeps its own look): charcoal gray paint and a longer two-seat canopy
+      const e = s.id === 'f15', hx = parseInt(col.slice(1), 16), pc = e ? '#' + [16, 8, 0].map(sh => Math.round(((hx >> sh) & 255) * .62).toString(16).padStart(2, '0')).join('') : col, ac = e ? pc : accent;
+      loft(g, [[0, 2.1, .02, .02, 2, 2], [.06, 2.1, .35, .35, 2, 2], [.14, 2.15, .5, .5, 2.2, 2.2], [.22, 2.2, .56, .55, 2.5, 2.4], [.3, 2.15, .62, .55, 3, 2.5], [.46, 2.1, 1.5, .55, 6, 4], [.72, 2.1, 1.38, .5, 6, 4], [.9, 2.1, .95, .5, 4, 3], [1, 2.1, .85, .45, 3, 2.6]], z0, z1, pc, { capTail: '#2a2d31' });
+      intake(.27, .5, 1.18, 1.95, .52, .66, 8, 8, pc);   // the big box intakes beside the cockpit
+      if (e) {
+        canopy(.13, .5, 2.68, .43, .5, '#16222c');   // the long tandem canopy
+        for (const sd of [1, -1]) g.beam([sd * .43, 2.4, Z(.15)], [sd * .45, 2.4, Z(.49)], .03, dark, 6);   // canopy sill
+        for (const t of [.19, .31]) g.beam([0, 2.68, Z(t)], [0, 3.17, Z(t)], .03, dark, 6);   // windscreen bow, and the bow between the seats
+      } else canopy(.14, .42, 2.68, .43, .5);
+      surface(g, [{ p: [1.3, 2.25, Z(.45)], c: 5.6, t: .05, up: H }, { p: [6.52, 2.2, Z(.45) - 5.1], c: 1.5, t: .04, up: H }], pc);
+      surface(g, [{ p: [1.5, 2.1, Z(.84)], c: 2.7, t: .05, up: H }, { p: [4.3, 2.1, Z(.84) - 1.8], c: 1.1, t: .05, up: H }], pc);
+      for (const sd of [1, -1]) surface(g, [{ p: [sd * 1.35, 2.55, Z(.7)], c: 3.3, t: .05, up: [sd, 0, 0] }, { p: [sd * 1.4, 5.55, Z(.7) - 2.4], c: 1.3, t: .05, up: [sd, 0, 0] }], ac, { one: true });
       if (s.accent2) for (const sd of [1, -1]) decal(g, [[sd * 3.2, 2.28, Z(.55)], [sd * 5.5, 2.24, Z(.66)], [sd * 5.5, 2.24, Z(.7)], [sd * 3.2, 2.28, Z(.62)]], s.accent2, [0, 1, 0]);
       nozzle(.5, 2.1, Z(1), .45, .7);
       gearH = 1.8; gear = [[0, Z(.25), .3, 1.25, .22], [1.4, Z(.55), .4, 1.6, .3], [-1.4, Z(.55), .4, 1.6, .3]];
