@@ -151,11 +151,18 @@ export function buildShaped(Geometry, s) {
     }
     case 'f22': {
       loft(g, [[0, 2.0, .02, .02, 2, 2], [.07, 2.0, .45, .3, 1.6, 1.6], [.16, 2.0, .7, .45, 1.7, 1.7], [.24, 2.05, .82, .5, 2, 1.8], [.36, 2.0, 1.5, .5, 2.6, 2.2], [.56, 2.0, 1.6, .5, 3, 2.4], [.8, 2.0, 1.4, .46, 3, 2.6], [.95, 2.0, 1.0, .4, 4, 3], [1, 2.0, .95, .38, 5, 4]], z0, z1, col, { capTail: '#2a2d31' });
-      intake(.3, .5, 1.36, 1.86, .46, .56, 1.6, 1.6);   // caret intakes
-      canopy(.12, .36, 2.52, .42, .46, '#5c5232');
-      surface(g, [{ p: [1.5, 2.05, Z(.42)], c: 7.0, t: .035, up: H }, { p: [6.78, 2.0, Z(.42) - 4.75], c: 1.5, t: .03, up: H }], col);   // diamond wing
-      surface(g, [{ p: [1.4, 2.0, Z(.86)], c: 3.0, t: .04, up: H }, { p: [3.9, 2.0, Z(.86) - 2.2], c: 1.1, t: .04, up: H }], col);
-      const c = 28 * RAD; for (const sd of [1, -1]) surface(g, [{ p: [sd * 1.3, 2.4, Z(.68)], c: 3.6, t: .045, up: [Math.cos(c) * sd, -Math.sin(c), 0] }, { p: [sd * (1.3 + 2.7 * Math.sin(c)), 2.4 + 2.7 * Math.cos(c), Z(.68) - 2.2], c: 1.3, t: .04, up: [Math.cos(c) * sd, -Math.sin(c), 0] }], col, { one: true });
+      // v110.108: original F-22 look: subtle cool two-tone gray (darker radome, tails and stabilators), a readable tinted canopy with a frame, a dorsal spine and dark intake lips
+      const hx = parseInt(col.slice(1), 16), tone = k => '#' + [16, 8, 0].map(sh => Math.round(((hx >> sh) & 255) * k).toString(16).padStart(2, '0')).join('');
+      const deep = tone(.66), mid = tone(.84);
+      loft(g, [[0, 2.0, .02, .02, 1.6, 1.6], [.35, 2.0, .26, .18, 1.6, 1.6], [1, 2.0, .56, .37, 1.7, 1.7]], z0, Z(.1), deep, { N: 16, capTail: null });   // the radome, a darker nose cone
+      intake(.3, .5, 1.36, 1.86, .46, .56, 1.6, 1.6, deep);   // caret intakes, darker lips
+      canopy(.12, .36, 2.52, .42, .46, '#16222c');
+      for (const sd of [1, -1]) g.beam([sd * .41, 2.2, Z(.13)], [sd * .43, 2.2, Z(.35)], .03, dark, 6);   // canopy sill
+      g.beam([0, 2.52, Z(.24)], [0, 2.8, Z(.24)], .03, dark, 6);   // canopy bow
+      loft(g, [[0, 2.42, .1, .08, 2, 2], [.25, 2.44, .3, .16, 2.4, 2], [.7, 2.4, .32, .16, 2.4, 2], [1, 2.2, .12, .1, 2, 2]], Z(.34), Z(.86), mid, { N: 14, capNose: null });   // the dorsal spine behind the canopy
+      surface(g, [{ p: [1.5, 2.05, Z(.42)], c: 7.0, t: .035, up: H }, { p: [6.78, 2.0, Z(.42) - 4.75], c: 1.5, t: .03, up: H }], mid);   // diamond wing
+      surface(g, [{ p: [1.4, 2.0, Z(.86)], c: 3.0, t: .04, up: H }, { p: [3.9, 2.0, Z(.86) - 2.2], c: 1.1, t: .04, up: H }], deep);
+      const c = 28 * RAD; for (const sd of [1, -1]) surface(g, [{ p: [sd * 1.3, 2.4, Z(.68)], c: 3.6, t: .045, up: [Math.cos(c) * sd, -Math.sin(c), 0] }, { p: [sd * (1.3 + 2.7 * Math.sin(c)), 2.4 + 2.7 * Math.cos(c), Z(.68) - 2.2], c: 1.3, t: .04, up: [Math.cos(c) * sd, -Math.sin(c), 0] }], deep, { one: true });
       for (const sd of [1, -1]) { g.box(sd * .55, 1.78, Z(1) - .35, 1.0, .45, .8, '#3b3f44'); g.box(sd * .55, 1.78, Z(1) - .76, .82, .3, .02, '#0d0f12'); }   // 2D nozzles
       gearH = 1.6; gear = [[0, Z(.22), .3, 1.15, .22], [1.6, Z(.56), .38, 1.5, .28], [-1.6, Z(.56), .38, 1.5, .28]];
       break;
