@@ -57,4 +57,13 @@ for (const id of [...Object.keys(ROLL), 'batwing', 'tjet', 'starscream']) {
   const f1 = air(stallSpeed(d, 0) * 2), f2 = air(stallSpeed(d, 0) * 2); run(f1, s, 5, { roll: .3, pitch: .2 }, 1 / 30); run(f2, s, 5, { roll: .3, pitch: .2 }, 1 / 120);
   out(Math.abs(f1.y - f2.y) < 12 && Math.abs(f1.v - f2.v) < 4, `${s.name}: same at 30 and 120 frames a second`, `Δalt ${(f1.y - f2.y).toFixed(1)} m`);
 }
+// v110.102: a bank target (inp.hold) is held and a flight-path angle (inp.gamma) is flown, with the assist on or off (the Cessna's mouse and bank hold)
+for (const assist of [true, false]) {
+  const s = AIRCRAFT.cessna, q = air(50, { assist }); run(q, s, 12, { hold: .4, gas: .7 });
+  out(Math.abs(q.roll + .4) < .08, `Cessna: holds a bank target, assist ${assist ? 'on' : 'off'}`, `bank ${deg(-q.roll)}° (target 23°)`);
+}
+{ const s = AIRCRAFT.cessna, q = air(50, { y: 300 }); run(q, s, 20, { gamma: .04, gas: 1 }); const g = Math.asin(clamp(-q.sink / q.v, -1, 1));
+  out(Math.abs(g - .04) < .02, 'Cessna: flies a flight-path target instead of level', `${deg(g)}° (target 2°), alt ${q.y.toFixed(0)}`); }
+{ const s = AIRCRAFT.cessna, q = air(50, { y: 400, throttle: 0 }); let stalled = false; const r = run(q, s, 30, x => { stalled ||= x.stalled; return { gamma: .3, reverse: 1 }; });
+  out(!stalled && !r?.crash && q.y > 50, 'Cessna: a steep path target at idle power does not stall it', `alt ${q.y.toFixed(0)}, ${kt(q.v)} kn ${r?.crash || ''}`); }
 console.log(fail ? `${fail} FAILED` : 'all passed'); process.exit(fail ? 1 : 0);

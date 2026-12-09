@@ -1,3 +1,21 @@
+## v110.102 — the Cessna flies with the mouse (one plane, controls only)
+
+**Scope.** Only the Cessna 172S changes. Every other aircraft keeps its v110.101 keys; the model, the cars and the rest are untouched.
+
+**Cessna controls** (`flightInput` / `cessnaAim` in `playcanvas-grove-drive.mjs`):
+- **Mouse** moves an aim point (click the game to capture the pointer); a ring marks it. The aircraft banks and pulls toward it, then holds the bank and the climb or descent it ends up at. Right-drag still looks around. Needs the level assist (L): with it off the mouse does nothing and the plane flies on direct stick.
+- **S** pulls the nose up, **W** pushes it down (about 60% as firmly). **A / D** bank (0.65 of full roll, with a little rudder) and the bank is held when released; under the assist a held key stops at about 57 degrees. **Shift / Ctrl** raise and lower the throttle, which stays where it is left. On the ground A / D still steer, B brakes, and Ctrl at idle brakes.
+- Ctrl+W closes a browser tab and a page cannot stop that (W is nose down, so cutting the throttle in a dive is Ctrl+W: use Shift/Ctrl in a window you can afford to lose, or check the browser's keyboard lock in full screen). The game already blocks Ctrl+A, S and D.
+- Banner, key strip and touch labels show the Cessna's own keys. Touch and gamepad are unchanged.
+
+**Flight model** (`flight-model.mjs`): two optional inputs, `hold` (a bank to keep, radians) and `gamma` (a flight-path angle to fly instead of level). Left out, every aircraft flies exactly as before. `flight-test.mjs` checks both.
+
+**Reference.** The feel was matched by reading the Atoll Aces artifact's source (mouse aim that the aircraft steers toward, W/S pitch, A/D roll at 0.65 with a yaw blend, throttle lever at 0.6 per second that stays put). It was not played, and the artifact is a rate model while this is a rigid body, so the numbers are matched in spirit, not copied. Differences by request: A / D hold the bank on release (the artifact rolls back to level).
+
+**Not done / known.** Mouse sensitivity follows the existing look-sensitivity setting (about 25 degrees per 260 px at the default). Touch has no mouse equivalent. Released W / S still return to a level flight path under the assist, as in v110.101.
+
+---
+
 ## v110.101 — circuits set aside; the planes made to fly like aircraft
 
 **Circuits.** The F1 circuits are out of the game for now (`CIRCUITS = false` in `playcanvas-grove-drive.mjs`). Their code and tests stay; the F1 car is still in the garage.

@@ -142,10 +142,12 @@ function controls(f, d, c, dt, onGround) {
   const e = euler(f.q), [P, Q, R] = f.w, V = Math.hypot(...f.vel), vs = rot(f.q, f.vel)[2], alpha = V > 1 ? Math.atan2(f.vel[2], f.vel[0]) : 0, beta = V > 1 ? Math.asin(clamp(f.vel[1] / V, -1, 1)) : 0;
   let pitch = c.pitch, roll = c.roll, yaw = c.yaw;
   const auto = c.assist && !onGround;
-  if (auto && Math.abs(c.roll) < .05) roll = clamp(-e.bank * 1.4 - P * .35, -.55, .55);
+  // v110.102: c.gamma is a flight-path angle to hold instead of level (+ climb); c.hold, below,
+  // with a bank target (c.hold, radians, + right wing down) the stick-centred roll holds that bank, assist or not
+  if ((auto || (c.hold !== undefined && !onGround)) && Math.abs(c.roll) < .05) roll = clamp(((c.hold ?? 0) - e.bank) * 1.4 - P * .35, -.55, .55);
   if (auto && Math.abs(c.pitch) < .05) {
     // hold the flight path level: aim for no climb or descent (gently), through a pitch rate
-    const want = clamp((vs) * .012, -.12, .12), cur = Math.asin(clamp(-vs / Math.max(V, 20), -1, 1));
+    const want = c.gamma ?? clamp((vs) * .012, -.12, .12), cur = Math.asin(clamp(-vs / Math.max(V, 20), -1, 1));
     pitch = clamp((want - cur) * 3.2 - Q * 1.1 + (1 / Math.max(.4, Math.cos(e.bank)) - 1) * .6, -.45, .55);
     if (d.fbw) pitch = pitch > 0 ? Math.min(pitch * .55, .18) : Math.max(pitch * 1.3, -.55);   // a fly-by-wire stick asks for g: gentle pulls (about 2.5 g), firmer pushes back to level
     // and it will not pull towards the stall: near it the nose goes down instead
@@ -188,7 +190,7 @@ export function fly(p, s, d, inp, dt, W) {
   f.trim = clamp(f.trim + (inp.trim || 0) * dt * .18, -.9, .9);
   const gearWant = d.fixed || p.onGround || p.gearDown !== false ? 1 : 0; f.gear = clamp(f.gear + (gearWant ? 1 : -1) * dt / 1.6, 0, 1);
   f.flap += clamp((p.flap || 0) - f.flap, -dt * .2, dt * .2);
-  const c = { throttle: p.throttle, pitch: clamp(inp.pitch || 0, -1, 1), roll: clamp(inp.roll || 0, -1, 1), yaw: clamp(inp.yaw || 0, -1, 1), steer: clamp(inp.steer ?? (inp.yaw || inp.roll || 0), -1, 1),
+  const c = { throttle: p.throttle, pitch: clamp(inp.pitch || 0, -1, 1), roll: clamp(inp.roll || 0, -1, 1), yaw: clamp(inp.yaw || 0, -1, 1), hold: inp.hold, gamma: inp.gamma, steer: clamp(inp.steer ?? (inp.yaw || inp.roll || 0), -1, 1),
     brake: inp.brake ? 1 : (p.onGround && inp.reverse && p.throttle < .05 ? 1 : 0), assist: p.assist !== false };
   const n = Math.max(1, Math.ceil(dt / (1 / 240))), h = dt / n;
   let ev = {}, landed = null, crash = null;

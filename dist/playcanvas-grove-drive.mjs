@@ -661,17 +661,17 @@ async function boot() {
     if (state.plane) state.plane.e.enabled = false;
     const dx = runway.to[0] - runway.from[0], dz = runway.to[1] - runway.from[1], l = Math.hypot(dx, dz), heading = Math.atan2(dx, dz), x = runway.from[0] + dx / l * 25, z = runway.from[1] + dz / l * 25;
     state.plane = { id, spec: AIRCRAFT[id], e: planeEntity(id), gearT: 1, p: { x, y: 0, z, heading, pitch: 0, roll: 0, v: 0, throttle: 0, onGround: true, assist: flightAssist, flap: .5, gearDown: true } };
-    joy.pitch = joy.roll = joy.yaw = 0;
+    joy.pitch = joy.roll = joy.yaw = 0; aimReset();
     const sound = AIRCRAFT[id].type === 'cessna' ? 'prop' : AIRCRAFT[id].type === 'suit' ? 'suit' : 'jet'; if (craft.kind !== sound) craft.start(sound);
     state.plane.e.enabled = true; viewForFlight(true); Object.assign(state, { x, z, heading, speed: 0 }); chaseYaw = null; cam.yaw = null;
     player.cabin.setView(false);   // v110.100: aircraft and boats have their own views (C: chase / pilot)
-    showBanner(challenge ? 'Takeoff and landing' : AIRCRAFT[id].name, challenge ? 'Take off, climb past 500 ft, then land back on this runway' : 'W/S throttle · Space pull / Shift push · A/D roll · Z/X rudder · V flaps · B brakes · L assist', 6);
+    showBanner(challenge ? 'Takeoff and landing' : AIRCRAFT[id].name, challenge ? 'Take off, climb past 500 ft, then land back on this runway' : (id === 'cessna' ? 'Mouse steers (click to capture) · S pull / W push · A/D bank · Shift/Ctrl throttle · V flaps · B brakes · L assist' : 'W/S throttle · Space pull / Shift push · A/D roll · Z/X rudder · V flaps · B brakes · L assist'), 6);
   }
   function leavePlane(force = false) {
     if (!state.plane) return false;
     if (force) challenge = null;
     if (!force && (!state.plane.p.onGround || state.plane.p.v > 5)) { showBanner('Flying', 'Land and stop first', 1.5); return false; }
-    state.plane.e.enabled = false; state.plane = null; state.jet = null; craft.stop(); viewForFlight(false);
+    state.plane.e.enabled = false; state.plane = null; state.jet = null; aimReset(); craft.stop(); viewForFlight(false);
     if (planeCar) setPose(planeCar.x, planeCar.z, planeCar.heading, 0); chaseYaw = null; showBanner('Miami International', 'Back in your car', 2); challenge = null; player.cabin.setView(state.view === 'cockpit'); return true;
   }
   /* v110.101: flying controls. The stick moves like a stick: Space / Down arrow pull (nose up), Shift / Up arrow push,
@@ -681,15 +681,54 @@ async function boot() {
   const joy = { pitch: 0, roll: 0, yaw: 0 }, held = new Set();
   addEventListener('keydown', e => { held.add(e.code); }, true); addEventListener('keyup', e => { held.delete(e.code); }, true); addEventListener('blur', () => held.clear());
   function flightInput(dt) {
-    const k = c => (held.has(c) ? 1 : 0), want = { pitch: clamp(k('Space') + k('ArrowDown') - k('ShiftLeft') - k('ShiftRight') - k('ArrowUp'), -1, 1), roll: clamp(k('KeyD') + k('ArrowRight') - k('KeyA') - k('ArrowLeft'), -1, 1), yaw: k('KeyX') - k('KeyZ') };
-    if (isPressed('lift')) want.pitch = 1;
+    const k = c => (held.has(c) ? 1 : 0), cs = state.plane?.spec.type === 'cessna', roll = clamp(k('KeyD') + k('ArrowRight') - k('KeyA') - k('ArrowLeft'), -1, 1);
+    // v110.102 (Cessna only): S pulls the nose up, W pushes it down (a little less firmly), A / D bank, Shift / Ctrl move the throttle
+    const want = cs ? { pitch: .7 * clamp(k('KeyS') + k('ArrowDown'), 0, 1) - .42 * clamp(k('KeyW') + k('ArrowUp'), 0, 1), roll: .65 * roll, yaw: k('KeyX') - k('KeyZ') }
+      : { pitch: clamp(k('Space') + k('ArrowDown') - k('ShiftLeft') - k('ShiftRight') - k('ArrowUp'), -1, 1), roll, yaw: k('KeyX') - k('KeyZ') };
+    if (!cs && isPressed('lift')) want.pitch = 1;
     for (const a of ['pitch', 'roll', 'yaw']) { const rate = want[a] ? 2.8 : 5; joy[a] += clamp(want[a] - joy[a], -rate * dt, rate * dt); }
-    const out = { pitch: joy.pitch, roll: joy.roll, yaw: joy.yaw, gas: k('KeyW') || (isPressed('gas') && !k('ArrowUp') ? 1 : 0), reverse: k('KeyS') || (isPressed('reverse') && !k('ArrowDown') ? 1 : 0), brake: k('KeyB') || isPressed('handbrake') && !k('ShiftLeft') && !k('ShiftRight') ? 1 : 0, trim: k('Period') - k('Comma') };
+    const out = { pitch: joy.pitch, roll: joy.roll, yaw: joy.yaw + (cs ? .25 * joy.roll : 0), gas: cs ? k('ShiftLeft') || k('ShiftRight') || (isPressed('gas') && !k('KeyW') && !k('ArrowUp') ? 1 : 0) : k('KeyW') || (isPressed('gas') && !k('ArrowUp') ? 1 : 0), reverse: cs ? k('ControlLeft') || k('ControlRight') || (isPressed('reverse') && !k('KeyS') && !k('ArrowDown') ? 1 : 0) : k('KeyS') || (isPressed('reverse') && !k('ArrowDown') ? 1 : 0), brake: k('KeyB') || isPressed('handbrake') && !k('ShiftLeft') && !k('ShiftRight') ? 1 : 0, trim: k('Period') - k('Comma') };
     if (stick.id !== null) { out.roll = stick.x; out.pitch = -stick.y; }
     const pad = navigator.getGamepads?.()?.find(g => g && g.connected);
     if (pad) { const dz = v => Math.abs(v || 0) < .08 ? 0 : v; out.roll = dz(pad.axes[0]) || out.roll; out.pitch = dz(pad.axes[1]) || out.pitch; out.yaw = dz(pad.axes[2]) || out.yaw; out.gas = (pad.buttons[7]?.value > .1 ? 1 : 0) || out.gas; out.reverse = (pad.buttons[6]?.value > .1 ? 1 : 0) || out.reverse; }
+    if (cs) cessnaAim(dt, state.plane.p, want, out);
     out.steer = clamp(out.yaw + out.roll, -1, 1);
     return out;
+  }
+  /* v110.102 (Cessna only): the mouse moves an aim point and the aircraft banks and pulls toward it (the Atoll Aces way: the
+   * mouse is not the stick). A / D or S / W take their own axis back at once. Once the aim is reached, or A / D is let go,
+   * the bank is held (aim.hold, radians, + right wing down) until you change it. Airborne only; on the ground A / D steer. */
+  const aim = { on: false, h: 0, p: 0, at: 0, dx: 0, dy: 0, hold: 0, gamma: 0, gl: false }, wrapPi = a => Math.atan2(Math.sin(a), Math.cos(a));
+  const aimReset = () => { Object.assign(aim, { on: false, dx: 0, dy: 0, hold: 0, gamma: 0, gl: false }); if (aimDot) aimDot.hidden = true; };
+  let aimDot = null;
+  function cessnaAim(dt, p, want, out) {
+    const bank = -p.roll, keys = want.roll || want.pitch;
+    if ((aim.dx || aim.dy) && !p.onGround && !keys && p.assist !== false) {
+      if (!aim.on) { aim.on = true; aim.h = p.heading; aim.p = p.pitch; }
+      aim.h = p.heading + clamp(wrapPi(aim.h - aim.dx * .003 * lookSensitivity() - p.heading), -1.1, 1.1); aim.p = clamp(aim.p - aim.dy * .003 * lookSensitivity() * lookY(), p.pitch - .8, p.pitch + .8);
+    }
+    aim.dx = aim.dy = 0;
+    if (keys || p.onGround || p.assist === false) aim.on = false;
+    if (want.pitch || p.onGround) aim.gl = false;   // W / S or the ground end a held climb
+    if (want.roll && p.assist !== false && out.roll * bank > 0 && Math.abs(bank) > 1) out.roll = 0;   // under the assist a held key stops short of a 57 degree bank
+    if (want.roll) aim.hold = bank;                                          // the frame the key lets go is the bank it keeps (the touch stick and a pad are as before)
+    if (aim.on) {
+      const eh = wrapPi(aim.h - p.heading), ep = aim.p - p.pitch;
+      aim.hold = -clamp(eh * 2.2, -.6, .6);                              // bank toward the aim (p.roll is the other way round)
+      aim.gl = true;
+      if (Math.abs(eh) < .03 && Math.abs(ep) < .04 && performance.now() - aim.at > 400) { aim.on = false; aim.hold = bank; }
+    }
+    if (!p.onGround && p.assist !== false) out.hold = aim.hold;
+    aim.gamma = clamp(aim.p - (p.alpha || 0), -.35, .35);   // the assist flies the climb or descent that holds the nose on the aim's pitch, like the bank
+    if (!p.onGround && p.assist !== false && aim.gl && !out.pitch) out.gamma = aim.gamma;
+    aimMarker(aim.on && !p.onGround, p);
+  }
+  const aimAt = new pc.Vec3();
+  function aimMarker(show, p) {
+    if (!show) { if (aimDot) aimDot.hidden = true; return; }
+    if (!aimDot) { aimDot = document.createElement('i'); aimDot.style.cssText = 'position:fixed;width:14px;height:14px;margin:-7px 0 0 -7px;border:2px solid #fff;border-radius:50%;box-shadow:0 0 6px #000;pointer-events:none;z-index:5'; document.body.append(aimDot); }
+    const c = Math.cos(aim.p), s = camera.camera.worldToScreen(aimAt.set(p.x + Math.sin(aim.h) * c * 400, gy(p.x, p.z) + p.y + Math.sin(aim.p) * 400, p.z + Math.cos(aim.h) * c * 400)), r = canvas.getBoundingClientRect();
+    aimDot.hidden = s.z < 0; aimDot.style.left = r.left + s.x + 'px'; aimDot.style.top = r.top + s.y + 'px';
   }
   function cycleFlaps() { const p = state.plane?.p; if (!p) return; p.flap = p.flap >= 1 ? 0 : p.flap >= .5 ? 1 : .5; showBanner('Flaps', p.flap === 0 ? 'Up' : p.flap < 1 ? 'Take-off' : 'Landing', 1.2); }
   function toggleGear() { const P = state.plane; if (!P || P.spec.type === 'cessna' || P.spec.type === 'suit') { if (P) showBanner('Gear', 'Fixed gear', 1.2); return; } if (P.p.onGround) return; P.manualGear = true; P.p.gearDown = P.p.gearDown === false; showBanner('Gear', P.p.gearDown ? 'Down' : 'Up', 1.2); }
@@ -2070,6 +2109,7 @@ async function boot() {
   addEventListener('mousemove', e => {
     if (!mouseLookOn() || mouseLook.drag || (!locked() && e.target !== canvas)) return;
     const dx = e.movementX || 0, dy = e.movementY || 0; if (!dx && !dy) return;
+    if (state.plane?.spec.type === 'cessna') { aim.dx += dx; aim.dy += dy; aim.at = performance.now(); return; }
     mouseLook.yaw -= dx * .0035 * lookSensitivity(); mouseLook.pitch = clamp(mouseLook.pitch - dy * .003 * lookSensitivity() * lookY(), -1.2, 1.2); mouseLook.movedAt = performance.now();
   });
   addEventListener('pointermove', e => {
@@ -2281,7 +2321,7 @@ async function boot() {
     if ((dev.hitboxes || overlay.on) && state.place === 'roam') overlay.draw({ state, player, cars: traffic.slice(0, trafficCount), parked: parked.filter(c => c.slot), force: dev.hitboxes });
     { // the v109 HUD: speed, gear, revs, boost (or the Roadster's jet tank)
       const on = state.mode === 'driving' && !free.enabled; hud109.setDriving(on);
-      ui.apply(state.plane ? 'plane' : state.boat ? (state.boat.wake ? 'wake' : state.boat.spec.type === 'sail' ? 'sail' : 'boat') : state.place === 'track' && state.mode === 'driving' ? 'f1' : 'car');
+      ui.apply(state.plane ? (state.plane.spec.type === 'cessna' ? 'cessna' : 'plane') : state.boat ? (state.boat.wake ? 'wake' : state.boat.spec.type === 'sail' ? 'sail' : 'boat') : state.place === 'track' && state.mode === 'driving' ? 'f1' : 'car');
       if (on && state.plane) { const p = state.plane.p; hud109.update({ value: Math.round(p.v * 1.944), unit: 'KN', gearText: p.onGround ? 'G' : state.plane.gearT > .5 ? '▼' : '▲', rev: p.spool ?? p.throttle, boost: p.throttle * 100, label: 'THROTTLE', text: `ALT ${Math.round(p.y * 3.281)} FT · ${p.onGround ? 'ON THE GROUND' : p.stalled ? 'STALL' : p.warn ? 'STALL WARNING' : 'FLYING'} · ASSIST ${p.assist === false ? 'OFF' : 'ON'}` }); }
       else if (on && state.boat) { const b = state.boat.b, sail = state.boat.spec.type === 'sail', st = sail ? sailState(b) : null;
         hud109.update({ value: Math.round(Math.abs(b.u) * (state.boat.wake ? 3.6 : 1.944)), unit: state.boat.wake ? 'KM/H' : 'KN', gearText: b.u < -.2 ? 'R' : sail ? '⛵' : 'F', rev: Math.min(1, Math.abs(b.u) / state.boat.spec.top), boost: sail ? st.drive * 100 : Math.min(100, Math.abs(b.u) / state.boat.spec.top * 100), label: sail ? 'SAIL DRIVE' : 'SPEED', text: sail ? `${st.point.toUpperCase()} · ${st.trim.toUpperCase()}` : fish.state !== 'idle' ? 'LINE OUT' : Math.abs(b.u) < 1.2 ? 'STOPPED · FISH WITH SPACE' : 'UNDER WAY' }); }
@@ -2354,7 +2394,7 @@ async function boot() {
     globalThis.__groveDebug = {
       app, camera, state, data, design, raster, world, terrain, beginPrecision, beginLoop, leaveActivity, inActivity, get activities() { return activities; }, get phase2() { return phase2; }, setPlayer, get garagePlayer() { return garagePlayer; }, traffic, lap, run, roadGraph, parked, HX, walkers, slots, get player() { return player; }, get swaps() { return swaps; }, get builtCars() { return playerCache.size; },
       get trafficCount() { return trafficCount; },
-      setAuto(v) { auto = v; }, input: () => input(), hitWalker, overlay, mouseLook,
+      setAuto(v) { auto = v; }, input: () => input(), hitWalker, overlay, mouseLook, aim,
       freeCam(x, y, z, yaw, pitch) { if (!free.enabled) byId('freeCamera').click(); free.position.set(x, y, z); free.yaw = yaw; free.pitch = pitch; }, ragdolls, heightMap, jetFloor, driveOut, enterGarage, enterHighway, enterGarageDriving, leaveBay, commitMods, pickCar, get mods() { return mods; }, get showroom() { return showroom; }, get doorOpen() { return doorOpen; }, returnToGrove, startEndless, swapCar, setPose,
       startTrack, get tracks() { return tracks; }, get race() { return race; }, get challenge() { return challenge; }, get buoys() { return buoys; }, startBuoys, toggleAssist, changeCamera, ui, startPark, startRide, park, get ride() { return state.ride; }, transform, bot, f1lap, launchPlane, leavePlane, openHangar, get airport() { return airportAt; }, launchBoat, leaveBoat, cycleFlaps, toggleGear, openMarina, get marina() { return marinaAt; }, fish, get ports() { return ports; }, setPort(i) { portAt = ports[i].m; }, startTow, letGo, tow, waterSide,
       teleport(x, z, h, speed = 0) { setPose(x, z, h, speed); chaseYaw = null; },

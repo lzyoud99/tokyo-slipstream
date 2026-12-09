@@ -21,6 +21,8 @@ export const MODE_UI = {
   f1: { speed: 'SPEED', unit: null, keys: [`${K('W')} THROTTLE`, `${K('S')} BRAKE`, `${K('A')}${K('D')} STEER`, `${K('R')} RESET (VOIDS THE LAP)`, `${K('C')} VIEW`, `${K('ESC')} MODES`],
     touch: { gas: 'Throttle', reverse: 'Brake', lift: null, handbrake: null, boost: null, use: null, fish: null }, stick: 'steer' }
 };
+// v110.102: the Cessna's own keys (the mouse steers); everything else about the plane mode is shared
+MODE_UI.cessna = { ...MODE_UI.plane, keys: [`MOUSE STEER`, `${K('S')} PULL ${K('W')} PUSH`, `${K('A')}${K('D')} BANK`, `${K('SHIFT')}${K('CTRL')} THROTTLE`, `${K('Z')}${K('X')} RUDDER`, `${K('V')} FLAPS`, `${K('B')} BRAKES`, `${K('L')} ASSIST`, `${K('C')} VIEW`] };
 export function modeUI(doc = document) {
   let last = null, strip = null;
   const label = doc.querySelector('.speed-wrap .hud-label'), car = label?.textContent || 'GROUND SPEED';
