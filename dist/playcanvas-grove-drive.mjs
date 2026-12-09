@@ -12,6 +12,7 @@ import { BOATS, buildBoat, boatStep, fishPress, fishTick, WATER_Y, WIND, sailSta
 import { AIRCRAFT, buildAircraft, planeStep, flightClass } from './grove-aircraft.mjs';
 import { craftAudio } from './grove-craft-audio.mjs';
 import { sorted, navLights, buildCockpit } from './grove-aircraft-dress.mjs';   // v110.101
+import { loadExt } from './grove-aircraft-ext.mjs';   // v110.103
 import { WAKEBOARD, ROPE, buildDolphin, dolphinPose, buildWakeboarder, towTarget, wakeStep } from './grove-water-fun.mjs';
 import { buildHeightMap } from './grove-flight.mjs';
 import { updateJets, airborne, JETS } from './roadster-jets.mjs';
@@ -651,9 +652,20 @@ async function boot() {
         const dm = new pc.StandardMaterial(); dm.diffuse.set(.15, .16, .18); dm.opacity = .22; dm.blendType = pc.BLEND_NORMAL; dm.depthWrite = false; dm.cull = pc.CULLFACE_NONE; dm.update();
         const dg = new Geometry(); const n = 24, pts = Array.from({ length: n }, (_, k) => [Math.cos(k / n * Math.PI * 2) * made.propR, Math.sin(k / n * Math.PI * 2) * made.propR, 0]); dg.polygon(pts, '#202326', pts.map(() => [0, 0, 1]));
         e.disc = attach(app, 'Propeller disc ' + id, [[dg.mesh(app.graphicsDevice), dm]], e); e.disc.setLocalPosition(...made.propAt); e.propA = 0; }
-      e.fixedGear = !!made.fixedGear; planeMeshes.set(id, e); }
+      e.fixedGear = !!made.fixedGear; e.kinds = made.geometry.parts().map(([k]) => k); applyExt(e, id); planeMeshes.set(id, e); }
     return planeMeshes.get(id);
   }
+  /* v110.103: an imported model (grove-aircraft-ext.mjs) replaces the shaped body, glass and wheels once it has loaded; the lamps stay.
+   * Until then, or if the files are missing, the shaped model flies. */
+  const extModels = {};
+  function applyExt(e, id) {
+    const X = extModels[id]; if (!X || e.ext) return; e.ext = true;
+    // assigning meshInstances destroys the old ones (and their meshes), so hold the lamps' meshes and make new instances of them
+    const lamps = e.render.meshInstances.filter((_, i) => e.kinds[i] === 'light').map(mi => { mi.mesh.incRefCount(); return [mi.mesh, mi.material]; });
+    e.render.meshInstances = [...lamps, ...X.meshes].map(([m, s]) => new pc.MeshInstance(m, s)); e.render.castShadows = true;
+    if (e.gear) { e.gear.render.meshInstances = [new pc.MeshInstance(X.gear.mesh(app.graphicsDevice), material(.25))]; e.gear.setLocalPosition(0, X.top, 0); e.gear.render.castShadows = true; }
+  }
+  loadExt(pc, app.graphicsDevice, Geometry, './models/', 'f16').then(X => { extModels.f16 = X; for (const [id, e] of planeMeshes) applyExt(e, id); }, err => console.warn('F-16 model not loaded, the shaped one stays:', err.message));
   function launchPlane(id, chal = challenge ? 'again' : null) {
     if (!AIRCRAFT[id]) return;
     challenge = chal ? { phase: 'takeoff', best: challenge?.best ?? null } : null;
@@ -2394,7 +2406,7 @@ async function boot() {
     globalThis.__groveDebug = {
       app, camera, state, data, design, raster, world, terrain, beginPrecision, beginLoop, leaveActivity, inActivity, get activities() { return activities; }, get phase2() { return phase2; }, setPlayer, get garagePlayer() { return garagePlayer; }, traffic, lap, run, roadGraph, parked, HX, walkers, slots, get player() { return player; }, get swaps() { return swaps; }, get builtCars() { return playerCache.size; },
       get trafficCount() { return trafficCount; },
-      setAuto(v) { auto = v; }, input: () => input(), hitWalker, overlay, mouseLook, aim,
+      setAuto(v) { auto = v; }, input: () => input(), hitWalker, overlay, mouseLook, aim, extModels,
       freeCam(x, y, z, yaw, pitch) { if (!free.enabled) byId('freeCamera').click(); free.position.set(x, y, z); free.yaw = yaw; free.pitch = pitch; }, ragdolls, heightMap, jetFloor, driveOut, enterGarage, enterHighway, enterGarageDriving, leaveBay, commitMods, pickCar, get mods() { return mods; }, get showroom() { return showroom; }, get doorOpen() { return doorOpen; }, returnToGrove, startEndless, swapCar, setPose,
       startTrack, get tracks() { return tracks; }, get race() { return race; }, get challenge() { return challenge; }, get buoys() { return buoys; }, startBuoys, toggleAssist, changeCamera, ui, startPark, startRide, park, get ride() { return state.ride; }, transform, bot, f1lap, launchPlane, leavePlane, openHangar, get airport() { return airportAt; }, launchBoat, leaveBoat, cycleFlaps, toggleGear, openMarina, get marina() { return marinaAt; }, fish, get ports() { return ports; }, setPort(i) { portAt = ports[i].m; }, startTow, letGo, tow, waterSide,
       teleport(x, z, h, speed = 0) { setPose(x, z, h, speed); chaseYaw = null; },

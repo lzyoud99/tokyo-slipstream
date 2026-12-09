@@ -1,0 +1,10 @@
+# Imported models
+
+**Personal use only. Remove these before any public or paid release (or replace them with models you own or that are licensed for reuse).**
+
+| Aircraft | Files | Where it came from | Author / licence |
+|---|---|---|---|
+| F-16 | `dist/models/f16.aam`, `f16_paint.jpg`, `f16_normal.jpg`, `f16_rough.jpg`, `f16_pilot.jpg` | The Atoll Aces artifact (a friend's game), copied on the owner's instruction (2026-12-09) from its public page | A third-party 3D model, converted for that game. Atoll Aces credits its F-16C, F-22, MiG-29, F-15E, F/A-18 and F-35A as "third-party 3D models, converted for the game; all rights stay with their authors." The author and licence are **not known** from the artifact. |
+
+The files stay in this repository's git history even if they are later removed from the tree.
+Code: `dist/grove-aircraft-ext.mjs` (decoder and loader, ours), `tools/grove/aircraft-ext-test.mjs`.

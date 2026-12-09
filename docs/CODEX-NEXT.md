@@ -1,3 +1,9 @@
+## v110.103 — the F-16 is the Atoll Aces model (personal use only)
+
+The F-16's shaped body is replaced by the model pack from the Atoll Aces artifact (a third-party model, rights with its authors; see `docs/CREDITS-MODELS.md`; remove before any public release). Files: `dist/models/f16.aam` + four textures (about 0.7 MB). `dist/grove-aircraft-ext.mjs` decodes the pack (`decodeAam`, pure, tested by `tools/grove/aircraft-ext-test.mjs`) into the game's frame (a half turn about y: +z nose, metres, ground at y = 0) and builds PlayCanvas meshes with paint, normal and roughness maps; the pack has no landing gear, so legs and wheels are made from its measurements.
+- Hook: `applyExt` in `playcanvas-grove-drive.mjs` swaps the body, glass and wheels of the existing aircraft entity once the pack loads; the nav lamps, cockpit and flight model are unchanged. If the files are missing the shaped F-16 stays (checked).
+- Not done: control surfaces (ailerons, elevators, rudder) are in the pack as separate parts but do not move; no gear-retraction check in the air (the K key did nothing at 266 kn in the headless run, as with the shaped model); the other imported jets in the artifact are not ported (F-22, MiG-29, F-15E, F/A-18, F-35A).
+
 ## v110.102 — the Cessna flies with the mouse (one plane, controls only)
 
 **Scope.** Only the Cessna 172S changes. Every other aircraft keeps its v110.101 keys; the model, the cars and the rest are untouched.
