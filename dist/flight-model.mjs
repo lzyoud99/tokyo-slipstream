@@ -40,6 +40,7 @@ export const DATA = {
 };
 DATA.b727e = DATA.b727; DATA.starscream = { ...DATA.f15 }; DATA.batwing = J({ m: 7000, S: 55, b: 16, c: 4, mil: 90000, ab: 130000, fbw: true, gear: { nose: 3.3, main: -.8, track: 1.3 }, cgH: 1.8 });
 DATA.tjet = J({ m: 9000, S: 40, b: 15, c: 3, mil: 80000, CLa: 4.4, CLmax: 1.5, flapMax: 1.9, gear: { nose: 4.2, main: -1.05, track: 1.2 }, cgH: 1.6 });
+DATA.b2 = J({ m: 150000, S: 460, b: 52.4, c: 8.8, mil: 300000, vlapse: .3, fbw: true, pMax: 1.6, nMax: 3, aLim: 20, CLmax: 1.3, flapMax: 1.6, CD0: .014, e: .85, tail: 12, sinkMax: 4, gear: { nose: 6.5, main: -1.5, track: 2.8 }, cgH: 3.0 });   // v110.107
 export const FLAPS = [0, .5, 1];
 
 /* ---- small vector and quaternion help (q turns body vectors into world ones) ---- */

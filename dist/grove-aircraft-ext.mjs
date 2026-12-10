@@ -13,7 +13,7 @@ export function carve(part, box, hinge) {
   if (hinge) { const [a, b] = hinge, l = [0, 1, 2].map(j => b[j] - a[j]), h = Math.abs(l[1]) > Math.abs(l[0]) ? [1, 0, 0] : [0, 1, 0];
     let n = [l[1] * h[2] - l[2] * h[1], l[2] * h[0] - l[0] * h[2], l[0] * h[1] - l[1] * h[0]]; const k = Math.hypot(...n) * (n[2] > 0 ? -1 : 1); n = n.map(v => v / k);   // aft (-z) is inside
     pl.push([...n, n[0] * a[0] + n[1] * a[1] + n[2] * a[2]]); }
-  const { pos, nrm, uv, idx } = part, V = i => [pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2], nrm[i * 3], nrm[i * 3 + 1], nrm[i * 3 + 2], uv ? uv[i * 2] : 0, uv ? uv[i * 2 + 1] : 0];
+  const { pos, nrm, uv, idx } = part, K = part.k || 2, V = i => [pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2], nrm[i * 3], nrm[i * 3 + 1], nrm[i * 3 + 2], ...(uv ? uv.slice(i * K, i * K + K) : new Array(K).fill(0))];   // the extra attribute is the uv (k = 2) or a vertex colour (k = 4)
   const split = (poly, [nx, ny, nz, d]) => { const inn = [], out = [];
     for (let i = 0; i < poly.length; i++) { const p = poly[i], q = poly[(i + 1) % poly.length], sp = nx * p[0] + ny * p[1] + nz * p[2] - d, sq = nx * q[0] + ny * q[1] + nz * q[2] - d;
       (sp >= 0 ? inn : out).push(p); if ((sp >= 0) !== (sq >= 0)) { const t = sp / (sp - sq), v = p.map((x, j) => x + (q[j] - x) * t); inn.push(v); out.push(v); } }
@@ -26,11 +26,25 @@ export function carve(part, box, hinge) {
     if (rest.length > 2) cutP.push(rest);
   }
   const pack = (polys, base) => { const P = [], N = [], U = [], I = []; let n = base;
-    for (const poly of polys) { for (let i = 1; i < poly.length - 1; i++) for (const v of [poly[0], poly[i], poly[i + 1]]) { P.push(v[0], v[1], v[2]); const l = Math.hypot(v[3], v[4], v[5]) || 1; N.push(v[3] / l, v[4] / l, v[5] / l); U.push(v[6], v[7]); I.push(n++); } }
+    for (const poly of polys) { for (let i = 1; i < poly.length - 1; i++) for (const v of [poly[0], poly[i], poly[i + 1]]) { P.push(v[0], v[1], v[2]); const l = Math.hypot(v[3], v[4], v[5]) || 1; N.push(v[3] / l, v[4] / l, v[5] / l); U.push(...v.slice(6)); I.push(n++); } }
     return { P, N, U, I }; };
   const nb = pack(bodyP, pos.length / 3), cp = pack(cutP, 0);
   return { body: { pos: Float32Array.from([...pos, ...nb.P]), nrm: Float32Array.from([...nrm, ...nb.N]), uv: uv && Float32Array.from([...uv, ...nb.U]), idx: Uint32Array.from([...kept, ...nb.I]) },
     cut: { pos: Float32Array.from(cp.P), nrm: Float32Array.from(cp.N), uv: uv && Float32Array.from(cp.U), idx: Uint32Array.from(cp.I) } };
+}
+/* ?surfdebug in the page address paints every moving surface red, to check where each was cut */
+export const surfDebug = () => typeof location !== 'undefined' && /surfdebug/.test(location.search);
+export const debugRed = pc => { const m = new pc.StandardMaterial(); m.diffuse.set(1, 0, 0); m.useLighting = false; m.emissive.set(1, 0, 0); m.update(); return m; };
+/* A moving surface's vertices (a flat xyz array) become relative to its hinge (pivot pv, axis ax) and the gains g (radians per unit of elevator de, aileron da, rudder dr)
+ * are signed so that + is: elevator trailing edge up (pull), right aileron up and left down (roll right), rudder to the pilot's right (game right is -x).
+ * kind: elev, ail, rud, or stab (a whole stabilator: pitch plus a roll difference). R: the right-hand surface. */
+export function hingeSurface(P, pv, ax, kind, R) {
+  const k = Math.hypot(...ax), c = [0, 0, 0], g = { de: 0, da: 0, dr: 0 }; ax = ax.map(v => v / k);
+  for (let i = 0; i < P.length; i += 3) for (let j = 0; j < 3; j++) { P[i + j] -= pv[j]; c[j] += P[i + j] / (P.length / 3); }
+  const w = [ax[1] * c[2] - ax[2] * c[1], ax[2] * c[0] - ax[0] * c[2], ax[0] * c[1] - ax[1] * c[0]], tu = Math.sign(w[1]) || 1;   // axis x centroid: the way + moves the part's middle
+  if (kind === 'rud') g.dr = (Math.sign(-w[0]) || 1) * .5;
+  else { if (kind !== 'ail') g.de = tu * .44; if (kind !== 'elev') g.da = tu * (R ? 1 : -1) * (kind === 'ail' ? .35 : .2); }
+  return { pivot: pv, axis: ax, g };
 }
 export function decodeAam(u8, sc = [1, 1, 1], lift = 0, cuts = []) {
   const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
@@ -57,24 +71,16 @@ export function decodeAam(u8, sc = [1, 1, 1], lift = 0, cuts = []) {
   // vertices end up relative to its hinge, and g gives radians per unit of elevator (de), aileron (da) and rudder (dr), signed so that + is: elevator
   // trailing edge up (pull), right aileron up and left down (roll right), rudder to the pilot's right (game right is -x)
   const surfaces = {};
-  const surf = (n, pv, ax, kind) => {
-    const k = Math.hypot(...ax); ax = ax.map(v => v / k);
-    const P = parts[n].pos, c = [0, 0, 0], R = n.endsWith('R'), g = { de: 0, da: 0, dr: 0 };
-    for (let i = 0; i < P.length; i += 3) for (let j = 0; j < 3; j++) { P[i + j] -= pv[j]; c[j] += P[i + j] / (P.length / 3); }
-    const w = [ax[1] * c[2] - ax[2] * c[1], ax[2] * c[0] - ax[0] * c[2], ax[0] * c[1] - ax[1] * c[0]], tu = Math.sign(w[1]) || 1;   // axis x centroid: the way + moves the part's middle
-    if (kind === 'rud') g.dr = (Math.sign(-w[0]) || 1) * .5;
-    else { if (kind !== 'ail') g.de = tu * .44; if (kind !== 'elev') g.da = tu * (R ? 1 : -1) * (kind === 'ail' ? .35 : .2); }
-    surfaces[n] = { pivot: pv, axis: ax, g };
-  };
+  const surf = (n, pv, ax, kind) => { surfaces[n] = hingeSurface(parts[n].pos, pv, ax, kind, n.endsWith('R')); };
   for (const [n, s] of Object.entries(m.surfaces || {})) if (parts[n]) surf(n, flip(s.pivot), [-s.axis[0], s.axis[1], -s.axis[2]], n.startsWith('elev') ? 'elev' : n === 'rudder' ? 'rud' : 'ail');
   for (const c of cuts) { const r = carve(parts.body, c.box, c.hinge); if (!r.cut.idx.length) continue; parts.body = { ...parts.body, ...r.body }; parts[c.name] = r.cut; surf(c.name, c.pivot, c.axis, c.kind); }
   return { parts, box, top, surfaces, meta: { len: m.realLen * sc[2], gear: (m.gear || []).map(g => ({ ...g, x: -g.x * sc[0], z: -g.z * sc[2] })), nozzles: (m.nozzles || []).map(z => { const [x, y, zz] = flip([z.x, z.y, z.z]); return { x, y, z: zz, r: z.r * sc[0] }; }) } };
 }
 
 /* game aircraft id -> model pack (the F-16's is the small one with its own paint, roughness and pilot maps; the others are colour + normal + orm, roughness in g and metalness in b) */
-export const EXT_PACKS = { f16: 'f16', fa18: 'f18n', f15: 'f15n', f22: 'f22', f35: 'f35', a10: 'a10', starscream: 'f15n', batwing: 'b2' };
+export const EXT_PACKS = { f16: 'f16', fa18: 'f18n', f15: 'f15n', f22: 'f22', f35: 'f35', a10: 'a10', starscream: 'f15n', b2: 'b2' };
 /* per game aircraft: tint (the paint map's multiplier), sc (x, y, z squeeze to the game's span, height and length), lift (belly clearance for a pack
- * that has no landing gear), gear (wheels for such a pack: {nose,x,z,r,w}). The Batwing is the B-2 squeezed (51 m span to 16, 21 m long to 11). */
+ * that has no landing gear), gear (wheels for such a pack: {nose,x,z,r,w}).  */
 /* the moving surfaces cut out of a body (carve): both sides from one description in the left (+x) half; box = [x0, x1, y0, y1, z0, z1], hinge = two points of the hinge line
  * (what is aft of it moves), pivot and axis = what it turns about; kind: stab (whole stabilator: pitch and roll), elev, ail, rud. Found from top views of each model. */
 const pair = (base, kind, box, hinge, pivot, axis) => [['L', 1], ['R', -1]].map(([sd, m]) => ({ name: base + sd, kind, box: m > 0 ? box : [-box[1], -box[0], box[2], box[3], box[4], box[5]],
@@ -83,8 +89,24 @@ const F15 = { cuts: [...pair('stab', 'stab', [1.7, 4.5, 2.0, 2.6, -9.8, -6.2], n
   ...pair('ail', 'ail', [3.2, 6.7, 1.9, 3.0, -6.0, -3.0], [[3.2, 2.5, -4.4], [6.4, 2.5, -4.4]], [3.2, 2.5, -4.4], [1, 0, 0]),
   ...pair('rud', 'rud', [1.4, 2.2, 2.7, 6.0, -9.0, -5.5], [[1.7, 2.8, -7.4], [1.7, 5.7, -7.7]], [1.7, 2.8, -7.4], [0, 1, -.1])] };
 /* per game aircraft: tint (the paint map's multiplier), sc (x, y, z squeeze to the game's span, height and length), lift (belly clearance for a pack
- * that has no landing gear), gear (wheels for such a pack: {nose,x,z,r,w}), cuts (surfaces). The Batwing is the B-2 squeezed (51 m span to 16, 21 m long to 11). */
+ * that has no landing gear), gear (wheels for such a pack: {nose,x,z,r,w}), cuts (surfaces).  */
+/* the shaped aircraft (no pack) get the same cut out of their own body: found from the same kind of top and side views */
+const C727 = [...pair('ail', 'ail', [10.4, 16.6, 2.4, 4.4, -6.5, -1.5], [[10.5, 3.2, -2.43], [16.2, 3.2, -4.33]], [10.5, 3.2, -2.43], [5.7, 0, -1.9]),
+  ...pair('elev', 'elev', [.6, 5.6, 9.2, 11.5, -22.5, -17.4], [[.6, 10.3, -20.0], [5.2, 10.3, -20.0]], [.6, 10.3, -20.0], [1, 0, 0]),
+  ...pair('rud', 'rud', [-.6, .6, 6.0, 10.6, -21.5, -14.0], [[0, 6, -16.0], [0, 10, -19.0]], [0, 6, -16.0], [0, 4, -3]).slice(0, 1)];
+export const SHAPED_CUTS = {
+  cessna: [...pair('ail', 'ail', [2.4, 5.6, 1.6, 3.0, .2, 1.4], [[2.6, 2.3, 1.1], [5.3, 2.3, 1.1]], [2.6, 2.3, 1.1], [1, 0, 0]),
+    ...pair('elev', 'elev', [.3, 1.9, .6, 2.0, -4.1, -2.9], [[.3, 1.4, -3.45], [1.8, 1.4, -3.45]], [.3, 1.4, -3.45], [1, 0, 0]),
+    ...pair('rud', 'rud', [-.4, .4, 1.3, 3.0, -4.3, -2.9], [[0, 1.4, -3.55], [0, 2.7, -3.85]], [0, 1.4, -3.55], [0, 1.3, -.3]).slice(0, 1)],
+  b727: C727, b727e: C727,
+  tjet: [...pair('ail', 'ail', [3.5, 7.9, 1.2, 3.4, 1.4, 3.6], [[3.5, 2.4, 2.7], [7.6, 2.4, 2.7]], [3.5, 2.4, 2.7], [1, 0, 0]),
+    ...pair('elev', 'elev', [.4, 3.8, 1.2, 3.4, -7.4, -5.0], [[.4, 2.4, -6.1], [3.6, 2.4, -6.1]], [.4, 2.4, -6.1], [1, 0, 0]),
+    ...pair('rud', 'rud', [-.4, .4, 2.8, 6.2, -7.6, -3.8], [[0, 3.0, -5.9], [0, 5.6, -6.4]], [0, 3.0, -5.9], [0, 2.6, -.5]).slice(0, 1)],
+};
 export const EXT_OPT = {
+  // the B-2 pack has no landing gear: lifted so the belly clears, with wheels from here; elevons cut out of the trailing edge
+  b2: { lift: 1.2, gear: [{ nose: true, x: 0, z: 6.5, r: .45, w: .3 }, { x: -2.8, z: -1.5, r: .55, w: .35 }, { x: 2.8, z: -1.5, r: .55, w: .35 }],
+    cuts: pair('ail', 'ail', [14.2, 27.5, .8, 4.8, -10.8, -1.9], [[14.2, 2.6, -4.0], [24.5, 2.6, -8.3]], [14.2, 2.6, -4.0], [10.3, 0, -4.3]) },
   f15: F15, starscream: { ...F15, tint: [.78, .84, 1.08] },
   f22: { cuts: [...pair('stab', 'stab', [1.7, 4.7, 1.7, 2.5, -9.8, -5.75], null, [2.2, 2.1, -6.7], [1, 0, 0]),
     ...pair('ail', 'ail', [3.6, 6.9, 1.6, 2.7, -5.6, -2.0], [[3.6, 2.1, -4.0], [6.4, 2.1, -2.8]], [3.6, 2.1, -4.0], [2.8, 0, 1.2]),
@@ -98,16 +120,14 @@ export const EXT_OPT = {
   a10: { cuts: [...pair('elev', 'elev', [.9, 3.3, 1.7, 3.1, -8.2, -5.8], [[.9, 2.4, -7.2], [3.0, 2.4, -7.2]], [.9, 2.4, -7.2], [1, 0, 0]),
     ...pair('rud', 'rud', [2.6, 3.4, 3.2, 5.2, -7.6, -5.4], [[3.0, 3.2, -6.9], [3.0, 4.9, -6.9]], [3.0, 3.2, -6.9], [0, 1, 0]),
     ...pair('ail', 'ail', [5.0, 8.9, 1.7, 3.4, -2.0, 1.2], [[5.0, 2.5, -.4], [8.6, 2.5, -.4]], [5.0, 2.5, -.4], [1, 0, 0])] },
-  batwing: { sc: [.31, .85, .52], lift: 1.1, gear: [{ nose: true, x: 0, z: 4, r: .3, w: .2 }, { x: -1.5, z: -1.2, r: .4, w: .24 }, { x: 1.5, z: -1.2, r: .4, w: .24 }],
-    cuts: pair('ail', 'ail', [4.4, 8.4, .3, 3.0, -5.6, -1.0], [[4.4, 2.3, -2.1], [7.6, 2.3, -4.3]], [4.4, 2.3, -2.1], [3.2, 0, -2.2]) },
 };
 /* one plane's meshes: [mesh, material] pairs for the body, glass and pilot, and the wheels as a vertex-coloured Geometry */
 export async function loadExt(pc, device, Geometry, base, id = 'f16') {
   const pack = EXT_PACKS[id], small = pack === 'f16', O = EXT_OPT[id] || {};
   const get = async f => { const r = await fetch(base + f); if (!r.ok) throw new Error(f + ' ' + r.status); return r; };
   const D = decodeAam(new Uint8Array(await (await get(pack + '.aam')).arrayBuffer()), O.sc, O.lift, O.cuts); if (O.gear) D.meta.gear = O.gear;   // already in the game's frame
-  const tex = async (f, srgb) => { const blob = await (await get(f)).blob(), img = await createImageBitmap(blob, { imageOrientation: 'none' });   // three's loader flips; so do we
-    const t = new pc.Texture(device, { name: f, format: srgb ? pc.PIXELFORMAT_SRGBA8 : pc.PIXELFORMAT_RGBA8, mipmaps: true, minFilter: pc.FILTER_LINEAR_MIPMAP_LINEAR, magFilter: pc.FILTER_LINEAR, anisotropy: 8, flipY: true });
+  const tex = async (f, srgb) => { const blob = await (await get(f)).blob(), img = await createImageBitmap(blob, { imageOrientation: 'flipY' });   // three's loader flips (v = 0 is the bottom); WebGL's own flip does not apply to an ImageBitmap, so flip it here
+    const t = new pc.Texture(device, { name: f, format: srgb ? pc.PIXELFORMAT_SRGBA8 : pc.PIXELFORMAT_RGBA8, mipmaps: true, minFilter: pc.FILTER_LINEAR_MIPMAP_LINEAR, magFilter: pc.FILTER_LINEAR, anisotropy: 8, flipY: false });
     t.setSource(img); return t; };
   const [paint, nrmT, rough, pilotT] = await Promise.all(small ? [tex('f16_paint.jpg', true), tex('f16_normal.jpg', false), tex('f16_rough.jpg', false), tex('f16_pilot.jpg', true)] : [tex(pack + '_color.jpg', true), tex(pack + '_normal.jpg', false), tex(pack + '_orm.jpg', false), null]);
   const skin = new pc.StandardMaterial(); skin.diffuse.set(...(O.tint || [1, 1, 1])); skin.diffuseMap = paint; skin.normalMap = nrmT; skin.bumpiness = 1; skin.useMetalness = true; skin.metalness = small ? .3 : 1; skin.glossMap = rough; skin.glossMapChannel = small ? 'r' : 'g'; skin.glossInvert = true; skin.gloss = 1; skin.useSkybox = false;
@@ -121,8 +141,7 @@ export async function loadExt(pc, device, Geometry, base, id = 'f16') {
     const m = new pc.Mesh(device); m.setPositions(p.pos); m.setNormals(p.nrm); if (p.uv) { m.setUvs(0, p.uv); m.setVertexStream(pc.SEMANTIC_TANGENT, pc.calculateTangents(Array.from(p.pos), Array.from(p.nrm), Array.from(p.uv), Array.from(p.idx)), 4); }
     m.setIndices(p.idx); m.update(pc.PRIMITIVE_TRIANGLES); return [name, m, mat[name] || skin]; });
   const meshes = all.filter(([n]) => n !== 'gear' && n !== 'gearUp' && !D.surfaces[n]).map(([, m, s]) => [m, s]), gm = all.find(([n]) => n === 'gear'), du = all.find(([n]) => n === 'gearUp');
-  const dbg = typeof location !== 'undefined' && /surfdebug/.test(location.search), red = new pc.StandardMaterial();   // ?surfdebug paints the moving surfaces red
-  red.diffuse.set(1, 0, 0); red.useLighting = false; red.emissive.set(1, 0, 0); red.update();
+  const dbg = surfDebug(), red = dbg && debugRed(pc);
   const surfs = all.filter(([n]) => D.surfaces[n]).map(([n, m, s]) => ({ mesh: m, mat: dbg ? red : s, ...D.surfaces[n] }));
   // the burner flame: a unit cone, base at the nozzle (radius 1), pointing aft; the game scales it with the throttle. The A-10's turbofans have none.
   const cg = new pc.ConeGeometry({ baseRadius: 1, peakRadius: 0, height: 1, heightSegments: 1, capSegments: 12 }); for (let i = 1; i < cg.positions.length; i += 3) cg.positions[i] += .5;

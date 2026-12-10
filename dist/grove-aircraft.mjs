@@ -15,6 +15,7 @@ export const AIRCRAFT = {
   f22: { name: 'F-22', group: 'Military', L: 18.9, span: 13.6, H: 5.1, type: 'stealth', tails: 2, engines: 2, top: 330, rotate: 72, stall: 55, col: '#7f878e' },
   f35: { name: 'F-35', group: 'Military', L: 15.7, span: 10.7, H: 4.4, type: 'stealth', tails: 2, engines: 1, top: 290, rotate: 70, stall: 56, col: '#6f767c' },
   a10: { name: 'A-10 Warthog', group: 'Military', L: 16.3, span: 17.5, H: 4.5, type: 'a10', tails: 2, engines: 2, top: 190, rotate: 55, stall: 42, col: '#6b736f' },
+  b2: { name: 'B-2 Spirit', group: 'Military', L: 21.0, span: 52.4, H: 4.7, type: 'stealth', tails: 0, engines: 2, top: 270, rotate: 75, stall: 58, col: '#3a3d42' },   // v110.107: the Atoll Aces B-2 model (grove-aircraft-ext.mjs)
   b727: { name: 'Boeing 727 (private)', group: 'Civilian', L: 40.6, span: 32.9, H: 10.4, type: 'airliner', tails: 1, engines: 3, top: 250, rotate: 72, stall: 60, col: '#eef0f2', stripe: '#2c4a7a' },
   cessna: { name: 'Cessna 172S Skyhawk', group: 'Civilian', L: 8.3, span: 11.0, H: 2.7, type: 'cessna', tails: 1, engines: 1, top: 65, rotate: 28, stall: 24, col: '#f4f5f2', stripe: '#c3202b' },
   b727e: { name: 'Boeing 727 · Epstein jet', group: 'Civilian', L: 40.6, span: 32.9, H: 10.4, type: 'airliner', tails: 1, engines: 3, top: 250, rotate: 72, stall: 60, col: '#f4f5f6', stripe: '#1b2a4a', stripe2: '#8a9bb0' },

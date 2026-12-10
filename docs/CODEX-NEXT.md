@@ -1,3 +1,11 @@
+## v110.107 — B-2 in the hangar, texture flip fixed, shaped aircraft get cut-out control surfaces
+
+- Texture fix (all Atoll Aces models): the user saw misaligned textures. Cause: `createImageBitmap(..., {imageOrientation:'none'})` plus `flipY: true`, but WebGL ignores UNPACK_FLIP_Y for an ImageBitmap, so v was upside down. Now the bitmap is flipped at creation (`imageOrientation:'flipY'`) and the texture's `flipY` is false. The F-35 in particular looked like a texture atlas before and is a plain jet now.
+- B-2 Spirit is its own aircraft (`AIRCRAFT.b2`, `DATA.b2` in flight-model: 150 t, 52 m span, fly-by-wire, 300 kN, no afterburner; hangar group Military), full size, pack `b2`, belly lifted 1.2 m with wheels from `EXT_OPT.b2.gear`, one elevon cut per side. The user said the B-2 is not the Batwing: the Batwing stays the shaped model (v110.106's B-2-as-Batwing is reverted). Flight numbers are a first guess; fly it.
+- The 727 (and the Epstein 727), the Cessna and the T-Jet have their ailerons, elevators and rudder cut out of their own paint in `planeEntity` (`SHAPED_CUTS`, same `carve` and `hingeSurface` as the packs; here the carve works on vertex colours). Found from top and side views, checked with `?surfdebug`. The A6M Zero is another session's and has none yet.
+- `EXT_OPT` keeps `sc` (squeeze) and `lift`, `gear` options for packs without gear.
+- Open, from the user: the T-Jet is meant to be the Teen Titans' jet (the shaped one is a plain rectangular wing; needs a reference: comics, 2003 series or Teen Titans Go!); the 727 "looks bad" (a plain tube with swept wings: no windows, livery, proper engines or tail) and needs a remodel.
+
 ## v110.106 — Batwing and Starscream use packs; control surfaces cut out of the five jets
 
 - Batwing = the B-2 pack squeezed to the game's span 16 / length 11 (`EXT_OPT.sc`, normals follow the inverse scale), lifted off the ground (`lift`) and given wheels from `EXT_OPT.gear`. Starscream = the F-15 pack with a tint. Both go through the same loader.

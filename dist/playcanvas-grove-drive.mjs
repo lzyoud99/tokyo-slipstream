@@ -12,7 +12,7 @@ import { BOATS, buildBoat, boatStep, fishPress, fishTick, WATER_Y, WIND, sailSta
 import { AIRCRAFT, buildAircraft, planeStep, flightClass } from './grove-aircraft.mjs';
 import { craftAudio } from './grove-craft-audio.mjs';
 import { sorted, navLights, buildCockpit } from './grove-aircraft-dress.mjs';   // v110.101
-import { loadExt, EXT_PACKS } from './grove-aircraft-ext.mjs';   // v110.106
+import { loadExt, EXT_PACKS, SHAPED_CUTS, carve, hingeSurface, surfDebug, debugRed } from './grove-aircraft-ext.mjs';   // v110.107
 import { WAKEBOARD, ROPE, buildDolphin, dolphinPose, buildWakeboarder, towTarget, wakeStep } from './grove-water-fun.mjs';
 import { buildHeightMap } from './grove-flight.mjs';
 import { updateJets, airborne, JETS } from './roadster-jets.mjs';
@@ -642,8 +642,19 @@ async function boot() {
   const craft = craftAudio();   // v110.95: jet, propeller and outboard sounds (the car engine goes quiet meanwhile)
   function planeEntity(id) {
     if (!planeMeshes.has(id)) { const made = buildAircraft(sorted(Geometry), AIRCRAFT[id]); navLights(made.geometry, AIRCRAFT[id]);
+      // v110.107: the shaped aircraft's moving surfaces are cut out of their own paint (carve, grove-aircraft-ext.mjs)
+      const moving = [];
+      for (const c of SHAPED_CUTS[id] || []) for (const [kind, g] of made.geometry.parts()) {
+        if (kind !== 'paint') continue;
+        const r = carve({ pos: g.positions, nrm: g.normals, uv: g.colors, k: 4, idx: g.indices }, c.box, c.hinge); if (!r.cut.idx.length) continue;
+        g.positions = r.body.pos; g.normals = r.body.nrm; g.colors = r.body.uv; g.indices = r.body.idx;
+        const s = new Geometry(); s.positions = r.cut.pos; s.normals = r.cut.nrm; s.colors = r.cut.uv; s.indices = r.cut.idx;
+        moving.push({ ...hingeSurface(s.positions, c.pivot, c.axis, c.kind, c.name.endsWith('R')), geo: s, kind });
+      }
       const meshes = G => G.parts().map(([kind, g]) => [g.mesh(app.graphicsDevice), carSurface(kind)]);
       const e = attach(app, 'Aircraft ' + id, meshes(made.geometry), app.root); e.render.castShadows = true; e.enabled = false;
+      const red = surfDebug() && debugRed(pc);
+      e.surfs = moving.map(s => { const c = attach(app, 'Surface ' + id, [[s.geo.mesh(app.graphicsDevice), red || carSurface(s.kind)]], e); c.setLocalPosition(...s.pivot); c.render.castShadows = true; return { g: s.g, axis: new pc.Vec3(...s.axis), ent: c }; });
       e.cockpit = attach(app, 'Cockpit ' + id, [[buildCockpit(Geometry, AIRCRAFT[id]).mesh(app.graphicsDevice), material(.25)]], e); e.cockpit.enabled = false;
       // v110.95: the landing gear hangs from its top, so scaling it down folds it into the aircraft
       if (made.gear.indices?.length) { e.gear = attach(app, 'Gear ' + id, meshes(made.gear), e); e.gear.setLocalPosition(0, made.gearH, 0); e.gear.render.castShadows = true; }
