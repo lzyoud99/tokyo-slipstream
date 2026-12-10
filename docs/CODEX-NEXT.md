@@ -1,3 +1,11 @@
+## v110.106 — Batwing and Starscream use packs; control surfaces cut out of the five jets
+
+- Batwing = the B-2 pack squeezed to the game's span 16 / length 11 (`EXT_OPT.sc`, normals follow the inverse scale), lifted off the ground (`lift`) and given wheels from `EXT_OPT.gear`. Starscream = the F-15 pack with a tint. Both go through the same loader.
+- `carve(part, box, hinge)` in `grove-aircraft-ext.mjs` cuts a surface out of the body mesh: triangles are clipped exactly at the hinge plane and the box (position, normal, uv interpolated), the piece aft of the hinge becomes its own part. `EXT_OPT[id].cuts` lists them per aircraft (stabilators, ailerons, rudders; A-10 elevators; Batwing elevons), found from top views. `?surfdebug` in the page URL paints them red.
+- Gains: each surface has `g = {de, da, dr}` (radians per unit); stabilators take pitch and a roll difference. `posePlane` sums them from `p.surf`.
+- Checked in headless flight: F-22 and Batwing surfaces follow the keys (roll moves left and right opposite, pull moves both). Hand-flying not done.
+- Not cut: flaps, the F-35 and F/A-18 stab roots are approximate; no hinge gaps are modelled (a deflected surface can show a thin gap).
+
 ## v110.105 — moving control surfaces, gear doors, burner flames, gear retraction checked
 
 - The F-16's aileron, elevator and rudder parts (the only pack with them separate) are hinged at the pack's pivots and driven by the flight model's `p.surf` (pull = elevator up ±25°, roll right = right aileron up and left down ±20°, rudder to the pilot's right ±29°). `decodeAam` returns `surfaces` (pivot, axis, signed gain); `aircraft-ext-test.mjs` checks the hinge sits on the part and the direction of each.

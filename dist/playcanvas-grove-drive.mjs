@@ -12,7 +12,7 @@ import { BOATS, buildBoat, boatStep, fishPress, fishTick, WATER_Y, WIND, sailSta
 import { AIRCRAFT, buildAircraft, planeStep, flightClass } from './grove-aircraft.mjs';
 import { craftAudio } from './grove-craft-audio.mjs';
 import { sorted, navLights, buildCockpit } from './grove-aircraft-dress.mjs';   // v110.101
-import { loadExt, EXT_PACKS } from './grove-aircraft-ext.mjs';   // v110.105
+import { loadExt, EXT_PACKS } from './grove-aircraft-ext.mjs';   // v110.106
 import { WAKEBOARD, ROPE, buildDolphin, dolphinPose, buildWakeboarder, towTarget, wakeStep } from './grove-water-fun.mjs';
 import { buildHeightMap } from './grove-flight.mjs';
 import { updateJets, airborne, JETS } from './roadster-jets.mjs';
@@ -665,7 +665,7 @@ async function boot() {
     e.render.meshInstances = [...lamps, ...X.meshes].map(([m, s]) => new pc.MeshInstance(m, s)); e.render.castShadows = true;
     // v110.105: the moving surfaces, the gear doors (shut when the gear is up) and the burner flames are children of the aircraft; posePlane drives them
     const child = (name, pair, at) => { const c = attach(app, name, [pair], e); c.setLocalPosition(...at); c.render.castShadows = true; return c; };
-    e.surfs = X.surfs.map(s => ({ ch: s.ch, k: s.k, axis: new pc.Vec3(...s.axis), ent: child('Surface', [s.mesh, s.mat], s.pivot) }));
+    e.surfs = X.surfs.map(s => ({ g: s.g, axis: new pc.Vec3(...s.axis), ent: child('Surface', [s.mesh, s.mat], s.pivot) }));
     if (X.doors) e.doors = child('Gear doors', X.doors, [0, 0, 0]);
     e.flames = X.flames.map(n => { const c = attach(app, 'Flame', [X.flame], e); c.setLocalPosition(n.x, n.y, n.z); c.setLocalEulerAngles(-90, 0, 0); c.enabled = false; return { ent: c, r: n.r }; });
     if (e.gear) { e.gear.render.meshInstances = [new pc.MeshInstance(...(X.gearMesh || [X.gear.mesh(app.graphicsDevice), material(.25)]))]; e.gear.setLocalPosition(0, X.top, 0); e.gear.render.castShadows = true; }
@@ -783,7 +783,7 @@ async function boot() {
     qa1.setFromEulerAngles(0, p.heading * degrees, 0); qa2.setFromEulerAngles(-p.pitch * degrees, 0, 0); qa3.setFromEulerAngles(0, 0, -p.roll * degrees);
     qa1.mul(qa2).mul(qa3); P.e.setRotation(qa1);
     const inside = P.e.cockpit?.enabled, q = qa2, t = performance.now() / 1000, burn = Math.max(0, (p.throttle - .75) * 4);   // the pilot's view hides the outside parts
-    for (const s of P.e.surfs || []) { s.ent.enabled = !inside; if (!inside) s.ent.setLocalRotation(q.setFromAxisAngle(s.axis, s.k * (p.surf?.[s.ch] || 0) * degrees)); }
+    for (const s of P.e.surfs || []) { s.ent.enabled = !inside; if (!inside) s.ent.setLocalRotation(q.setFromAxisAngle(s.axis, ((s.g.de * (p.surf?.de || 0)) + (s.g.da * (p.surf?.da || 0)) + (s.g.dr * (p.surf?.dr || 0))) * degrees)); }
     if (P.e.doors) P.e.doors.enabled = !inside && P.gearT < .5;
     for (const n of P.e.flames || []) { n.ent.enabled = !inside && burn > 0; n.ent.setLocalScale(n.r * .85, n.r * (3 + 7 * burn) * (1 + .1 * Math.sin(t * 70 + n.r * 9)), n.r * .85); }
     if (P.e.prop) { const rpm = .15 + p.throttle * .85; P.e.propA = (P.e.propA + rpm * 40 * (1 / 60)) % (Math.PI * 2); const fast = rpm > .3; P.e.prop.enabled = !fast; P.e.disc.enabled = fast; P.e.prop.setLocalEulerAngles(0, 0, P.e.propA * degrees); }
