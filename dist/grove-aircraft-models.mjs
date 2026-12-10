@@ -204,17 +204,25 @@ export function buildShaped(Geometry, s) {
       break;
     }
     case 'b727': {
-      const R = 1.88, yc = 4.25, f = loft(g, [[0, 3.95, .06, .06, 2, 2], [.015, 4.0, .75, .62, 2, 2], [.04, 4.12, 1.45, 1.4, 2, 2], [.08, 4.22, 1.82, 1.84, 2, 2], [.12, yc, R, R, 2, 2], [.74, yc, R, R, 2, 2], [.85, 4.5, 1.5, 1.55, 2, 2], [.95, 4.95, .9, .9, 2, 2], [1, 5.25, .36, .4, 2, 2]], z0, z1, col, { N: 24 });
+      const R = 1.88, yc = 4.25, f = loft(g, [[0, 3.95, .06, .06, 2, 2], [.012, 4.0, .5, .42, 2, 2], [.035, 4.1, 1.0, .98, 2, 2], [.07, 4.19, 1.5, 1.52, 2, 2], [.11, 4.24, 1.8, 1.82, 2, 2], [.15, yc, R, R, 2, 2], [.74, yc, R, R, 2, 2], [.85, 4.5, 1.5, 1.55, 2, 2], [.95, 4.95, .9, .9, 2, 2], [1, 5.25, .36, .4, 2, 2]], z0, z1, col, { N: 24 });
       // cheat line and windows, flush: the windows are decals on the skin (not boxes standing out of it)
       const wy = yc + .38, wx = Math.sqrt(R * R - .38 * .38);
       for (const sd of [1, -1]) {
         const band = (y0, y1, c) => { const x = y => sd * Math.sqrt(R * R - (y - yc) ** 2); decal(g, [[x(y0), y0, Z(.12)], [x(y0), y0, Z(.74)], [x(y1), y1, Z(.74)], [x(y1), y1, Z(.12)]], c, [sd, ((y0 + y1) / 2 - yc) / R, 0]); };
-        if (s.stripe) band(wy - .34, wy - .2, s.stripe); if (s.stripe2) band(wy - .52, wy - .44, s.stripe2);
+        if (s.stripe) band(wy - .5, wy - .18, s.stripe); if (s.stripe2) band(wy - .52, wy - .44, s.stripe2);
         for (let z = Z(.13); z > Z(.73); z -= .51) { const oct = Array.from({ length: 8 }, (_, k) => { const a = (k + .5) / 8 * Math.PI * 2; return [sd * (wx + .004), wy + Math.sin(a) * .17, z + Math.cos(a) * .12]; }); decal(g, oct, '#1a2330', [sd, .2, 0]); }
-        decal(g, [[sd * .35, 4.95, Z(.022)], [sd * 1.0, 4.82, Z(.032)], [sd * 1.25, 4.66, Z(.05)], [sd * .45, 5.15, Z(.045)]], '#1a2330', [sd * .5, .8, .5]);
+        { const ST = [[.035, 4.1, 1.0, .98], [.07, 4.19, 1.5, 1.52], [.11, 4.24, 1.8, 1.82]], on = (t, th) => { const k = t < .07 ? 0 : 1, u = (t - ST[k][0]) / (ST[k + 1][0] - ST[k][0]), v = i => ST[k][i] + (ST[k + 1][i] - ST[k][i]) * u; return [sd * v(2) * Math.sin(th), v(1) + v(3) * Math.cos(th), Z(t)]; };   // windscreen glass on the skin
+          decal(g, [on(.058, .06), on(.058, .62), on(.095, .62), on(.095, .06)], '#1a2330', [sd * .6, .8, .5]); }
       }
-      surface(g, [{ p: [1.6, 3.05, Z(.36)], c: 8.2, t: .12, up: H }, { p: [6.0, 3.25, Z(.36) - 2.75], c: 5.2, t: .11, up: H }, { p: [16.45, 3.85, Z(.36) - 9.28], c: 1.8, t: .1, up: H }], col);   // swept wing with a crank
-      surface(g, [{ p: [0, 5.9, Z(.77)], c: 7.0, t: .1, up: [1, 0, 0] }, { p: [0, 10.3, Z(.77) - 6.6], c: 3.4, t: .1, up: [1, 0, 0] }], col, { one: true });   // the fin
+      const WG = [[1.6, 3.05, Z(.36), 8.2, .12], [6.0, 3.25, Z(.36) - 2.75, 5.2, .11], [16.45, 3.85, Z(.36) - 9.28, 1.8, .1]];
+      surface(g, WG.map(([x, y, z, c, t]) => ({ p: [x, y, z], c, t, up: H })), col);   // swept wing with a crank
+      // v110.108: flap panels and spoiler lines on the upper wing (flush decals)
+      const wingAt = x => { const k = x < 6 ? 0 : 1, u = (x - WG[k][0]) / (WG[k + 1][0] - WG[k][0]), v = i => WG[k][i] + (WG[k + 1][i] - WG[k][i]) * u; return { y: v(1) + v(4) * v(3) / 2, z: v(2), c: v(3) }; };
+      for (const sd of [1, -1]) for (const [x0, x1, f0, c] of [[2.6, 5.4, .68, '#a3abb4'], [5.6, 8.4, .66, '#a3abb4'], [3, 8.4, .1, '#6c747c'], [9.2, 16.2, .72, '#97a0a9']]) {
+        const A = wingAt(x0), B = wingAt(x1);
+        const P = [[x0, A, f0], [x1, B, f0], [x1, B, f0 === .1 ? .16 : 1], [x0, A, f0 === .1 ? .16 : 1]].map(([x, w, fr]) => [sd * x, w.y + .014, w.z - w.c * fr]);
+        decal(g, P, c, [0, 1, 0]); }
+      surface(g, [{ p: [0, 5.9, Z(.77)], c: 7.0, t: .1, up: [1, 0, 0] }, { p: [0, 10.3, Z(.77) - 6.6], c: 3.4, t: .1, up: [1, 0, 0] }], s.stripe || col, { one: true });   // the fin
       surface(g, [{ p: [.15, 10.4, Z(.77) - 6.4], c: 3.4, t: .08, up: H }, { p: [5.45, 10.45, Z(.77) - 10.1], c: 1.3, t: .07, up: H }], col);   // T-tail
       intake(.76, .86, 0, 6.25, .6, .5, 2.2, 2.2);   // the centre engine's S-duct on top
       for (const sd of [1, -1]) { loft(g, [[0, 4.95, .7, .7, 2, 2], [.15, 4.95, .78, .78, 2, 2], [.85, 4.95, .7, .7, 2, 2], [1, 4.95, .5, .5, 2, 2]], Z(.78), Z(.93), '#d9dcdf', { N: 16, x: sd * 2.75, capNose: '#0b0d10', capTail: '#202326' }); g.box(sd * 2.0, 4.95, Z(.86), .9, .35, 2.4, col); }

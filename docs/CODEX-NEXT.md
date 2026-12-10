@@ -1,3 +1,9 @@
+## v110.109 — the 727 redone where it is really built
+
+- Correction to v110.108: the 727 is built in `buildShaped` (`case 'b727'` in `dist/grove-aircraft-models.mjs`), not in `buildAircraft`, so the v110.108 fuselage edit in `grove-aircraft.mjs` only touches an unused fallback. It is harmless; leave it or revert it.
+- 727: a pointier nose with the windscreen glass placed on the skin, a wider cheatline, flap and aileron panel decals on the wings, and the fin painted in the stripe colour. Wing and tail geometry is unchanged, so the `C727` control-surface cuts still match. Thickness `t` in `surface()` is a ratio of chord.
+- Still open: it is a 727-100 shape, not checked against a three-view; no cabin door outlines, engine intake lips or tail-cone detail.
+
 ## v110.108 — a smoother 727 (small step)
 
 - The 727's fuselage has 28 sides instead of 12 and a longer, rounder tail taper and nose. That is all: still a plain white tube with thin wings, a single dark window strip and slab wings. The user said the 727 looks bad; a real fix is a remodel (windows and doors, a livery, wing thickness and flaps, engine nacelles with intake lips) or an imported model.
