@@ -25,7 +25,17 @@ export function decodeAam(u8) {
   }
   const m = H.meta, flip = a => [-a[0], a[1] + up, -a[2]], top = box.min[1] + .25;   // the gear hangs from the belly: its geometry is relative to y = top
   if (parts.gear) for (let i = 1; i < parts.gear.pos.length; i += 3) parts.gear.pos[i] -= top;
-  return { parts, box, top, meta: { len: m.realLen, gear: (m.gear || []).map(g => ({ ...g, x: -g.x, z: -g.z })), nozzles: (m.nozzles || []).map(z => { const [x, y, zz] = flip([z.x, z.y, z.z]); return { x, y, z: zz, r: z.r }; }) } };
+  // moving surfaces (the F-16's): the part's vertices become relative to its hinge; k is radians per unit of stick, signed so that + is
+  // elevator trailing edge up (pull), right aileron up / left down (roll right), rudder to the pilot's right (game right is -x)
+  const surfaces = {};
+  for (const [n, s] of Object.entries(m.surfaces || {})) if (parts[n]) {
+    const pv = flip(s.pivot), ax = [-s.axis[0], s.axis[1], -s.axis[2]], P = parts[n].pos, c = [0, 0, 0];
+    for (let i = 0; i < P.length; i += 3) for (let j = 0; j < 3; j++) { P[i + j] -= pv[j]; c[j] += P[i + j] / (P.length / 3); }
+    const w = [ax[1] * c[2] - ax[2] * c[1], ax[2] * c[0] - ax[0] * c[2], ax[0] * c[1] - ax[1] * c[0]];   // axis x centroid: the way + turns the trailing edge
+    const el = n.startsWith('elev'), ru = n === 'rudder', want = ru ? [-1, 0, 0] : [0, el || n.endsWith('R') ? 1 : -1, 0], sg = Math.sign(w[0] * want[0] + w[1] * want[1] + w[2] * want[2]) || 1;
+    surfaces[n] = { pivot: pv, axis: ax, ch: el ? 'de' : ru ? 'dr' : 'da', k: sg * (el ? .44 : ru ? .5 : .35) };
+  }
+  return { parts, box, top, surfaces, meta: { len: m.realLen, gear: (m.gear || []).map(g => ({ ...g, x: -g.x, z: -g.z })), nozzles: (m.nozzles || []).map(z => { const [x, y, zz] = flip([z.x, z.y, z.z]); return { x, y, z: zz, r: z.r }; }) } };
 }
 
 /* game aircraft id -> model pack (the F-16's is the small one with its own paint, roughness and pilot maps; the others are colour + normal + orm, roughness in g and metalness in b) */
@@ -46,14 +56,18 @@ export async function loadExt(pc, device, Geometry, base, id = 'f16') {
   const dark = new pc.StandardMaterial(); dark.diffuse.set(.07, .07, .08); dark.useMetalness = true; dark.metalness = 0; dark.gloss = .4; dark.useSkybox = false; dark.update();
   const glass = new pc.StandardMaterial(); glass.diffuse.set(.16, .13, .05); glass.useMetalness = true; glass.metalness = .6; glass.gloss = .92; glass.opacity = .5; glass.blendType = pc.BLEND_NORMAL; glass.depthWrite = false; glass.cull = pc.CULLFACE_NONE; glass.useSkybox = false; glass.update();
   const mat = { glass, pilot: pilotM, seat: dark };
-  const all = Object.entries(D.parts).filter(([n]) => n !== 'gearUp').map(([name, p]) => {
+  const all = Object.entries(D.parts).map(([name, p]) => {
     const m = new pc.Mesh(device); m.setPositions(p.pos); m.setNormals(p.nrm); if (p.uv) { m.setUvs(0, p.uv); m.setVertexStream(pc.SEMANTIC_TANGENT, pc.calculateTangents(Array.from(p.pos), Array.from(p.nrm), Array.from(p.uv), Array.from(p.idx)), 4); }
     m.setIndices(p.idx); m.update(pc.PRIMITIVE_TRIANGLES); return [name, m, mat[name] || skin]; });
-  const meshes = all.filter(([n]) => n !== 'gear').map(([, m, s]) => [m, s]), gm = all.find(([n]) => n === 'gear');
+  const meshes = all.filter(([n]) => n !== 'gear' && n !== 'gearUp' && !D.surfaces[n]).map(([, m, s]) => [m, s]), gm = all.find(([n]) => n === 'gear'), du = all.find(([n]) => n === 'gearUp');
+  const surfs = all.filter(([n]) => D.surfaces[n]).map(([n, m, s]) => ({ mesh: m, mat: s, ...D.surfaces[n] }));
+  // the burner flame: a unit cone, base at the nozzle (radius 1), pointing aft; the game scales it with the throttle. The A-10's turbofans have none.
+  const cg = new pc.ConeGeometry({ baseRadius: 1, peakRadius: 0, height: 1, heightSegments: 1, capSegments: 12 }); for (let i = 1; i < cg.positions.length; i += 3) cg.positions[i] += .5;
+  const fm = new pc.StandardMaterial(); fm.useLighting = false; fm.diffuse.set(0, 0, 0); fm.emissive.set(1, .55, .2); fm.opacity = .6; fm.blendType = pc.BLEND_ADDITIVEALPHA; fm.depthWrite = false; fm.cull = pc.CULLFACE_NONE; fm.update();
   // the pack has no landing gear: legs and wheels from its measurements, hanging from the belly (y = top) so scaling folds them
   const top = D.top, G = gm ? null : new Geometry(), Y = y => y - top;   // the gear entity sits at y = top, so its geometry is relative to it
   if (!gm) for (const w of D.meta.gear) { const x = w.x, z = w.z, tx = x * .55;   // the leg runs from just inside the wheel up into the belly
     G.beam([tx, 0, z], [x, Y(w.r), z], .045, '#9aa0a6', 8);
     G.beam([x - w.w / 2, Y(w.r), z], [x + w.w / 2, Y(w.r), z], w.r, '#16181b', 14); G.beam([x - w.w / 2 - .01, Y(w.r), z], [x + w.w / 2 + .01, Y(w.r), z], w.r * .55, '#b9bec3', 10); }
-  return { meshes, gear: G, gearMesh: gm ? [gm[1], gm[2]] : null, top, meta: D.meta, box: D.box };
+  return { meshes, surfs, doors: du ? [du[1], du[2]] : null, flame: [pc.Mesh.fromGeometry(device, cg), fm], flames: id === 'a10' ? [] : D.meta.nozzles, gear: G, gearMesh: gm ? [gm[1], gm[2]] : null, top, meta: D.meta, box: D.box };
 }

@@ -1,3 +1,12 @@
+## v110.105 — moving control surfaces, gear doors, burner flames, gear retraction checked
+
+- The F-16's aileron, elevator and rudder parts (the only pack with them separate) are hinged at the pack's pivots and driven by the flight model's `p.surf` (pull = elevator up ±25°, roll right = right aileron up and left down ±20°, rudder to the pilot's right ±29°). `decodeAam` returns `surfaces` (pivot, axis, signed gain); `aircraft-ext-test.mjs` checks the hinge sits on the part and the direction of each.
+- The A-10's and F-35's `gearUp` mesh is a child shown only while the gear is up (< 50% down). The F-35's is small (284 vertices): its belly bays still look open with the gear up, as they do with it down.
+- Burner flames: an additive cone at each pack nozzle (not the A-10), length follows the throttle above 75%.
+- The pilot's view hides all of these with the body (`cockpit.enabled`).
+- Checked in headless flight (F-16, F-35, A-10): gear up and down through `p.gearDown`, wheels fold into the belly or nacelles, surfaces move with the keys. NOT checked by hand; the K key itself and the free camera do not mix in the harness (the free camera stops the keys and the stepping).
+- Not done: the other five packs have no separate control surfaces; pylons and the gun muzzle are unused (the game has no weapons or stores); the F-35 bays stay open with the gear up.
+
 ## v110.104 — the F/A-18, F-15, F-22, F-35 and A-10 use the Atoll Aces models too (personal use only)
 
 Same loader as v110.103 (`EXT_PACKS` in `grove-aircraft-ext.mjs` maps game id to pack: fa18→f18n, f15→f15n, f22, f35, a10). These packs are colour + normal + orm textures (roughness in g, metalness in b, metalness scaled down for painted aircraft) and carry their own landing gear mesh, which hangs from the belly like the shaped gear. About 14 MB in `dist/models/`. `tools/grove/aircraft-ext-test.mjs` checks every pack (length matches the game's `L`, nose at +z, indices in range, winding). Rights stay with the models' authors: `docs/CREDITS-MODELS.md`.
