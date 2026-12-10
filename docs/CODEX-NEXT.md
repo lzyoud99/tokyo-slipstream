@@ -1,3 +1,8 @@
+## v110.108 — a smoother 727 (small step)
+
+- The 727's fuselage has 28 sides instead of 12 and a longer, rounder tail taper and nose. That is all: still a plain white tube with thin wings, a single dark window strip and slab wings. The user said the 727 looks bad; a real fix is a remodel (windows and doors, a livery, wing thickness and flaps, engine nacelles with intake lips) or an imported model.
+- T-Jet: the user wants the Teen Titans Go! T-Plane (one-man cockpit, two jet turbines, a drop hatch in the floor). No picture could be read (the wiki's images are blocked here), so the shaped T-Jet is unchanged. Needs a reference image from the user.
+
 ## v110.107 — B-2 in the hangar, texture flip fixed, shaped aircraft get cut-out control surfaces
 
 - Texture fix (all Atoll Aces models): the user saw misaligned textures. Cause: `createImageBitmap(..., {imageOrientation:'none'})` plus `flipY: true`, but WebGL ignores UNPACK_FLIP_Y for an ImageBitmap, so v was upside down. Now the bitmap is flipped at creation (`imageOrientation:'flipY'`) and the texture's `flipY` is false. The F-35 in particular looked like a texture atlas before and is a plain jet now.

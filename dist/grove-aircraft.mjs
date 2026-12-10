@@ -39,8 +39,8 @@ export function buildAircraft(Geometry, s) {
   const R = airliner ? 1.9 : cessna ? .6 : s.type === 'a10' ? .85 : s.type === 'batwing' ? .7 : .75, gearH = airliner ? 2.4 : cessna ? .9 : s.type === 'batwing' ? 1.2 : 1.6, cy = gearH + R;
   const poly = (pts, c) => { const n = norm(cross(sub(pts[1], pts[0]), sub(pts[2], pts[0]))); g.polygon(pts, c, pts.map(() => n)); g.polygon([...pts].reverse(), c, pts.map(() => n.map(v => -v))); };
   // fuselage: rings from the tail to the nose
-  const N = 12, ring = (z, r, ry = r, dy = 0) => Array.from({ length: N }, (_, k) => { const a = k / N * Math.PI * 2; return [Math.cos(a) * r, cy + dy + Math.sin(a) * ry, z]; });
-  const prof = airliner ? [[-half, .45, .7, .5], [-half * .7, .95, .95, .1], [-half * .3, 1, 1, 0], [half * .6, 1, 1, 0], [half * .85, .8, .85, -.05], [half * .96, .4, .45, -.1], [half, .05, .05, -.1]]
+  const N = airliner ? 28 : 12, ring = (z, r, ry = r, dy = 0) => Array.from({ length: N }, (_, k) => { const a = k / N * Math.PI * 2; return [Math.cos(a) * r, cy + dy + Math.sin(a) * ry, z]; });
+  const prof = airliner ? [[-half, .1, .14, .62], [-half * .93, .3, .36, .55], [-half * .82, .62, .68, .38], [-half * .68, .88, .92, .15], [-half * .5, 1, 1, 0], [half * .55, 1, 1, 0], [half * .75, .96, .98, -.02], [half * .88, .8, .85, -.08], [half * .96, .5, .56, -.14], [half * .995, .22, .26, -.16], [half, .06, .08, -.16]]   // v110.108: a smoother 727 (longer tail taper, round nose)
     : cessna ? [[-half, .15, .3, .2], [-half * .4, .6, .7, .1], [half * .2, 1, 1.2, .15], [half * .7, .85, .9, 0], [half * .95, .45, .5, 0], [half, .2, .2, 0]]
     : [[-half, .55, .5, 0], [-half * .6, .9, .7, 0], [0, 1, .75, .05], [half * .45, .75, .7, .1], [half * .8, .35, .38, 0], [half, .03, .03, -.05]];
   const rings = prof.map(([z, w, h, dy]) => ring(z, R * w, R * h, R * dy));
