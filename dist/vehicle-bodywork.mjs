@@ -93,7 +93,7 @@ function outlines(part) {
 /* drop points closer than `min`, keeping corners */
 function thin(loop, min) { const out = []; loop.forEach((q, i) => { const a = loop[(i + loop.length - 1) % loop.length].p, b = loop[(i + 1) % loop.length].p, turn = dot(unit(sub(q.p, a)), unit(sub(b, q.p))); if (!out.length || Math.hypot(...sub(q.p, out.at(-1).p)) > min || turn < .9) out.push(q); }); return out; }
 
-const ROUGH = new Set(['g63', 'raptor', 'rsq8']);          // have their own flares and sills
+const ROUGH = new Set(['g63', 'raptor', 'rsq8', 'bronco']);          // have their own flares and sills
 /* opts: { id, wheels (measureWheels), F (panelFrame), light: only the arches and rims (traffic) } */
 export function dressBody(model, { id = '', wheels = [], F = null, light = false } = {}) {
   const skin = skinOf(model); if (!skin || !wheels.length) return model;
@@ -171,7 +171,7 @@ export function dressBody(model, { id = '', wheels = [], F = null, light = false
       const runs = [];
       for (const z of id === 'roadster' ? [] : [F.doorF, F.doorR]) { const lo = sill(s, z), pts = []; if (!lo) continue; for (let y = lo.y + .09; y < F.belt - .015; y += .03) { const h = sideAt(s, y, z); if (h && Math.abs(h.n[0]) > .3) pts.push(h); } if (pts.length > 4) runs.push(pts); if (pts.length > 4 && !has(s, z)) push(line(pts, .006)); }
       // door handle: a bar standing off the skin, its ends turned in to the door
-      if (runs.length === 2 && id !== 'roadster' && id !== 'batmobile') {
+      if (runs.length === 2 && id !== 'roadster' && id !== 'batmobile' && id !== 'bronco') {   // the Bronco draws its own four
         const y = F.belt - .14, za = F.doorR + .13, L = .17, pts = Array.from({ length: 9 }, (_, k) => { const t = k / 8, h = sideAt(s, y, za + L * t); return h && [add(h.p, h.n, -.004 + .023 * smooth(Math.min(t, 1 - t) / .2)), .0075 + .0025 * Math.sin(t * Math.PI)]; });
         if (pts.every(Boolean)) {
           for (let i = parts.length - 1; i >= 0; i--) { const p = parts[i]; if (p.closed || p.component || p.faces[0]?.material !== 'metal') continue; const b = box(p.v); if (b.mid[0] * s > half * .5 && b.size[2] > .1 && b.size[2] < .26 && b.size[1] < .05 && b.mid[1] > .5 && b.mid[2] < F.doorF && b.mid[2] > F.doorR - .45) parts.splice(i, 1); }

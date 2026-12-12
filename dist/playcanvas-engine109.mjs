@@ -145,6 +145,7 @@ const CARS={
 };
 CARS.hellcat={...CARS.mustang,name:'Dodge Challenger SRT Hellcat',caption:'CHALLENGER HELLCAT',trim:'SRT / SUPERCHARGED HEMI V8',mass:2010,power:527000,stockTop:320,short:'HELLCAT',art:true};
 CARS.batmobile={...CARS.mustang,name:'Batmobile · The Batman (2022)',caption:'BATMOBILE',trim:'GOTHAM / REAR ENGINE',mass:2000,stockTop:320,short:'BATMOBILE',art:true};
+CARS.bronco={...CARS.raptor,name:"Penelope's Bronco",caption:'PENELOPE',trim:'BRONCO WILDTRAK / TWIN-TURBO V6 / 4X4',length:481,width:.31,mass:2400,power:640000,traction:9.6,brake:10.5,stockTop:215,short:'BRONCO',cylinders:6,art:false,gears:[45,70,95,120,145,165,185,200,215,230]};
 // ---- end verbatim ----
 
 export { CARS, ENGINES };

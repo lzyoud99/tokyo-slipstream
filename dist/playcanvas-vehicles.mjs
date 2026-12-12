@@ -240,7 +240,7 @@ const RIM_STYLES = {
 };
 const WHEEL_STYLE = { porsche: 'twin', mustang: 'multi', corvette: 'y', amg: 'twin', revuelto: 'y', gtr: 'mesh', supra: 'twin', civic: 'multi', rsq8: 'blade', g63: 'offroad',
   raptor: 'offroad', chiron: 'blade', jesko: 'y', zonda: 'mesh', miata: 'blade', hellcat: 'multi', roadster: 'six', gt40: 'multi', batmobile: 'offroad', c6z06: 'six', g35: 'blade', delorean: 'multi', beetle: 'mesh', camaro: 'y',
-  f150: 'offroad', towtruck: 'six', schoolbus: 'six', jeep: 'offroad', bronco: 'offroad', hummerev: 'offroad', limo: 'multi', paddywagon: 'six', coachcar: 'six', lowrider: 'mesh', golfcart: 'six', tank: 'offroad', gokart: 'six', gokart_weighted: 'six', baller: 'six', prime: 'six', mcqueen: 'blade', parkedcar: 'y', mysterymachine: 'six', tcar: 'blade' };
+  f150: 'offroad', towtruck: 'six', schoolbus: 'six', jeep: 'offroad', bronco: 'twin', hummerev: 'offroad', limo: 'multi', paddywagon: 'six', coachcar: 'six', lowrider: 'mesh', golfcart: 'six', tank: 'offroad', gokart: 'six', gokart_weighted: 'six', baller: 'six', prime: 'six', mcqueen: 'blade', parkedcar: 'y', mysterymachine: 'six', tcar: 'blade' };
 const TRAFFIC_WHEEL = { sedan: 'multi', hatch: 'blade', suv: 'twin', van: 'blade', kei: 'twin', pickup: 'offroad', sport: 'y' };
 
 /* one tapered, bevelled bar along a path; xAt(t) is the face's depth, so the rim can be dished toward the hub */
@@ -880,7 +880,7 @@ export function buildCar(app, { id = 'rennsport', paint = 'silver', special = fa
       spokes: rennsport || modelId === 'porsche' ? 10 : offroad ? 6 : 5, side: w.side, detail: 2,
       style: rennsport ? 'multi' : WHEEL_STYLE[modelId] || 'multi', tread: rennsport ? 'slick' : ['g63', 'raptor', 'f150', 'jeep', 'bronco', 'hummerev'].includes(modelId) ? 'offroad' : 'road', spikes: modelId === 'f150',
       caliperA: w.front ? -2.05 : -2.15,
-      colors: { ...(offroad ? { caliper: '#3a3f44', caliperFace: '#4d5359' } : { caliper: '#c4232f', caliperFace: '#de3a43' }), ...(rims || {}), ...(calipers || {}) } }
+      colors: { ...(offroad ? { caliper: '#3a3f44', caliperFace: '#4d5359' } : { caliper: '#c4232f', caliperFace: '#de3a43' }), ...(modelId === 'bronco' ? { spoke: '#121316', spokeFace: '#1d1f23', lip: '#2a2d31', barrel: '#121316', nut: '#24272b' } : {}), ...(rims || {}), ...(calipers || {}) } }
   }));
   const axleZ = measured.map(w => w.center[2]), height = model.bounds ? model.bounds.max[1] : 1.36;
   const cg = rennsport ? RENNSPORT.cg : [0, Math.min(.75, height * .34), (Math.max(...axleZ) + Math.min(...axleZ)) / 2 + .05];

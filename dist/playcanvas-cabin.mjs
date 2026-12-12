@@ -208,9 +208,11 @@ const CROPS = {                                                     // [x, y, w,
   custom: [[358, 452, 532, 226], [1010, 530, 350, 250]], default: [[300, 345, 648, 215], [1045, 520, 280, 192]],
   mustang: [[355, 432, 522, 226], [935, 555, 320, 235]], amg: [[355, 430, 522, 230], [960, 492, 340, 135]],
   corvette: [[355, 432, 522, 226], [890, 535, 330, 165]], revuelto: [[350, 425, 532, 212], [925, 632, 195, 215]],
-  tesla: [null, [885, 530, 365, 235]]
+  tesla: [null, [885, 530, 365, 235]], bronco: [[0, 0, 640, 240], [0, 0, 480, 300]]
 };
 const BESPOKE = {
+  // v110.112 Penelope's Bronco (from the interior photos): a black dash and doors, cognac leather seats, the blue digital cluster
+  bronco: { dash: ['#45423f', '#1b1c1e'], hood: ['#3a3836', '#17181a'], pillar: '#2a2725', door: '#1a1b1d', trim: '#7b7470', accent: '#3f8fe8', console: '#141517', wheel: '#17181a', spoke: '#8b9095', hub: '#232528', stitch: '#c98f6b', seat: '#6e3122', seatTrim: '#7d3a28', style: { wheel: 'three', vents: 'rect', shifter: 'auto' } },
   porsche: { dash: ['#40505b', '#1d303d'], hood: ['#53616a', '#283b48'], pillar: '#1d2b32', door: '#0a151d', trim: '#7d8d92', accent: '#b1c2bd', console: '#0a1722', wheel: '#02070b', spoke: '#50646b', hub: '#182935', stitch: '#a0a89b', seat: '#182935', seatTrim: '#3a4a52', style: { wheel: 'three', vents: 'rect', shifter: 'auto' } },
   mustang: { dash: ['#4b5158', '#232c34'], hood: ['#4b5158', '#232c34'], pillar: '#232b31', door: '#0b151d', trim: '#95b1b5', accent: '#9cdae6', console: '#17232d', wheel: '#323c44', spoke: '#8b999d', hub: '#24303a', stitch: '#a3acaf', seat: '#17212b', seatTrim: '#9faeae', style: { wheel: 'flat', vents: 'round', shifter: 'auto' } },
   corvette: { dash: ['#4b5158', '#232c34'], hood: ['#4b5158', '#232c34'], pillar: '#232b31', door: '#9b3d30', trim: '#b7bec1', accent: '#65b9ef', console: '#15222b', wheel: '#323c44', spoke: '#8b999d', hub: '#24303a', stitch: '#e8a483', seat: '#9b3d30', seatTrim: '#bf5740', style: { wheel: 'square', vents: 'rect', shifter: 'auto' } },
@@ -233,7 +235,7 @@ function v109Kit(v) {
   const IN = K.INTERIORS[id] || K.INTERIORS[model] || BESPOKE[model] || BESPOKE.porsche;
   const style = K.COCKPITS[id] || K.COCKPITS[model] || IN.style || { wheel: 'three', vents: 'rect', shifter: 'auto' };
   const fam = K.INTERIORS[id] || K.INTERIORS[model] ? 'custom' : model === 'roadster' ? 'tesla'
-    : ['mustang', 'corvette', 'amg', 'revuelto'].includes(model) ? model : 'default';
+    : ['mustang', 'corvette', 'amg', 'revuelto'].includes(model) ? model : model === 'bronco' ? 'bronco' : 'default';
   const [clusterCrop, centerCrop] = CROPS[fam];
   const crop = r => { if (!r) return null; const c = document.createElement('canvas'); c.width = r[2]; c.height = r[3]; return { r, c, ctx: c.getContext('2d') }; };
   const kit = { id, IN, style, fam, model, cluster: id === 'jesko' ? null : crop(clusterCrop), center: crop(centerCrop), gearbox, K, S };
@@ -243,6 +245,7 @@ function v109Kit(v) {
     gearbox.update(Math.abs(state.speed) * 3.6, !!state.gas, !!state.brake, dt);
     Object.assign(S, { speed: Math.abs(state.speed) * 3.6, engineRPM: gearbox.engineRPM, throttle: gearbox.throttle, gearIndex: gearbox.gearIndex,
       shiftTime: gearbox.shiftTime, simTime: S.simTime + dt, frontWheelAngle: state.wheelAngle || 0, ctx: screen.getContext('2d') });
+    if (model === 'bronco') { broncoScreens(kit, state, K); return; }
     S.ctx.clearRect(0, 0, VW, VH);
     try { K.drawCockpit(); } catch (e) { if (!kit.warned) { kit.warned = true; console.warn('v109 cockpit painter', e); } }
     for (const t of [kit.cluster, kit.center]) if (t) { t.ctx.clearRect(0, 0, t.r[2], t.r[3]); t.ctx.drawImage(screen, t.r[0], t.r[1], t.r[2], t.r[3], 0, 0, t.r[2], t.r[3]); }
@@ -255,6 +258,32 @@ function v109Kit(v) {
     }
   };
   return kit;
+}
+/* v110.112: Penelope's own screens, after the photos: the round speedometer with a blue band beside the digital panel, P R N D M under it,
+ * and the wide centre screen showing the map. */
+function broncoScreens(kit, state, K) {
+  const { gearbox } = kit, kmh = Math.abs(state.speed) * 3.6, mph = K.SPU() === 'MPH', v = K.dispSpeed(), max = mph ? 140 : 240, step = mph ? 20 : 40;
+  const text = (g, t, x, y, px, col, align = 'center', w = 600) => { g.font = w + ' ' + px + 'px Barlow, Arial, sans-serif'; g.textAlign = align; g.textBaseline = 'middle'; g.fillStyle = col; g.fillText(t, x, y); };
+  const g = kit.cluster.ctx, cx = 128, cy = 118, ang = n => Math.PI * (.80 + 1.10 * n / max);
+  g.fillStyle = '#05070a'; g.fillRect(0, 0, 640, 240);
+  g.lineWidth = 12; g.strokeStyle = '#17345a'; g.beginPath(); g.arc(cx, cy, 100, ang(0), ang(max)); g.stroke();
+  g.strokeStyle = '#3f9bff'; g.beginPath(); g.arc(cx, cy, 100, ang(0), ang(Math.min(max, v))); g.stroke();
+  for (let n = 0; n <= max; n += step) { const a = ang(n); text(g, n, cx + Math.cos(a) * 74, cy + Math.sin(a) * 74, 17, '#e8eef4'); }
+  { const a = ang(Math.min(max, v)); g.lineWidth = 5; g.strokeStyle = '#ffffff'; g.beginPath(); g.moveTo(cx + Math.cos(a) * 30, cy + Math.sin(a) * 30); g.lineTo(cx + Math.cos(a) * 96, cy + Math.sin(a) * 96); g.stroke(); }
+  text(g, K.SPU(), cx, cy + 4, 17, '#9fb2c4'); text(g, 'C', 78, 212, 15, '#9fb2c4'); text(g, 'H', 178, 212, 15, '#ff5a4a'); g.fillStyle = '#e8eef4'; g.fillRect(92, 209, 36, 6);
+  const bg = g.createLinearGradient(0, 14, 0, 190); bg.addColorStop(0, '#0d2a5c'); bg.addColorStop(1, '#071430'); g.fillStyle = bg; g.fillRect(262, 14, 364, 172);
+  g.fillStyle = '#6f93a6'; g.fillRect(296, 62, 44, 84); g.fillStyle = '#10161c'; g.fillRect(300, 78, 36, 54); g.fillRect(288, 66, 8, 22); g.fillRect(340, 66, 8, 22); g.fillRect(288, 120, 8, 22); g.fillRect(340, 120, 8, 22);   // the truck from above
+  text(g, v, 440, 70, 72, '#ffffff', 'center', 700); text(g, K.SPU(), 440, 122, 19, '#a9c2de');
+  const rpm = Math.max(0, Math.min(1, gearbox.engineRPM / 7000)); g.fillStyle = '#17345a'; g.fillRect(560, 34, 22, 132); g.fillStyle = rpm > .88 ? '#ff4a3a' : '#3f9bff'; g.fillRect(560, 34 + 132 * (1 - rpm), 22, 132 * rpm); text(g, (gearbox.engineRPM / 1000).toFixed(1), 571, 176, 15, '#e8eef4');
+  const sel = state.speed < -.3 ? 1 : kmh < .5 && !state.gas ? 0 : 3; [...'PRNDM'].forEach((c, i) => text(g, c, 356 + i * 42, 168, 24, i === sel ? '#ff3b30' : '#c9d2da', 'center', 700));
+  // the centre screen: a north-up strip of map that slides with the truck, the instruction card, the app bar
+  const m = kit.center.ctx, X = state.x || 0, Z = state.z || 0, mod = (a, b) => ((a % b) + b) % b;
+  m.fillStyle = '#16402f'; m.fillRect(0, 0, 480, 300); m.fillStyle = '#1b4fa0'; for (const [px, pz, w, h] of [[40, 30, 70, 46], [250, 150, 90, 38], [360, 40, 54, 80]]) m.fillRect(mod(px - X * 1.2, 640) - 100, mod(pz + Z * 1.2, 420) - 60, w, h);
+  m.strokeStyle = '#7f93a3'; for (let k = 0; k < 8; k++) { m.lineWidth = k % 3 ? 4 : 9; m.beginPath(); const q = mod(k * 80 - X * 1.2, 640) - 80; m.moveTo(q, 0); m.lineTo(q, 300); m.stroke(); const r = mod(k * 60 + Z * 1.2, 480) - 80; m.beginPath(); m.moveTo(0, r); m.lineTo(480, r); m.stroke(); }
+  m.save(); m.translate(300, 150); m.rotate(Math.PI - (state.heading || 0)); m.fillStyle = '#4aa3ff'; m.strokeStyle = '#ffffff'; m.lineWidth = 3; m.beginPath(); m.moveTo(0, -18); m.lineTo(13, 14); m.lineTo(0, 7); m.lineTo(-13, 14); m.closePath(); m.fill(); m.stroke(); m.restore();
+  m.fillStyle = '#0b1a2e'; m.fillRect(0, 0, 480, 34); text(m, 'PENELOPE', 14, 18, 19, '#ffffff', 'left', 700); text(m, '72°', 466, 18, 18, '#c9d8e8', 'right');
+  m.fillStyle = 'rgba(10,30,56,.92)'; m.fillRect(12, 46, 168, 92); text(m, 'Coconut Grove', 24, 68, 19, '#ffffff', 'left'); m.fillStyle = '#2f7fe0'; m.fillRect(24, 90, 144, 34); text(m, 'Directions', 96, 108, 17, '#ffffff');
+  m.fillStyle = '#0b1a2e'; m.fillRect(0, 256, 480, 44); ['Audio', 'CarPlay', 'Nav', 'Apps', 'Settings'].forEach((t, i) => { if (i === 1) { m.fillStyle = '#1f5fae'; m.fillRect(98, 256, 92, 44); } text(m, t, 48 + i * 96, 279, 16, '#dbe6f1'); });
 }
 const hex7 = c => (c || '#000000').slice(0, 7);
 function shadeHex(hex, k) { const n = parseInt(hex7(hex).slice(1), 16); return '#' + [n >> 16 & 255, n >> 8 & 255, n & 255].map(v => Math.max(0, Math.min(255, Math.round(v * k))).toString(16).padStart(2, '0')).join(''); }

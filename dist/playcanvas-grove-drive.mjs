@@ -12,7 +12,7 @@ import { BOATS, buildBoat, boatStep, fishPress, fishTick, WATER_Y, WIND, sailSta
 import { AIRCRAFT, buildAircraft, planeStep, flightClass } from './grove-aircraft.mjs';
 import { craftAudio } from './grove-craft-audio.mjs';
 import { sorted, navLights, buildCockpit } from './grove-aircraft-dress.mjs';   // v110.101
-import { loadExt, EXT_PACKS, SHAPED_CUTS, carve, hingeSurface, surfDebug, debugRed } from './grove-aircraft-ext.mjs';   // v110.111
+import { loadExt, EXT_PACKS, SHAPED_CUTS, carve, hingeSurface, surfDebug, debugRed } from './grove-aircraft-ext.mjs';   // v110.112
 import { WAKEBOARD, ROPE, buildDolphin, dolphinPose, buildWakeboarder, towTarget, wakeStep } from './grove-water-fun.mjs';
 import { buildHeightMap } from './grove-flight.mjs';
 import { updateJets, airborne, JETS } from './roadster-jets.mjs';

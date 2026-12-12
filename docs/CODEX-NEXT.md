@@ -1,3 +1,10 @@
+## v110.112 — Penelope's Bronco rebuilt from the photos
+
+- Replaces the v110.110-111 body. Lengths read off the side photo against the 2.95 m wheelbase, heights against the tyre (by eye, with perspective: expect a few cm of error). Lifted on 37s, black soft top with a rear window, full-width nose panel with BRONCO between the lamp bars, script on the fenders, steel body-colour bumpers, side steps, spare with a beadlock wheel, plate PENELOPE (the real plate is deliberately not copied).
+- `vehicle-models.js`: `box()` takes the BOTTOM of the box as y; the game mirrors x, so lettering runs toward -x on the nose and +x on the tail. New helpers beside the car: `letters`, `extrude`.
+- Interior: `BESPOKE.bronco` (dark dash, cognac seats) and `broncoScreens` (speedometer, digital panel, centre map; the map is decorative, not the real streets) in `playcanvas-cabin.mjs`; `CARS.bronco` for its gearbox. The cabin shape is still the shared one.
+- Checked in the running game on the runway: 100 km/h in about 3.6 s (Raptor 5.7), 204 km/h after 12 s (Raptor 162). Four 40 m/s crashes: no damage (the Raptor lost its engine and front bumper). Plowing through traffic uses the RaptorTrax code and was not watched in the game.
+
 ## v110.111 — Penelope's Bronco finished
 
 - Black soft top (a slab on the roof, now visible), roof rails, hood vent, mirrors, door handles and seams, grille slats, skid plate, tow hooks, fog lamps, amber turn signals and side markers, fender vents, rear step pads, hitch, third brake light, reverse lamps, plate, tailgate hinges. 17-inch black wheels (6 spokes) on 35-inch tyres.

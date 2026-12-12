@@ -1289,56 +1289,86 @@ function paintOr(ed,c){return ed?ed.accent:c;}
     box(m,0,1.84,zm(1.80),1.4,.05,.10,'trim',blk);for(const x of [-.5,-.17,.17,.5])box(m,x,1.89,zm(1.80),.18,.12,.10,'head','#f2f8ff');}
   }});
  editions.jeep={name:'Jurassic Park',base:'#cdb48b',accent:'#b3262c',wheel:'#2a2f34'};
- /* v110.110 Penelope's Bronco: a four-door Bronco Wildtrak on 35s in Area 51 blue, black soft top, black flares and steps, the white light bar through the grille, the spare on the tailgate (from the owner's photos) */
+ /* v110.112 Penelope's Bronco, from the owner's photos: a lifted four-door on 37s, Area 51 blue, black soft top, body-colour flares, steel bumpers
+  * and mirrors. Lengths along the side are read off the side photo against the 2.95 m wheelbase, heights against the tyre.
+  * The game mirrors x, so lettering runs toward -x on the nose and +x on the tail. box() takes the BOTTOM of the box as y. */
+ const PIX={B:['11110','10001','11110','10001','11110'],R:['11110','10001','11110','10010','10001'],O:['11111','10001','10001','10001','11111'],N:['10001','11001','10101','10011','10001'],C:['11111','10000','10000','10000','11111'],
+  P:['11110','10001','11110','10000','10000'],E:['11111','10000','11110','10000','11111'],L:['10000','10000','10000','10000','11111']};
+ // block letters as one flat part at depth z: pw, ph = pixel size, gap = space between letters in pixels, dir = which way the text runs in x
+ const letters=(m,text,x,y,z,pw,ph,gap,dir,mat,col)=>{const v=[],faces=[],W=(text.length*5+(text.length-1)*gap)*pw,n=[0,0,dir<0?1:-1];
+  [...text].forEach((ch,q)=>PIX[ch].forEach((row,r)=>[...row].forEach((on,c)=>{if(on!=='1')return;const a=-W/2+(q*(5+gap)+c)*pw,b=y+(1.5-r)*ph,k=v.length;v.push([x+dir*a,b,z],[x+dir*(a+pw),b,z],[x+dir*(a+pw),b+ph,z],[x+dir*a,b+ph,z]);faces.push({i:[k,k+1,k+2,k+3],normal:n,material:mat,color:col});})));
+  m.parts.push({v,faces,closed:false,material:mat,twoSided:true});};
+ // a polygon pushed along one axis: axis 2 takes [x,y] points, axis 1 [x,z], axis 0 [z,y]
+ const extrude=(m,pts,axis,a,b,mat,col)=>{const at=([p,q],t)=>axis===2?[p,q,t]:axis===1?[p,t,q]:[t,q,p],n=pts.length,ids=pts.map((_,k)=>k),p={v:[...pts.map(q=>at(q,a)),...pts.map(q=>at(q,b))],closed:true,material:mat,
+   faces:[ids,ids.map(k=>n+n-1-k),...ids.map(k=>[(k+1)%n,k,n+k,n+(k+1)%n])].map(i=>({i,normal:[0,1,0],material:mat,color:col}))};orientSolid(p);m.parts.push(p);return p;};
+ const SCRIPT=[[[.2,0],[.5,1.9],[1.3,1.9],[1.5,1.5],[1,1.05],[.4,1]],[[1,1.05],[1.5,.7],[1.3,.1],[.7,0],[0,.1]],[[1.9,0],[2.1,1],[2.2,.75],[2.6,1]],[[3.1,0],[2.75,.3],[2.9,.9],[3.3,.95],[3.5,.6],[3.4,.1],[3.1,0]],
+  [[3.8,0],[4,1],[4.1,.7],[4.5,1],[4.7,.8],[4.6,0]],[[5.7,.85],[5.4,1],[5.05,.6],[5.15,.1],[5.6,.1]],[[6.2,0],[5.85,.3],[6,.9],[6.4,.95],[6.6,.6],[6.5,.1],[6.2,0]]];
  car('bronco',{name:"Penelope's Bronco",w:2.10,cabin:'g63',
-  D:boxyD({L:4.81,H:1.89,wb:2.95,Wf:.93,Wr:.93,floor:.42,sill:.46,noseBottom:.50,tailBottom:.54,yw:1.0,wheels:[{R:.445},{R:.445}],roof:.86,aBase:.84,cBase:.88,beltIn:.06}),
-  PM:{fOH:.83,top:[[0,1.0],[.05,1.12],[.3,1.18],[.85,1.20],[1.45,1.22],[1.52,1.36],[1.66,1.70],[1.74,1.84],[1.85,1.89],[4.55,1.89],[4.64,1.84],[4.72,1.14],[4.74,.92]],
-   belt:[[1.52,1.25],[4.64,1.27]],shoulder:[[0,1.02],[.3,1.18],[1.52,1.22],[4.64,1.25],[4.74,.94]],ws:1.52,roofF:1.74,roofR:4.5,rw:4.64,...house(1.52,1.74,4.5,4.64,1.27,1.80,[2.78,3.86])},
-  wheels:wheelPair(.445,.33,.445,.33,.86,.86,.216),style:{...W10,spokes:6,spokeW:[.03,.022],spokeD:.045,dish:.05,hub:.075,spoke:'#16191c',face:'#1d2226',barrel:'#101214',lip:'#2b3036',caliper:'#3a4047',cap:'#2b3036'},
-  draw:c=>{const {m,half,zF,zR,S,detail}=c,zm=S.map.zm,blk='#16191c';
-   for(const s of [-1,1])for(const z of [zF,zR])flare(m,s*1.0,z,.445,blk,s);
-   // the grille, round lamps and the white bar across the nose, the black bumper
-   decal.front(m,roundRect(0,.95,.50,.24,.02),'grille','#0b0d0f',.002);
-   decal.front(m,roundRect(0,.985,.56,.035,.01),'head','#f4f8ff',.004);
-   for(const s of [-1,1]){decal.front(m,ellipse(s*.66,.98,.135,.135,24),'metal','#8b949b',.003);decal.front(m,ellipse(s*.66,.98,.11,.11,24),'head','#f2f8ff',.004);}
-   box(m,0,.52,half+.07,2.04,.24,.20,'trim',blk);box(m,0,.62,-half-.05,2.04,.30,.14,'trim',blk);
-   // the soft top, door seams, steps, tail lamps
-   decal.top(m,[[-.76,zm(1.78)],[.76,zm(1.78)],[.76,zm(4.62)],[-.76,zm(4.62)]],'trim','#15181b',.012);
-   box(m,0,1.905,zm(3.22),1.52,.05,2.78,'trim','#15181b');   // the soft top
-   decal.top(m,[[-.30,zm(.55)],[.30,zm(.55)],[.26,zm(1.25)],[-.26,zm(1.25)]],'trim','#16191c',.012);   // hood vent
-   for(const s of [-1,1]){box(m,s*1.02,1.30,zm(1.58),.14,.20,.10,'trim',blk);box(m,s*.94,1.22,zm(1.62),.10,.04,.06,'trim',blk);   // mirrors
-    for(const d of [2.35,3.40])decal.side(m,s,[[zm(d),1.10],[zm(d+.14),1.10],[zm(d+.14),1.15],[zm(d),1.15]],'trim',blk,.004);}   // door handles
-   decal.rear(m,roundRect(0,.62,.26,.075,.01),'metal','#e8ecef',.004);   // plate
-   // v110.111: the rest of the detail, from the photos
-   for(let k=0;k<4;k++)decal.front(m,roundRect(0,.86+k*.055,.46,.012,.004),'metal','#3a4047',.003);   // grille slats
-   box(m,0,.34,half+.03,1.5,.05,.55,'trim','#2a2f34');   // skid plate
-   box(m,0,.575,half+.18,1.2,.025,.03,'trim','#2a2f34');   // the bumper's upper edge
+  D:boxyD({L:4.31,H:2.02,wb:2.95,Wf:.94,Wr:.94,floor:.66,sill:.70,noseBottom:.84,tailBottom:.80,yw:1.12,wheels:[{R:.47},{R:.47}],roof:.80,aBase:.84,cBase:.88,beltIn:.05,archGap:.15}),
+  PM:{fOH:.56,top:[[0,1.40],[.05,1.43],[.3,1.45],[.8,1.47],[1.12,1.48],[1.20,1.56],[1.42,1.80],[1.58,1.97],[1.70,2.02],[4.06,2.02],[4.13,1.98],[4.21,1.50],[4.25,1.46],[4.29,1.20]],
+   belt:[[1.15,1.44],[4.20,1.46]],shoulder:[[0,1.38],[.3,1.42],[1.15,1.44],[4.20,1.46],[4.29,1.16]],ws:1.15,roofF:1.60,roofR:4.04,rw:4.20,...house(1.15,1.60,4.04,4.12,1.46,1.93,[2.23,3.17],.14)},
+  wheels:wheelPair(.47,.33,.47,.33,.86,.86,.272),style:{...W10,spokes:6,twin:true,twinGap:.11,twinSpread:.05,spoke:'#121316',face:'#1d1f23',lip:'#2a2d31',cap:'#121316'},
+  draw:c=>{const {m,half,zF,zR,S,detail}=c,zm=S.map.zm,blk='#121518',steel='#24282c',fine=detail>0,N=detail===0?10:28;
+   const disc=(x,y,r,a,b,mat,col)=>extrude(m,ellipse(x,y,r,r,N),2,a,b,mat,col);
+   // the soft top: everything above the belt behind the windscreen header is black cloth; the header and A-pillars stay in body colour
+   {const b=m.parts[0],zTop=zm(1.66);for(const q of b.faces){if(q.material!=='paint')continue;let y=0,z=0;for(const k of q.i){y+=b.v[k][1]/q.i.length;z+=b.v[k][2]/q.i.length;}if(y>1.465&&z<zTop){q.material='trim';q.color='#141618';}}}
+   decal.rear(m,roundRect(0,1.71,1.46,.37,.05),'trim','#0b0d0f',.003);decal.rear(m,roundRect(0,1.71,1.38,.31,.04),'glass','#18242e',.005);
+   // flares in body colour, flat-topped like the real ones
+   for(const s of [-1,1])for(const z of [zF,zR]){const arc=(r,k)=>{const a=(.09+.82*k/(N/2))*PI;return [z+Math.cos(a)*r*1.02,.52+Math.sin(a)*r];},out=[],inn=[];for(let k=0;k<=N/2;k++){out.push(arc(.70,k));inn.push(arc(.61,k));}
+    extrude(m,[...out,...inn.reverse()],0,s*.90,s*1.07,'paint');}
+   // the nose: a black panel from lamp to lamp, the recessed openings, round lamps with their bars, BRONCO between them
+   const zn=half+.035;
+   extrude(m,[[-.95,half-.16],[-.90,zn],[.90,zn],[.95,half-.16]],1,.98,1.375,'trim','#0c0e10');
+   for(const [x,y,w,h]of [[-.36,1.29,.30,.075],[0,1.29,.34,.075],[.36,1.29,.30,.075],[-.30,1.06,.46,.07],[.30,1.06,.46,.07]])extrude(m,roundRect(x,y,w,h,.02),2,zn,zn+.006,'grille','#1b1f23');
+   letters(m,'BRONCO',0,1.178,zn+.008,.0165,.0115,5,-1,'metal','#8f979e');
+   for(const s of [-1,1]){disc(s*.765,1.18,.135,zn-.02,zn+.018,'metal','#3a4046');disc(s*.765,1.18,.128,zn,zn+.024,'head','#fff3cf');disc(s*.765,1.18,.104,zn,zn+.027,'metal','#5b646b');disc(s*.765,1.215,.052,zn,zn+.031,'head','#f2f8ff');
+    extrude(m,roundRect(s*.655,1.18,.37,.034,.01),2,zn,zn+.036,'head','#fff3cf');
+    box(m,s*.935,1.08,half-.10,.045,.20,.07,'tail','#ff8a1a');}   // amber markers on the corners of the panel
+   // the steel front bumper: upper rail, body with swept corners, LED bar, pod lamps, slot
+   extrude(m,[[-1.02,half-.10],[-.66,half+.17],[.66,half+.17],[1.02,half-.10],[1.02,half-.18],[-1.02,half-.18]],1,.88,.955,'paint');
+   extrude(m,[[-.98,half-.08],[-.64,half+.14],[.64,half+.14],[.98,half-.08],[.98,half-.18],[-.98,half-.18]],1,.74,.88,'paint');
+   extrude(m,[[-.78,half],[-.60,half+.12],[.60,half+.12],[.78,half],[.78,half-.18],[-.78,half-.18]],1,.64,.74,'paint');
+   extrude(m,roundRect(0,.81,.70,.085,.01),2,half+.12,half+.155,'trim','#0c0e10');for(let k=0;k<(fine?16:0);k++)box(m,-.315+k*.042,.785,half+.157,.032,.05,.006,'head','#ffe9b0');
+   for(const x of [-.36,0,.36])extrude(m,roundRect(x,.69,.32,.035,.008),2,half+.1,half+.126,'grille','#0b0d0f');
+   for(const s of [-1,1]){box(m,s*.70,.765,half+.10,.10,.09,.09,'trim','#0c0e10');box(m,s*.70,.78,half+.146,.076,.06,.006,'head','#d9e2e8');beam(m,[s*.40,.60,half+.04],[s*.40,.60,half+.15],.022,'trim',blk);}
+   // the raised middle of the hood, its trail sights, the cowl
+   for(const s of [-1,1]){surfaceLine(m,[[s*.60,3,zm(.10)],[s*.56,3,zm(.55)],[s*.48,3,zm(1.04)]],.009,'seam','#3c525d',1,.002);
+    beam(m,[s*.80,1.43,zm(.06)],[s*.80,1.50,zm(.30)],.018,'trim',blk);box(m,s*.80,1.44,zm(.36),.035,.075,.14,'trim',blk);}
+   surfaceLine(m,[[-.48,3,zm(1.04)],[.48,3,zm(1.04)]],.009,'seam','#3c525d',1,.002);
    for(const s of [-1,1]){
-    box(m,s*.62,.53,half+.175,.17,.07,.02,'head','#ffe6a8');   // fog lamps
-    box(m,s*.50,.45,half+.15,.06,.06,.14,'trim','#8e1c1c');   // tow hooks
-    decal.front(m,roundRect(s*.66,.80,.13,.045,.012),'tail','#ff9d1a',.004);   // turn signals
-    box(m,s*1.065,.98,zF+.50,.03,.05,.12,'head','#ff9d1a');   // side markers on the flares
-    box(m,s*.78,1.945,zm(3.22),.035,.04,2.7,'trim',blk);   // roof rails
-    box(m,s*.78,.77,-half-.06,.30,.025,.13,'metal','#2a2f34');   // rear bumper step pads
-    decal.rear(m,roundRect(s*.76,.84,.07,.05,.01),'head','#f2f8ff',.004);   // reverse lamps
-    decal.rear(m,roundRect(s*.76,.70,.07,.04,.01),'tail','#ff9d1a',.004);   // rear turn signals
-    for(let k=0;k<3;k++)decal.side(m,s,[[zm(1.02+k*.07),.88],[zm(1.05+k*.07),.88],[zm(1.07+k*.07),1.02],[zm(1.04+k*.07),1.02]],'trim','#15181b',.004);   // fender vents
-    box(m,s*.92,.95,-half-.02,.05,.28,.05,'trim','#2a2f34');   // tailgate hinges
-   }
-   box(m,0,.50,-half-.15,.08,.08,.22,'trim','#2a2f34');   // hitch receiver
-   box(m,0,1.60,-half-.06,.32,.04,.04,'tail');   // the third brake light over the spare
-   box(m,0,1.785,zm(1.80),1.50,.04,.05,'trim',blk);   // windscreen header
-   box(m,0,1.27,zm(1.50),1.54,.03,.05,'trim',blk);   // windscreen base
-   for(const s of [-1,1]){for(const d of [1.74,2.77,3.85])decal.side(m,s,[[zm(d),.50],[zm(d+.02),.50],[zm(d+.02),1.25],[zm(d),1.25]],'trim','#1d2227',.003);
-    box(m,s*.97,.40,zm(2.4),.14,.07,1.8,'trim',blk);decal.rear(m,roundRect(s*.76,1.05,.07,.30,.02),'tail',undefined,.003);}
-   // the spare on the tailgate
-   revolve(m,0,1.12,-half-.22,[[-.15,.22],[-.15,.445],[.15,.445],[.15,.22]].map(([a,r])=>[a,r]),detail===0?10:24,'rubber','#16191b');
-   {const p=m.parts.at(-1);for(const v of p.v){const X=v[0];v[0]=v[2]+half+.22;v[2]=-half-.22+X;}orientSolid(p);}
-   revolve(m,0,1.12,-half-.22,[[-.16,0],[-.16,.22],[.16,.22],[.16,0]].map(([a,r])=>[a,r]),detail===0?8:20,'trim','#2a2f34');
-   {const p=m.parts.at(-1);for(const v of p.v){const X=v[0];v[0]=v[2]+half+.22;v[2]=-half-.22+X;}orientSolid(p);}
+    // mirrors in body colour on black arms
+    box(m,s*.98,1.43,zm(1.24),.16,.045,.07,'trim',blk);box(m,s*1.11,1.44,zm(1.24),.20,.17,.12,'paint');box(m,s*1.11,1.455,zm(1.305),.17,.14,.012,'metal','#9fb0ba');box(m,s*1.13,1.485,zm(1.175),.15,.02,.012,'head','#e8eef2');
+    // shut lines, handles with their recess, the fuel flap (left side), the fender script
+    for(const [d,y0]of [[1.16,.76],[2.20,.74],[3.17,1.20]])surfaceLine(m,[[s*3,1.44,zm(d)],[s*3,y0,zm(d)]],.009,'seam','#1d2a31',0,.002);
+    for(const d of [1.98,2.95]){decal.side(m,s,roundRect(zm(d),1.275,.17,.06,.02),'trim','#31454f',.002);box(m,s*.965,1.265,zm(d),.035,.032,.25,'paint');}
+    if(fine)for(const line of SCRIPT)surfaceLine(m,line.map(([a,b])=>[s*3,1.27+b*.03,zm(1.0+s*-1*(a-3.3)*.030)]),.0075,'trim','#0e1113',0,.004);
+    // the tubular side steps
+    beam(m,[s*.96,.66,zm(1.18)],[s*.96,.66,zm(2.95)],.045,'trim',blk);
+    for(const d of [1.60,2.55]){beam(m,[s*.97,.64,zm(d-.24)],[s*1.06,.54,zm(d-.15)],.02,'trim',blk);beam(m,[s*.97,.64,zm(d+.24)],[s*1.06,.54,zm(d+.15)],.02,'trim',blk);box(m,s*1.05,.525,zm(d),.12,.03,.34,'trim',steel);}
+    box(m,s*.48,.50,zm(2.1),.09,.13,3.7,'trim',blk);   // the frame, seen under the raised body
+    // tail lamps: a lit red frame round a dark middle, the white reverse light in it
+    extrude(m,roundRect(s*.865,1.16,.155,.37,.03),2,-half-.045,-half+.10,'trim','#2a0a0c');
+    for(const [x,y,w,h]of [[.865,1.325,.15,.035],[.865,.995,.15,.035],[.925,1.16,.032,.36],[.805,1.255,.03,.16],[.805,1.05,.03,.12],[.865,1.18,.026,.20]])box(m,s*x,y-h/2,-half-.052,w,h,.016,'tail','#ff2a22');
+    box(m,s*.838,1.10,-half-.054,.022,.10,.012,'head','#f2f8ff');}
+   // the tailgate: shut lines, handle, hinges; the rear bumper with the plate on the left, the tow hook
+   for(const s of [-1,1])surfaceLine(m,[[s*.765,1.44,-9],[s*.765,.90,-9]],.009,'seam','#1d2a31',2,.002);
+   box(m,-.60,1.10,-half-.02,.055,.28,.04,'trim','#31454f');for(const y of [1.02,1.34])box(m,.72,y,-half-.03,.10,.06,.06,'paint');
+   extrude(m,[[-1.02,-half+.20],[-.96,-half-.06],[-.80,-half-.16],[.80,-half-.16],[.96,-half-.06],[1.02,-half+.20]],1,.70,.91,'paint');
+   extrude(m,[[-.80,-half+.10],[-.74,-half-.13],[.74,-half-.13],[.80,-half+.10]],1,.62,.70,'paint');
+   for(const s of [-1,1])disc(s*.88,.80,.02,-half-.115,-half-.10,'trim',blk);
+   extrude(m,roundRect(-.56,.79,.32,.165,.01),2,-half-.178,-half-.15,'trim','#eef2f0');letters(m,'PENELOPE',-.56,.785,-half-.180,.0062,.0135,1,1,'trim','#1f5a3c');
+   beam(m,[-.55,.60,-half-.06],[-.55,.60,-half-.15],.03,'trim',steel);
+   // the spare, a little right of centre, on the same black twelve-spoke wheel with beadlock bolts; the third brake light above it
+   const sx=.10,sy=1.20,sz=-half-.25,turn=f=>{const n0=m.parts.length;f();for(const p of m.parts.slice(n0)){for(const v of p.v){const X=v[0];v[0]=sx+v[2];v[2]=sz-X;}orientSolid(p);}};
+   turn(()=>{
+    revolve(m,0,sy,0,[[-.155,.275],[-.165,.40],[-.135,.462],[-.05,.47],[.05,.47],[.135,.462],[.165,.40],[.155,.275]],detail===0?12:36,'rubber','#16191b');
+    if(fine)for(let k=0;k<30;k++){const a=k/30*PI*2,b=a+.075*(k%2?1:-1);beam(m,[.15,sy+Math.cos(a)*.445,Math.sin(a)*.445],[.04,sy+Math.cos(b)*.476,Math.sin(b)*.476],.017,'rubber','#1c2022');}
+    revolve(m,0,sy,0,[[-.10,.05],[-.10,.275],[.15,.285],[.165,.272],[.15,.25],[-.02,.24],[-.02,.05]],detail===0?12:36,'trim','#1a1c20');
+    for(let k=0;k<6;k++)for(const o of [-.13,.13]){const a=k/6*PI*2;beam(m,[.10,sy+Math.cos(a+o*.5)*.05,Math.sin(a+o*.5)*.05],[.135,sy+Math.cos(a+o)*.25,Math.sin(a+o)*.25],.014,'trim','#24272b');}
+    revolve(m,0,sy,0,[[.0,0],[.0,.06],[.125,.055],[.14,.035],[.14,0]],detail===0?8:20,'trim','#121316');
+    if(fine)for(let k=0;k<18;k++){const a=k/18*PI*2;beam(m,[.16,sy+Math.cos(a)*.267,Math.sin(a)*.267],[.172,sy+Math.cos(a)*.267,Math.sin(a)*.267],.007,'metal','#4a5157');}});
+   box(m,sx,1.35,-half-.06,.10,.36,.08,'trim',blk);box(m,sx,1.695,-half-.13,.24,.055,.14,'trim',blk);box(m,sx,1.705,-half-.203,.20,.035,.008,'tail','#c01d1d');
   }});
-
-
  /* Hummer EV pickup: tall, wide, a light bar across the nose; edition: a stainless wedge pickup */
  car('hummerev',{name:'GMC Hummer EV',w:2.20,cabin:'raptor',
   D:boxyD({L:5.507,H:2.02,wb:3.445,Wf:1.04,Wr:1.04,floor:.40,sill:.48,noseBottom:.50,tailBottom:.56,yw:1.25,wheels:[{R:.44},{R:.44}],roof:.84,aBase:.82,cBase:.86}),
