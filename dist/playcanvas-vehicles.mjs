@@ -240,7 +240,7 @@ const RIM_STYLES = {
 };
 const WHEEL_STYLE = { porsche: 'twin', mustang: 'multi', corvette: 'y', amg: 'twin', revuelto: 'y', gtr: 'mesh', supra: 'twin', civic: 'multi', rsq8: 'blade', g63: 'offroad',
   raptor: 'offroad', chiron: 'blade', jesko: 'y', zonda: 'mesh', miata: 'blade', hellcat: 'multi', roadster: 'six', gt40: 'multi', batmobile: 'offroad', c6z06: 'six', g35: 'blade', delorean: 'multi', beetle: 'mesh', camaro: 'y',
-  f150: 'offroad', towtruck: 'six', schoolbus: 'six', jeep: 'offroad', hummerev: 'offroad', limo: 'multi', paddywagon: 'six', coachcar: 'six', lowrider: 'mesh', golfcart: 'six', tank: 'offroad', gokart: 'six', gokart_weighted: 'six', baller: 'six', prime: 'six', mcqueen: 'blade', parkedcar: 'y', mysterymachine: 'six', tcar: 'blade' };
+  f150: 'offroad', towtruck: 'six', schoolbus: 'six', jeep: 'offroad', bronco: 'offroad', hummerev: 'offroad', limo: 'multi', paddywagon: 'six', coachcar: 'six', lowrider: 'mesh', golfcart: 'six', tank: 'offroad', gokart: 'six', gokart_weighted: 'six', baller: 'six', prime: 'six', mcqueen: 'blade', parkedcar: 'y', mysterymachine: 'six', tcar: 'blade' };
 const TRAFFIC_WHEEL = { sedan: 'multi', hatch: 'blade', suv: 'twin', van: 'blade', kei: 'twin', pickup: 'offroad', sport: 'y' };
 
 /* one tapered, bevelled bar along a path; xAt(t) is the face's depth, so the rim can be dished toward the hub */
@@ -600,6 +600,7 @@ export const GARAGE = {
   f150: { name: 'Ford F-150 (spiked rims)', mass: 2300, power: 298000, traction: 8.2, brake: 10, top: 180, noEdition: true, paint: 'black' },
   towtruck: { name: 'Tow truck (motorcycle ramp)', mass: 4200, power: 261000, traction: 7, brake: 8.5, top: 150, noEdition: true, paint: '#e7e9ea' },
   schoolbus: { name: 'School bus', mass: 6500, power: 224000, traction: 6.5, brake: 7.5, top: 120, paint: '#f4b320', editionName: 'Battle Bus' },
+  bronco: { name: "Penelope's Bronco", mass: 2400, power: 640000, traction: 9.6, brake: 10.5, top: 215, paint: '#6f93a6', noEdition: true },   // v110.110: plows through traffic like the RaptorTrax, cannot be damaged, faster and quicker to turn
   jeep: { name: 'Jeep Wrangler', mass: 1950, power: 213000, traction: 7.8, brake: 9.6, top: 170, paint: '#2c4a7a', editionName: 'Jurassic Park' },
   hummerev: { name: 'GMC Hummer EV', mass: 4100, power: 745000, traction: 9.5, brake: 10, top: 170, paint: '#e7e9ea', editionName: 'Cybertruck' },
   limo: { name: 'Presidential limousine', mass: 6000, power: 330000, traction: 7.5, brake: 9, top: 160, noEdition: true, paint: 'black' },
@@ -630,7 +631,7 @@ GARAGE.vespa.editionName = 'Pizza delivery';   // v110.92: its edition is the ve
 export const variantOf = base => Object.keys(GARAGE).find(k => GARAGE[k].editionOf === base);   // v110.84: the 911's special edition, not a car of its own in the list
 /* v110.84: the garage tabs */
 export const CATEGORY = { raptor: 'trucks', rsq8: 'suvs', g63: 'suvs', ninja: 'bikes', panigale: 'bikes', fatboy: 'bikes', vespa: 'bikes',
-  f150: 'trucks', hummerev: 'trucks', towtruck: 'utility', jeep: 'suvs', coachcar: 'suvs', schoolbus: 'utility', limo: 'utility', paddywagon: 'utility', tank: 'utility', golfcart: 'small', scooter: 'small', gokart: 'small', baller: 'small',
+  f150: 'trucks', hummerev: 'trucks', towtruck: 'utility', jeep: 'suvs', bronco: 'suvs', coachcar: 'suvs', schoolbus: 'utility', limo: 'utility', paddywagon: 'utility', tank: 'utility', golfcart: 'small', scooter: 'small', gokart: 'small', baller: 'small',
   batmobile: 'fantasy', prime: 'fantasy', mcqueen: 'fantasy', parkedcar: 'fantasy', mysterymachine: 'fantasy', tcar: 'fantasy', ghostrider: 'fantasy' };
 export const categoryOf = id => CATEGORY[GARAGE[id]?.editionOf || id] || 'cars';
 export const CATEGORIES = [['cars', 'Cars'], ['trucks', 'Trucks'], ['suvs', 'SUVs'], ['bikes', 'Bikes'], ['utility', 'Utility'], ['small', 'Small'], ['fantasy', 'Fantasy']];
@@ -724,7 +725,7 @@ function windscreenEdge(model, roof) {
  * power-to-weight scales the power-limited acceleration, traction the grip, brake the braking, and the drag
  * is solved so the car tops out at its v109 top speed. */
 // v110.39 drivetrains (physics: drift sustain, power understeer); everything else is rear drive
-export const DRIVETRAIN = { gtr: 'awd', chiron: 'awd', revuelto: 'awd', rsq8: 'awd', g63: 'awd', raptor: 'awd', roadster: 'awd', porsche: 'awd', civic: 'fwd' };
+export const DRIVETRAIN = { gtr: 'awd', chiron: 'awd', revuelto: 'awd', rsq8: 'awd', g63: 'awd', raptor: 'awd', bronco: 'awd', roadster: 'awd', porsche: 'awd', civic: 'fwd' };
 export function performance(e) {
   const base = 478000 / 1640, power = (e.power / e.mass) / base, top = e.top / 3.6;
   // multiplier on the speed-dependent resistance (.035 u + .00035 u^2) so drive = resistance at the top speed
@@ -872,12 +873,12 @@ export function buildCar(app, { id = 'rennsport', paint = 'silver', special = fa
   const shellGroups = partsToGeometry(source, shown, skipPart, [0, 0, 0], face => glassCut(face) || deck(face), true, recolor);
   const shellOuter = geometryMeshes(app.graphicsDevice, shellGroups);
   const cockpitShell = shellOuter.meshes.map(([mesh]) => mesh);
-  const offroad = ['g63', 'raptor', 'rsq8', 'f150', 'jeep', 'hummerev', 'tank'].includes(modelId), measured = rennsport ? RENNSPORT.wheels : measureWheels(model);
+  const offroad = ['g63', 'raptor', 'rsq8', 'f150', 'jeep', 'bronco', 'hummerev', 'tank'].includes(modelId), measured = rennsport ? RENNSPORT.wheels : measureWheels(model);
   const specs = measured.map(w => ({
     ...w,
     geometry: { R: w.R, width: w.width, rim: rennsport ? RENNSPORT.rim : w.R * (offroad ? .58 : .66), disc: w.disc,
       spokes: rennsport || modelId === 'porsche' ? 10 : offroad ? 6 : 5, side: w.side, detail: 2,
-      style: rennsport ? 'multi' : WHEEL_STYLE[modelId] || 'multi', tread: rennsport ? 'slick' : ['g63', 'raptor', 'f150', 'jeep', 'hummerev'].includes(modelId) ? 'offroad' : 'road', spikes: modelId === 'f150',
+      style: rennsport ? 'multi' : WHEEL_STYLE[modelId] || 'multi', tread: rennsport ? 'slick' : ['g63', 'raptor', 'f150', 'jeep', 'bronco', 'hummerev'].includes(modelId) ? 'offroad' : 'road', spikes: modelId === 'f150',
       caliperA: w.front ? -2.05 : -2.15,
       colors: { ...(offroad ? { caliper: '#3a3f44', caliperFace: '#4d5359' } : { caliper: '#c4232f', caliperFace: '#de3a43' }), ...(rims || {}), ...(calipers || {}) } }
   }));
@@ -940,9 +941,9 @@ export function buildCar(app, { id = 'rennsport', paint = 'silver', special = fa
   return {
     ...rig, bounds: b, cockpitShell, cockpitOuter, mirrorGlass: model.mirrorGlass, carId: id, entry, special: !rennsport && edition === true,
     eye: model.eye,   // v110.92: open single seats (go-kart, cage ball) take the F1 cockpit view from this eye
-    fit: cockpitFit(model), openTop, plow: modelId === 'raptor' && edition === true,   // RaptorTrax plows through traffic (v109)
+    fit: cockpitFit(model), openTop, plow: (modelId === 'raptor' && edition === true) || modelId === 'bronco', indestructible: modelId === 'bronco',   // RaptorTrax plows through traffic (v109)
     mass: rennsport ? undefined : entry.mass, perf: rennsport ? null : performance(entry),
-    width: b.max[0], length: b.max[2] - b.min[2], drive: DRIVETRAIN[id] || 'rwd', lockMax: id === 'raptor' || id === 'g63' ? .52 : id === 'batmobile' ? .5 : .6,
+    width: b.max[0], length: b.max[2] - b.min[2], drive: DRIVETRAIN[id] || 'rwd', lockMax: id === 'bronco' ? .72 : id === 'raptor' || id === 'g63' ? .52 : id === 'batmobile' ? .5 : .6,
     animate: demoMotion(rig, RENNSPORT.limits)
   };
 }

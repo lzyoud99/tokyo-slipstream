@@ -12,7 +12,7 @@ import { BOATS, buildBoat, boatStep, fishPress, fishTick, WATER_Y, WIND, sailSta
 import { AIRCRAFT, buildAircraft, planeStep, flightClass } from './grove-aircraft.mjs';
 import { craftAudio } from './grove-craft-audio.mjs';
 import { sorted, navLights, buildCockpit } from './grove-aircraft-dress.mjs';   // v110.101
-import { loadExt, EXT_PACKS, SHAPED_CUTS, carve, hingeSurface, surfDebug, debugRed } from './grove-aircraft-ext.mjs';   // v110.109
+import { loadExt, EXT_PACKS, SHAPED_CUTS, carve, hingeSurface, surfDebug, debugRed } from './grove-aircraft-ext.mjs';   // v110.110
 import { WAKEBOARD, ROPE, buildDolphin, dolphinPose, buildWakeboarder, towTarget, wakeStep } from './grove-water-fun.mjs';
 import { buildHeightMap } from './grove-flight.mjs';
 import { updateJets, airborne, JETS } from './roadster-jets.mjs';
@@ -2297,7 +2297,7 @@ async function boot() {
     // crash dents
     while (state.impacts?.length) {
       const hit = state.impacts.shift(), dx = hit.x - state.x, dz = hit.z - state.z, h = state.heading;
-      if (dev.invincible) continue;                                   // developer: no damage
+      if (dev.invincible || player.indestructible) continue;          // developer: no damage; Penelope's Bronco cannot be hurt
       const lx = dx * Math.cos(h) - dz * Math.sin(h), lz = dx * Math.sin(h) + dz * Math.cos(h);
       // v110.41: local panel damage (vehicle-damage-rig.mjs): scrapes, dents, loose and torn-off panels, the engine
       const vel = [Math.sin(h) * state.speed + Math.cos(h) * (state.vLat || 0), 0, Math.cos(h) * state.speed - Math.sin(h) * (state.vLat || 0)];
@@ -2426,7 +2426,7 @@ async function boot() {
     globalThis.__groveDebug = {
       app, camera, state, data, design, raster, world, terrain, beginPrecision, beginLoop, leaveActivity, inActivity, get activities() { return activities; }, get phase2() { return phase2; }, setPlayer, get garagePlayer() { return garagePlayer; }, traffic, lap, run, roadGraph, parked, HX, walkers, slots, get player() { return player; }, get swaps() { return swaps; }, get builtCars() { return playerCache.size; },
       get trafficCount() { return trafficCount; },
-      setAuto(v) { auto = v; }, input: () => input(), hitWalker, overlay, mouseLook, aim, extModels,
+      setAuto(v) { auto = v; }, pickCar, input: () => input(), hitWalker, overlay, mouseLook, aim, extModels,
       freeCam(x, y, z, yaw, pitch) { if (!free.enabled) byId('freeCamera').click(); free.position.set(x, y, z); free.yaw = yaw; free.pitch = pitch; }, ragdolls, heightMap, jetFloor, driveOut, enterGarage, enterHighway, enterGarageDriving, leaveBay, commitMods, pickCar, get mods() { return mods; }, get showroom() { return showroom; }, get doorOpen() { return doorOpen; }, returnToGrove, startEndless, swapCar, setPose,
       startTrack, get tracks() { return tracks; }, get race() { return race; }, get challenge() { return challenge; }, get buoys() { return buoys; }, startBuoys, toggleAssist, changeCamera, ui, startPark, startRide, park, get ride() { return state.ride; }, transform, bot, f1lap, launchPlane, leavePlane, openHangar, get airport() { return airportAt; }, launchBoat, leaveBoat, cycleFlaps, toggleGear, openMarina, get marina() { return marinaAt; }, fish, get ports() { return ports; }, setPort(i) { portAt = ports[i].m; }, startTow, letGo, tow, waterSide,
       teleport(x, z, h, speed = 0) { setPose(x, z, h, speed); chaseYaw = null; },

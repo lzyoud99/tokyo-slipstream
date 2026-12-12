@@ -721,7 +721,7 @@ function boot() {
     while (state.impacts?.length) {
       const hit = state.impacts.shift(), dx = hit.x - state.x, dz = hit.z - state.z, h = state.heading;
       const lx = dx * Math.cos(h) - dz * Math.sin(h), lz = dx * Math.sin(h) + dz * Math.cos(h);
-      if (dev.invincible) continue;                                   // developer: no damage
+      if (dev.invincible || player.indestructible) continue;          // developer: no damage; Penelope's Bronco cannot be hurt
       // v110.41: local panel damage (vehicle-damage-rig.mjs); older rigs (bikes) keep the whole-body dent
       if (player.hitPanels) { const hh = state.heading; player.hitPanels(lx, lz, hit.j, [Math.sin(hh) * state.speed, 0, Math.cos(hh) * state.speed]); continue; }
       player.dent?.(lx, lz, hit.j);

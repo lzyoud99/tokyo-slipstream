@@ -17,7 +17,7 @@ export const ENGINE_SPEC = {
   civic: { type: 'i4', boost: 'single', cover: '#a3262c' }, miata: { type: 'i4', cover: '#8f949a' }, roadster: { type: 'ev', cover: '#d9dcdf' }, gt40: { type: 'v8', cover: '#2a4f86' },
   f1: { type: 'v6', boost: 'single', cover: '#2a2c30' }, c6z06: { type: 'v8', cover: '#b5222b' }, g35: { type: 'v6', cover: '#3a4047' }, delorean: { type: 'v6', cover: '#6f777d' }, beetle: { type: 'flat4', cover: '#2b3035' }, camaro: { type: 'v8', cover: '#2b3035' },
   f150: { type: 'v6', boost: 'twin', cover: '#2b3035' }, towtruck: { type: 'v8', cover: '#2b3035' }, schoolbus: { type: 'v8', cover: '#2b3035' }, jeep: { type: 'v6', cover: '#2b3035' },
-  hummerev: { type: 'ev', cover: '#d9dcdf' }, limo: { type: 'v8', cover: '#2b3035' }, paddywagon: { type: 'v8', cover: '#2b3035' }, coachcar: { type: 'v6', cover: '#2b3035' },
+  hummerev: { type: 'ev', cover: '#d9dcdf' }, bronco: { type: 'v6', boost: 'twin', cover: '#2b3035' }, limo: { type: 'v8', cover: '#2b3035' }, paddywagon: { type: 'v8', cover: '#2b3035' }, coachcar: { type: 'v6', cover: '#2b3035' },
   lowrider: { type: 'v8', cover: '#c9ced3' }, golfcart: { type: 'ev', cover: '#d9dcdf' }, tank: { type: 'v12', cover: '#3a4033' },
   gokart: { type: 'i4', cover: '#5a6067' }, gokart_weighted: { type: 'i4', cover: '#5a6067' }, baller: { type: 'ev', cover: '#d9dcdf' },
   prime: { type: 'v8', boost: 'single', cover: '#2b3035' }, mcqueen: { type: 'v8', cover: '#c3202b' }, parkedcar: { type: 'v6', boost: 'twin', cover: '#1f4fa8' }, mysterymachine: { type: 'i6', cover: '#3a4047' }, tcar: { type: 'v8', boost: 'twin', cover: '#1f4fa8' }
@@ -317,4 +317,4 @@ export function underStructure(region, F, carId, layout) {
   return g;
 }
 /* which cars have driven front wheels (a drive shaft shows behind the front wheel) */
-const DRIVEN = { porsche: 'awd', revuelto: 'awd', gtr: 'awd', rsq8: 'awd', g63: 'awd', raptor: 'awd', chiron: 'awd', roadster: 'awd', civic: 'fwd' };
+const DRIVEN = { porsche: 'awd', revuelto: 'awd', gtr: 'awd', rsq8: 'awd', g63: 'awd', raptor: 'awd', bronco: 'awd', chiron: 'awd', roadster: 'awd', civic: 'fwd' };

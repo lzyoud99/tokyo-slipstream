@@ -11,7 +11,7 @@ import { volume109 } from './settings109.mjs';
  * wind and impact layers. `car` = { model, special } in v109 terms (the Rennsport is porsche + special). */
 export function engineFor(id, special) {
   const sound = { c6z06: 'mustang', g35: 'gtr', delorean: 'gtr', beetle: 'miata', camaro: 'corvette',
-    f150: 'raptor', towtruck: 'raptor', schoolbus: 'raptor', jeep: 'g63', hummerev: 'roadster', limo: 'hellcat', paddywagon: 'raptor', coachcar: 'g63', lowrider: 'mustang', golfcart: 'roadster', tank: 'raptor',
+    f150: 'raptor', towtruck: 'raptor', schoolbus: 'raptor', jeep: 'g63', bronco: 'raptor', hummerev: 'roadster', limo: 'hellcat', paddywagon: 'raptor', coachcar: 'g63', lowrider: 'mustang', golfcart: 'roadster', tank: 'raptor',
     scooter: 'roadster', onewheel: 'roadster', hamster: 'roadster', vespa_pizza: 'vespa', gokart: 'vespa', gokart_weighted: 'vespa', baller: 'roadster',
     prime: 'raptor', mcqueen: 'hellcat', parkedcar: 'gtr', mysterymachine: 'g63', tcar: 'jesko', ghostrider: 'fatboy' }[id];   // v110.81: borrowed engine sounds
   if (sound) return { model: sound, special: false };

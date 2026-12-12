@@ -1,3 +1,10 @@
+## v110.110 — Penelope's Bronco
+
+- New car `bronco` ("Penelope's Bronco", the owner's real four-door Bronco Wildtrak in Area 51 blue-grey; photos were in `Penelope's Bronco.zip`, interiors not modelled): `car('bronco')` in `dist/vehicle-models.js` beside the Jeep, plus its rows in `playcanvas-vehicles.mjs` (GARAGE, CATEGORY suvs, WHEEL_STYLE, drivetrain awd, off-road tyres), engine sound (borrowed from the Raptor), internals and suspension.
+- Abilities: it plows through traffic like the RaptorTrax (`plow`), cannot be damaged (`indestructible`; the crash loops in `playcanvas-grove-drive.mjs` and `playcanvas-drive.mjs` skip its impacts), is faster (640 kW, 215 km/h; flat-road test: 0-100 in 3.2 s vs the Raptor's 5.3 s) and turns tighter (`lockMax` .72 vs .52).
+- Not done: the black soft top (a roof decal exists but the roof still draws in body colour), the BRONCO lettering, hood scoop, mirrors; the shape is a boxy approximation, not matched to the photos by measurement. The Raptor's tracks are not copied (the "ability" is the plow).
+- `__groveDebug.pickCar(id)` is a new debug hook.
+
 ## v110.109 — the 727 redone where it is really built
 
 - Correction to v110.108: the 727 is built in `buildShaped` (`case 'b727'` in `dist/grove-aircraft-models.mjs`), not in `buildAircraft`, so the v110.108 fuselage edit in `grove-aircraft.mjs` only touches an unused fallback. It is harmless; leave it or revert it.

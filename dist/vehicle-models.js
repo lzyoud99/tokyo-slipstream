@@ -1289,6 +1289,30 @@ function paintOr(ed,c){return ed?ed.accent:c;}
     box(m,0,1.84,zm(1.80),1.4,.05,.10,'trim',blk);for(const x of [-.5,-.17,.17,.5])box(m,x,1.89,zm(1.80),.18,.12,.10,'head','#f2f8ff');}
   }});
  editions.jeep={name:'Jurassic Park',base:'#cdb48b',accent:'#b3262c',wheel:'#2a2f34'};
+ /* v110.110 Penelope's Bronco: a four-door Bronco Wildtrak on 35s in Area 51 blue, black soft top, black flares and steps, the white light bar through the grille, the spare on the tailgate (from the owner's photos) */
+ car('bronco',{name:"Penelope's Bronco",w:2.10,cabin:'g63',
+  D:boxyD({L:4.81,H:1.89,wb:2.95,Wf:.93,Wr:.93,floor:.42,sill:.46,noseBottom:.50,tailBottom:.54,yw:1.0,wheels:[{R:.445},{R:.445}],roof:.86,aBase:.84,cBase:.88,beltIn:.06}),
+  PM:{fOH:.83,top:[[0,1.0],[.05,1.12],[.3,1.18],[.85,1.20],[1.45,1.22],[1.52,1.36],[1.66,1.70],[1.74,1.84],[1.85,1.89],[4.55,1.89],[4.64,1.84],[4.72,1.14],[4.74,.92]],
+   belt:[[1.52,1.25],[4.64,1.27]],shoulder:[[0,1.02],[.3,1.18],[1.52,1.22],[4.64,1.25],[4.74,.94]],ws:1.52,roofF:1.74,roofR:4.5,rw:4.64,...house(1.52,1.74,4.5,4.64,1.27,1.80,[2.78,3.86])},
+  wheels:wheelPair(.445,.33,.445,.33,.86),style:{...W5,twin:false,spokes:6,spoke:'#15181a',face:'#1d2125',caliper:'#3a4047'},
+  draw:c=>{const {m,half,zF,zR,S,detail}=c,zm=S.map.zm,blk='#16191c';
+   for(const s of [-1,1])for(const z of [zF,zR])flare(m,s*1.0,z,.445,blk,s);
+   // the grille, round lamps and the white bar across the nose, the black bumper
+   decal.front(m,roundRect(0,.95,.50,.24,.02),'grille','#0b0d0f',.002);
+   decal.front(m,roundRect(0,.985,.56,.035,.01),'head','#f4f8ff',.004);
+   for(const s of [-1,1]){decal.front(m,ellipse(s*.66,.98,.135,.135,24),'metal','#8b949b',.003);decal.front(m,ellipse(s*.66,.98,.11,.11,24),'head','#f2f8ff',.004);}
+   box(m,0,.52,half+.07,2.04,.24,.20,'trim',blk);box(m,0,.62,-half-.05,2.04,.30,.14,'trim',blk);
+   // the soft top, door seams, steps, tail lamps
+   decal.top(m,[[-.76,zm(1.78)],[.76,zm(1.78)],[.76,zm(4.62)],[-.76,zm(4.62)]],'trim','#15181b',.012);
+   for(const s of [-1,1]){for(const d of [1.74,2.77,3.85])decal.side(m,s,[[zm(d),.50],[zm(d+.02),.50],[zm(d+.02),1.25],[zm(d),1.25]],'trim','#1d2227',.003);
+    box(m,s*.97,.40,zm(2.4),.14,.07,1.8,'trim',blk);decal.rear(m,roundRect(s*.76,1.05,.07,.30,.02),'tail',undefined,.003);}
+   // the spare on the tailgate
+   revolve(m,0,1.12,-half-.22,[[-.15,.22],[-.15,.445],[.15,.445],[.15,.22]].map(([a,r])=>[a,r]),detail===0?10:24,'rubber','#16191b');
+   {const p=m.parts.at(-1);for(const v of p.v){const X=v[0];v[0]=v[2]+half+.22;v[2]=-half-.22+X;}orientSolid(p);}
+   revolve(m,0,1.12,-half-.22,[[-.16,0],[-.16,.22],[.16,.22],[.16,0]].map(([a,r])=>[a,r]),detail===0?8:20,'trim','#2a2f34');
+   {const p=m.parts.at(-1);for(const v of p.v){const X=v[0];v[0]=v[2]+half+.22;v[2]=-half-.22+X;}orientSolid(p);}
+  }});
+
 
  /* Hummer EV pickup: tall, wide, a light bar across the nose; edition: a stainless wedge pickup */
  car('hummerev',{name:'GMC Hummer EV',w:2.20,cabin:'raptor',
