@@ -1,3 +1,8 @@
+## v110.111 — Penelope's Bronco finished
+
+- Black soft top (a slab on the roof, now visible), roof rails, hood vent, mirrors, door handles and seams, grille slats, skid plate, tow hooks, fog lamps, amber turn signals and side markers, fender vents, rear step pads, hitch, third brake light, reverse lamps, plate, tailgate hinges. 17-inch black wheels (6 spokes) on 35-inch tyres.
+- Still approximate: the body shape is hand-fitted to the photos by eye, there is no BRONCO lettering (the model files keep to no lettering), and the cabin is the shared SUV interior (its dash and seats are brown rather than the photos' black and tan).
+
 ## v110.110 — Penelope's Bronco
 
 - New car `bronco` ("Penelope's Bronco", the owner's real four-door Bronco Wildtrak in Area 51 blue-grey; photos were in `Penelope's Bronco.zip`, interiors not modelled): `car('bronco')` in `dist/vehicle-models.js` beside the Jeep, plus its rows in `playcanvas-vehicles.mjs` (GARAGE, CATEGORY suvs, WHEEL_STYLE, drivetrain awd, off-road tyres), engine sound (borrowed from the Raptor), internals and suspension.

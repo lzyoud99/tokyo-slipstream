@@ -1294,7 +1294,7 @@ function paintOr(ed,c){return ed?ed.accent:c;}
   D:boxyD({L:4.81,H:1.89,wb:2.95,Wf:.93,Wr:.93,floor:.42,sill:.46,noseBottom:.50,tailBottom:.54,yw:1.0,wheels:[{R:.445},{R:.445}],roof:.86,aBase:.84,cBase:.88,beltIn:.06}),
   PM:{fOH:.83,top:[[0,1.0],[.05,1.12],[.3,1.18],[.85,1.20],[1.45,1.22],[1.52,1.36],[1.66,1.70],[1.74,1.84],[1.85,1.89],[4.55,1.89],[4.64,1.84],[4.72,1.14],[4.74,.92]],
    belt:[[1.52,1.25],[4.64,1.27]],shoulder:[[0,1.02],[.3,1.18],[1.52,1.22],[4.64,1.25],[4.74,.94]],ws:1.52,roofF:1.74,roofR:4.5,rw:4.64,...house(1.52,1.74,4.5,4.64,1.27,1.80,[2.78,3.86])},
-  wheels:wheelPair(.445,.33,.445,.33,.86),style:{...W5,twin:false,spokes:6,spoke:'#15181a',face:'#1d2125',caliper:'#3a4047'},
+  wheels:wheelPair(.445,.33,.445,.33,.86,.86,.216),style:{...W10,spokes:6,spokeW:[.03,.022],spokeD:.045,dish:.05,hub:.075,spoke:'#16191c',face:'#1d2226',barrel:'#101214',lip:'#2b3036',caliper:'#3a4047',cap:'#2b3036'},
   draw:c=>{const {m,half,zF,zR,S,detail}=c,zm=S.map.zm,blk='#16191c';
    for(const s of [-1,1])for(const z of [zF,zR])flare(m,s*1.0,z,.445,blk,s);
    // the grille, round lamps and the white bar across the nose, the black bumper
@@ -1304,6 +1304,31 @@ function paintOr(ed,c){return ed?ed.accent:c;}
    box(m,0,.52,half+.07,2.04,.24,.20,'trim',blk);box(m,0,.62,-half-.05,2.04,.30,.14,'trim',blk);
    // the soft top, door seams, steps, tail lamps
    decal.top(m,[[-.76,zm(1.78)],[.76,zm(1.78)],[.76,zm(4.62)],[-.76,zm(4.62)]],'trim','#15181b',.012);
+   box(m,0,1.905,zm(3.22),1.52,.05,2.78,'trim','#15181b');   // the soft top
+   decal.top(m,[[-.30,zm(.55)],[.30,zm(.55)],[.26,zm(1.25)],[-.26,zm(1.25)]],'trim','#16191c',.012);   // hood vent
+   for(const s of [-1,1]){box(m,s*1.02,1.30,zm(1.58),.14,.20,.10,'trim',blk);box(m,s*.94,1.22,zm(1.62),.10,.04,.06,'trim',blk);   // mirrors
+    for(const d of [2.35,3.40])decal.side(m,s,[[zm(d),1.10],[zm(d+.14),1.10],[zm(d+.14),1.15],[zm(d),1.15]],'trim',blk,.004);}   // door handles
+   decal.rear(m,roundRect(0,.62,.26,.075,.01),'metal','#e8ecef',.004);   // plate
+   // v110.111: the rest of the detail, from the photos
+   for(let k=0;k<4;k++)decal.front(m,roundRect(0,.86+k*.055,.46,.012,.004),'metal','#3a4047',.003);   // grille slats
+   box(m,0,.34,half+.03,1.5,.05,.55,'trim','#2a2f34');   // skid plate
+   box(m,0,.575,half+.18,1.2,.025,.03,'trim','#2a2f34');   // the bumper's upper edge
+   for(const s of [-1,1]){
+    box(m,s*.62,.53,half+.175,.17,.07,.02,'head','#ffe6a8');   // fog lamps
+    box(m,s*.50,.45,half+.15,.06,.06,.14,'trim','#8e1c1c');   // tow hooks
+    decal.front(m,roundRect(s*.66,.80,.13,.045,.012),'tail','#ff9d1a',.004);   // turn signals
+    box(m,s*1.065,.98,zF+.50,.03,.05,.12,'head','#ff9d1a');   // side markers on the flares
+    box(m,s*.78,1.945,zm(3.22),.035,.04,2.7,'trim',blk);   // roof rails
+    box(m,s*.78,.77,-half-.06,.30,.025,.13,'metal','#2a2f34');   // rear bumper step pads
+    decal.rear(m,roundRect(s*.76,.84,.07,.05,.01),'head','#f2f8ff',.004);   // reverse lamps
+    decal.rear(m,roundRect(s*.76,.70,.07,.04,.01),'tail','#ff9d1a',.004);   // rear turn signals
+    for(let k=0;k<3;k++)decal.side(m,s,[[zm(1.02+k*.07),.88],[zm(1.05+k*.07),.88],[zm(1.07+k*.07),1.02],[zm(1.04+k*.07),1.02]],'trim','#15181b',.004);   // fender vents
+    box(m,s*.92,.95,-half-.02,.05,.28,.05,'trim','#2a2f34');   // tailgate hinges
+   }
+   box(m,0,.50,-half-.15,.08,.08,.22,'trim','#2a2f34');   // hitch receiver
+   box(m,0,1.60,-half-.06,.32,.04,.04,'tail');   // the third brake light over the spare
+   box(m,0,1.785,zm(1.80),1.50,.04,.05,'trim',blk);   // windscreen header
+   box(m,0,1.27,zm(1.50),1.54,.03,.05,'trim',blk);   // windscreen base
    for(const s of [-1,1]){for(const d of [1.74,2.77,3.85])decal.side(m,s,[[zm(d),.50],[zm(d+.02),.50],[zm(d+.02),1.25],[zm(d),1.25]],'trim','#1d2227',.003);
     box(m,s*.97,.40,zm(2.4),.14,.07,1.8,'trim',blk);decal.rear(m,roundRect(s*.76,1.05,.07,.30,.02),'tail',undefined,.003);}
    // the spare on the tailgate
