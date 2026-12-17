@@ -1,3 +1,22 @@
+## v110.114 — Open Roads: traffic
+
+- **What it is.** The page's traffic pool (the Traffic setting: Off / Light 14 / Normal 26 / Heavy 40) now drives on the generated roads. The driver is `dist/open-traffic.mjs` (pure); tests: `node tools/grove/open-traffic-test.mjs` (11 checks: 26 cars for 120 s round a player driving 3 km).
+- **How the cars drive:**
+  - **Lanes:** right-hand traffic, one lane each way on country roads and two on arterials.
+  - **Speeds:** cruising about 60–75 km/h (country) and 85–105 (arterials), slowing through bends at a comfortable 3.2 m/s² sideways.
+  - **Following:** they follow the car ahead, and you, with a real stopping distance (4.5 m/s²).
+  - **Junctions:**
+    - a car picks its next road 70 m out (never straight back), and on an arterial changes into a lane that fits it, only into a gap;
+    - it slows for the junction, waits at its edge while another car is turning through it (giving up after 5 s, so nothing deadlocks), then follows a curve from its lane to the new road's lane.
+  - **Pool:** cars left behind are put back on a road 400 m or more ahead of you, out of sight.
+  - **Wrecks:** a car the physics knocks loose slides to a stop and stays a wreck while you are near.
+- **Generator** (`open-world.mjs`): new `roadsAt(node)`. The surface is now measured to the nearest asphalt edge, and junction discs count as asphalt, so a four-lane road's outer lane at a junction with a country road reads asphalt. That was a grip bug for the player too.
+- **Page:**
+  - the cars are part of the player's collisions;
+  - they are drawn at the road's own height and slope (no ground lookups), and so are you on the hills (pitch and bank);
+  - wrecks move with the origin shift, and the cars show on the minimap;
+  - the Traffic setting applies at once.
+
 ## v110.113 — Open Roads: an endless generated world
 
 - **What it is.** `grove.html?world=open` (nav: OPEN ROADS on every page). You start in the garage as usual. Driving up the ramp puts you on the drive of a garage beside the first road, in a world generated as you drive: roads in every direction, forever, like Slow Roads but a network.

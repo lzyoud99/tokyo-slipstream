@@ -216,12 +216,37 @@ export function makeOpenWorld(seed = 1) {
   }
   const grade = (x, z, h) => (heightAt(x + Math.sin(h), z + Math.cos(h)) - heightAt(x - Math.sin(h), z - Math.cos(h))) / 2;
   // the surface under a point: asphalt, the gravel shoulder (kerb grip), the garage forecourt and drive, grass
+  // the surface under a point: asphalt (any road's, or a junction's disc), the garage drive, the gravel shoulder, grass.
+  // Measured to the nearest asphalt EDGE, so a wide road's outer lane at a junction with a narrow one reads asphalt.
   function surfaceAt(x, z) {
-    const n = nearest(x, z, 24);
-    if (n && n.d <= n.hw) return SURFACE[S.ROAD];
+    const n = nearestEdge(x, z, 24);
+    if ((n && n.d <= n.hw) || inJunction(x, z)) return SURFACE[S.ROAD];
     if (onDrive(x, z)) return SURFACE[S.PAVE];
     if (n && n.d <= n.hw + 1.4) return SURFACE[S.KERB];
     return SURFACE[S.GRASS];
+  }
+  // within a junction's asphalt disc (radius: its widest road's half width + 1.6, as drawn)
+  function inJunction(x, z) {
+    const ci = Math.floor(x / C), cj = Math.floor(z / C);
+    for (let i = ci - 1; i <= ci + 1; i++) for (let j = cj - 1; j <= cj + 1; j++) {
+      const n = node(i, j), d = Math.hypot(x - n.x, z - n.z); if (d > 9) continue;
+      const art = nodeEdges(i, j).some(([k, a, b]) => isArterial(k, a, b) && exists(k, a, b));
+      if (d <= (art ? 7.2 : 3.9) + 1.6) return true;
+    }
+    return false;
+  }
+  // the road whose asphalt edge is nearest (d - hw smallest): { d, hw, e, ... } as nearest()
+  function nearestEdge(x, z, R) {
+    ensure(x, z); let best = null, bm = R;
+    const b0x = Math.floor((x - R) / BUCKET), b1x = Math.floor((x + R) / BUCKET), b0z = Math.floor((z - R) / BUCKET), b1z = Math.floor((z + R) / BUCKET);
+    for (let bx = b0x; bx <= b1x; bx++) for (let bz = b0z; bz <= b1z; bz++) {
+      const l = buckets.get(bx + ',' + bz); if (!l) continue;
+      for (let q = 0; q < l.length; q += 2) { const e = l[q], k = l[q + 1], p = e.pts[k], r = e.pts[k + 1];
+        const sx = r[0] - p[0], sz = r[1] - p[1], L2 = sx * sx + sz * sz, t = clamp(((x - p[0]) * sx + (z - p[1]) * sz) / L2, 0, 1);
+        const d = Math.hypot(x - p[0] - sx * t, z - p[1] - sz * t), m = d - e.hw;
+        if (m < bm) { bm = m; best = { e, k, t, d, hw: e.hw }; } }
+    }
+    return best;
   }
   function onDrive(x, z) {
     const [a, b] = garage.drive, sx = b[0] - a[0], sz = b[1] - a[1], L2 = sx * sx + sz * sz, t = clamp(((x - a[0]) * sx + (z - a[1]) * sz) / L2, -.15, 1);
@@ -267,6 +292,8 @@ export function makeOpenWorld(seed = 1) {
     for (const ck of [...cellsDone]) { const [ci, cj] = ck.split(',').map(Number); if (Math.hypot((ci + .5) * C - x, (cj + .5) * C - z) > keep - C) cellsDone.delete(ck); }
     for (const [k, n] of nodes) if (Math.hypot(n.x - x, n.z - z) > keep + C) nodes.delete(k);
   }
-  return { seed, heightGrid, ground, forest, dryness, node, exists, isArterial, buildEdge, edgesIn, junctionsIn, nearest, heightAt, grade, surfaceAt, onDrive, treesIn, forget,
+  // the roads that meet at a junction (for traffic choosing its next road)
+  const roadsAt = n => nodeEdges(n.i, n.j).filter(([k, a, b]) => exists(k, a, b)).map(([k, a, b]) => buildEdge(k, a, b));
+  return { seed, roadsAt, inJunction, nearestEdge, heightGrid, ground, forest, dryness, node, exists, isArterial, buildEdge, edgesIn, junctionsIn, nearest, heightAt, grade, surfaceAt, onDrive, treesIn, forget,
     garage, spawn, stats: () => ({ edges: edges.size, buckets: buckets.size, nodes: nodes.size }) };
 }

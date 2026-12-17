@@ -265,6 +265,8 @@ export function buildOpenRender(app, W, { textCanvas } = {}) {
     toWorld: (x, z) => [x + ox, z + oz],
     heightAt: (x, z) => W.heightAt(x + ox, z + oz),
     grade: (x, z, h) => W.grade(x + ox, z + oz, h),
+    // slope across the heading (rising to the right of travel), as grove-terrain's bank
+    bank: (x, z, h) => { const rx = -Math.cos(h), rz = Math.sin(h); return (W.heightAt(x + ox + rx, z + oz + rz) - W.heightAt(x + ox - rx, z + oz - rz)) / 2; },
     surfaceAt: (x, z) => W.surfaceAt(x + ox, z + oz),
     nearestRoad: (x, z, R) => { const n = W.nearest(x + ox, z + oz, R); if (n) { n.x -= ox; n.z -= oz; } return n; },
     // solid things (trees, houses, the garage walls) as the physics' obstacle test, in local coordinates
