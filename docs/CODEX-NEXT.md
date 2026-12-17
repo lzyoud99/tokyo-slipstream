@@ -1,3 +1,25 @@
+## v110.113 — Open Roads: an endless generated world
+
+- **What it is.** `grove.html?world=open` (nav: OPEN ROADS on every page). You start in the garage as usual. Driving up the ramp puts you on the drive of a garage beside the first road, in a world generated as you drive: roads in every direction, forever, like Slow Roads but a network.
+- **Generator** (`dist/open-world.mjs`, pure; tests: `node tools/grove/open-world-test.mjs`, 17 checks):
+  - **Network:** one jittered junction per 560 m cell, joined to its 4 neighbours by curving roads. Every 4th row and column is a 4-lane arterial. Some country roads are dropped (never 2 at one junction), giving T junctions and detours. No dead ends, no crossings except at junctions, at least 50° between roads.
+  - **Roads:** follow the land (smoothed), at most 7% grade, level for 10 m into every junction.
+  - **Land:** hills and ridges, levelled to the road (flat 6 m shoulders, then a cutting or embankment of about 1 in 2.2).
+  - **Scenery:** forests and field trees, farmhouses and barns, the garage.
+  - **Deterministic:** the seed and the coordinates decide everything. Far roads are forgotten and regenerated identically.
+- **Renderer** (`dist/open-world-render.mjs`):
+  - **Terrain:** 200 m tiles, coarse (20 m) to 980 m, fine (5 m) within 360 m, with skirts at the seams.
+  - **Roads:** one mesh per road (gravel shoulders, asphalt, white edges, yellow centre: dashed on country roads, double on arterials, with white lane lines) and junction discs.
+  - **Trees and colliders:** instanced trees within 700 m; trunk, house and garage colliders per tile.
+  - **Floating origin:** past 1.6 km the origin moves, and `update()` returns the shift. The car was teleported 30 km out and the local coordinates stayed within a few metres.
+- **Drive file** (`playcanvas-grove-drive.mjs`): a new place `'open'`, with:
+  - `enterOpen` / `openStep`;
+  - its own height (`gy`), grade, surface and obstacle functions;
+  - the Roadster's flight floor, reset onto the nearest road lane, the minimap, and the garage door trigger (drive in slowly, facing it);
+  - `driveOut` goes there when `?world=open`, and the page starts in the garage;
+  - `__groveDebug.open` exposes it.
+- **Not yet out there:** traffic, getting out on foot (E is ignored there), police, activities. The Grove map still loads in the background (about 12 s) even in open mode.
+
 ## v110.112 — Penelope's Bronco rebuilt from the photos
 
 - Replaces the v110.110-111 body. Lengths read off the side photo against the 2.95 m wheelbase, heights against the tyre (by eye, with perspective: expect a few cm of error). Lifted on 37s, black soft top with a rear window, full-width nose panel with BRONCO between the lamp bars, script on the fenders, steel body-colour bumpers, side steps, spare with a beadlock wheel, plate PENELOPE (the real plate is deliberately not copied).
