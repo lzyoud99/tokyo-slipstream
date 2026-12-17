@@ -3,6 +3,7 @@
  * map package's local metres (x east, y south) to world space. Heading convention: forward = (sin h, cos h). */
 import { extendRunway, openForRunway } from './grove-runway.mjs';
 import { buildMouths } from './grove-mouths.mjs';
+import { measureLinks, cutWall } from './grove-links.mjs';   // v110.115: the expansion's street connections
 export const M = (x, y) => [-x, -y];
 export function pointInPolygon(poly, [x, y]) {
   let c = false;
@@ -171,15 +172,16 @@ export function buildDesign(data) {
     const inward = p => { let b = 0, bd = Infinity; for (let i = 0; i < dense.length; i++) { const d = Math.hypot(dense[i][0] - p[0], dense[i][1] - p[1]); if (d < bd) { bd = d; b = i; } } const [nx, nz] = frame(b); return [-sgn * nx, -sgn * nz]; };
     Object.assign(i95, buildMouths({ roads: data.roads, ramps: i95.ramps, airportRoad: L.airport.highwayRoad, wall: inner, inward }));
     barriers.push(...i95.walls);
-    // the outer (non-district) side: one unbroken wall (no ramp or airport road leaves on that side)
+    // the outer (non-district) side: one wall, open only where an expansion street crosses I-95 (grove-links.mjs)
     i95.inner = sgn; i95.outer = -sgn;
     const outerWall = dense.map((p, i) => { const [nx, nz] = frame(i); return [p[0] - sgn * nx * side, p[1] - sgn * nz * side]; });
-    barriers.push(outerWall); i95.outerWall = outerWall;
-    // beyond both map edges the motorway carries on (drawn only): 900 m straight on, closed by a barricade across all
-    // lanes. North: the barricade stands 70 m past the end, after the trigger into the endless run (46 m).
+    i95.links = measureLinks(data, { outerWall, outline: data.outline });
+    barriers.push(...cutWall(outerWall, i95.links)); i95.outerWall = outerWall;
+    // beyond both map edges the motorway carries on (drawn only) a short way, closed by a barricade across all lanes;
+    // v110.115: 150 m (was 900) so the generated city beyond can meet it. North: the barricade stands 70 m past the end.
     const ext = (p, q, len) => { const l = Math.hypot(p[0] - q[0], p[1] - q[1]), ux = (p[0] - q[0]) / l, uz = (p[1] - q[1]) / l, out = [];
       for (let d = 0; d <= len; d += 6) out.push([p[0] + ux * d, p[1] + uz * d]); return out; };
-    i95.extN = ext(dense[0], dense[3], 900); i95.extS = ext(dense.at(-1), dense.at(-4), 900);
+    i95.extN = ext(dense[0], dense[3], 150); i95.extS = ext(dense.at(-1), dense.at(-4), 150);
     const across = (pts, d) => { const i = Math.round(d / 6), a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)], h = headingOf(a, b), nx = Math.cos(h), nz = -Math.sin(h), p = pts[i];
       return { p, h, line: [[p[0] - nx * 13.2, p[1] - nz * 13.2], [p[0] + nx * 13.2, p[1] + nz * 13.2]] }; };
     i95.closures = [{ id: 'north', ...across(i95.extN, 72), label: 'I-95 NORTH CLOSED' }, { id: 'south', ...across(i95.extS, 0), label: 'I-95 SOUTH CLOSED' }];
@@ -191,5 +193,5 @@ export function buildDesign(data) {
     barriers.push([[s[0] - nx * 13, s[1] - nz * 13], [s[0] + nx * 13, s[1] + nz * 13]]);
   }
   openForRunway(barriers, L.airport);   // v110.101: the long runway crosses the old map edge, and the wall that ran there
-  return { track, garage, i95, markers, landmarks, barriers, jets, spawn: garage.exit };
+  return { track, garage, i95, markers, landmarks, barriers, jets, spawn: garage.exit, links: i95.links };
 }
