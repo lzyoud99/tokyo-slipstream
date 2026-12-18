@@ -51,6 +51,7 @@ export function makeGroveExpansion({ seed = 1, authored, links }) {
   const vn = (x, z, k = 0) => { const xi = Math.floor(x), zi = Math.floor(z), fx = smooth(x - xi), fz = smooth(z - zi);
     return lerp(lerp(ih(xi, zi, k), ih(xi + 1, zi, k), fx), lerp(ih(xi, zi + 1, k), ih(xi + 1, zi + 1, k), fx), fz); };
   const B = authored.bounds, C = EXP.CELL;
+  const BK = EXP.BUCKET, roadBuckets = new Map(), discBuckets = new Map(), solidBuckets = new Map(), cellsDone = new Set();
 
   /* ------------------------------------------------------------------------------------- land, water, exclusions */
   // the coastline beyond the authored raster: x of the shore at z (land is west: x greater). North of the raster it
@@ -66,8 +67,11 @@ export function makeGroveExpansion({ seed = 1, authored, links }) {
   }
   // land the authored map does not cover
   const outside = (x, z) => !inBounds(x, z) || authored.codeAt(x, z) === S.OUT;
+  const I95B = new Map(), IB = 64; for (let i = 1; i < authored.i95.length; i++) { const a = authored.i95[i - 1], b = authored.i95[i];
+    for (let bx = Math.floor((Math.min(a[0], b[0]) - 80) / IB); bx <= Math.floor((Math.max(a[0], b[0]) + 80) / IB); bx++) for (let bz = Math.floor((Math.min(a[1], b[1]) - 80) / IB); bz <= Math.floor((Math.max(a[1], b[1]) + 80) / IB); bz++) { const k = bx + ',' + bz; if (!I95B.has(k)) I95B.set(k, []); I95B.get(k).push([a, b]); } }
+  const i95Dist = (x, z) => { let d = Infinity; for (const [a, b] of I95B.get(Math.floor(x / IB) + ',' + Math.floor(z / IB)) || []) d = Math.min(d, segDist(x, z, a, b).d); return d; };   // exact within 80 m, else Infinity
   const exclusion = (x, z, pad = 0) =>
-    polyDist(x, z, authored.i95) < 36 + pad || (inBounds(x, z) && polyDist(x, z, authored.outline) < 22 + pad) ||
+    i95Dist(x, z) < 36 + pad || (inBounds(x, z) && polyDist(x, z, authored.outline) < 22 + pad) ||
     (authored.airport && (inPoly(authored.airport, x, z) || polyDist(x, z, authored.airport) < 90 + pad)) ||
     (authored.runway && (inPoly(authored.runway, x, z) || polyDist(x, z, authored.runway) < 140 + pad));
   // generated land at (x, z), clear of everything by `pad` m (water: 25 m + pad from the shore)
@@ -171,7 +175,7 @@ export function makeGroveExpansion({ seed = 1, authored, links }) {
       // left out: some interior pieces (longer blocks), anything not on clear land
       for (const s of segs) {
         const interior = !s.ends[0] && !s.ends[1];
-        s.on = segClear(s.p, s.q, EXP.LOCAL_HW + 4) && !(interior && ih(i, j, 100 + segs.indexOf(s)) < .16);
+        s.on = segClear(s.p, s.q, EXP.LOCAL_HW + 4) && !gates.some(g => { const L = Math.hypot(s.q[0] - s.p[0], s.q[1] - s.p[1]); for (let d = 0; d <= L; d += 3) { const t = d / L; if (polyDist(lerp(s.p[0], s.q[0], t), lerp(s.p[1], s.q[1], t), g.road.pts) < g.road.hw + EXP.LOCAL_HW + 6) return true; } return false; }) && !(interior && ih(i, j, 100 + segs.indexOf(s)) < .16);
         // a piece that reaches a lattice side needs that side to exist (else it would cross empty land to nothing)
       }
       // connectivity: keep only pieces joined (through crossings) to an existing lattice side
@@ -201,8 +205,9 @@ export function makeGroveExpansion({ seed = 1, authored, links }) {
           else if ((count.get(k) || 0) === 1) Q.culs.push({ x: p[0], z: p[1], r: 9, road: r, end: e, y: groundAt(p[0], p[1]) });
         });
       }
-      const crossSeen = new Set(); for (const s of segs) if (s.on) for (const p of [s.p, s.q]) { const k = keyOf(p); if ((count.get(k) || 0) >= 2 && !crossSeen.has(k) && !s.ends.some(Boolean) || ((count.get(k) || 0) >= 2 && !crossSeen.has(k) && !isOnSide(p))) { crossSeen.add(k); Q.cross.push({ x: p[0], z: p[1], y: groundAt(p[0], p[1]), n: count.get(k) }); } }
-      function isOnSide(p) { return Object.values(sides).some(sd => sd && polyDist(p[0], p[1], [sd.pts[0], sd.pts.at(-1)]) < 1); }
+      // a crossing: an inside point where pieces of both directions meet (a straight run through a dropped side is no junction)
+      const dirs = new Map(); for (const s of segs) if (s.on) for (const p of [s.p, s.q]) { const k = keyOf(p); if (!dirs.has(k)) dirs.set(k, { p, d: new Set() }); dirs.get(k).d.add(s.dir); }
+      for (const [k, { p, d }] of dirs) if (d.size === 2) Q.cross.push({ x: p[0], z: p[1], y: groundAt(p[0], p[1]), n: count.get(k) });
       for (const c of Q.culs) indexDisc(c, c.r, Q);
       for (const c of Q.cross) indexDisc(c, EXP.LOCAL_HW + 1.2, Q);
     }
@@ -218,18 +223,19 @@ export function makeGroveExpansion({ seed = 1, authored, links }) {
     const inQuad = (x, z) => inPoly([[n00.x, n00.z], [n10.x, n10.z], [n11.x, n11.z], [n01.x, n01.z]], x, z);
     const canopy = vn(i / 4, j / 4, 13);          // region: how leafy
     const roadsNear = [...Q.roads, ...Object.values(Q.sides).filter(Boolean)];
-    for (const g of gates) if (g.road.x1 >= Math.min(n00.x, n01.x) - 50 && g.road.x0 <= Math.max(n10.x, n11.x) + 50) roadsNear.push(g.road);
-    const clearOfRoads = (x, z, m) => roadsNear.every(r => { let d = Infinity; for (let k = 1; k < r.pts.length; k++) d = Math.min(d, segDist(x, z, r.pts[k - 1], r.pts[k]).d); return d > r.hw + m; }) && Q.culs.every(c => Math.hypot(x - c.x, z - c.z) > c.r + m) && Q.tees.every(t => Math.hypot(x - t.x, z - t.z) > 9 + m);
+    for (const g of gates) roadsNear.push(g.road);
+    const mine = new Set(roadsNear.map(r => r.key));
+    const clearOfRoads = (x, z, m) => (roadBuckets.get(bkey(x, z)) || []).every(([r, k]) => !mine.has(r.key) || segDist(x, z, r.pts[k - 1], r.pts[k]).d > r.hw + m) && Q.culs.every(c => Math.hypot(x - c.x, z - c.z) > c.r + m) && Q.tees.every(t => Math.hypot(x - t.x, z - t.z) > 9 + m);
     const nearJunction = (x, z, r) => [...Q.cross, ...Q.tees, ...Q.corners].some(c => Math.hypot(x - c.x, z - c.z) < r);
     const boxes = [];
     const overlaps = (b) => boxes.some(o => obbOverlap(o, b));
     if (park) {
       for (let k = 0; k < 70; k++) { const u = rnd(), v = rnd(), x = lerp(lerp(n00.x, n10.x, u), lerp(n01.x, n11.x, u), v), z = lerp(lerp(n00.z, n10.z, u), lerp(n01.z, n11.z, u), v);
         if (land(x, z) && clearOfRoads(x, z, 6)) Q.trees.push({ x, z, kind: rnd() < .35 ? 'palm' : 'tree', s: .85 + rnd() * .4, seed: (rnd() * 1e6) | 0 }); }
-      return;
     }
     // frontages: each road this quad fronts, on the quad's side of it
     const fronts = [];
+    if (!park) {
     for (const r of Q.roads) for (const sd of [-1, 1]) fronts.push({ r, sd });
     for (const sideRoad of Object.values(Q.sides)) if (sideRoad) {
       const mid = sideRoad.pts[Math.floor(sideRoad.pts.length / 2)], q = sideRoad.pts[Math.floor(sideRoad.pts.length / 2) + 1], h = Math.atan2(q[0] - mid[0], q[1] - mid[1]);
@@ -244,7 +250,7 @@ export function makeGroveExpansion({ seed = 1, authored, links }) {
         // street trees and lamps in the verge (not near junctions)
         if (!nearJunction(p.x, p.z, 16)) {
           const vx = p.x + rx * (r.hw + EXP.CURB + EXP.VERGE / 2), vz = p.z + rz * (r.hw + EXP.CURB + EXP.VERGE / 2);
-          if (rnd() < (busy ? .55 : .25 + canopy * .55) && inQuad(vx, vz) && land(vx, vz)) Q.trees.push({ x: vx, z: vz, kind: busy || rnd() < .3 ? 'palm' : 'tree', s: .8 + rnd() * .35, seed: (rnd() * 1e6) | 0, street: true });
+          if (rnd() < (busy ? .55 : .25 + canopy * .55) && inQuad(vx, vz) && land(vx, vz) && clearOfRoads(vx, vz, .6)) Q.trees.push({ x: vx, z: vz, kind: busy || rnd() < .3 ? 'palm' : 'tree', s: .8 + rnd() * .35, seed: (rnd() * 1e6) | 0, street: true });
           else if (busy && rnd() < .5 && inQuad(vx, vz)) Q.lamps.push({ x: vx, z: vz, heading: p.heading + (sd > 0 ? Math.PI / 2 : -Math.PI / 2), y: groundAt(vx, vz) });
         }
         // a lot
@@ -264,19 +270,19 @@ export function makeGroveExpansion({ seed = 1, authored, links }) {
         s += ok ? w + 1.5 + rnd() * 2 : 6;
       }
     }
+    }
     // keep street trees off the lots' fronts at the shops (their awnings) and away from each other
     Q.trees = Q.trees.filter((t, k) => Q.trees.slice(0, k).every(o => Math.hypot(o.x - t.x, o.z - t.z) > 5.5) && !Q.lots.some(l => obbOverlap({ ...l, w: l.w + 1, d: l.d + 1 }, { x: t.x, z: t.z, heading: 0, w: 1.2, d: 1.2 })));
-    for (const t of Q.trees) { t.y = groundAt(t.x, t.z); indexSolid({ type: 'c', x: t.x, z: t.z, r: (t.kind === 'palm' ? .25 : .32) * t.s, h: 8, kind: 'tree trunk' }); }
-    for (const l of Q.lamps) indexSolid({ type: 'c', x: l.x, z: l.z, r: .14, h: 8, kind: 'streetlight' });
-    for (const l of Q.lots) indexSolid({ type: 'box', ...l, top: l.h + 3, kind: 'building' });
+    for (const t of Q.trees) { t.y = groundAt(t.x, t.z); indexSolid({ type: 'c', x: t.x, z: t.z, y: t.y, r: (t.kind === 'palm' ? .25 : .32) * t.s, top: t.y + 8, kind: 'tree trunk', quadRef: Q }); }
+    for (const l of Q.lamps) indexSolid({ type: 'c', x: l.x, z: l.z, y: l.y, r: .14, top: l.y + 8, kind: 'streetlight', quadRef: Q });
+    for (const l of Q.lots) indexSolid({ type: 'box', ...l, top: l.y + l.h + 3, kind: 'building', quadRef: Q });
   }
 
   /* ------------------------------------------------------------------------------------- spatial index */
-  const BK = EXP.BUCKET, roadBuckets = new Map(), discBuckets = new Map(), solidBuckets = new Map(), cellsDone = new Set();
   const bkey = (x, z) => Math.floor(x / BK) + ',' + Math.floor(z / BK);
   function put(map, x0, z0, x1, z1, v) { for (let bx = Math.floor(x0 / BK); bx <= Math.floor(x1 / BK); bx++) for (let bz = Math.floor(z0 / BK); bz <= Math.floor(z1 / BK); bz++) { const k = bx + ',' + bz; let l = map.get(k); if (!l) map.set(k, l = []); l.push(v); } }
-  function index(r) { for (let k = 1; k < r.pts.length; k++) { const p = r.pts[k - 1], q = r.pts[k], m = r.hw + SIDE + 1; put(roadBuckets, Math.min(p[0], q[0]) - m, Math.min(p[1], q[1]) - m, Math.max(p[0], q[0]) + m, Math.max(p[1], q[1]) + m, [r, k]); } }
-  function indexDisc(c, r, Q) { c.disc = r; put(discBuckets, c.x - r - SIDE, c.z - r - SIDE, c.x + r + SIDE, c.z + r + SIDE, c); }
+  function index(r) { for (let k = 1; k < r.pts.length; k++) { const p = r.pts[k - 1], q = r.pts[k], m = r.hw + 8; put(roadBuckets, Math.min(p[0], q[0]) - m, Math.min(p[1], q[1]) - m, Math.max(p[0], q[0]) + m, Math.max(p[1], q[1]) + m, [r, k]); } }
+  function indexDisc(c, r, Q) { c.disc = r; c.quadRef = Q; put(discBuckets, c.x - r - SIDE, c.z - r - SIDE, c.x + r + SIDE, c.z + r + SIDE, c); }
   function indexSolid(s) { const m = s.type === 'box' ? Math.hypot(s.w, s.d) / 2 : s.r; put(solidBuckets, s.x - m, s.z - m, s.x + m, s.z + m, s); }
   // make sure everything that can reach (x, z) exists: the quads round its cell, their sides, the junctions
   function ensure(x, z) {
@@ -296,7 +302,7 @@ export function makeGroveExpansion({ seed = 1, authored, links }) {
   const discAt = (x, z) => { for (const c of discBuckets.get(bkey(x, z)) || []) { const d = Math.hypot(x - c.x, z - c.z); if (d <= c.disc) return { c, d, on: true }; } return null; };
   const junctionAt = (x, z) => { ensure(x, z); for (const n of nearNodes(x, z)) { if (!n.valid) continue; const hw = junctionHw(n); if (Math.hypot(x - n.x, z - n.z) <= hw + 2) return n; } return null; };
   function nearNodes(x, z) { const ci = Math.round(x / C), cj = Math.round(z / C), out = []; for (let i = ci - 1; i <= ci + 1; i++) for (let j = cj - 1; j <= cj + 1; j++) out.push(node(i, j)); return out; }
-  function junctionHw(n) { let m = 0; for (const r of roadsAtNode(n)) m = Math.max(m, r.hw); return m; }
+  function junctionHw(n) { if (n.hw === undefined) { let m = 0; for (const r of roadsAtNode(n)) m = Math.max(m, r.hw); n.hw = m; } return n.hw; }
   function roadsAtNode(n) { const out = []; if (typeof n.i !== 'number') return out; for (const [k, a, b] of nodeEdgeKeys(n.i, n.j)) { const r = lattice(k, a, b); if (r) out.push(r); } const g = gateAt.get(n.key); if (g) out.push(g.road); return out; }
   // on generated land? (the page uses the authored answers elsewhere)
   const owns = (x, z) => outside(x, z);
@@ -315,14 +321,13 @@ export function makeGroveExpansion({ seed = 1, authored, links }) {
   }
   // solid things: buildings (boxes), trunks and lamp posts (circles); the car's rectangle against them
   function solidsNear(x, z) { ensure(x, z); return solidBuckets.get(bkey(x, z)) || []; }
-  function obstacle(x, z, h, hw, hl, alt = 0, top = alt + 1.4) {
+  function obstacle(x, z, h, hw, hl, alt = -1e9) {
     const car = { x, z, heading: h, w: hw * 2, d: hl * 2 }; let best = null;
     const ext = Math.hypot(hw, hl);
     for (let bx = Math.floor((x - ext) / BK); bx <= Math.floor((x + ext) / BK); bx++) for (let bz = Math.floor((z - ext) / BK); bz <= Math.floor((z + ext) / BK); bz++) {
       ensure(bx * BK, bz * BK);
       for (const s of solidBuckets.get(bx + ',' + bz) || []) {
-        if (alt >= s.h + (s.type === 'box' ? s.top - s.h : 0) && s.type !== 'box') continue;
-        if (s.type === 'box' && alt >= s.top) continue;
+        if (alt >= s.top) continue;   // alt: the bottom of the car, world height (0 = never above anything)
         const hit = s.type === 'box' ? obbContact(car, s) : circleContact(car, s);
         if (hit && (!best || hit.pen > best.pen)) best = { ...hit, p: s };
       }
@@ -330,7 +335,7 @@ export function makeGroveExpansion({ seed = 1, authored, links }) {
     return best;
   }
   // the height of whatever stands at (x, z) (ground + building), for flight
-  function topAt(x, z) { let t = groundAt(x, z); for (const s of solidsNear(x, z)) if (s.type === 'box' && obbContains(s, x, z)) t = Math.max(t, s.y + s.h + 2.5); else if (s.type === 'c' && Math.hypot(x - s.x, z - s.z) < 3) t = Math.max(t, groundAt(x, z) + 8); return t; }
+  function topAt(x, z) { let t = groundAt(x, z); for (const s of solidsNear(x, z)) if (s.type === 'box' ? obbContains(s, x, z) : Math.hypot(x - s.x, z - s.z) < 3) t = Math.max(t, s.top); return t; }
 
   /* ------------------------------------------------------------------------------------- areas (render / tests) */
   // everything in a rectangle: lattice roads, gate roads, quads, junctions
@@ -379,16 +384,13 @@ export function makeGroveExpansion({ seed = 1, authored, links }) {
     const live = new Set([...[...latticeCache.values()].filter(Boolean), ...[...quadCache.values()].flatMap(Q => Q.roads), ...gates.map(g => g.road)].map(r => r));
     for (const [k, l] of roadBuckets) { const f = l.filter(v => live.has(v[0])); if (f.length) roadBuckets.set(k, f); else roadBuckets.delete(k); }
     const liveQ = new Set([...quadCache.values()]);
-    const keepQ = s => !s.quadRef || liveQ.has(s.quadRef);
-    for (const [k, l] of solidBuckets) { const [bx, bz] = k.split(',').map(Number); if (far(bx * BK, bz * BK)) solidBuckets.delete(k); }
-    for (const [k, l] of discBuckets) { const [bx, bz] = k.split(',').map(Number); if (far(bx * BK, bz * BK)) discBuckets.delete(k); }
-    void keepQ;
+    for (const map of [solidBuckets, discBuckets]) for (const [k, l] of map) { const f = l.filter(s => liveQ.has(s.quadRef)); if (f.length) map.set(k, f); else map.delete(k); }
   }
   // traffic: the lattice roads at a junction (cars keep to the lattice; gate roads stay theirs)
   function roadsAt(n) { const out = []; if (typeof n.i !== 'number') return out; for (const [k, a, b] of nodeEdgeKeys(n.i, n.j)) { const r = lattice(k, a, b); if (r) out.push(r); } return out; }
   const stats = () => ({ quads: quadCache.size, lattice: [...latticeCache.values()].filter(Boolean).length, nodes: nodes.size, roadBuckets: roadBuckets.size, solidBuckets: solidBuckets.size,
     solids: [...solidBuckets.values()].reduce((s, l) => s + l.length, 0) });
-  return { seed, EXP, CLS, owns, land, waterAt, groundAt, surfaceAt, reliefAt, nearest, obstacle, topAt, node, lattice, quad, gates, areaIn, teesOn, graphIn, roadsAt, junctionAt, forget, stats, coastX, inBounds, pointAt };
+  return { seed, EXP, CLS, owns, land, waterAt, groundAt, surfaceAt, reliefAt, nearest, obstacle, topAt, node, lattice, quad, gates, areaIn, teesOn, graphIn, roadsAt, junctionAt, forget, stats, coastX, inBounds, pointAt, obbCorners };
 }
 
 /* ------------------------------------------------------------------------------------- helpers */
@@ -427,4 +429,11 @@ function circleContact(car, s) {
   const d = Math.hypot(s.x - px, s.z - pz); if (d >= s.r) return null;
   const nx = d > 1e-4 ? (s.x - px) / d : f[0], nz = d > 1e-4 ? (s.z - pz) / d : f[1];
   return { pen: s.r - d, nx, nz, cx: px, cz: pz };
+}
+
+/* the authored inputs from the loaded map (the page and the tests build them the same way) */
+export function groveAuthored({ data, design, raster: R, terrain: T }) {
+  const i95 = design.i95, A = data.layout.airport;
+  return { codeAt: R.codeAt, bounds: { x0: R.x0, z0: R.z0, x1: R.x0 + R.W * R.cell, z1: R.z0 + R.H * R.cell }, groundAt: T.at, outline: [...data.outline, data.outline[0]],
+    i95: [...i95.extN.slice().reverse(), ...i95.dense, ...i95.extS], airport: A.siteRing ? [...A.siteRing, A.siteRing[0]] : null, runway: A.extension ? [...A.extension, A.extension[0]] : null };
 }

@@ -53,6 +53,17 @@ const es = W.edgesIn(-R, -R, R, R);
 // 9. forgetting and coming back gives the same world
 { const p = [2000, 1500], before = W.heightAt(...p); W.forget(-30000, -30000); const after = W.heightAt(...p);
   out(Math.abs(before - after) < 1e-9 && W.stats().edges < es.length, 'forget far roads, regenerate them the same', `${before.toFixed(3)} = ${after.toFixed(3)}`); }
+// 9b. Claude (v110.115): neighbouring tiles agree along their shared edges, negative coordinates included
+{ let d = 0; for (const [x, z] of [[-1400, -1000], [-200, -3400], [600, 200]]) { const A = W.heightGrid(x, z, 200, 40).H, Bx = W.heightGrid(x + 200, z, 200, 40).H, Bz = W.heightGrid(x, z + 200, 200, 40).H;
+    for (let k = 0; k <= 40; k++) d = Math.max(d, Math.abs(A[k * 41 + 40] - Bx[k * 41]), Math.abs(A[40 * 41 + k] - Bz[k])); }
+  out(d < 1e-9, 'tiles agree along their shared edges (negative coordinates too)', `worst ${d}`); }
+// 9c. the same roads whatever order the areas are made in
+{ const sig = (Wd, x0, z0, x1, z1) => Wd.edgesIn(x0, z0, x1, z1).map(e => e.key + ':' + e.pts.length + ':' + e.y.at(-1).toFixed(4)).sort().join('|');
+  const A = makeOpenWorld(1), B = makeOpenWorld(1);
+  A.edgesIn(-7000, -7000, -3000, -3000); A.edgesIn(-5000, -5000, -1000, -1000);
+  B.edgesIn(-5000, -5000, -1000, -1000); B.edgesIn(-7000, -7000, -3000, -3000); B.edgesIn(2000, 2000, 3000, 3000);
+  const a = sig(A, -6000, -6000, -2000, -2000), b = sig(B, -6000, -6000, -2000, -2000);
+  out(a === b && a.length > 100, 'the same roads in any loading order (negative coordinates)', `${a.split('|').length} roads`); }
 // 10. speed
 { const t0 = performance.now(); for (let k = 0; k < 4000; k++) W.heightAt(Math.random() * 3000, Math.random() * 3000); const per = (performance.now() - t0) / 4000 * 1000;
   const t1 = performance.now(); W.heightGrid(1000, 1000, 200, 40); const tile = performance.now() - t1;
