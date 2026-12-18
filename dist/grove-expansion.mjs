@@ -209,7 +209,8 @@ export function makeGroveExpansion({ seed = 1, authored, links }) {
       const dirs = new Map(); for (const s of segs) if (s.on) for (const p of [s.p, s.q]) { const k = keyOf(p); if (!dirs.has(k)) dirs.set(k, { p, d: new Set() }); dirs.get(k).d.add(s.dir); }
       for (const [k, { p, d }] of dirs) if (d.size === 2) Q.cross.push({ x: p[0], z: p[1], y: groundAt(p[0], p[1]), n: count.get(k) });
       for (const c of Q.culs) indexDisc(c, c.r, Q);
-      for (const c of Q.cross) indexDisc(c, EXP.LOCAL_HW + 1.2, Q);
+      for (const c of Q.cross) indexDisc(c, EXP.LOCAL_HW + SIDE, Q);
+      for (const t of Q.tees) { const lat = Object.values(sides).find(r => r && r.key === t.side); indexDisc(t, Math.hypot(lat.hw + SIDE, EXP.LOCAL_HW + 1), Q); }
     }
     populate(Q, park);
     return Q;
@@ -251,7 +252,7 @@ export function makeGroveExpansion({ seed = 1, authored, links }) {
         if (!nearJunction(p.x, p.z, 16)) {
           const vx = p.x + rx * (r.hw + EXP.CURB + EXP.VERGE / 2), vz = p.z + rz * (r.hw + EXP.CURB + EXP.VERGE / 2);
           if (rnd() < (busy ? .55 : .25 + canopy * .55) && inQuad(vx, vz) && land(vx, vz) && clearOfRoads(vx, vz, .6)) Q.trees.push({ x: vx, z: vz, kind: busy || rnd() < .3 ? 'palm' : 'tree', s: .8 + rnd() * .35, seed: (rnd() * 1e6) | 0, street: true });
-          else if (busy && rnd() < .5 && inQuad(vx, vz)) Q.lamps.push({ x: vx, z: vz, heading: p.heading + (sd > 0 ? Math.PI / 2 : -Math.PI / 2), y: groundAt(vx, vz) });
+          else if (busy && rnd() < .5 && inQuad(vx, vz) && clearOfRoads(vx, vz, .6)) Q.lamps.push({ x: vx, z: vz, heading: p.heading + (sd > 0 ? Math.PI / 2 : -Math.PI / 2), y: groundAt(vx, vz) });
         }
         // a lot
         const w = shops ? 11 + rnd() * 10 : 10 + rnd() * 5, d = shops ? 14 + rnd() * 8 : 10 + rnd() * 4, set = shops ? .4 : 6 + rnd() * 3.5;
@@ -272,7 +273,7 @@ export function makeGroveExpansion({ seed = 1, authored, links }) {
     }
     }
     // keep street trees off the lots' fronts at the shops (their awnings) and away from each other
-    Q.trees = Q.trees.filter((t, k) => Q.trees.slice(0, k).every(o => Math.hypot(o.x - t.x, o.z - t.z) > 5.5) && !Q.lots.some(l => obbOverlap({ ...l, w: l.w + 1, d: l.d + 1 }, { x: t.x, z: t.z, heading: 0, w: 1.2, d: 1.2 })));
+    Q.trees = Q.trees.filter((t, k) => !Q.trees.some((o, m) => m < k && Math.abs(o.x - t.x) < 5.5 && Math.hypot(o.x - t.x, o.z - t.z) <= 5.5) && !Q.lots.some(l => obbOverlap({ ...l, w: l.w + 1, d: l.d + 1 }, { x: t.x, z: t.z, heading: 0, w: 1.2, d: 1.2 })));
     for (const t of Q.trees) { t.y = groundAt(t.x, t.z); indexSolid({ type: 'c', x: t.x, z: t.z, y: t.y, r: (t.kind === 'palm' ? .25 : .32) * t.s, top: t.y + 8, kind: 'tree trunk', quadRef: Q }); }
     for (const l of Q.lamps) indexSolid({ type: 'c', x: l.x, z: l.z, y: l.y, r: .14, top: l.y + 8, kind: 'streetlight', quadRef: Q });
     for (const l of Q.lots) indexSolid({ type: 'box', ...l, top: l.y + l.h + 3, kind: 'building', quadRef: Q });
@@ -299,13 +300,15 @@ export function makeGroveExpansion({ seed = 1, authored, links }) {
       if (m < bm) { bm = m; best = { r, d: q.d, hw: r.hw, y: lerp(r.y[k - 1], r.y[k], q.t), heading: Math.atan2(b[0] - a[0], b[1] - a[1]), x: lerp(a[0], b[0], q.t), z: lerp(a[1], b[1], q.t), k, t: q.t }; } }
     return best;
   }
-  const discAt = (x, z) => { for (const c of discBuckets.get(bkey(x, z)) || []) { const d = Math.hypot(x - c.x, z - c.z); if (d <= c.disc) return { c, d, on: true }; } return null; };
+  const discAt = (x, z) => { ensure(x, z); for (const c of discBuckets.get(bkey(x, z)) || []) { const d = Math.hypot(x - c.x, z - c.z); if (d <= c.disc) return { c, d, on: true }; } return null; };
   const junctionAt = (x, z) => { ensure(x, z); for (const n of nearNodes(x, z)) { if (!n.valid) continue; const hw = junctionHw(n); if (Math.hypot(x - n.x, z - n.z) <= hw + 2) return n; } return null; };
   function nearNodes(x, z) { const ci = Math.round(x / C), cj = Math.round(z / C), out = []; for (let i = ci - 1; i <= ci + 1; i++) for (let j = cj - 1; j <= cj + 1; j++) out.push(node(i, j)); return out; }
   function junctionHw(n) { if (n.hw === undefined) { let m = 0; for (const r of roadsAtNode(n)) m = Math.max(m, r.hw); n.hw = m; } return n.hw; }
   function roadsAtNode(n) { const out = []; if (typeof n.i !== 'number') return out; for (const [k, a, b] of nodeEdgeKeys(n.i, n.j)) { const r = lattice(k, a, b); if (r) out.push(r); } const g = gateAt.get(n.key); if (g) out.push(g.road); return out; }
   // on generated land? (the page uses the authored answers elsewhere)
-  const owns = (x, z) => outside(x, z);
+  const gateOwns = (x, z) => gates.some(g => { const L = g.link, f = (x - L.x) * Math.sin(L.heading) + (z - L.z) * Math.cos(L.heading); if (f < 0 || f > 80) return false;
+    return polyDist(x, z, g.road.pts.slice(0, 26)) <= g.road.hw + SIDE; });
+  const owns = (x, z) => outside(x, z) || gateOwns(x, z);
   // the surface: asphalt, kerb, verge (grass or paved), sidewalk, ground; water where the bay is
   function surfaceAt(x, z) {
     if (waterAt(x, z)) return SURFACE[S.WATER];
@@ -345,9 +348,18 @@ export function makeGroveExpansion({ seed = 1, authored, links }) {
       const Q = quad(i, j); if (Q.x1 === undefined) quadBox(Q);
       if (Q.x1 >= x0 && Q.x0 <= x1 && Q.z1 >= z0 && Q.z0 <= z1) out.quads.push(Q);
       for (const r of [lattice('h', i, j), lattice('v', i, j)]) if (r && !seen.has(r.key) && r.x1 >= x0 && r.x0 <= x1 && r.z1 >= z0 && r.z0 <= z1) { seen.add(r.key); out.roads.push(r); }
-      const n = node(i, j); if (n.valid && n.x >= x0 && n.x <= x1 && n.z >= z0 && n.z <= z1) { const rs = roadsAtNode(n); if (rs.length) out.junctions.push({ ...n, roads: rs, hw: Math.max(...rs.map(r => r.hw)), y: groundAt(n.x, n.z) }); }
+      const n = node(i, j); if (n.valid && n.x >= x0 && n.x <= x1 && n.z >= z0 && n.z <= z1) { const rs = roadsAtNode(n); if (rs.length) out.junctions.push({ ...n, roads: rs, hw: junctionHw(n), y: groundAt(n.x, n.z) }); }
     }
     for (const g of gates) if (g.road.x1 >= x0 && g.road.x0 <= x1 && g.road.z1 >= z0 && g.road.z0 <= z1) out.gates.push(g);
+    return out;
+  }
+  // what has been made already, without making anything (streaming asks this, then queues the rest as jobs)
+  const quadReady = (i, j) => quadCache.has(i + ',' + j);
+  function cachedIn(x0, z0, x1, z1) {
+    const out = { roads: [], quads: [], junctions: [], gates: gates.filter(g => g.road.x1 >= x0 && g.road.x0 <= x1 && g.road.z1 >= z0 && g.road.z0 <= z1) }, seenN = new Set();
+    for (const r of latticeCache.values()) if (r && r.x1 >= x0 && r.x0 <= x1 && r.z1 >= z0 && r.z0 <= z1) out.roads.push(r);
+    for (const Q of quadCache.values()) { if (Q.x1 === undefined) quadBox(Q); if (Q.x1 < x0 || Q.x0 > x1 || Q.z1 < z0 || Q.z0 > z1) continue; out.quads.push(Q);
+      for (const n of Q.corners) if (n.valid && !seenN.has(n.key) && n.x >= x0 && n.x <= x1 && n.z >= z0 && n.z <= z1) { seenN.add(n.key); const rs = roadsAtNode(n); if (rs.length) out.junctions.push({ ...n, roads: rs, hw: junctionHw(n), y: groundAt(n.x, n.z) }); } }
     return out;
   }
   function quadBox(Q) { const xs = Q.corners.map(n => n.x), zs = Q.corners.map(n => n.z); Q.x0 = Math.min(...xs); Q.x1 = Math.max(...xs); Q.z0 = Math.min(...zs); Q.z1 = Math.max(...zs); }
@@ -390,7 +402,7 @@ export function makeGroveExpansion({ seed = 1, authored, links }) {
   function roadsAt(n) { const out = []; if (typeof n.i !== 'number') return out; for (const [k, a, b] of nodeEdgeKeys(n.i, n.j)) { const r = lattice(k, a, b); if (r) out.push(r); } return out; }
   const stats = () => ({ quads: quadCache.size, lattice: [...latticeCache.values()].filter(Boolean).length, nodes: nodes.size, roadBuckets: roadBuckets.size, solidBuckets: solidBuckets.size,
     solids: [...solidBuckets.values()].reduce((s, l) => s + l.length, 0) });
-  return { seed, EXP, CLS, owns, land, waterAt, groundAt, surfaceAt, reliefAt, nearest, obstacle, topAt, node, lattice, quad, gates, areaIn, teesOn, graphIn, roadsAt, junctionAt, forget, stats, coastX, inBounds, pointAt, obbCorners };
+  return { seed, EXP, CLS, owns, land, waterAt, groundAt, surfaceAt, reliefAt, nearest, obstacle, topAt, node, lattice, quad, gates, areaIn, teesOn, graphIn, roadsAt, junctionAt, forget, stats, quadReady, cachedIn, coastX, inBounds, pointAt, obbCorners, discAt, SIDE };
 }
 
 /* ------------------------------------------------------------------------------------- helpers */
@@ -404,6 +416,7 @@ export function pointAt(r, s) {
 export function obbCorners(b) { const f = [Math.sin(b.heading), Math.cos(b.heading)], r = [Math.cos(b.heading), -Math.sin(b.heading)], w = b.w / 2, d = b.d / 2;
   return [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([u, v]) => [b.x + r[0] * u * w + f[0] * v * d, b.z + r[1] * u * w + f[1] * v * d]); }
 function obbOverlap(a, b) {
+  const dx = a.x - b.x, dz = a.z - b.z, r = (Math.hypot(a.w, a.d) + Math.hypot(b.w, b.d)) / 2; if (dx * dx + dz * dz > r * r) return false;   // apart by more than their half-diagonals
   const A = obbCorners(a), Bc = obbCorners(b);
   for (const poly of [A, Bc]) for (let i = 0; i < 4; i++) { const p = poly[i], q = poly[(i + 1) % 4], nx = q[1] - p[1], nz = p[0] - q[0];
     const pa = A.map(c => c[0] * nx + c[1] * nz), pb = Bc.map(c => c[0] * nx + c[1] * nz);

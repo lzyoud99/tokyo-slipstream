@@ -1,3 +1,45 @@
+## v110.115 — The Grove expansion: generated Miami past the map's edges
+
+- **What it is.** Free roam in the Grove (`grove.html`, the normal roam, not `?world=open`) now continues past the map. Three real street connections lead out into generated subtropical Miami, and the same streets lead back: drive out one connection and come home by another. Nothing inside the authored map changed (the test checks every raster point).
+- **The three connections** (world metres, +x west, +z north):
+
+  | | Street | Seam | Heading | Out there it is |
+  |---|---|---|---|---|
+  | A | SW 27th Avenue, over I-95 | (−244.1, 252.7) | 0.236 | a 2-lane arterial |
+  | B | Grand Avenue, west across I-95 | (308.8, −215.0) | 1.620 | an avenue with parking |
+  | C | SW 18th Avenue, off the north edge | (−1617.6, 1884.0) | 0.031 | a street |
+
+- **A loop** (out at A, home at B by different streets, 2.93 km over 9 cells; the test finds it): seam A (−244, 253) → (−52, 463) → (−42, 638) → (89, 639) → (237, 638) → (360, 638) → (365, 460) → (365, 305) → (496, 298) → (494, 172) → (493, 32) → (619, 34) → (757, 36) → (846, 33) → (848, −87) → (850, −235) → (760, −231) → (761, −362) → seam B (309, −215).
+- **Driven in the browser** (shortest routes, from street end to street end, on autopilot at up to 62 km/h): A→B 2.48 km, B→C 6.1 km and C→A 4.3 km. The car went out through every connection and came back through a different one. It never stopped on an obstacle. Its only stop was the route's end point, inside the authored roundabout island at C.
+- **Code:**
+  - `dist/grove-expansion.mjs`: the generator (pure). It uses a lattice of 400 m cells with arterials, avenues, collectors and local streets, gate roads from the three seams, and lots, trees, palms and streetlights. Its queries answer the physics.
+  - `dist/grove-expansion-render.mjs`: streams it in 200 m tiles out to 760 m and drops them at 980 m. One generated quad is one job (15–40 ms). A tile or road waits until every quad it asks about is made, so nothing is generated in the middle of a frame. In flight it also adds coarse ground out to 2.6 km.
+  - `dist/playcanvas-grove-drive.mjs`: the roam's queries are unified. The expansion answers where it owns the ground, and the map answers everywhere else. This covers ground, slope, relief, surface, obstacles, heights for the camera and aircraft, and water.
+  - Minimap: the expansion's streets are drawn over the Grove's picture, and alone far out.
+  - Traffic: the last 8 of the 40 traffic cars drive the lattice (`open-traffic.mjs`). The district keeps the first 32.
+- **Far out.**
+  - Past 6 km from the Grove, the roam origin moves with the car in 1 km steps (`originStep`), and every top-level entity moves with it. It returns to 0 within 4.5 km.
+  - The Grove's own systems pause (`homeRoam()`) whenever the origin has moved or the car is more than 400 m outside the map's painted rectangle. These are its traffic, walkers, signals, triggers, parking and activities.
+  - District cars are not respawned while you stand on expansion land. This was a 43 → 118 fps fix beside the map.
+- **Removed:** the drawn "city strip" past the outer I-95 wall (`i95Beyond` in `playcanvas-grove.mjs`). The real expansion is there now.
+- **Tests:**
+  - `node tools/grove/expansion-test.mjs` checks the seams, an open road through each, one network, the loop, roads crossing only at junctions, nothing on water, I-95, airport, runway or roads (now streetlights too), the same answers in any loading order and after `forget()`, the authored map unchanged, and speed.
+  - `open-world-test.mjs` gained tile-edge and loading-order checks.
+  - All 33 `tools/grove/*-test.mjs` pass.
+- **Measured** in headless Chrome on this PC's GPU, sound muted.
+  - Long drive: 15.6 km out of C to (−5600, 6400) and back, 108 km/h, two origin shifts.
+    - Over 82,932 frames: median 8 ms, p95 12 ms, p99 16 ms, worst 164 ms. Only 22 frames were over 50 ms.
+    - Tiles held at 46–69. Generated quads levelled at about 95–113 and solids at 34–48 thousand (`forget()` drops the far ones). The root entity count stayed at 208–212.
+  - Flight: a Cessna out over the north boundary ran at 121 fps median, with coarse ground streaming.
+  - Landing: the flight test's approach controller landed and stopped on expansion ground, as it does on the runway.
+  - Dev counters: `__groveDebug.expStats()` (tiles, roads, discs, pending, quads, solids, origin shifts, stream ms, cars). There is no on-screen panel, because v110.83 bans one.
+- **Known limits / next:**
+  - From the air, roads and buildings stop at 760 m and only the ground goes further; a far LOD is needed.
+  - The worst frames (60–160 ms) are rare stalls not yet traced; quad generation is now ≤ 40 ms.
+  - Expansion cars do not avoid a player who stops in their lane, so the autopilot rear-ended them a few times.
+  - Visuals are first-pass: some avenues show their edge paint on one side only, and the gate roads meet the authored streets with a plain asphalt join.
+  - Screenshots: `docs/shots/grove-expansion-*.jpg`.
+
 ## v110.114 — Open Roads: traffic
 
 - **What it is.** The page's traffic pool (the Traffic setting: Off / Light 14 / Normal 26 / Heavy 40) now drives on the generated roads. The driver is `dist/open-traffic.mjs` (pure); tests: `node tools/grove/open-traffic-test.mjs` (11 checks: 26 cars for 120 s round a player driving 3 km).

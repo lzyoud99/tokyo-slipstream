@@ -51,6 +51,8 @@ import { HIGHWAY, exitEdge, highwayCode, exitCuts, DIVIDER, END_WALL, CLOSED_EXI
 import { makeOpenWorld } from './open-world.mjs';            // v110.113 Open Roads (?world=open)
 import { buildOpenRender } from './open-world-render.mjs';
 import { makeOpenTraffic } from './open-traffic.mjs';   // v110.114
+import { makeGroveExpansion, groveAuthored } from './grove-expansion.mjs';   // v110.115 the Grove expansion
+import { buildExpansionRender } from './grove-expansion-render.mjs';
 import { buildRoadGraph, makeTraffic, parkingSlots, walkways, walkPose, signal, poseOn, STOP_LINE } from './grove-traffic.mjs';
 
 /* Coconut Grove open world (v110 beta). Three places share one PlayCanvas scene and one car:
@@ -477,12 +479,32 @@ async function boot() {
   // jets clears what it is above, rests on a roof it settles onto, and is stopped by anything taller. The map edge
   // (outside cells) stays closed at any height; over water the car hovers (it cannot settle into the bay).
   const heightMap = buildHeightMap(data, design, raster);
-  const jetFloor = (x, z) => { const c = raster.codeAt(x, z); return c === S.WATER ? .5 : heightMap.at(x, z) * (raster.solid(c) || c === S.TREE ? 1 : 0); };
+  const jetFloor = (x, z) => { if (xOwn(x, z)) return xWater(x, z) ? .5 : xTop(x, z); const c = raster.codeAt(x, z); return c === S.WATER ? .5 : heightMap.at(x, z) * (raster.solid(c) || c === S.TREE ? 1 : 0); };
   const reach = reachable(raster, design.garage.exit.x, design.garage.exit.z, ROAD_ONLY);
   snapMarkers(raster, design.markers, reach);
   const terrain = buildTerrain(raster);                        // v110.43 elevation (grove-terrain.mjs)
   const roadGraph = buildRoadGraph(data, raster);
   const world = buildGroveWorld(app, data, design, raster, terrain, roadGraph.lights);
+  /* v110.115 the Grove expansion (grove-expansion.mjs): generated Miami beyond the map's three street connections, in
+   * free roam. The roam origin (OX, OZ) is 0 near the Grove; it moves only far out (originStep), when every Grove
+   * system pauses (homeRoam). Below, the roam's ground, slope, relief, surface, solids and heights answer from the
+   * expansion where it owns the ground (and everywhere while the origin is moved), from the authored map elsewhere. */
+  const expansion = makeGroveExpansion({ seed: 1, authored: groveAuthored({ data, design, raster, terrain }), links: design.links });
+  let OX = 0, OZ = 0, originShifts = 0;
+  const xOwn = (x, z) => OX !== 0 || OZ !== 0 || expansion.owns(x, z);
+  const xGround = (x, z) => xOwn(x, z) ? expansion.groundAt(x + OX, z + OZ) : terrain.at(x, z);
+  // slope along the heading (bank: across it, rising to the right of travel), as grove-terrain's grade and bank
+  const xSlope = (x, z, h, bank = false) => { if (!xOwn(x, z)) return bank ? terrain.bank(x, z, h) : terrain.grade(x, z, h);
+    const ux = bank ? -Math.cos(h) : Math.sin(h), uz = bank ? Math.sin(h) : Math.cos(h); return (xGround(x + ux, z + uz) - xGround(x - ux, z - uz)) / 2; };
+  const xRelief = (x, z) => xOwn(x, z) ? expansion.reliefAt(x + OX, z + OZ) : world.relief.heightAt(x, z);
+  const xTop = (x, z) => xOwn(x, z) ? expansion.topAt(x + OX, z + OZ) - expansion.groundAt(x + OX, z + OZ) : heightMap.at(x, z);   // how tall what stands here is
+  const xWater = (x, z) => xOwn(x, z) ? expansion.waterAt(x + OX, z + OZ) : raster.at(x, z) === S.WATER;
+  const painted = (() => { const own = [...data.outline, ...data.layout.airport.siteRing, ...data.layout.highway]; return { x0: Math.floor(Math.min(...own.map(p => p[0])) - 40), z0: Math.floor(Math.min(...own.map(p => p[1])) - 40), x1: Math.ceil(Math.max(...own.map(p => p[0])) + 40), z1: Math.ceil(Math.max(...own.map(p => p[1])) + 40) }; })();
+  // the Grove's own systems (its traffic, walkers, signals, triggers) run only while the car is on or near its map
+  const homeRoam = () => state.place === 'roam' && !OX && !OZ && state.x > painted.x0 - 400 && state.x < painted.x1 + 400 && state.z > painted.z0 - 400 && state.z < painted.z1 + 400;
+  const expR = buildExpansionRender(app, expansion, { mats: world.mats, painted, runway: data.layout.airport.extension, tri: globalThis.VehicleModels.triangulate });
+  // its own small pool of traffic on the lattice: the last 8 of the 40 cars (the district keeps the first 32)
+  const XPOOL_AT = 32, expCars = makeOpenTraffic({ edgesIn: (x0, z0, x1, z1) => expansion.cachedIn(x0, z0, x1, z1).roads, roadsAt: expansion.roadsAt }, 11);
   const textCanvas = world.textCanvas;
   const highway = buildHighway(app, textCanvas);
   // v110.84: the F1 circuits, each a place of its own (f1-tracks.mjs)
@@ -524,7 +546,7 @@ async function boot() {
   // Coral Reef Yacht Club (every boat). The boat goes in at whichever one you are at.
   const ports = [['marina', null], ['sailing', ['Sailboats', 'Coach boat']], ['yachtclub', null]].map(([id, groups]) => { const m = design.markers.find(q => q.id === id); return m && { m, groups }; }).filter(Boolean);
   let boatCar = null, marinaHinted = false, portAt = marinaAt;
-  const nearPort = () => state.place === 'roam' ? ports.find(p => Math.hypot(state.x - p.m.x, state.z - p.m.z) < 32) || null : null;
+  const nearPort = () => homeRoam() ? ports.find(p => Math.hypot(state.x - p.m.x, state.z - p.m.z) < 32) || null : null;
   const nearMarina = () => !!nearPort();
   const wet = (x, z) => raster.at(x, z) === S.WATER;
   function boatEntity(id) {
@@ -592,7 +614,7 @@ async function boot() {
   const tow = { rider: null, rope: null, on: false, side: 1, x: 0, z: 0, heading: 0 };
   const riderEntity = () => tow.rider ||= (() => { const e = attach(app, 'Wakeboarder', [[buildWakeboarder(Geometry).mesh(app.graphicsDevice), material(.35)]], app.root); e.enabled = false; return e; })();
   const ropeEntity = () => tow.rope ||= (() => { const g = new Geometry(); g.beam([0, 0, -.5], [0, 0, .5], .02, '#e8b020', 6); const e = attach(app, 'Tow rope', [[g.mesh(app.graphicsDevice), material(.2)]], app.root); e.enabled = false; return e; })();
-  const waterSide = () => { if (state.place !== 'roam' || state.boat || state.plane || state.mode !== 'driving' || player.bike) return 0;
+  const waterSide = () => { if (!homeRoam() || state.boat || state.plane || state.mode !== 'driving' || player.bike) return 0;
     for (const side of [1, -1]) { const [x, z] = towTarget(state, side); if (wet(x, z) && wet(...towTarget(state, side, ROPE * 1.3))) return side; } return 0; };
   function startTow(side) {
     tow.on = true; tow.side = side; [tow.x, tow.z] = towTarget(state, side); tow.heading = state.heading;
@@ -635,11 +657,11 @@ async function boot() {
   const airportAt = design.markers.find(m => m.id === 'airport'), planeMeshes = new Map(), qa1 = new pc.Quat(), qa2 = new pc.Quat(), qa3 = new pc.Quat();
   const runway = [...data.layout.airport.runways].sort((a, b) => Math.hypot(b.to[0] - b.from[0], b.to[1] - b.from[1]) - Math.hypot(a.to[0] - a.from[0], a.to[1] - a.from[1]))[0];
   let planeCar = null, airportHinted = false;
-  const nearAirport = () => !!airportAt && state.place === 'roam' && Math.hypot(state.x - airportAt.x, state.z - airportAt.z) < 45;
+  const nearAirport = () => !!airportAt && homeRoam() && Math.hypot(state.x - airportAt.x, state.z - airportAt.z) < 45;
   /* v110.100: what an aircraft touches: the terrain; buildings and posts (a roof is never a landing); grass drags */
   const planeWorld = { ground: () => 0, top:   // p.y is the height above the local terrain (posePlane adds the terrain)
-    (x, z) => Math.max(heightMap.at(x, z), world.props.hit(x, z, 0) ? 4 : 0),
-    rough: (x, z) => { const c = raster.at(x, z); return c === S.RUNWAY || c === S.ROAD ? 1 : 3; } };
+    (x, z) => xOwn(x, z) ? xTop(x, z) : Math.max(heightMap.at(x, z), world.props.hit(x, z, 0) ? 4 : 0),
+    rough: (x, z) => { if (xOwn(x, z)) return expansion.surfaceAt(x + OX, z + OZ) === SURFACE[S.ROAD] ? 1 : 3; const c = raster.at(x, z); return c === S.RUNWAY || c === S.ROAD ? 1 : 3; } };
   let challenge = null, flightAssist = true;
   const RW = { from: runway.from, to: runway.to };
   const craft = craftAudio();   // v110.95: jet, propeller and outboard sounds (the car engine goes quiet meanwhile)
@@ -774,8 +796,8 @@ async function boot() {
     if (r?.landed) flightLanded(r.landed);
     if (challenge && challenge.phase === 'takeoff' && !p.onGround) challenge.phase = 'climb';
     if (challenge && challenge.phase === 'climb' && p.y > 152) { challenge.phase = 'land'; showBanner('Now land', 'Line up with the runway · the HUD guides you down', 4); }
-    const wetHit = p.onGround && raster.at(p.x, p.z) === S.WATER && p.v > 1;
-    if (r?.crash || wetHit) { audio.sfx?.('thump', 1); showBanner('Crashed', 'Into ' + (r?.crash || 'the water') + ' · back to the runway', 2.5); launchPlane(P.id); return; }
+    const wetHit = p.onGround && xWater(p.x, p.z) && p.v > 1;
+    if (r?.crash || wetHit) { state.lastCrash = { why: r?.crash || 'the water', x: p.x + OX, z: p.z + OZ, y: p.y }; audio.sfx?.('thump', 1); showBanner('Crashed', 'Into ' + (r?.crash || 'the water') + ' · back to the runway', 2.5); launchPlane(P.id); return; }
     state.x = p.x; state.z = p.z; state.heading = p.heading; state.speed = p.v; state.surface = p.onGround ? 'runway' : 'air';
     state.jet = { alt: p.y, floor: 0, roll: 0, fuel: 100, lift: false, plane: true };
     P.gearT = suit ? 0 : p.gearPos ?? 1;
@@ -832,6 +854,7 @@ async function boot() {
   // the drive surface: the raster plus the props it cannot hold (posts, poles, gantry legs: grove-colliders.mjs)
   const POST = { name: 'post', grip: 0, solid: true };
   const surfaceAt = (x, z) => {
+    if (xOwn(x, z)) return !OX && !OZ && world.props.hit(x, z, state.jet?.alt || 0) ? POST : expansion.surfaceAt(x + OX, z + OZ);
     if (world.props.hit(x, z, state.jet?.alt || 0)) return POST;
     const surface = SURFACE[raster.codeAt(x, z)];
     const shop = world.workshop;
@@ -906,7 +929,7 @@ async function boot() {
     }
   }
   // pedestrians on the paths near the player
-  const ragdolls = buildRagdollPool(app, 5), wallsAt = { solid: (x, z) => raster.solidAt(x, z) || world.props.hit(x, z, 0), groundAt: (x, z) => gy(x, z) + (world.relief ? world.relief.heightAt(x, z) : 0) };
+  const ragdolls = buildRagdollPool(app, 5), wallsAt = { solid: (x, z) => xOwn(x, z) ? false : raster.solidAt(x, z) || world.props.hit(x, z, 0), groundAt: (x, z) => gy(x, z) + xRelief(x, z) };
   function hitWalker(w, vx, vz, heading) {
     if (w.rag) { ragdolls.release(w.slot); w.rag = null; }
     w.rag = makeRagdoll(w.x, w.z, heading, gy(w.x, w.z)); scare(w.x, w.z); strike(w.rag, vx, vz, player.bike ? 1.05 : .82);
@@ -1023,14 +1046,14 @@ async function boot() {
   function fixTraffic(c) { c.rig.recycle?.(); c.health = 1; c.wrecked = false; c.dynamic = false; effects.end('wreck' + c.index); }
   function seedDistrict() {
     traffic.forEach(fixTraffic);
-    const active = traffic.slice(0, trafficCount); active.forEach(c => { c.x = c.z = undefined; }); streets.setFleet(active);   // spawn spacing
+    const active = traffic.slice(0, Math.min(trafficCount, XPOOL_AT)); active.forEach(c => { c.x = c.z = undefined; }); streets.setFleet(active);   // spawn spacing
     traffic.forEach((c, i) => {
       if (i >= trafficCount) { c.entity.enabled = c.shadow.enabled = false; return; }
       streets.place(c, state, 40, 320); c.entity.enabled = c.shadow.enabled = true;
     });
   }
   function driveDistrict(dt, t) {
-    const active = traffic.slice(0, trafficCount);
+    const active = traffic.slice(0, Math.min(trafficCount, XPOOL_AT));
     streets.update(active, dt, t, state);
     for (const c of active) {
       if (c.dynamic) {
@@ -1039,6 +1062,7 @@ async function boot() {
         if (raster.solid(raster.at(c.x, c.z))) { c.vx = c.vz = 0; c.w = 0; }
       }
       const H1 = here(), d = Math.hypot(c.x - H1.x, c.z - H1.z);
+      if (xOwn(H1.x, H1.z)) continue;   // v110.115: on expansion land there are no district streets round the player to put a car on
       if (c.recycle || d > 420 || (c.dynamic && c.stopped > 6 && d > (c.wrecked ? 150 : 40))) { c.recycle = false; fixTraffic(c); streets.place(c, here(), 160, 380); }
     }
   }
@@ -1058,10 +1082,10 @@ async function boot() {
   let phase2 = null, activities = null;   // activities: grove-activities-page.mjs (Claude activity slice)   // on foot, map, buildings (grove-phase2.mjs), installed once everything it uses exists
   // v110.43 elevation: the ground height in the free-roam district (0 in the garage room and on the endless I-95); things
   // on the ground sit on it and tilt with its slope (pitch along the heading, roll across it)
-  const gy = (x, z) => state.place === 'roam' ? terrain.at(x, z) : state.place === 'open' ? open.heightAt(x, z) : state.place === 'track' ? tracks[state.track]?.track.heightAt(x, z) || 0 : 0;   // v110.100: Spa's hills
+  const gy = (x, z) => state.place === 'roam' ? xGround(x, z) : state.place === 'open' ? open.heightAt(x, z) : state.place === 'track' ? tracks[state.track]?.track.heightAt(x, z) || 0 : 0;   // v110.100: Spa's hills
   function onGround(e, x, z, heading, y0 = .018) {
     e.setPosition(x, gy(x, z) + y0, z); e.setEulerAngles(0, heading * degrees, 0);
-    if (state.place === 'roam') e.rotateLocal(-Math.atan(terrain.grade(x, z, heading)) * degrees, 0, -Math.atan(terrain.bank(x, z, heading)) * degrees);
+    if (state.place === 'roam') e.rotateLocal(-Math.atan(xSlope(x, z, heading)) * degrees, 0, -Math.atan(xSlope(x, z, heading, true)) * degrees);
     else if (state.place === 'track' && tracks[state.track]?.track.elev) { const t = tracks[state.track].track; e.rotateLocal(-Math.atan(t.grade(x, z, heading)) * degrees, 0, -Math.atan(t.bank(x, z, heading)) * degrees); }
     else if (state.place === 'open' && open) e.rotateLocal(-Math.atan(open.grade(x, z, heading)) * degrees, 0, -Math.atan(open.bank(x, z, heading)) * degrees);
   }
@@ -1077,6 +1101,7 @@ async function boot() {
   const AIR = { ...SURFACE[S.ROAD], name: 'air' }, ROOF = { ...SURFACE[S.PAVE], name: 'roof' };
   const jetSurfaceAt = (x, z) => {
     const c = raster.codeAt(x, z), j = state.jet;
+    if (xOwn(x, z)) return j && j.alt > 0 && j.alt > jetFloor(x, z) + .1 ? AIR : surfaceAt(x, z);
     if (world.props.hit(x, z, j ? j.alt : 0)) return POST;
     if (!j || j.alt <= 0 || c === S.OUT) return SURFACE[c];
     const top = jetFloor(x, z);
@@ -1086,7 +1111,11 @@ async function boot() {
   const WALL = SURFACE[S.BUILDING], FLOOR = { ...SURFACE[S.PAVE], name: 'concrete' };
   const garageSurface = (x, z) => showroom.solidAt(x, z) ? WALL : FLOOR;
   // v110.47 (QA): thin solids as exact shapes against the car's rectangle, in their height band (grove-colliders box())
-  const obstacle = (x, z, h, B, L) => { const alt = state.jet ? state.jet.alt : 0; return world.props.box(x, z, h, B, L, alt, alt + (player.bounds?.max?.[1] || 1.35)); };
+  const obstacle = (x, z, h, B, L) => { const alt = state.jet ? state.jet.alt : 0;
+    const a = !OX && !OZ ? world.props.box(x, z, h, B, L, alt, alt + (player.bounds?.max?.[1] || 1.35)) : null;
+    const b = expansion.obstacle(x + OX, z + OZ, h, B, L, alt > 0 ? expansion.groundAt(x + OX, z + OZ) + alt : -1e9);   // v110.115
+    if (b) { b.cx -= OX; b.cz -= OZ; }
+    return a && b ? (a.pen >= b.pen ? a : b) : a || b; };
   const vehicle = () => Object.assign(player, { world: { surfaceAt: state.place === 'open' ? open.surfaceAt : state.place === 'park' ? parkSurf : state.place === 'track' ? trackSurf[state.track] : state.place === 'highway' ? highwaySurface : state.place === 'garage' ? garageSurface : hasJets() ? jetSurfaceAt : surfaceAt,
     obstacle: state.place === 'open' ? (x, z, h, B, L) => { const alt = state.jet ? state.jet.alt : 0; return open.obstacle(x, z, h, B, L, alt, alt + (player.bounds?.max?.[1] || 1.35)); } : state.place === 'roam' ? obstacle : state.place === 'highway' && state.jet ? (x, z, h, B, L) => highwayObstacle(x, z, h, B, L, state.jet.alt, state.jet.alt + (player.bounds?.max?.[1] || 1.35)) : null } });
   const RUN_KEY = 'tokyo-slipstream-grove-i95-run', GARAGE_HINT = byId('startHint').textContent;
@@ -1348,7 +1377,8 @@ async function boot() {
     lap.on = false;
     lap.current = null;
     state.place = name;
-    world.setVisible(name === 'roam'); highway.setVisible(name === 'highway'); showroom.setVisible(name === 'garage'); open?.setVisible(name === 'open');
+    world.setVisible(name === 'roam'); expR.root.enabled = name === 'roam'; if (name === 'roam') for (const c of traffic.slice(XPOOL_AT)) { c.ow = null; c.hidden = true; c.dynamic = false; }
+    highway.setVisible(name === 'highway'); showroom.setVisible(name === 'garage'); open?.setVisible(name === 'open');
     for (const [k, t] of Object.entries(tracks)) t.setVisible(name === 'track' && state.track === k);   // v110.84
     park.setVisible(name === 'park');   // v110.97 (rides and the dinosaur run end in endCraft)
     if (name !== 'track') { endRace(); f1lap.timer = null; } ghost.enabled = false; mapCanvas.hidden = name !== 'track';
@@ -1443,6 +1473,24 @@ async function boot() {
     // in through the door: rolling forward (not backing out), slowly, facing it
     if (!garageCooldown && dd < 3.4 && state.speed > .3 && state.speed < 9 && Math.cos(headingOf([state.x, state.z], [inX, inZ]) - state.heading) > .5) { enterGarageDriving(state.speed); return; }
     if (bannerT > 0) { bannerT -= dt; if (bannerT <= 0) byId('banner').hidden = true; }
+  }
+  /* v110.115: far out in the expansion (over 6 km from the Grove) the roam origin moves with the car in 1 km steps, so
+   * the numbers the GPU sees stay small; every top-level entity moves with it (the car, the camera, the Grove, the
+   * expansion, its cars), and the Grove's own systems pause (homeRoam) until the origin is back at 0 within 4.5 km. */
+  function originStep() {
+    const wx = state.x + OX, wz = state.z + OZ, far = Math.hypot(wx, wz), snap = v => Math.round(v / 1000) * 1000;
+    let nx = OX, nz = OZ;
+    if (OX || OZ) { if (far < 4500) nx = nz = 0; else if (Math.abs(state.x) > 2500 || Math.abs(state.z) > 2500) { nx = snap(wx); nz = snap(wz); } }
+    else if (far > 6000) { nx = snap(wx); nz = snap(wz); }
+    if (nx === OX && nz === OZ) return;
+    const dx = nx - OX, dz = nz - OZ; OX = nx; OZ = nz; originShifts++;
+    for (const e of app.root.children) { const p = e.getLocalPosition(); e.setLocalPosition(p.x - dx, p.y, p.z - dz); }
+    state.x -= dx; state.z -= dz;
+    if (state.plane) { state.plane.p.x -= dx; state.plane.p.z -= dz; }
+    if (state.boat) { state.boat.b.x -= dx; state.boat.b.z -= dz; }
+    if (planeCar) { planeCar.x -= dx; planeCar.z -= dz; }
+    for (const c of traffic.slice(XPOOL_AT)) if (c.x != null) { c.x -= dx; c.z -= dz; }
+    effects.clear(); dust.clear();
   }
   function enterHighway() {
     const speed = Math.max(22, Math.abs(state.speed));
@@ -1625,7 +1673,7 @@ async function boot() {
     if (cam.yaw === null) cam.yaw = h; let dy = Math.atan2(Math.sin(h - cam.yaw), Math.cos(h - cam.yaw)); cam.yaw += dy * k; cam.pitch += (pitch * .6 - cam.pitch) * k;
     const yaw = cam.yaw + mouseLook.yaw, el = cam.pitch - mouseLook.pitch * .8;
     cv1.set(x - Math.sin(yaw) * Math.cos(el) * dist, y + rise - Math.sin(el) * dist, z - Math.cos(yaw) * Math.cos(el) * dist);
-    cv1.y = Math.max(cv1.y, gy(cv1.x, cv1.z) + (state.place === 'roam' ? heightMap.at(cv1.x, cv1.z) : 0) + 1.2, P ? -1e9 : WATER_Y + 1);
+    cv1.y = Math.max(cv1.y, gy(cv1.x, cv1.z) + (state.place === 'roam' ? xTop(cv1.x, cv1.z) : 0) + 1.2, P ? -1e9 : WATER_Y + 1);
     camera.camera.fov = 58; camera.camera.nearClip = .3; camera.setPosition(cv1); camera.lookAt(x + f[0] * size * .3, y + H * .35 + f[1] * size * .3, z + f[2] * size * .3);
   }
   const rv1 = new pc.Vec3();
@@ -1824,8 +1872,14 @@ async function boot() {
       mctx.restore(); mctx.fillStyle = 'rgba(255,255,255,.85)'; mctx.font = 'bold 22px system-ui'; mctx.textAlign = 'center'; mctx.fillText('N', W / 2, 26); return;
     }
     mctx.fillStyle = '#18302a'; mctx.fillRect(0, 0, W, W);
-    mctx.drawImage(m.canvas, px - span / 2, py - span / 2, span, span, 0, 0, W, W);
+    if (!OX && !OZ) mctx.drawImage(m.canvas, px - span / 2, py - span / 2, span, span, 0, 0, W, W);
     const k = W / span;
+    { // v110.115: the expansion's streets (world coordinates; the Grove's map transform is linear, so it holds beyond its picture)
+      const [qx, qy] = m.toMap(F.x + OX, F.z + OZ), toS = (x, z) => { const [a, b] = m.toMap(x, z); return [(a - qx) * k + W / 2, (b - qy) * k + W / 2]; };
+      expR.drawMap(mctx, toS, F.x + OX, F.z + OZ, 400, W / 520);
+      mctx.fillStyle = '#ffffff'; for (const c of traffic.slice(XPOOL_AT)) if (!c.hidden && c.ow && c.x != null) { const [u, v] = toS(c.x + OX, c.z + OZ); mctx.fillRect(u - 2.5, v - 2.5, 5, 5); }
+    }
+    if (OX || OZ) { mctx.translate(W / 2, W / 2); mctx.rotate(compassHeading(m.toMap, F.x + OX, F.z + OZ, F.heading)); mctx.fillStyle = '#ffffff'; mctx.strokeStyle = '#0b1a14'; mctx.lineWidth = 3; mctx.beginPath(); mctx.moveTo(22, 0); mctx.lineTo(-14, 13); mctx.lineTo(-7, 0); mctx.lineTo(-14, -13); mctx.closePath(); mctx.stroke(); mctx.fill(); mctx.restore(); return; }
     for (const mk of design.markers) { if (/coming soon/i.test(mk.text || "")) continue;
       const [mx, my] = m.toMap(mk.x, mk.z), x = (mx - px) * k + W / 2, y = (my - py) * k + W / 2;
       const col = { boat: '#3fb3ff', sail: '#5ff0d2', plane: '#ffd374', race: '#ff5f7a', dirt: '#e09a52', garage: '#ffd374' }[mk.kind] || '#fff';
@@ -1889,7 +1943,7 @@ async function boot() {
     player.setTreads?.(state.wheelTravel || 0);
     const up = airborne(state);
     // v110.39: independent-wheel suspension over the ground relief (raised sidewalks and kerbs), weight transfer, landings
-    const sus = rigSuspension(player, state, dt, { heightAt: state.place === 'roam' ? world.relief?.heightAt : null, base: state.jet ? state.jet.alt - (state.jet.floor || 0) : 0, flying: up });
+    const sus = rigSuspension(player, state, dt, { heightAt: state.place === 'roam' ? xRelief : null, base: state.jet ? state.jet.alt - (state.jet.floor || 0) : 0, flying: up });
     poseRig(player, sus ? { steer: state.wheelAngle, roll: sus.roll, pitch: sus.pitch, heave: sus.heave, travel: sus.travel,
       spin: player.wheels.map(w => ((w.front ? state.wheelTravel : (state.rearTravel ?? state.wheelTravel)) / w.radius) % (Math.PI * 2)) } : { steer: state.wheelAngle, roll: up ? 0 : bikeRoll(dt), pitch: up ? 0 : state.pitch - wheelieTilt(), heave: up ? 0 : state.suspension + wheelieLift(),
       spin: player.wheels.map(w => ((w.front ? state.wheelTravel : (state.rearTravel ?? state.wheelTravel)) / w.radius) % (Math.PI * 2)) });
@@ -1944,7 +1998,7 @@ async function boot() {
       // v110.84: the camera turns round one fixed point, the middle of the car (the owner: "rotate around a fixed point")
       const pivotY = gc + fy + PIVOT_Y;
       v1.set(state.x - Math.sin(yaw) * Math.cos(elev) * back, Math.max(gc + .3, pivotY + .45 + Math.sin(elev) * back), state.z - Math.cos(yaw) * Math.cos(elev) * back);
-      if (fy > 0) v1.y = Math.max(v1.y, gy(v1.x, v1.z) + heightMap.at(v1.x, v1.z) + 1.5);   // never inside a roof
+      if (fy > 0) v1.y = Math.max(v1.y, gy(v1.x, v1.z) + (state.place === 'roam' ? xTop(v1.x, v1.z) : heightMap.at(v1.x, v1.z)) + 1.5);   // never inside a roof
       v1.y = Math.max(v1.y, gy(v1.x, v1.z) + .35);                                        // never under a hill
       if (state.place === 'garage') v1.y = Math.min(v1.y, showroom.H - .3);              // under the garage ceiling
       camera.setPosition(v1);
@@ -1964,9 +2018,9 @@ async function boot() {
     if (state.place === 'park' || state.place === 'track') { for (const c of traffic) c.entity.enabled = c.shadow.enabled = false; }   // v110.97: the district's traffic stays in the district
     else if (state.place !== 'garage') {
       for (let i = 0; i < traffic.length; i++) {
-        const c = traffic[i], vis = i < trafficCount && !(state.place === 'open' && c.hidden);
+        const xp = state.place === 'roam' && i >= XPOOL_AT, c = traffic[i], vis = state.place === 'roam' ? (xp ? trafficCount > 0 && !c.hidden && !!c.ow : i < Math.min(trafficCount, XPOOL_AT) && homeRoam()) : i < trafficCount && !(state.place === 'open' && c.hidden);
         c.entity.enabled = c.shadow.enabled = vis; if (!vis) continue;
-        if (state.place === 'open' && c.y != null) { for (const [e, y0] of [[c.entity, .018], [c.shadow, .03]]) { e.setPosition(c.x, c.y + y0, c.z); e.setEulerAngles(0, c.heading * degrees, 0); e.rotateLocal(-Math.atan(c.grade || 0) * degrees, 0, 0); } }
+        if ((state.place === 'open' || xp) && c.y != null) { for (const [e, y0] of [[c.entity, .018], [c.shadow, .03]]) { e.setPosition(c.x, c.y + y0, c.z); e.setEulerAngles(0, c.heading * degrees, 0); e.rotateLocal(-Math.atan(c.grade || 0) * degrees, 0, 0); } }
         else { onGround(c.entity, c.x, c.z, c.heading); onGround(c.shadow, c.x, c.z, c.heading, .012); }
         if ((c.health ?? 1) < .45 && state.place === 'roam' && (c.wrecked || c.speed < .5)) effects.emit('wreck' + c.index, c.x + Math.sin(c.heading) * c.length * .38, c.z + Math.cos(c.heading) * c.length * .38, c.heading, .8, c.wrecked ? .7 : .35, dt);   // smoke from the engine bay
         c.rig.lod?.(Math.hypot(c.x - camera.getPosition().x, c.z - camera.getPosition().z));
@@ -2260,7 +2314,7 @@ async function boot() {
   addEventListener('resize', fitViewport); setInterval(fitViewport, 400);
 
   // ---- frame loop
-  const frameTimes = []; let lastFrame = 0, lastHud = 0, lastMini = 0, lastBig = 0, warmCabin = 3;
+  const frameTimes = [], expMs = []; let lastFrame = 0, lastHud = 0, lastMini = 0, lastBig = 0, warmCabin = 3;
   const wheelAt = (lx, lz) => [state.x + lx * Math.cos(state.heading) + lz * Math.sin(state.heading), state.z - lx * Math.sin(state.heading) + lz * Math.cos(state.heading)];
   app.on('update', dtRaw => {
     const now = performance.now(), dt = Math.min(.05, dtRaw);
@@ -2270,24 +2324,25 @@ async function boot() {
     if (paused || overlayOpen()) { audio.update(state, 0, false, false); return; }
     if (free.enabled) moveFree(dt);
     else if (state.mode === 'driving') {
-      const active = state.place === 'roam' || state.place === 'highway' ? traffic.slice(0, trafficCount) : state.place === 'open' ? openActive() : [];   // v110.97: no district traffic on the circuits or in the park
+      const active = state.place === 'roam' ? [...(homeRoam() ? traffic.slice(0, Math.min(trafficCount, XPOOL_AT)) : []), ...(trafficCount ? traffic.slice(XPOOL_AT).filter(c => !c.hidden && c.ow) : [])] : state.place === 'highway' ? traffic.slice(0, trafficCount) : state.place === 'open' ? openActive() : [];   // v110.97: no district traffic on the circuits or in the park
       if (state.place === 'highway') driveTraffic(dt);
-      else if (state.place === 'roam') driveDistrict(dt, now / 1000);
+      else if (state.place === 'roam') { if (homeRoam()) driveDistrict(dt, now / 1000); if (trafficCount) expCars.step(traffic.slice(XPOOL_AT), dt, { x: state.x + OX, z: state.z + OZ, heading: state.heading, speed: state.speed }, [OX, OZ]); }
       else if (state.place === 'open') { const [ox, oz] = open.origin; openCars.step(traffic.slice(0, trafficCount), dt, { x: state.x + ox, z: state.z + oz, heading: state.heading, speed: state.speed }, open.origin); }
-      const sceneryNear = state.place === 'roam' ? parked.filter(c => c.slot && !c.taken && Math.abs(c.x - state.x) < 30 && Math.abs(c.z - state.z) < 30) : state.place === 'track' ? raceScenery() : [];
+      const sceneryNear = homeRoam() ? parked.filter(c => c.slot && !c.taken && Math.abs(c.x - state.x) < 30 && Math.abs(c.z - state.z) < 30) : state.place === 'track' ? raceScenery() : [];
       const inp = thrown ? { steer: 0, gas: 0, reverse: 0, handbrake: false } : { ...input() }, rocket = hasJets() && state.place !== 'garage';   // nobody on the bike
       inp.boost = boostStep(state, inp.boostReq && inp.gas > 0 && !inp.handbrake && state.place !== 'garage' && state.place !== 'track', dt, rocket); inp.rocket = rocket;
-      state.grade = state.place === 'roam' && !airborne(state) ? terrain.grade(state.x, state.z, state.heading) : state.place === 'open' && !airborne(state) ? open.grade(state.x, state.z, state.heading) : state.place === 'track' && tracks[state.track]?.track.elev ? tracks[state.track].track.grade(state.x, state.z, state.heading) : 0;   // hills (and Spa's)
+      state.grade = state.place === 'roam' && !airborne(state) ? xSlope(state.x, state.z, state.heading) : state.place === 'open' && !airborne(state) ? open.grade(state.x, state.z, state.heading) : state.place === 'track' && tracks[state.track]?.track.elev ? tracks[state.track].track.grade(state.x, state.z, state.heading) : 0;   // hills (and Spa's)
       if (state.ride) rideDrive(dt); else if (state.plane) planeDrive(dt, inp); else if (state.boat) boatDrive(dt, inp); else advanceVehicle(state, inp, vehicle(), active, dt, sceneryNear);
       if (state.dino) dinoUpdate(dt);
       robotStep(dt);
       if (tow.on) { if (state.place !== 'roam' || state.mode !== 'driving') endTow(); else towStep(dt); }
       if (hasJets() && state.place !== 'garage' && !state.plane) jetStep(dt, inp.boost); else if (state.jet && !state.plane) state.jet = null;
-      if (state.place === 'roam') roamTriggers(dt);
+      if (homeRoam()) roamTriggers(dt);
+      if (state.place === 'roam') originStep();
       if (!state.plane && nearAirport() !== airportHinted) { airportHinted = !airportHinted; if (airportHinted) showBanner('Miami International', 'Press E to pick an aircraft', 3); }
       if (!state.boat && nearMarina() !== marinaHinted) { marinaHinted = !marinaHinted; if (marinaHinted) showBanner(nearPort()?.m.name || 'Marina', 'Press E to pick a boat', 3); }
       if (!tow.on && !state.boat && now - (towHinted || 0) > 1500) { towHinted = now; const near = !!waterSide() && Math.abs(state.speed || 0) < 6; if (near && !tow.hint) showBanner('Open water', 'Press E to tow a wakeboarder', 3); tow.hint = near; }
-      if (state.place === 'roam') {
+      if (homeRoam()) {
         trackLaps(dtRaw);
         if (now - lastParkAt > 1000) { lastParkAt = now; assignParking(false); }
       }
@@ -2304,7 +2359,7 @@ async function boot() {
       else if (state.place === 'garage') garageTriggers(dt);
     } else if (state.mode === 'onfoot') {
       // v110.44 on foot (grove-phase2.mjs): the district keeps living round you
-      if (state.place === 'roam') { driveDistrict(dt, now / 1000); if (now - lastParkAt > 1000) { lastParkAt = now; assignParking(false); } }
+      if (homeRoam()) { driveDistrict(dt, now / 1000); if (now - lastParkAt > 1000) { lastParkAt = now; assignParking(false); } }
       // v110.47 the car you bailed out of rolls on until it stops (or hits something)
       const lc = phase2.lastCar;
       if (lc && lc.obj === player && Math.abs(state.speed) > .05 && state.place === 'roam') {
@@ -2331,10 +2386,10 @@ async function boot() {
     // v110.45 shader warm-up: the cockpit (cabin, gauges, mirror feeds) is drawn for one frame while you are in the
     // first frames on the road (under the fade), so the one-off shader compile is not a hitch when you first switch views
     if (warmCabin > 0 && state.place === 'roam' && state.mode === 'driving' && state.view !== 'cockpit') { warmCabin--; player.cabin.setView(warmCabin === 1); if (!warmCabin) player.cabin.setView(false); }
-    if (state.place === 'roam' && (state.mode === 'driving' || state.mode === 'onfoot')) { phase2.updateBoarding(dt); phase2.updateRoute(dt); }
+    if (homeRoam() && (state.mode === 'driving' || state.mode === 'onfoot')) { phase2.updateBoarding(dt); phase2.updateRoute(dt); }
     activities?.update(dt);   // Claude activity slice
     if (state.mode === 'driving') {
-      if (state.place === 'roam') phase2.updateDrivePrompt();
+      if (homeRoam()) phase2.updateDrivePrompt();
       else byId('prompt').hidden = true;
     }
     if (now - lastBig > 250) { lastBig = now; phase2.drawBig(); syncActivities(); }
@@ -2368,7 +2423,7 @@ async function boot() {
     // damage over time: loose panels rattle, debris flies and settles, smoke and fire; what the physics feels
     if (player.updateDamage) {
       const hd = state.heading;
-      player.updateDamage(dt, { speed: Math.abs(state.speed), groundAt: (x, z) => gy(x, z) + (world.relief ? world.relief.heightAt(x, z) : 0), solid: (x, z) => !!SURFACE[raster.at(x, z)]?.solid,
+      player.updateDamage(dt, { speed: Math.abs(state.speed), groundAt: (x, z) => gy(x, z) + (state.place === 'roam' ? xRelief(x, z) : world.relief ? world.relief.heightAt(x, z) : 0), solid: (x, z) => !(state.place === 'roam' && xOwn(x, z)) && !!SURFACE[raster.at(x, z)]?.solid,
         onSmoke: (ez, k) => { effects.emit('engine', state.x + Math.sin(hd) * ez, state.z + Math.cos(hd) * ez, hd, .9, Math.min(1, .35 + k), dt); } });
       const fx = player.damageEffects(); state.enginePower = fx.power; state.damageGrip = fx.grip; state.alignment = Math.max(-.04, Math.min(.04, fx.pull));
       const D = player.damageState(); if (!(D.smoke > 0 || D.burning || D.destroyed)) effects.end('engine');
@@ -2391,7 +2446,8 @@ async function boot() {
       effects.update(dt); dust.update(dt);
     }
     if (nearMissT > 0) { nearMissT -= dt; if (nearMissT <= 0) byId('nearMiss').style.opacity = '0'; }
-    if (state.place === 'roam') { world.update(camera, now * .001); signals.update(now / 1000, here().x, here().z); updateWalkers(dt, now / 1000); }
+    if (homeRoam()) { world.update(camera, now * .001); signals.update(now / 1000, here().x, here().z); updateWalkers(dt, now / 1000); }
+    if (state.place === 'roam') { const t0 = performance.now(); expR.update(state.x + OX, state.z + OZ, 4, !!state.plane && !state.plane.p.onGround); expR.sea(!!(OX || OZ), state.x + OX, state.z + OZ); expMs.push(performance.now() - t0); if (expMs.length > 180) expMs.shift(); }
     else world.water.setParameter('phase', now * .001);
     atmosphere.material.setParameter('phase', now * .001);
     placeScene(dt);
@@ -2400,7 +2456,7 @@ async function boot() {
       if (lastThrusters && lastThrusters !== live) lastThrusters.update(null, dt, false); lastThrusters = live;
       live?.update(state.jet, Math.min(.05, dt), state.mode === 'driving' && state.place !== 'garage' && !free.enabled, { x: state.x, z: state.z, heading: state.heading });
     }
-    if ((dev.hitboxes || overlay.on) && state.place === 'roam') overlay.draw({ state, player, cars: traffic.slice(0, trafficCount), parked: parked.filter(c => c.slot), force: dev.hitboxes });
+    if ((dev.hitboxes || overlay.on) && homeRoam()) overlay.draw({ state, player, cars: traffic.slice(0, trafficCount), parked: parked.filter(c => c.slot), force: dev.hitboxes });
     { // the v109 HUD: speed, gear, revs, boost (or the Roadster's jet tank)
       const on = state.mode === 'driving' && !free.enabled; hud109.setDriving(on);
       ui.apply(state.plane ? (state.plane.spec.type === 'cessna' ? 'cessna' : 'plane') : state.boat ? (state.boat.wake ? 'wake' : state.boat.spec.type === 'sail' ? 'sail' : 'boat') : state.place === 'track' && state.mode === 'driving' ? 'f1' : 'car');
@@ -2483,6 +2539,8 @@ async function boot() {
       setView(v) { if (state.view !== v) changeCamera(); },
       look(x, y, z, tx, ty, tz) { if (!free.enabled) toggleFree(); free.position.set(x, y, z); const dx = tx - x, dy = ty - y, dz = tz - z; free.yaw = Math.atan2(dx, dz); free.pitch = Math.atan2(dy, Math.hypot(dx, dz)); },
       unlook() { if (free.enabled) toggleFree(); },
+      expansion, get expR() { return expR; }, get origin() { return [OX, OZ]; }, originStep,
+      expStats() { const st = expR.stats(), ms = [...expMs].sort((a, b) => a - b); return { ...st, gen: expansion.stats(), originShifts, streamMs: { median: ms[ms.length >> 1], worst: ms.at(-1) }, cars: traffic.slice(XPOOL_AT).filter(c => !c.hidden && c.ow).length }; },
       fps() { const s = [...frameTimes].sort((a, b) => a - b); return { avg: 1000 / (s.reduce((a, b) => a + b, 0) / (s.length || 1)), p95: s[Math.ceil(s.length * .95) - 1], worst: s.at(-1), n: s.length }; },
       resetFrames() { frameTimes.length = 0; }
     };

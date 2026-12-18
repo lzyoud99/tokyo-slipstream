@@ -67,7 +67,8 @@ if (process.env.DIAG) { console.log(AB.es.map(e => e.r.key).join(' ')); for (con
 { const A = X.areaIn(box[0] - 1600, box[1] - 1600, box[2] + 1600, box[3] + 1600); let lots = 0, trees = 0, bad = [];
   const dpoly = (x, z, l) => { let d = 1e9; for (let i = 1; i < l.length; i++) { const a = l[i - 1], b = l[i], dx = b[0] - a[0], dz = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1))); d = Math.min(d, Math.hypot(a[0] + dx * t - x, a[1] + dz * t - z)); } return d; };
   for (const Q of A.quads) { for (const l of Q.lots) { lots++; for (const [x, z] of X.obbCorners(l)) if (!X.land(x, z)) bad.push('lot'); const n = X.nearest(l.x, l.z, 30); if (n && n.d < n.hw + 2) bad.push('lot on road'); }
-    for (const t of Q.trees) { trees++; if (!X.land(t.x, t.z)) bad.push('tree'); const n = X.nearest(t.x, t.z, 10); if (n && n.d < n.hw + .3) bad.push('tree on road ' + n.r.cls); } }
+    for (const t of Q.trees) { trees++; if (!X.land(t.x, t.z)) bad.push('tree'); const n = X.nearest(t.x, t.z, 10); if (n && n.d < n.hw + .3) bad.push('tree on road ' + n.r.cls); }
+    for (const l of Q.lamps) { const n = X.nearest(l.x, l.z, 10); if (n && n.d < n.hw + .3) bad.push('streetlight on road ' + n.r.cls); } }
   for (const r of [...A.roads, ...A.quads.flatMap(Q => Q.roads)]) for (const [x, z] of r.pts) { if (X.waterAt(x, z)) bad.push('road in water'); if (dpoly(x, z, authored.i95) < 30) bad.push('road on I-95'); if (authored.runway && dpoly(x, z, authored.runway) < 100) bad.push('road near runway'); }
   const kinds = [...new Set(bad)];
   out(!bad.length && lots > 200 && trees > 200, 'nothing on water, I-95, airport, runway or roads', `${lots} lots · ${trees} trees · ${A.roads.length} lattice + ${A.quads.reduce((s, Q) => s + Q.roads.length, 0)} local roads${bad.length ? ' · ' + bad.length + ' bad: ' + kinds.slice(0, 5).join(', ') : ''}`); }
@@ -82,7 +83,7 @@ if (process.env.DIAG) { console.log(AB.es.map(e => e.r.key).join(' ')); for (con
   out(a === c && s1.quads === 0, 'forget() then regenerate gives the same answers', `after forget: ${JSON.stringify(s1)}`); }
 
 // 6. the authored map is unchanged inside it
-{ let diff = 0, owned = 0, n = 0; for (let x = R.x0 + 3; x < R.x0 + R.W * R.cell; x += 37) for (let z = R.z0 + 3; z < R.z0 + R.H * R.cell; z += 41) { if (R.codeAt(x, z) === S.OUT) continue; n++; if (X.owns(x, z)) owned++; if (X.groundAt(x, z) !== T.at(x, z)) diff++; }
+{ let diff = 0, owned = 0, n = 0; for (let x = R.x0 + 3; x < R.x0 + R.W * R.cell; x += 37) for (let z = R.z0 + 3; z < R.z0 + R.H * R.cell; z += 41) { if (R.codeAt(x, z) === S.OUT) continue; n++; if (X.owns(x, z) && !design.links.some(L => Math.hypot(x - L.x, z - L.z) < 90)) owned++;   /* a gate road's first metres past its seam are the expansion's */ if (X.groundAt(x, z) !== T.at(x, z)) diff++; }
   out(!diff && !owned, 'authored ground and surfaces unchanged inside the map', `${n} points`); }
 // 7. speed
 { const t0 = performance.now(); for (let k = 0; k < 20000; k++) { const x = 600 + Math.random() * 2000, z = -500 + Math.random() * 2000; X.surfaceAt(x, z); X.reliefAt(x, z); X.obstacle(x, z, 0, 1, 2.3); } const per = (performance.now() - t0) / 20000 * 1000;

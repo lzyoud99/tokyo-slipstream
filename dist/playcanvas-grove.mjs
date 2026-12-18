@@ -2,7 +2,7 @@ import { buildRelief, circleRing, RELIEF, runSpan } from './grove-relief.mjs';
 import { BAY } from './grove-traffic.mjs';
 import { STALL, lotStalls } from './grove-lots.mjs';
 import { continuations, isMain } from './grove-streets.mjs';
-import { cone, roadLamp, roadPalm, truss, tyre } from './grove-roadside.mjs';
+import { cone, roadLamp, truss, tyre } from './grove-roadside.mjs';
 import { TOWER, airliner, controlTower, garageTrim, signFrame } from './grove-fixtures.mjs';
 import { along, dockCover, dockStrip, dockPlate, walkDetails, roadDetails } from './grove-street-details.mjs';
 import { makePropColliders, addTrackColliders } from './grove-colliders.mjs';
@@ -426,103 +426,7 @@ export function buildGroveWorld(app, data, design, raster, terrain = null, light
       triangles += 10;
     } };
     for (const b of design.barriers) jersey(b);
-    triangles += i95Beyond(hw, W);
-  }
-  /* ---------- I-95 beyond the playable district (drawn only; the wall and the map edge keep the car out):
-   * the motorway carries on 900 m past both ends, closed by barricades across every lane; east of the outer wall a
-   * strip of city: ground, a frontage street with streetlights, utility poles and wires, palms and shrubs, cross
-   * streets and two rows of buildings. Nothing here is placed inside the district outline or the airport site. */
-  function i95Beyond(hw, W) {
-    let tris = 0;
-    const offsetLine = (pts, d) => pts.map((p, i) => { const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)], h = headingOf(a, b); return [p[0] - Math.cos(h) * d, p[1] + Math.sin(h) * d]; });   // + = ribbon normal (left of travel)
-    const pip = (poly, p) => { let c = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const [ax, az] = poly[i], [bx, bz] = poly[j]; if ((az > p[1]) !== (bz > p[1]) && p[0] < (bx - ax) * (p[1] - az) / (bz - az) + ax) c = !c; } return c; };
-    const blocked = p => pip(data.outline, p) || pip(data.layout.airport.siteRing, p);
-    const R = rnd(4242);
-    // the continuations: carriageway, markings, walls on both sides, lights
-    for (const ext of [design.i95.extN, design.i95.extS]) {
-      ribbon(ext, W, .045, '#d9d9d6', { kind: 'road' });
-      for (const o of [-.3, .3]) dashes(ext, .15, .055, '#e7c24a', 1e9, 0, o);
-      for (const sd of [-1, 1]) { dashes(ext, .18, .055, '#f4f4f0', 1e9, 0, sd * (W / 2 - .6)); for (const k of [1, 2]) dashes(ext, .14, .055, '#f4f4f0', 3, 9, sd * (.9 + k * 3.65)); }
-      for (const sd of [-1, 1]) jerseyLine(offsetLine(ext, sd * 12.9));
-    }
-    function jerseyLine(b) { for (let i = 1; i < b.length; i++) { const a = b[i - 1], c = b[i], c2 = chunkOf(a[0], a[1]);
-      c2.lit.loft([0, Math.hypot(c[0] - a[0], c[1] - a[1])], [[.32, .12, 0, .82], [.32, .12, 0, .82]], '#b9b8b1', '#c9c8c1', (x, y, z) => { const h = headingOf(a, c); return [a[0] + Math.cos(h) * x + Math.sin(h) * z, y, a[1] - Math.sin(h) * x + Math.cos(h) * z]; }); tris += 10; } }
-    // barricades: jersey row (solid, in design.barriers for the north one; the south closing line already was),
-    // Type III boards in orange and white, posts, amber lamps, a ROAD CLOSED panel facing the approach, cones
-    for (const cl of design.i95.closures) {
-      const [a, b] = cl.line, nx = (b[0] - a[0]) / 26.4, nz = (b[1] - a[1]) / 26.4, c2 = chunkOf(...cl.p);
-      // the approach comes from the district: towards the closure along +u for north (extN runs outwards), same for south
-      const u = [Math.sin(cl.h), Math.cos(cl.h)], back = [cl.p[0] - u[0] * 1.2, cl.p[1] - u[1] * 1.2];
-      for (let k = 0; k < 26; k++) {
-        const t = -13 + k + .5, x = back[0] + nx * t, z = back[1] + nz * t;
-        for (const [y, ph] of [[1.05, 0], [1.45, 1], [1.85, 0]]) c2.lit.box(x, y, z, .98, .26, .06, (k + ph) % 2 ? '#f4f2ec' : '#e8641e', (k + ph) % 2 ? '#f4f2ec' : '#e8641e', cl.h);
-        if (k % 4 === 0) { c2.lit.box(x, 0, z, .1, 2.05, .1, '#e8e6e0', '#e8e6e0', cl.h); c2.glow.box(x, 2.08, z, .22, .22, .22, '#ffb43a'); }
-        tris += 40;
-      }
-      // ROAD CLOSED panel over the middle lanes
-      const g = new Geometry(), w = 10, h = 2.6, cx = back[0] - u[0] * .1, cz = back[1] - u[1] * .1, P = (s2, y) => [cx + nx * s2, y, cz + nz * s2], nn = [-u[0], 0, -u[1]];
-      g.polygon([P(w / 2, 2.4), P(-w / 2, 2.4), P(-w / 2, 2.4 + h), P(w / 2, 2.4 + h)], '#ffffff', [nn, nn, nn, nn]);
-      lift(g, 0); attach(app, 'Closure sign ' + cl.id, [[g.mesh(device, [1, 1, 0, 1, 0, 0, 1, 0]), unlitTextured(canvasTexture(device, textCanvas(['ROAD CLOSED', cl.label], { w: 640, h: 166, bg: '#e8641e', border: '#ffffff' }), 'Road closed ' + cl.id))]], root);
-      for (const s2 of [-w / 2 - .2, w / 2 + .2]) c2.lit.box(cx + nx * s2, 0, cz + nz * s2, .14, 5.05, .14, '#9aa0a5', '#9aa0a5', cl.h);
-      // a taper of cones across the lanes before it, and a ROAD CLOSED AHEAD panel on the shoulder 160 m out
-      for (let k = 0; k < 14; k++) { const t = -11 + k * 1.7, d = 14 + k * 3.2, x = cl.p[0] - u[0] * d + nx * t, z = cl.p[1] - u[1] * d + nz * t;
-        tris += cone(c2.lit, x, z); }
-      const ap = [cl.p[0] - u[0] * 160 + nx * 11.5, cl.p[1] - u[1] * 160 + nz * 11.5], g2 = new Geometry(), P2 = (s2, y) => [ap[0] + nx * s2, y, ap[1] + nz * s2];
-      g2.polygon([P2(2.2, 2.2), P2(-2.2, 2.2), P2(-2.2, 4.4), P2(2.2, 4.4)], '#ffffff', [nn, nn, nn, nn]);
-      lift(g2, 0); attach(app, 'Closure ahead ' + cl.id, [[g2.mesh(device, [1, 1, 0, 1, 0, 0, 1, 0]), unlitTextured(canvasTexture(device, textCanvas(['ROAD CLOSED', 'AHEAD'], { w: 400, h: 200, bg: '#e8641e', border: '#202020', fg: '#202020' }), 'Closed ahead ' + cl.id))]], root);
-      chunkOf(...ap).lit.box(ap[0], 0, ap[1], .12, 2.2, .12, '#9aa0a5', '#9aa0a5', cl.h);
-      tris += 20;
-    }
-    // the city strip: along the outer side of the playable stretch, and both sides of the continuations
-    const strips = [[hw, design.i95.inner], [design.i95.extN, 1], [design.i95.extN, -1], [design.i95.extS, 1], [design.i95.extS, -1]];
-    for (const [line, sd] of strips) {
-      const off = d => offsetLine(line, sd * d);
-      // ground: from the wall out to 261 m, only where it is outside the district (segment by segment)
-      for (let i = 1; i < line.length; i++) {
-        const seg = [line[i - 1], line[i]], mid = off(20).slice(i - 1, i + 1);
-        if (blocked(mid[0]) || blocked(mid[1])) continue;
-        ribbon(seg, 248, .012, '#5f8b4b', { kind: 'lit', offset: sd * 137 });   // 13-261 m: from the wall's foot
-      }
-      // frontage street 42 m out with kerbs, centre line and streetlights; utility poles 28 m out
-      const front = off(42), poles = off(27);
-      const runs = []; let run = [];
-      for (let i = 0; i < front.length; i++) { if (blocked(front[i]) || blocked(off(18)[i])) { if (run.length > 1) runs.push(run); run = []; } else run.push(front[i]); }
-      if (run.length > 1) runs.push(run);
-      for (const r of runs) {
-        ribbon(r, 12, .022, '#c8c3b8', { kind: 'lit' }); ribbon(r, 9, .03, '#ffffff', { kind: 'road' }); dashes(r, .12, .04, '#e7c24a', 3, 5);
-        for (let i = 0; i < r.length; i += 8) { const p = r[i], q = r[Math.min(r.length - 1, i + 1)], h = headingOf(p, q), lx = p[0] + Math.cos(h) * 5.6 * sd, lz = p[1] - Math.sin(h) * 5.6 * sd, c2 = chunkOf(lx, lz);
-          tris += roadLamp(c2.lit, c2.glow, lx, lz, { H: 8, reach: 2, dx: -Math.cos(h) * sd, dz: Math.sin(h) * sd, radius: .09 }); }
-      }
-      let lastPole = null;
-      for (let i = 0; i < poles.length; i += 7) {
-        const p = poles[i]; if (blocked(p)) { lastPole = null; continue; }
-        const c2 = chunkOf(...p), h = headingOf(line[Math.max(0, i - 1)], line[Math.min(line.length - 1, i + 1)]);
-        c2.lit.beam([p[0], 0, p[1]], [p[0], 11, p[1]], .14, '#6e5a44', 6); c2.lit.box(p[0], 10.2, p[1], 2.4, .14, .14, '#6e5a44', '#6e5a44', h); tris += 22;
-        if (lastPole) for (const k of [-1, 0, 1]) { const ox = Math.cos(h) * k, oz = -Math.sin(h) * k; c2.lit.beam([lastPole[0] + ox, 10.35, lastPole[1] + oz], [p[0] + ox, 10.35, p[1] + oz], .015, '#262626', 3); tris += 6; }
-        lastPole = p;
-        // palms and shrubs between the poles and the frontage street
-        if (R() < .6) { const q = off(33 + R() * 4)[i]; if (!blocked(q)) { const H2 = 7 + R() * 4; tris += roadPalm(c2.lit, q[0], q[1], H2, i); } }
-        if (R() < .5) { const q = off(22 + R() * 3)[i]; if (!blocked(q)) { c2.lit.ellipsoid(q[0], .7, q[1], 1.6, .9, 1.6, '#4f8a45', 6, 3); tris += 30; } }
-      }
-      // two rows of buildings (shops and houses in front, offices and condos behind) and a cross street every ~230 m
-      for (let i = 4; i < line.length - 4; i += 9) {
-        const a = line[i - 1], b = line[i + 1], h = headingOf(a, b), u = [Math.sin(h), Math.cos(h)], n = [-Math.cos(h) * sd, Math.sin(h) * sd];
-        if (i % 38 < 9) {   // cross street
-          const p0 = [line[i][0] + n[0] * 46, line[i][1] + n[1] * 46], p1 = [line[i][0] + n[0] * 255, line[i][1] + n[1] * 255];
-          if (!blocked(p0) && !blocked(p1)) { ribbon([p0, p1], 11, .021, '#c8c3b8', { kind: 'lit' }); ribbon([p0, p1], 8, .029, '#ffffff', { kind: 'road' }); }
-          continue;
-        }
-        for (const [d0, d1, tall] of [[62, 110, false], [130, 240, true]]) {
-          const w = 16 + R() * 18, dep = 14 + R() * (tall ? 26 : 16), d = d0 + dep / 2 + R() * Math.max(0, d1 - d0 - dep), c = [line[i][0] + n[0] * d, line[i][1] + n[1] * d];
-          const ring = [[-w / 2, -dep / 2], [w / 2, -dep / 2], [w / 2, dep / 2], [-w / 2, dep / 2]].map(([x, z]) => [c[0] + u[0] * x + n[0] * z, c[1] + u[1] * x + n[1] * z]);
-          if (ring.some(blocked) || blocked(c)) continue;
-          const roll = R(), kind = tall ? (roll < .55 ? 'condo' : 'office') : roll < .45 ? 'shop' : roll < .75 ? 'deco' : 'villa';
-          const H = tall ? 18 + R() * (R() < .3 ? 60 : 24) : kind === 'villa' ? 6 : 4 + R() * 8, c2 = chunkOf(...c);
-          tris += addBuilding({ wall: c2.bldg, trim: c2.lit, rail: c2.rail, tri }, ring, { h: H, kind, seed: Math.floor(R() * 1e9), faces: () => !tall });
-        }
-      }
-    }
-    return tris;
+    // v110.115: the drawn city strip beyond the outer wall (i95Beyond) is gone: the Grove expansion is real city there
   }
 
   // ---------- airport
@@ -946,6 +850,7 @@ export function buildGroveWorld(app, data, design, raster, terrain = null, light
 
   let frame = 0;
   return {
+    mats: { lit: litMat, glow: glowMat, bldg: bldgMat, rail: railMat, road: roadMat, water },   // v110.115: the Grove expansion draws with them
     root, triangles, roadStats, buildingKinds: kinds, relief, stalls, props, workshop, chunkEntities, beacons, garageDoor, minimap, water, textCanvas, ground: TH, terrain, furniture,
     update(camera, phase) {
       frame++;
